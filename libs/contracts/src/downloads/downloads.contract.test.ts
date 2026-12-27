@@ -11,6 +11,7 @@ import {
   DownloadReasonSchema,
   MAX_BATCH_ITEMS,
   MAX_LINK_LENGTH,
+  MAX_TORRENT_FILE_BYTES,
 } from "./download.schema";
 import { downloadsContract } from "./downloads.contract";
 
@@ -69,6 +70,17 @@ describe("downloads contract", () => {
     );
     expect(CreateDownloadBatchSchema.safeParse({ urls: [] }).success).toBe(false);
     expect(CreateDownloadBatchSchema.safeParse({ urls: urls(1), start: true }).success).toBe(false);
+  });
+
+  it("takes a .torrent file of at most 2 MiB and nothing it does not know", () => {
+    const { body, path } = downloadsContract.uploadTorrent;
+    expect(path).toBe("/api/downloads/torrents");
+    const file = (bytes: number) => ({ torrent: Buffer.alloc(bytes).toString("base64") });
+    expect(body.safeParse(file(MAX_TORRENT_FILE_BYTES)).success).toBe(true);
+    expect(body.safeParse(file(MAX_TORRENT_FILE_BYTES + 3)).success).toBe(false);
+    expect(body.safeParse({ ...file(3), destination: "~/x" }).success).toBe(true);
+    for (const bad of [{ torrent: "" }, { torrent: "?" }, { ...file(3), urls: [] }, {}])
+      expect(body.safeParse(bad).success, JSON.stringify(bad)).toBe(false);
   });
 
   it("takes only absolute or home-relative folders", () => {

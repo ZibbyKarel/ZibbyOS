@@ -24,7 +24,7 @@ import { DOWNLOADS_STATE_DIR } from "../src/downloads/downloads.store";
 import { KbMcpAuthService } from "../src/kb/kb-mcp-auth.service";
 import { storedSecretDirs } from "../src/shared/agent-sandbox";
 import { TORRENT_ENGINE } from "../src/downloads/torrent/torrent-engine";
-import { FakeTorrentEngine } from "./fake-torrent";
+import { FakeTorrentEngine, fakeTorrentFile } from "./fake-torrent";
 import { FakeWebshare } from "./fake-webshare";
 import { withOperator } from "./operator-token";
 
@@ -296,7 +296,12 @@ describe("Downloads API (e2e)", () => {
 
     // The self-API knows no download or approval operation.
     const selfApi = app.get(SelfApiExecutor, { strict: false });
-    for (const op of ["downloads.createBatch", "downloads.retryItem", "approvals.approveApproval"])
+    for (const op of [
+      "downloads.createBatch",
+      "downloads.uploadTorrent",
+      "downloads.retryItem",
+      "approvals.approveApproval",
+    ])
       expect((await selfApi.call(op, { params: { id: fromRun.id } })).ok).toBe(false);
     expect(selfApi.list()).not.toContain("downloads.");
 
@@ -525,6 +530,19 @@ describe("Downloads API (e2e)", () => {
       expect((await list()).body.entries).toMatchObject([{ source: "manual" }]);
       await post("/downloads/collector/clear").expect(200);
     });
+  });
+
+  it("takes an uploaded .torrent file from the operator only", async () => {
+    const infoHash = "c".repeat(40);
+    const pack = { name: "Upload", files: [{ path: ["u.bin"], body: Buffer.from("upload") }] };
+    torrent.add(infoHash, pack);
+    const body = { torrent: fakeTorrentFile(infoHash, pack).toString("base64") };
+    await agentPost("/downloads/torrents", body).expect(401);
+    const { body: batch } = await post("/downloads/torrents", body).expect(201);
+    await untilState(batch.id, "done");
+    const rubbish = Buffer.from("l-3:").toString("base64");
+    await post("/downloads/torrents", { torrent: rubbish }).expect(422);
+    await post("/downloads/torrents", { torrent: "not base64" }).expect(400);
   });
 
   it("maps errors to 400 / 404 / 422", async () => {

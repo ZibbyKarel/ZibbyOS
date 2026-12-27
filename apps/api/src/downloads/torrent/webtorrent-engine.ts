@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 
@@ -9,6 +10,7 @@ import {
   type TorrentMeta,
   type TorrentSource,
 } from "./torrent-engine";
+import { readTorrentFile } from "./torrent-file";
 
 // tsc turns a plain import() into require() in CommonJS output; these packages are ESM with top-level await.
 const importEsm = new Function("s", "return import(s)") as (s: string) => Promise<unknown>;
@@ -207,15 +209,22 @@ export class WebTorrentEngine implements TorrentEngine {
     }
   }
 
+  /** The only way to `parse-torrent`: what the swarm, the child, staging or the operator hands in. */
   private async decode(
     torrentFile: Uint8Array,
   ): Promise<{ parsed: ParsedTorrent; meta: TorrentMeta }> {
     const parseTorrent = await load<(bytes: Uint8Array) => Promise<ParsedTorrent>>("parse-torrent");
     try {
-      const parsed = await parseTorrent(torrentFile);
-      // 20 bytes are read as a bare infohash, which carries no info dictionary.
+      // The package loops or exhausts the heap on hostile bytes: it only gets what the guard passed.
+      const guarded = readTorrentFile(torrentFile).torrentFile;
+      const parsed = await parseTorrent(guarded);
       const info = parsed.info;
       if (!info) throw new Error("not a .torrent file");
+      // The package hashes `info` as it writes it again. Unsorted or odd keys give another hash than
+      // the swarm's, and what it read may not be what the guard saw.
+      const infoBytes = guarded.subarray("d4:info".length, -1);
+      if (createHash("sha1").update(infoBytes).digest("hex") !== parsed.infoHash)
+        throw new Error("the info dictionary is not in canonical form");
       const text = (bytes: Uint8Array) => Buffer.from(bytes).toString("utf8");
       const files = info.files
         ? info.files.map((file) => {

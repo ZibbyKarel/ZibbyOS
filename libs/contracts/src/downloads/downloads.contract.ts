@@ -12,6 +12,7 @@ import {
   DownloadProviderInfoSchema,
   DownloadSearchHitSchema,
   ListDownloadBatchesQuerySchema,
+  UploadTorrentSchema,
 } from "./download.schema";
 
 const c = initContract();
@@ -96,6 +97,19 @@ export const downloadsContract = c.router(
         422: ErrorSchema,
       },
       summary: "Add links to the end of the download queue (operator token; no approval)",
+    },
+    uploadTorrent: {
+      method: "POST",
+      path: "/downloads/torrents",
+      body: UploadTorrentSchema,
+      responses: {
+        201: DownloadBatchSchema,
+        401: ErrorSchema,
+        409: ErrorSchema,
+        422: ErrorSchema,
+      },
+      summary:
+        "Add one .torrent file to the end of the download queue (operator token; no approval)",
     },
     cancelBatch: {
       method: "POST",

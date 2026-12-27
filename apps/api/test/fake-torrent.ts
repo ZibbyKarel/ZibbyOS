@@ -37,6 +37,27 @@ async function orAbort<T>(signal: AbortSignal, work: Promise<T>): Promise<T> {
   }
 }
 
+function metaJson(infoHash: string, { name, files }: FakeTorrent): string {
+  return JSON.stringify({
+    infoHash,
+    name,
+    files: files.map(({ path, body, padding = false }) => ({ path, length: body.length, padding })),
+  });
+}
+
+/** A `.torrent` file for an upload: real bencode around what {@link FakeTorrentEngine.parse} reads. */
+export function fakeTorrentFile(
+  infoHash: string,
+  t: FakeTorrent,
+  { announce, isPrivate = false }: { announce?: string; isPrivate?: boolean } = {},
+): Buffer {
+  const text = (value: string) => `${Buffer.byteLength(value)}:${value}`;
+  return Buffer.from(
+    `d${announce ? `8:announce${text(announce)}` : ""}` +
+      `4:infod4:fake${text(metaJson(infoHash, t))}${isPrivate ? "7:privatei1e" : ""}ee`,
+  );
+}
+
 /** A swarm in memory; it writes real files, as the real engine does. */
 export class FakeTorrentEngine implements TorrentEngine {
   /** "metadata <hash>", "download <hash>" */
@@ -58,8 +79,10 @@ export class FakeTorrentEngine implements TorrentEngine {
 
   async parse(torrentFile: Uint8Array): Promise<TorrentMeta> {
     try {
+      const text = Buffer.from(torrentFile).toString("utf8");
+      // The JSON alone, or inside the bencode of `fakeTorrentFile`.
       const { infoHash, name, files } = JSON.parse(
-        Buffer.from(torrentFile).toString("utf8"),
+        text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1),
       ) as Omit<TorrentMeta, "torrentFile">;
       return { infoHash, name, files, torrentFile };
     } catch (error) {
@@ -75,12 +98,7 @@ export class FakeTorrentEngine implements TorrentEngine {
     if (t?.metadata === "invalid") throw new InvalidTorrentError("invalid torrent file");
     // Nobody in the swarm knows the hash.
     if (!t || t.metadata === "never") return orAbort(signal, new Promise<never>(() => {}));
-    const files = t.files.map((f) => ({
-      path: f.path,
-      length: f.body.length,
-      padding: f.padding ?? false,
-    }));
-    return this.parse(Buffer.from(JSON.stringify({ infoHash, name: t.name, files })));
+    return this.parse(Buffer.from(metaJson(infoHash, t)));
   }
 
   async download({ infoHash }: TorrentSource, o: TorrentDownloadOptions): Promise<void> {

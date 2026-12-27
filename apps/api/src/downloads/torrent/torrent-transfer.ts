@@ -148,14 +148,15 @@ async function run(o: TorrentTransferOptions): Promise<{ path: string; size: num
   }
 
   let staging = o.partPath;
+  let allocated = 0;
   if (staging === null || path.dirname(staging) !== o.folder || !(await isStaging(staging))) {
-    staging = await claimStaging(o.folder, name);
+    staging = await stageTorrent({ ...o, name, torrentFile: meta.torrentFile });
     o.onPart(staging);
+  } else {
+    allocated = await inspectStaging(staging);
+    await rm(path.join(staging, META_FILE), { recursive: true, force: true });
+    await writeMeta(staging, meta.torrentFile);
   }
-  const allocated = await inspectStaging(staging);
-  const metaFile = path.join(staging, META_FILE);
-  await rm(metaFile, { recursive: true, force: true });
-  await writeFile(metaFile, meta.torrentFile, { flag: "wx" });
   // The files are sparse: their length says nothing about the space they already take.
   await assertSpace(o, Math.max(0, layout.size - allocated));
 
@@ -187,6 +188,33 @@ async function run(o: TorrentTransferOptions): Promise<{ path: string; size: num
   );
   o.onPart(null);
   return { path: target, size: layout.size };
+}
+
+const writeMeta = (staging: string, torrentFile: Uint8Array) =>
+  writeFile(path.join(staging, META_FILE), torrentFile, { flag: "wx" });
+
+/**
+ * Claims a staging folder and puts the metadata into it, where `savedMeta` finds it: an attempt
+ * then needs no swarm for the metadata. Leaves nothing behind when it fails.
+ */
+export async function stageTorrent(o: {
+  /** Real path of the destination folder. */
+  folder: string;
+  home: string;
+  denied?: readonly string[];
+  /** Final name, already stable ({@link stableFileName}). */
+  name: string;
+  torrentFile: Uint8Array;
+}): Promise<string> {
+  await prepareFolder(o.folder, o.home, o.denied);
+  const staging = await claimStaging(o.folder, o.name);
+  try {
+    await writeMeta(staging, o.torrentFile);
+  } catch (error) {
+    await removePart(staging, { folder: true }).catch(() => undefined);
+    throw error;
+  }
+  return staging;
 }
 
 /** Create a fresh staging folder whose final name is free too. */

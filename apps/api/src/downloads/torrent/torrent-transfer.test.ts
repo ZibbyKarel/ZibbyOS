@@ -25,6 +25,7 @@ import {
   type TorrentTransferOptions,
   savedMeta,
   stableFileName,
+  stageTorrent,
   transferTorrent,
 } from "./torrent-transfer";
 
@@ -379,6 +380,22 @@ describe("transferTorrent", () => {
       await writeFile(path.join(partPath, "meta.torrent"), "damaged");
       expect(await savedMeta(engine, SOURCE, partPath)).toBeNull();
       expect(engine.calls).toEqual([]);
+    });
+
+    it("stageTorrent leaves metadata savedMeta can read, under a free name", async () => {
+      const { o } = await options(PACK);
+      const stage = (into: string) =>
+        stageTorrent({ folder: into, home, name: "Pack", torrentFile: o.meta.torrentFile });
+      expect(await stage(folder)).toBe(at("Pack.torrent.part"));
+      expect(await savedMeta(engine, SOURCE, at("Pack.torrent.part"))).toMatchObject({
+        infoHash: HASH,
+      });
+      expect(await stage(folder)).toBe(at("Pack (1).torrent.part"));
+      await symlink(outside, path.join(home, "linked"));
+      await expect(stage(path.join(home, "linked"))).rejects.toMatchObject({
+        reason: "destination-denied",
+      });
+      expect(await readdir(outside)).toEqual([]);
     });
 
     it("savedMeta reads no link", async () => {

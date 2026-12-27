@@ -19,6 +19,7 @@ In the web: the `downloads` chat card, `/work/downloads` and the approval sheet 
 | Providers       | `apps/api/src/downloads/providers/` (`index.ts` lists the hosters; `downloads.module.ts` adds `torrent`)        |
 | Torrent engine  | `apps/api/src/downloads/torrent/torrent-engine.ts` (interface); its files are listed under Engine               |
 | Torrent files   | `apps/api/src/downloads/torrent/torrent-layout.ts` (paths), `torrent-transfer.ts` (staging, publishing)         |
+| Metadata guard  | `apps/api/src/downloads/torrent/torrent-file.ts`, `bencode.ts`; the upload's link: `uploaded-torrent.ts`        |
 | Trackers        | `apps/api/src/downloads/torrent/trackers.ts`                                                                    |
 | Magnet parsing  | `libs/contracts/src/downloads/magnet.ts`; the desktop keeps a small duplicate in `clipboardWatch.ts`            |
 | Same-link key   | `linkKey` in `apps/api/src/downloads/collector-url.ts` (queue, collector, agent tools)                          |
@@ -45,6 +46,9 @@ In the web: the `downloads` chat card, `/work/downloads` and the approval sheet 
   when none of the links can be downloaded.
   Links that name the same file (`linkKey`) count once. An unsupported `magnet:` link is refused with a fixed message
   that does not repeat the link.
+- `POST /api/downloads/torrents` `{ torrent, destination? }` -> 201 with the batch: the operator's upload of one
+  `.torrent` file (`torrent` = the file as base64, at most 2 MiB decoded). 422 for a file that cannot be downloaded or a
+  refused folder, 409 when the torrent is already in the queue. See "`.torrent` files".
 - `POST /api/downloads/batches/:id/cancel`, and per item
   `POST /api/downloads/batches/:id/items/:itemId/{pause,resume,cancel,retry}`.
 - `GET /api/downloads/control` -> `{ stopped }` (also on a secondary instance, from the file) and
@@ -475,6 +479,18 @@ per download, and the call succeeds only after the process is gone (waited for a
   message, or reports the end before every byte is verified is a `TorrentEngineCrashedError` (see In the queue). The start of its stderr goes to
   the API log, and so does the text of an error it reports: the item gets a fixed message instead.
 
+**The guard in front of the parser.** The API parses torrent metadata itself, and `parse-torrent` never ends (or
+exhausts the heap) on hostile bytes such as `l-3:`, which would take the whole API down. So `WebTorrentEngine.decode()`,
+the only caller of that package, first runs `readTorrentFile` (`torrent/torrent-file.ts`) with a strict bencode reader of
+our own (`torrent/bencode.ts`), and hands on nothing but the `info` dictionary. Refused as `invalid-torrent`: anything
+malformed, a negative or oversized length, an integer beyond the safe range, a duplicate key, more than 500,000 values or
+64 levels, more than 10,000 file entries, a name over 1,024 bytes, a key of `info` that is not printable ASCII or is
+`__proto__`, and an `info` that is not in canonical form (its keys are unsorted: the package would compute another info
+hash than the swarm). Names that are not UTF-8 are accepted; the bad bytes are replaced. The input itself is at most 2 MiB
+from an upload, 16 MB per message from the child and 64 MB from staging. The guard covers every place that parses
+metadata: what the child reports, the start of a download, the saved `meta.torrent` and an upload. What a peer sends is
+still parsed first by WebTorrent inside the child, without the guard; that can end only the child.
+
 The packages are ESM, so `webtorrent-engine.ts` loads them with a real `import()` that `tsc` does not turn into
 `require()`, and only on first use. The API process itself loads only `parse-torrent`. Two overrides make the native
 dependencies load under the desktop's Node 20.19.1, in `pnpm-workspace.yaml` and again in the workspace file
@@ -487,6 +503,23 @@ uTP, UPnP, NAT-PMP, local peer discovery and web seeds are off; the DHT and peer
 seeding: every wire's `unchoke` does nothing, so no peer can request a block, and the client is destroyed once all files
 are complete. The adapter also silences the torrent's `_debug`, which otherwise throws an uncaught error when a
 torrent is aborted during metadata or re-hash; check that before upgrading the library.
+
+### `.torrent` files
+
+`POST /api/downloads/torrents` (`DownloadApprovalService.addTorrent`) turns an uploaded file into a normal magnet item
+that goes straight to the end of the queue, like every operator add, not to the link collector:
+
+- Only the `info` dictionary is kept, byte for byte. Web seeds, the comment and the rest are dropped. The link gets the
+  hash, the name and as many of the file's trackers as fit into 8,192 characters (at most 20); they pass the same checks
+  as those of any magnet.
+- The metadata is put into the staging folder (`meta.torrent`) before the start, so the first attempt needs no swarm for
+  it. When the start fails or the item is cancelled meanwhile, the folder is removed.
+- The limits of "Staging and publishing" are checked at once: a file over one is a 422 and leaves no batch.
+- A torrent with the `private` flag is refused (422): private trackers count upload, and ZIBBY never uploads, so the
+  operator's account there would suffer.
+- A torrent an unfinished item already has is refused (409). A finished one is downloaded again under a numbered name.
+- Agents cannot upload: no agent tool and no self-API route takes a file. A URL that ends in `.torrent` is an ordinary
+  direct link that downloads the file itself.
 
 ### Staging and publishing
 
@@ -555,7 +588,7 @@ a private address or not within 5 s are dropped (`torrent/trackers.ts`). Peers o
 - The engine's process is no sandbox. It runs as the same user, so code execution through a bug in the engine would reach
   the user's files and the network. It is given only the staging folder and the network, and no secret of the API.
 - The approver sees only the name the link claims.
-- No `.torrent` files or URLs, no choice of files.
+- No torrents from the URL of a `.torrent` file, no choice of files.
 - Queue tests use a fake engine; the real one is covered by the smoke script only (see Tests).
 
 ## Accounts
@@ -730,7 +763,8 @@ headers captured from the real sites.
 transport either way.
 
 `apps/api/test/fake-torrent.ts` is a swarm in memory behind `TorrentEngine` (it writes real files); the queue and
-transfer tests use it. `torrent/webtorrent-engine.test.ts` covers only the checks on `.torrent` metadata, and
+transfer tests use it. `torrent/webtorrent-engine.test.ts` covers only the checks on `.torrent` metadata,
+`torrent/torrent-file.test.ts` runs hostile files against the guard with a time and memory bound, and
 `torrent/child-torrent-engine.test.ts` the process around the engine, with fake children. The real engine is driven,
 through its child process, by a smoke script against a staged API build (it calls the engine directly, not the queue or
 `torrent-transfer.ts`):

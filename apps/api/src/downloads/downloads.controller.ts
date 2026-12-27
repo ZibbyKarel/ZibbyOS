@@ -1,6 +1,6 @@
 import { Controller, UseGuards } from "@nestjs/common";
 import { TsRestHandler, tsRestHandler } from "@ts-rest/nest";
-import { downloadsContract } from "@zibby/contracts";
+import { type DownloadBatch, downloadsContract } from "@zibby/contracts";
 import { OperatorTokenGuard } from "../approvals/operator-token.guard";
 import { DownloadError } from "./download-error";
 import {
@@ -20,6 +20,17 @@ async function change<T>(fn: () => Promise<T>) {
     return { status: 200, body: await fn() } as const;
   } catch (error) {
     if (error instanceof DownloadNotFoundError) return reply(404, error);
+    if (error instanceof DownloadConflictError) return reply(409, error);
+    throw error;
+  }
+}
+
+/** 201 + the batch; refused → 422, wrong state → 409. */
+async function add(fn: () => Promise<DownloadBatch>) {
+  try {
+    return { status: 201, body: await fn() } as const;
+  } catch (error) {
+    if (error instanceof DownloadInvalidError) return reply(422, error);
     if (error instanceof DownloadConflictError) return reply(409, error);
     throw error;
   }
@@ -74,15 +85,14 @@ export class DownloadsController {
           throw error;
         }
       },
-      createBatch: async ({ body }) => {
-        try {
-          return { status: 201, body: await approval.add(body) };
-        } catch (error) {
-          if (error instanceof DownloadInvalidError) return reply(422, error);
-          if (error instanceof DownloadConflictError) return reply(409, error);
-          throw error;
-        }
-      },
+      createBatch: ({ body }) => add(() => approval.add(body)),
+      uploadTorrent: ({ body }) =>
+        add(() =>
+          approval.addTorrent({
+            torrent: Buffer.from(body.torrent, "base64"),
+            destination: body.destination,
+          }),
+        ),
       cancelBatch: ({ params }) => change(() => downloads.cancelBatch(params.id)),
       pauseItem: ({ params }) => change(() => downloads.pauseItem(params.id, params.itemId)),
       resumeItem: ({ params }) => change(() => downloads.resumeItem(params.id, params.itemId)),

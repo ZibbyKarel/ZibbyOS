@@ -57,16 +57,21 @@ import {
 } from "./providers/provider";
 import {
   InvalidTorrentError,
+  TORRENT_ENGINE,
+  type TorrentEngine,
   TorrentEngineCrashedError,
   type TorrentMeta,
 } from "./torrent/torrent-engine";
+import { readTorrentFile } from "./torrent/torrent-file";
 import { planLayout } from "./torrent/torrent-layout";
 import {
   TorrentStalledError,
   savedMeta,
   stableFileName,
+  stageTorrent,
   transferTorrent,
 } from "./torrent/torrent-transfer";
+import { magnetOf } from "./torrent/uploaded-torrent";
 import { urlFileName } from "./remote-file";
 import {
   type FreeBytes,
@@ -296,6 +301,8 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     @Optional() private readonly kbs?: KbRegistryService,
     // Optional likewise; the global ActivityLogModule supplies it live (one entry per failed file).
     @Optional() private readonly activity?: ActivityLogService,
+    // Optional likewise: only an uploaded `.torrent` file needs it here (links bring their own).
+    @Optional() @Inject(TORRENT_ENGINE) private readonly torrents?: TorrentEngine,
   ) {}
 
   /** Whether an agent cannot have written the state and approval files (the macOS sandbox). */
@@ -996,6 +1003,59 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
         }
       }
       return this.commit(batch);
+    });
+  }
+
+  /**
+   * Read an uploaded `.torrent` file. Stores nothing. Throws `DownloadInvalidError` for a file that
+   * cannot be downloaded and `DownloadConflictError` when an unfinished item has the same torrent.
+   */
+  async readTorrent(
+    bytes: Uint8Array,
+  ): Promise<{ magnet: string; name: string; torrentFile: Uint8Array }> {
+    this.assertOwner();
+    if (!this.torrents) throw new Error("no torrent engine");
+    try {
+      const { torrentFile, trackers, isPrivate } = readTorrentFile(bytes);
+      // Private trackers count upload. This client never uploads, so they would ban the account.
+      if (isPrivate)
+        throw new DownloadInvalidError("Private torrents are not supported: ZIBBY never uploads");
+      const meta = await this.torrents.parse(torrentFile);
+      const name = stableFileName(planLayout(meta).name);
+      const magnet = magnetOf(meta, trackers);
+      const key = this.linkKey(magnet);
+      if (this.openUrls().some((url) => this.linkKey(url) === key))
+        throw new DownloadConflictError("This torrent is already in the download queue");
+      return { magnet, name, torrentFile };
+    } catch (error) {
+      if (error instanceof InvalidTorrentError || error instanceof DownloadError)
+        throw new DownloadInvalidError(`Torrent not accepted: ${error.message}`);
+      throw error;
+    }
+  }
+
+  /**
+   * Put an uploaded file's metadata into the staging folder of the (one) item it became, before its
+   * start: no attempt then needs the swarm for it.
+   */
+  async seedTorrent(id: string, name: string, torrentFile: Uint8Array): Promise<void> {
+    return this.mutation(async () => {
+      const batch = this.owned(id);
+      const [item] = this.pick(batch, {});
+      const partPath = await stageTorrent({
+        folder: batch.destination,
+        home: this.options.home,
+        denied: await this.deniedRoots(),
+        name,
+        torrentFile,
+      }).catch(rethrowInvalid);
+      // Cancelled meanwhile: the cancel saw no staging folder, so nobody else removes it.
+      if (item?.state !== "proposed" || this.batches.get(id) !== batch) {
+        await removePart(partPath, { folder: true });
+        throw new DownloadConflictError("The download was cancelled");
+      }
+      this.set(item, { partPath });
+      await this.commit(batch);
     });
   }
 
