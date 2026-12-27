@@ -49,7 +49,7 @@ export function composeSeedNotes(departments: readonly Department[]): CreateNote
     body: shelfBody(department),
     type: "fact",
     tags: ["department", department.id, "moc"],
-    // An unmarked index never reaches a work run (`run-wall.ts`).
+    // Marked, so a link in a project note and recall reach it too (`run-wall.ts`).
     frontmatter: {
       department: department.id,
       domain: department.id === PERSONAL_DEPARTMENT ? "personal" : "work",

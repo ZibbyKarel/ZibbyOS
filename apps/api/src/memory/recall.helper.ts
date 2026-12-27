@@ -90,7 +90,11 @@ export async function recallMemory(
   run?: RunScope,
 ): Promise<string> {
   // A digest section is reached from the project note's links (grounding), never by search.
-  const within = run && (await notesForRun(vault, run)).filter((n) => !isDistilled(n));
+  const within =
+    run &&
+    (await notesForRun(vault, { ...run, unmarkedMocs: !run.projectId })).filter(
+      (n) => !isDistilled(n),
+    );
   const hits = await searchWithTermFallback((q) => vault.search(q, within), query);
   if (hits.length === 0) {
     return `V paměti jsem nic k „${query}" nenašel.`;

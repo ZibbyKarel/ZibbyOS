@@ -197,7 +197,7 @@ describe("POST /api/memory/mcp", () => {
     ]);
 
     const shared = note("calendar-moc", "Calendar integration", { domain: "work" });
-    allNotes.mockResolvedValue([shared, note("home-moc", "Home", {})]);
+    allNotes.mockResolvedValue([shared, note("home-moc", "Home", { domain: "personal" })]);
 
     const client = await connectClient();
     const result = await client.callTool({

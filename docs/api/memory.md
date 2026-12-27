@@ -263,29 +263,37 @@ it. The default is no:
 | `domain:` other than `work`                                     | no                                    | no                    | MOCs only    |
 | `review-rules.md` in the vault root                             | yes                                   | yes                   | no           |
 | MOC marked `domain: work`                                       | yes                                   | yes                   | yes          |
-| MOC with no `domain:`                                           | no                                    | no                    | yes          |
+| MOC or shelf with no `domain:`                                  | matched, or linked from another MOC   | yes                   | yes          |
 | North Star with no `project:`                                   | when it sits in the project's folder  | no                    | no           |
 | self-knowledge (`wiki/meta/`, legacy `knowledge/`)              | when the project owns the North Star  | no                    | no           |
 | section of a `distilled-*` note                                 | when its heading names the project id | no                    | no           |
 | review pack, goal plan (`goal-<goalId>-<instance>-plan`)        | no                                    | no                    | no           |
 | anything else (unowned topic page, daily note, Slack digest, …) | no                                    | no                    | no           |
 
-- **Tag shared work.** A shelf or MOC without `domain: work` in its frontmatter does not reach
-  work runs. New vaults get the mark from the seed; in an older vault the operator adds it.
+- A shelf or MOC without `domain:` counts as work where it always did (`unmarkedMocs`): matched by
+  term, loaded as the department shelf, linked from one of those, or recalled by a run without a
+  project. A link in the project note and a project run's recall need `domain: work` on it. New
+  vaults get the mark from the seed.
 - A MOC is an id ending in `-index` or `-moc` (or `INDEX`) **outside** `wiki/topics/` and `raw/`: a
   model names the pages in `wiki/topics/`. `updateIndex` creates a missing MOC there too, so such
-  a MOC has to be moved (for example to `wiki/meta/`) and marked, or owned by the project.
+  a MOC has to be moved (for example to `wiki/meta/`) or owned by the project.
 - An id held by more than one file is left out, except the fixed notes, which are known by their
   file or owner.
 - A run is personal when its department is the Personal Office (`per`) and it names no project
   (`runDomainOf`). A run with a project is always project work.
-- Outside this rule: the knowledge base list (read from the `knowledge-bases` note by its id,
-  filtered by each row's `domain`, where a missing one means work; names and descriptions stand bare), the team knowledge base (the project's own team) and the
-  Git host note.
+- Outside this rule: the knowledge base list (see below), the team knowledge base (the project's
+  own team) and the Git host note.
 
-Known limits: a symlinked `.md` file is read even when it points outside the vault. A
-re-registered project name or path can resolve a run to a different project. A page the project
-owns is trusted to be about it: the nightly ingest may merge other raw notes into it.
+Not covered:
+
+- Unmarked MOCs and shelves are treated as work. Mark personal ones `domain: personal`.
+- The nightly ingest can merge personal raw notes into a topic page a project owns.
+- A lesson line the operator merges into prose or a table grounds bare.
+- The knowledge base list reads the `knowledge-bases` note by its id, treats a missing domain as
+  work and shows names and descriptions bare.
+- Recall does not know a personal run's domain: such a run recalls like a run without a project.
+- A symlinked `.md` file is read even when it points outside the vault.
+- A re-registered project name or path can resolve a run to a different project.
 
 ## RunRecorderModule
 

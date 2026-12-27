@@ -26,6 +26,12 @@ export interface RunScope {
   projectId?: string;
   /** Absent means work. */
   domain?: NoteDomain;
+  /**
+   * Take an index or shelf with no `domain:` for shared work. Only for the paths that did so
+   * before this wall: term-matched indexes, the department shelf, links between those, and
+   * recall without a project. Every other path needs the mark.
+   */
+  unmarkedMocs?: boolean;
 }
 
 /** {@link RunScope} plus what the vault itself says about the project. */
@@ -72,7 +78,7 @@ export function isDistilled(note: Pick<Note, "id" | "path">): boolean {
   return note.id.startsWith(DISTILLED_PREFIX) && /^(raw\/runs|knowledge)\//.test(posix(note.path));
 }
 
-/** Explicitly `domain: work`: shared work. {@link domainOf} reads a missing mark the same way. */
+/** Explicitly `domain: work`. {@link domainOf} reads a missing mark the same way. */
 function markedWork(frontmatter: Record<string, unknown>): boolean {
   const { domain } = frontmatter;
   return typeof domain === "string" && domain.trim().toLowerCase() === "work";
@@ -111,6 +117,8 @@ export function mayReachRun(note: Checked, run: RunFacts, heading?: string): boo
   if (project !== undefined && project !== null && typeof project !== "string") return false;
   const owner = ownerProjectOf(frontmatter);
   const personal = domainOf(frontmatter) === "personal";
+  // Asked only once the note is known to be neither owned nor personal.
+  const sharedMoc = isMoc(note) && (run.unmarkedMocs === true || markedWork(frontmatter));
 
   if (run.projectId) {
     if (personal || (owner && owner !== run.projectId)) return false;
@@ -118,13 +126,13 @@ export function mayReachRun(note: Checked, run: RunFacts, heading?: string): boo
     if (owner) return true;
     if (note.id === NORTH_STAR_ID) return ownsNorthStar(note, run.projectId, run.projectTitle);
     if (SELF_KNOWLEDGE_FILES.some((f) => isFile(note, f))) return run.ownsNorthStar === true;
-    return isFile(note, GLOBAL_RULES_FILE) || (isMoc(note) && markedWork(frontmatter));
+    return isFile(note, GLOBAL_RULES_FILE) || sharedMoc;
   }
   if (owner) return false;
   // Nothing personal is hidden from a personal run, but it still gets index notes only.
   if (run.domain === "personal") return isMoc(note);
   if (personal) return false;
-  return isFile(note, GLOBAL_RULES_FILE) || (isMoc(note) && markedWork(frontmatter));
+  return isFile(note, GLOBAL_RULES_FILE) || sharedMoc;
 }
 
 /** A note known by its place or its owner, so another file with the same id cannot replace it. */

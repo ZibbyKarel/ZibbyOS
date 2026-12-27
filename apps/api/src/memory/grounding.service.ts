@@ -191,10 +191,14 @@ export class GroundingService {
       const seen = new Set<string>();
       // The only way to a note's text in this method. (The knowledge base list below reads its
       // own registry note.)
-      const notes = await notesForRun(this.vault, {
-        projectId: input.projectId,
-        domain: input.domain,
-      }).catch((): Note[] => []);
+      const scope = { projectId: input.projectId, domain: input.domain };
+      const notes = await notesForRun(this.vault, { ...scope, unmarkedMocs: true }).catch(
+        (): Note[] => [],
+      );
+      // What a link in the project note may reach: there an index needs its `domain: work`.
+      const marked = new Set(
+        (await notesForRun(this.vault, scope).catch((): Note[] => [])).map((n) => n.path),
+      );
       const byId = (id: string): Note | undefined => notes.find((n) => n.id === id);
       const byFile = (file: string): Note | undefined => notes.find((n) => isFile(n, file));
 
@@ -279,7 +283,9 @@ export class GroundingService {
       }
       // F4b: 1-hop wikilink expansion over the notes just grounded and the project
       // note (index-first — no vectors). Imports and digests under raw/ stay out.
-      const linkable = notes.filter((n) => n.tier !== "daily" && !/^_?raw[\\/]/.test(n.path));
+      const linkable = notes
+        .filter((n) => n.tier !== "daily" && !/^_?raw[\\/]/.test(n.path))
+        .filter((n) => marked.has(n.path) || mocs.some((m) => m.links.includes(n.id)));
       const linkedFrom = projectNote ? [...mocs, projectNote] : mocs;
       for (const id of selectLinkedNotes(terms, linkedFrom, linkable.map(entry), seen)) {
         addMatch(byId(id));
