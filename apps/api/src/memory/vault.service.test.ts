@@ -2,6 +2,7 @@ import { promises as fs } from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { lessonLines } from "./project-lessons";
 import {
   DuplicateNoteError,
   InvalidNoteIdError,
@@ -128,6 +129,16 @@ describe("VaultService write paths", () => {
       expect(raw).toContain(line("second"));
       expect(raw).toContain("[[distilled-2026-12-27]]");
       expect((await vault.note("acme")).body).toContain("second");
+    });
+
+    it("a crafted lesson forges no link and survives the next distiller link", async () => {
+      const [crafted] = lessonLines("**Decided:**\n- see [![victim| now", "r1", "2026-12-27");
+      await vault.appendLessons("acme", [crafted ?? ""]);
+      await vault.updateIndex("acme", "distilled-2026-12-26");
+      await vault.updateIndex("acme", "victim");
+      const note = await vault.note("acme");
+      expect([...note.links].sort()).toEqual(["distilled-2026-12-26", "victim"]);
+      expect(note.body).toContain(crafted);
     });
 
     it("loses nothing when two runs finish together", async () => {

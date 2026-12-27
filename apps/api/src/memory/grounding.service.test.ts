@@ -1172,6 +1172,28 @@ describe("GroundingService — the global brief and the North Star", () => {
     expect(order).toEqual([...order].sort((a, b) => a - b));
   });
 
+  it.each([
+    ["by id", "ZibbyOS", "Zibby"],
+    ["by the project note's title", "zibby-os", "ZibbyOS"],
+  ])("finds the North Star in its project folder %s", async (_name, id, title) => {
+    const made = await makeVault(async (vault) => {
+      const file = async (rel: string, raw: string) => {
+        await fs.mkdir(path.dirname(path.join(vault.root, rel)), { recursive: true });
+        await fs.writeFile(path.join(vault.root, rel), raw);
+      };
+      await file("projects/ZibbyOS/NORTH-STAR.md", "# North Star\n\nSTAR-IN-FOLDER");
+      await file(
+        `projects/${id}/${id}.md`,
+        `---\ntitle: ${title}\ntype: project\nid: ${id}\n---\nbody`,
+      );
+    });
+    dir = made.dir;
+    const own = await made.grounding.compose({ task: "x", projectId: id });
+    expect(own).toContain("STAR-IN-FOLDER");
+    const other = await made.grounding.compose({ task: "x", projectId: "acme" });
+    expect(other).not.toContain("STAR-IN-FOLDER");
+  });
+
   it("gives an empty vault the brief alone, and an unexpected error nothing", async () => {
     const made = await makeVault(async () => undefined);
     dir = made.dir;

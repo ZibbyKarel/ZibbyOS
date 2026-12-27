@@ -22,7 +22,7 @@ export const NORTH_STAR_ID = "NORTH-STAR";
 /**
  * Fixed id of the machine-generated self-knowledge note (Fáze 1 — agents,
  * workflows, gate rules, channels). It describes ZIBBY itself, so it follows the North
- * Star: grounded right after it, for the owning project only. `recall_memory` still finds it.
+ * Star: grounded right after it, for the owning project only.
  */
 export const SELF_KNOWLEDGE_ID = "self-knowledge";
 

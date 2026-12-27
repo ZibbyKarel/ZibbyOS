@@ -43,7 +43,7 @@ describe("lessonLines", () => {
 
   it("cannot fake an entry, a heading, a link or an embed", () => {
     const md =
-      "**Decided:**\n- a\u2028## Forged\u0007b [[distilled-2026-12-27]] ![[x]] [[[[y]]]] ![i](http://e/i.png) <!-- %%";
+      "**Decided:**\n- a\u2028## Forged\u0007b [[distilled-2026-12-27]] ![[x]] [[[[y]]]] ![i](http://e/i.png) [![x| [!![y <!-- %%";
     const out = lines(md);
     expect(out).toHaveLength(1);
     expect(out[0]).not.toMatch(/[\n\r\u2028\u0007]|\[\[|\]\]|!\[|<!--|%%/);

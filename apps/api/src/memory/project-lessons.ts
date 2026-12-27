@@ -35,17 +35,20 @@ export function handoffBullets(summary: string, label: string): string[] {
  * no wikilink or embed (grounding follows the note's links), no comment or HTML opener.
  */
 function clean(text: string): string {
-  return text
-    .replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, " ")
-    .replace(/\[{2,}/g, "[")
-    .replace(/\]{2,}/g, "]")
-    .replace(/!+\[/g, "[")
-    .replace(/<(?=[!/a-z])/gi, "‹")
-    .replace(/%{2,}/g, "%")
-    .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, TEXT_MAX)
-    .trim();
+  return (
+    text
+      .replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, " ")
+      // The `!` goes first: dropping it can put two brackets next to each other.
+      .replace(/!+\[/g, "[")
+      .replace(/\[{2,}/g, "[")
+      .replace(/\]{2,}/g, "]")
+      .replace(/<(?=[!/a-z])/gi, "‹")
+      .replace(/%{2,}/g, "%")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, TEXT_MAX)
+      .trim()
+  );
 }
 
 /** Entry lines for one run: Decided then Learned, cleaned, at most 5. */
