@@ -231,13 +231,20 @@ none of its members reaches back through a fourth file. See
 ## Vault mirror (`ProjectVaultService`)
 
 Fire-and-forget: every `create`/`update` writes (and every `delete` removes) a
-Markdown note at `vault/projects/<id>.md`, frontmatter-tagged `project: <id>`
-so grounding's ownership filter scopes it correctly. Renders the project's own
-**raw** `identity.people` — deliberately **not** the
-company-merged effective roster (documented as a Phase 70 DEFERRED decision:
-this is a synchronous side effect of a plain mutation, and threading an async
-company lookup through it for advisory grounding text isn't worth it yet).
-Failures are swallowed — the registry write always wins.
+Markdown note at `vault/projects/<id>/<id>.md` (a legacy flat `projects/<id>.md` is moved
+there), frontmatter-tagged `project: <id>` so grounding's ownership filter scopes it
+correctly. An update rewrites only what the mirror generates: the frontmatter keys
+`title`, `type`, `id`, `project`, `path`, `desc`, `category`, the `# <name>` title, the
+`desc` quote and the `## Team` table at the top. Everything else (extra frontmatter keys,
+operator text, distiller links, the [decisions and lessons](./memory.md#decisions-and-lessons)
+section) is kept, also inside the generated part: a heading that is not the old title stays, and
+so do Team rows that come from neither the old nor the new profile (they follow the generated
+rows). A changed row counts as the operator's, so it stays next to the generated one. A note
+with CRLF line ends keeps them. Deleting the project deletes the note, lessons included. A note whose frontmatter does not parse is left untouched. It renders the
+project's own **raw** `identity.people`, deliberately **not** the company-merged effective
+roster (documented as a Phase 70 DEFERRED decision: this is a synchronous side effect of a
+plain mutation, and threading an async company lookup through it for advisory grounding
+text isn't worth it yet). Failures are swallowed: the registry write always wins.
 
 ## Secrets (`ProjectSecretsStore`)
 
@@ -351,7 +358,7 @@ without pulling in the whole projects module.
 - `path` is now **optional** (Phase 98) — don't assume every project has a
   host-resolvable directory without going through `ProjectLocalService`.
 - The vault mirror renders **raw**, not effective, project data — don't treat
-  `vault/projects/<id>.md` as authoritative for a company-linked project's
+  `vault/projects/<id>/<id>.md` as authoritative for a company-linked project's
   actual people/budget.
 - `deleteProject` never cascades to linked companies or to `companyId`
   references on other entities — same "allow delete, no cascade, dangling ref

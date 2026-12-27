@@ -34,6 +34,12 @@ describe("AddLinksDialog", () => {
     expect(screen.getByTestId(Id.Submit)).toBeDisabled();
   });
 
+  it("refuses a plain http link", async () => {
+    await paste("http://webshare.cz/file/a");
+    expect(screen.getByTestId(Id.Problem)).toBeInTheDocument();
+    expect(screen.getByTestId(Id.Submit)).toBeDisabled();
+  });
+
   it("refuses another scheme", async () => {
     await paste("ftp://x");
     expect(screen.getByTestId(Id.Problem)).toHaveTextContent("https://");

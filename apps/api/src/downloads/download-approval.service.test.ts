@@ -4,6 +4,7 @@ import path from "node:path";
 import type { Approval, AutomationKey, DownloadBatch, DownloadSelection } from "@zibby/contracts";
 import { AUTOMATION_KEYS, DOWNLOAD_APPROVAL_TTL_MS } from "@zibby/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { SHA256SUMS_URL, directSite } from "../../test/fake-direct";
 import { FakeTorrentEngine } from "../../test/fake-torrent";
 import { FakeWebshare } from "../../test/fake-webshare";
 import type { ActivityLogService } from "../activity/activity-log.service";
@@ -20,8 +21,14 @@ import { DownloadApprovalService } from "./download-approval.service";
 import { DownloadEventsService } from "./download-events.service";
 import { DownloadHttp } from "./download-http";
 import { DownloadInvalidError } from "./downloads.errors";
-import { DEFAULT_DOWNLOADS_OPTIONS, DownloadsService } from "./downloads.service";
+import {
+  DEFAULT_DOWNLOADS_OPTIONS,
+  type DownloadsOptions,
+  DownloadsService,
+} from "./downloads.service";
 import { DownloadsStore } from "./downloads.store";
+import { DirectProvider } from "./providers/direct.provider";
+import type { DownloadProvider } from "./providers/provider";
 import { TorrentProvider } from "./providers/torrent.provider";
 import { WebshareProvider } from "./providers/webshare.provider";
 
@@ -47,7 +54,7 @@ describe("download-batch approval", () => {
     await rm(root, { recursive: true, force: true });
   });
 
-  async function boot() {
+  async function boot(extra: DownloadProvider[] = [], options: Partial<DownloadsOptions> = {}) {
     const http = new DownloadHttp(fake.transport);
     const events = new DownloadEventsService();
     const approvals = new ApprovalsService(
@@ -58,8 +65,14 @@ describe("download-batch approval", () => {
       fakeSystemConfigStore({ maxConcurrentDownloads: 3 }),
       events,
       http,
-      [new WebshareProvider(http), new TorrentProvider(new FakeTorrentEngine())],
-      { ...DEFAULT_DOWNLOADS_OPTIONS, home, freeBytes: async () => 1e12 },
+      [new WebshareProvider(http), new TorrentProvider(new FakeTorrentEngine()), ...extra],
+      {
+        ...DEFAULT_DOWNLOADS_OPTIONS,
+        home,
+        freeBytes: async () => 1e12,
+        sandboxed: () => true,
+        ...options,
+      },
       approvals,
       undefined,
       undefined,
@@ -129,6 +142,15 @@ describe("download-batch approval", () => {
       expect(detail).toContain(
         "\nBig Film · unknown size · Torrent · name unverified, hash aaaaaaaa",
       );
+    });
+
+    it("names the host of a direct link in the record", async () => {
+      const { approvals, runner } = await boot([
+        new DirectProvider(new DownloadHttp(directSite().transport)),
+      ]);
+      const batch = await runner.add({ urls: [SHA256SUMS_URL] });
+      const { detail } = await approvals.get(batch.approvalId ?? "");
+      expect(detail).toContain("From cdimage.debian.org:\nSHA256SUMS · 302 B · HTTPS");
     });
 
     it("an operator-added batch survives a restart", async () => {
@@ -445,6 +467,34 @@ describe("download-batch approval", () => {
     await second.stop();
     await boot();
     expect(gets()).toBe(1);
+  });
+
+  it("without the agent sandbox an approval file approves nothing after a restart", async () => {
+    const off = { sandboxed: () => false };
+    const first = await boot([], off);
+    const batch = await first.downloads.propose({ urls: [fake.add("a")] });
+    await first.stop();
+    const file = path.join(root, "approvals", `${batch.approvalId}.json`);
+    const approval = JSON.parse(await readFile(file, "utf8")) as Approval;
+    await writeFile(
+      file,
+      JSON.stringify({ ...approval, status: "approved", decidedAt: new Date().toISOString() }),
+    );
+    const second = await boot([], off);
+    await untilStates(second.downloads, batch.id, ["cancelled"]);
+    expect(await states(second.downloads, batch.id)).toEqual([["cancelled", "start-failed"]]);
+    expect(gets()).toBe(0);
+  });
+
+  it("without the agent sandbox a running batch comes back paused, not cancelled", async () => {
+    const off = { sandboxed: () => false };
+    const first = await boot([], off);
+    const batch = await first.downloads.propose({ urls: [fake.add("a", { transfer: "hold" })] });
+    await first.approve(batch);
+    await untilStates(first.downloads, batch.id, ["downloading"]);
+    await first.stop();
+    const second = await boot([], off);
+    expect((await states(second.downloads, batch.id)).map(([s]) => s)).toEqual(["paused"]);
   });
 
   it("an approved approval the batch did not park starts nothing, also one forged next to a legit proposal", async () => {

@@ -134,6 +134,15 @@ describe("handoff block", () => {
   });
 });
 
+describe("handoff lessons label", () => {
+  it("asks for **Learned:** but does not require it", async () => {
+    expect(await runSummaryInstruction(undefined, "/r/x.md")).toContain("**Learned:**");
+    expect(missingHandoffLabels(HANDOFF_LABELS.map((l) => `**${l}:** none`).join("\n"))).toEqual(
+      [],
+    );
+  });
+});
+
 describe("long prose (Task 3 review)", () => {
   it("is cut in the middle, keeping the first line and the handoff", () => {
     const md = buildRunSummary(facts(), `FIRST LINE\n${"p".repeat(9000)}\n**How verified:** tests`);

@@ -18,6 +18,20 @@ describe("ProviderIcon", () => {
     );
   });
 
+  it.each(["sdilej", "prehrajto", "hellspy"])("serves %s from its own bundled file", (id) => {
+    render(<ProviderIcon providerId={id} />);
+    expect(screen.getByRole("presentation", { hidden: true })).toHaveAttribute(
+      "src",
+      `/providers/${id}.png`,
+    );
+  });
+
+  it("shows a direct link as the neutral glyph", () => {
+    const { container } = render(<ProviderIcon providerId="direct" />);
+    expect(container.querySelector("img")).toBeNull();
+    expect(container.querySelector("svg")).not.toBeNull();
+  });
+
   it("falls back to a neutral glyph for a provider without an icon, requesting nothing", () => {
     const { container } = render(<ProviderIcon providerId="newhost" />);
     expect(screen.getByTestId(Id.Root)).toBeInTheDocument();

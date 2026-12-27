@@ -145,6 +145,28 @@ describe("extractSupportedLinks: magnet links", () => {
     ]);
   });
 
+  it("repairs raw spaces in a magnet that is the whole text", () => {
+    const raw = `magnet:?${BTIH}&dn=Big Film 2020&tr=udp%3A%2F%2Ft.example%3A1337`;
+    expect(magnets(` ${raw}\n`)).toEqual([
+      `magnet:?${BTIH}&dn=Big%20Film%202020&tr=udp%3A%2F%2Ft.example%3A1337`,
+    ]);
+  });
+
+  it("sends nothing that follows a magnet as prose", () => {
+    for (const tail of [" my password is hunter2", " note a&user=bob"])
+      expect(magnets(`${MAGNET}${tail}`), tail).toEqual([MAGNET]);
+    const https = WS("a");
+    for (const text of [`${MAGNET} ${https}`, `${https} ${MAGNET}`])
+      expect(extractSupportedLinks(text, HOSTS, ["magnet"]).sort(), text).toEqual(
+        [MAGNET, https].sort(),
+      );
+    const other = `magnet:?xt=urn:btih:${BASE32}&dn=b`;
+    expect(magnets(`${MAGNET} ${other}`)).toEqual([MAGNET, other]);
+    expect(magnets(`magnet:?${BTIH}&dn=Big Film&tr=x\nsecond line`)).toEqual([
+      `magnet:?${BTIH}&dn=Big`,
+    ]);
+  });
+
   it("drops magnets when no provider takes them", () => {
     expect(extractSupportedLinks(MAGNET, [], [])).toEqual([]);
     expect(extractSupportedLinks(MAGNET, HOSTS)).toEqual([]);

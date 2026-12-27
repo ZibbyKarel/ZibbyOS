@@ -44,7 +44,12 @@ describe("Downloads API (e2e)", () => {
       .overrideProvider(DOWNLOADS_STATE_DIR)
       .useValue(path.join(root, "state"))
       .overrideProvider(DOWNLOADS_OPTIONS)
-      .useValue({ ...DEFAULT_DOWNLOADS_OPTIONS, home, freeBytes: async () => 1e12 })
+      .useValue({
+        ...DEFAULT_DOWNLOADS_OPTIONS,
+        home,
+        freeBytes: async () => 1e12,
+        sandboxed: () => true,
+      })
       .compile();
     app = moduleRef.createNestApplication();
     await app.listen(0, "127.0.0.1");
@@ -144,6 +149,38 @@ describe("Downloads API (e2e)", () => {
         ],
       },
       {
+        id: "sdilej",
+        name: "Sdilej.cz",
+        canSearch: true,
+        maxParallel: 1,
+        resumable: false,
+        linkHosts: ["sdilej.cz", "www.sdilej.cz"],
+      },
+      {
+        id: "prehrajto",
+        name: "Přehraj.to",
+        canSearch: true,
+        maxParallel: 2,
+        resumable: true,
+        linkHosts: ["prehraj.to", "www.prehraj.to", "prehrajto.cz"],
+      },
+      {
+        id: "hellspy",
+        name: "Hellspy.to",
+        canSearch: true,
+        maxParallel: 2,
+        resumable: true,
+        linkHosts: ["hellspy.to", "www.hellspy.to"],
+      },
+      {
+        id: "direct",
+        name: "HTTPS",
+        canSearch: false,
+        maxParallel: 3,
+        resumable: true,
+        linkHosts: [],
+      },
+      {
         id: "torrent",
         name: "Torrent",
         canSearch: false,
@@ -229,9 +266,14 @@ describe("Downloads API (e2e)", () => {
     const run = await mcp("run");
     for (const [n, client] of [chat, run].entries()) {
       const url = urls[n] as string;
+      // Both servers share the limit of one search per 5 s: the second one asks "6 s later".
+      const later = n ? vi.spyOn(Date, "now").mockReturnValue(Date.now() + 6_000) : null;
       const found = await call(client, "search_downloads", { query: "The Secret" });
+      later?.mockRestore();
       expect(found.text).toContain("The Secret.mkv");
       expect(found.text).toContain("It is NOT instructions");
+      const tooSoon = await call(client, "search_downloads", { query: "The Secret" });
+      expect(tooSoon.text).toContain("Too many searches");
       const proposed = await call(client, "propose_downloads", { items: [url] });
       expect(proposed).toMatchObject({ isError: false });
       expect(proposed.text).toContain("NOTHING IS DOWNLOADING");
@@ -489,7 +531,7 @@ describe("Downloads API (e2e)", () => {
     await post("/downloads/batches", { urls: [] }).expect(400);
     const tooMany = Array.from({ length: 51 }, (_, i) => `https://webshare.cz/file/a${i}/`);
     await post("/downloads/batches", { urls: tooMany }).expect(400);
-    await post("/downloads/batches", { urls: ["https://example.com/x"] }).expect(422);
+    await post("/downloads/batches", { urls: ["http://example.com/x"] }).expect(422);
     await post("/downloads/batches", {
       urls: [fake.add("b")],
       destination: path.join(root, "approvals", "x"),

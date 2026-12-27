@@ -47,4 +47,116 @@ describe("ProjectVaultService (folder layout)", () => {
     await expect(vault.note("TODO")).rejects.toThrow();
     await expect(vault.note("index")).rejects.toThrow();
   });
+
+  describe("keeps what it did not generate", () => {
+    const note = () => path.join(dir, "projects", "acme", "acme.md");
+    const read = () => fs.readFile(note(), "utf8");
+    const before = {
+      id: "acme",
+      name: "Acme",
+      desc: "Old\nsecond line\n\nthird",
+      identity: { people: [{ name: "Ann", role: "PM", vip: true }] },
+    } as Project;
+    const after = {
+      id: "acme",
+      name: "Acme 2",
+      desc: "New desc",
+      identity: { people: [{ name: "Bob", role: "Dev", vip: false }] },
+    } as Project;
+    const tail =
+      "## Decisions and lessons (ZIBBY)\n\n- 2026-12-27 · r1 · keep\n- [[distilled-2026-12-27]]\n\n## Audity\n\noperator text\n";
+
+    async function annotate(): Promise<void> {
+      const raw = (await read()).replace("---\n", "---\nowner: karel\n");
+      await fs.writeFile(note(), `${raw}\n${tail}`);
+    }
+
+    it("replaces the generated parts and keeps the rest", async () => {
+      await svc.write(before);
+      await annotate();
+      await svc.write(after, before);
+      const raw = await read();
+      expect(raw).toContain("# Acme 2\n\n> New desc\n");
+      expect(raw).toContain("| Bob | Dev |");
+      expect(raw).toContain("owner: karel");
+      expect(raw.endsWith(`\n\n${tail}`)).toBe(true);
+      expect(raw).not.toMatch(/Old|second line|third|\| Ann |# Acme\n/);
+      expect(raw.match(/## Team/g)).toHaveLength(1);
+    });
+
+    it("drops the generated team and desc when the project no longer has them", async () => {
+      await svc.write(before);
+      await annotate();
+      await svc.write(project, before);
+      const raw = await read();
+      expect(raw).not.toMatch(/## Team|\| Ann |second line|^desc:/m);
+      expect(raw.endsWith(`# Acme\n\n${tail}`)).toBe(true);
+    });
+
+    it("does not grow on repeated updates with a multi-line desc", async () => {
+      await svc.write(before);
+      await annotate();
+      await svc.write(before);
+      const once = await read();
+      for (let i = 0; i < 10; i++) await svc.write(before);
+      expect(await read()).toBe(once);
+    });
+
+    it("keeps an operator heading that stands where the generated title was", async () => {
+      await svc.write(before);
+      await fs.writeFile(note(), (await read()).replace("# Acme\n", "# Audit log\n"));
+      await svc.write(after, before);
+      const raw = await read();
+      expect(raw).toContain("# Acme 2\n");
+      expect(raw).toContain("# Audit log\n");
+    });
+
+    it("keeps a row the operator added to the Team table, once, on every update", async () => {
+      await svc.write(before);
+      // Obsidian pads the table; the operator adds a row and changes nothing else.
+      const padded = (await read())
+        .replace("| Name | Role | VIP |", "| Name | Role   | VIP |")
+        .replace("| Ann | PM | ✓ |", "| Ann  | PM     | ✓   |\n| Eve  | Client |     |");
+      await fs.writeFile(note(), padded);
+      await svc.write(after, before);
+      await svc.write(after, after);
+      const raw = await read();
+      expect(raw).toContain("| Bob | Dev |  |\n| Eve  | Client |     |\n");
+      expect(raw).not.toContain("Ann");
+      expect(raw.match(/Eve/g)).toHaveLength(1);
+      expect(raw.match(/## Team/g)).toHaveLength(1);
+      await svc.write(project, after);
+      expect(await read()).toContain("| Eve  | Client |");
+    });
+
+    it("keeps a plain date and CRLF line ends", async () => {
+      await svc.write(before);
+      const crlf = `${await read()}\nmine\n`
+        .replace("---\n", "---\ncreated: 2026-12-01\n")
+        .replace(/\n/g, "\r\n");
+      await fs.writeFile(note(), crlf);
+      await svc.write(after, before);
+      const raw = await read();
+      expect(raw).toContain("created: 2026-12-01\r\n");
+      expect(raw).toContain("mine\r\n");
+      expect(raw).not.toMatch(/(?<!\r)\n/);
+    });
+
+    it("leaves a note that does not parse as it is", async () => {
+      await fs.mkdir(path.dirname(note()), { recursive: true });
+      const broken = "---\ntitle: [unclosed\n---\nmine\n";
+      await fs.writeFile(note(), broken);
+      await svc.write(after);
+      await svc.write(after);
+      expect(await read()).toBe(broken);
+    });
+
+    it("carries a legacy flat note's text into the folder note", async () => {
+      await fs.mkdir(path.join(dir, "projects"), { recursive: true });
+      await fs.writeFile(path.join(dir, "projects", "acme.md"), "# Acme\n\nmine\n");
+      await svc.write(after);
+      expect(await read()).toContain("mine");
+      await expect(fs.stat(path.join(dir, "projects", "acme.md"))).rejects.toThrow();
+    });
+  });
 });

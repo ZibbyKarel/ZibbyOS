@@ -176,7 +176,8 @@ describe("Agent runs API (e2e)", () => {
         promptText = argv[inlineIdx + 1] ?? "";
       }
       expect(promptText).toContain("## Grounding (mozek)");
-      expect(promptText).toContain("North Star");
+      // The run is not in the North Star's project: it gets the global brief.
+      expect(promptText).toContain("You run inside ZIBBY");
     } finally {
       delete process.env.FAKE_CLAUDE_DUMP_ARGS_FILE;
     }

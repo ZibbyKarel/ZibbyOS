@@ -3,6 +3,9 @@
  * runs `webtorrent-engine.ts` in a child process.
  */
 
+/** How often the engine's child says it is alive; here, so that the child loads no Nest code. */
+export const HEARTBEAT_MS = 10_000;
+
 export interface TorrentSource {
   infoHash: string; // lowercase hex
   trackers: readonly string[];

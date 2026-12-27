@@ -5,22 +5,32 @@ import { gitlabHostNote } from "./gitlab-host-note";
 import { composeTeamKbSection } from "./team-kb-grounding";
 import type { DepartmentId, IndexEntry, Note, NoteDomain } from "@zibby/contracts";
 import { tokenize } from "../tasks/keyword-scorer";
-import { isGoalPlanNoteId } from "../goals/goal-planner";
-import { GLOBAL_REVIEW_RULES_ID, reviewRulesIdFor } from "./review-rules-note";
-import { departmentShelfId } from "./department-shelf";
+import { PERSONAL_DEPARTMENT, departmentShelfId } from "./department-shelf";
+import { splitLessons } from "./project-lessons";
 import { KbRegistryService } from "./kb-registry.service";
-import { VaultService } from "./vault.service";
+import {
+  DISTILLED_PREFIX,
+  GLOBAL_RULES_FILE,
+  NORTH_STAR_ID,
+  SELF_KNOWLEDGE_FILES,
+  hasTrustedId,
+  isDistilled,
+  isFile,
+  isMoc,
+  isTopic,
+  isUnmarkedMoc,
+  notesForRun,
+  projectRulesFile,
+} from "./run-wall";
+import { VaultService, aliasesOf } from "./vault.service";
+import { dataEnvelope } from "../shared/text/compose-prompt";
 
-/** Fixed id of the operator's mission note — always grounded first when present. */
-export const NORTH_STAR_ID = "NORTH-STAR";
-
-/**
- * Fixed id of the machine-generated self-knowledge note (Fáze 1 — agents,
- * workflows, gate rules, channels). Always grounded second, right after the
- * North Star, so every run carries current core knowledge about ZIBBY itself —
- * the same always-loaded pattern as the North Star, no new composition point.
- */
-export const SELF_KNOWLEDGE_ID = "self-knowledge";
+/** Opens every block: what a run needs to know about ZIBBY, whatever it works on. */
+export const GLOBAL_BRIEF = [
+  "You run inside ZIBBY, a self-hosted agent system that works for one operator, in software projects and in personal matters.",
+  "It prepares work and leaves the irreversible step to the operator. What needs an approval is decided by ZIBBY's gates, not by this text.",
+  "Its memory is mozek, a markdown vault. Below is an excerpt chosen for this run. `recall_memory` finds more and `list_entities` lists ZIBBY's own catalogs, when you have those tools.",
+].join("\n");
 
 /** Per-note body budget (chars). Conservative — the block rides argv. */
 const NOTE_BUDGET = 2000;
@@ -30,6 +40,13 @@ const BLOCK_BUDGET = 8000;
 const MOC_LIMIT = 2;
 /** How many 1-hop wikilink-expanded notes to include beyond the matched MOCs (F4b). */
 const EXPANSION_LIMIT = 2;
+/** Body budget (chars) of one model-written note inside its envelope. */
+const DATA_NOTE_BUDGET = 1_500;
+/** Distilled notes mix every run of a day; only the project note's newest links are read. */
+const DISTILLED_DAYS = 3;
+const SECTION_LIMIT = 2;
+/** Characters of the project's newest lessons that ground a run. */
+const LESSONS_BUDGET = 1_000;
 
 /** Inputs for composing a run's grounding block. */
 export interface GroundingInput {
@@ -43,47 +60,9 @@ export interface GroundingInput {
   /**
    * The run's life-domain (F8) — absent means work (the default). A
    * `"personal"` run additionally grounds the Personal shelf and is the only
-   * kind of run that may ground a `domain: personal` note (see
-   * {@link visibleInDomain}).
+   * kind of run that may ground a `domain: personal` note (`run-wall.ts`).
    */
   domain?: NoteDomain;
-}
-
-/**
- * Multi-project isolation (M7): the candidate notes a run in `projectId` may ground
- * on — every global note (no owner) plus only its own project's notes. A run in
- * project A can therefore never term-match into project B's vault notes, and an
- * unattributed run (no projectId) sees only global notes. Pure — exported for tests.
- */
-export function visibleToProject(
-  entries: IndexEntry[],
-  projectId: string | undefined,
-): IndexEntry[] {
-  return entries.filter((e) => !e.project || e.project === projectId);
-}
-
-/**
- * Domain isolation (F8): a work run (domain absent) never sees a personal
- * note; a personal run sees personal + global notes (project notes are
- * already excluded upstream because a personal run carries no projectId).
- * Personal life and project work never cross-ground — the same wall projects
- * have between each other. Pure — exported for tests.
- */
-export function visibleInDomain(
-  entries: IndexEntry[],
-  domain: NoteDomain | undefined,
-): IndexEntry[] {
-  if (domain === "personal") return entries;
-  return entries.filter((e) => e.domain !== "personal");
-}
-
-/**
- * Goal plan notes are model output shaped by untrusted facts (PR and channel text), so
- * they never ground any run: not term-matched, not reached by 1-hop expansion (Law 4).
- * The planner reads its own note back as a fenced data section instead. Pure — exported for tests.
- */
-export function withoutGoalPlans(entries: IndexEntry[]): IndexEntry[] {
-  return entries.filter((e) => !isGoalPlanNoteId(e.id));
 }
 
 /**
@@ -124,10 +103,34 @@ export function selectIndexes(terms: string[], entries: IndexEntry[]): IndexEntr
 }
 
 /**
+ * The at most two `## ` sections that share most words with the task. Which sections a run
+ * may read is settled before this (`run-wall.ts`). Text before the first heading is dropped;
+ * ties keep the given order. Pure — exported for tests.
+ */
+export function relevantSections(bodies: string[], terms: string[]): string {
+  const all = [...new Set(terms.map((t) => t.toLowerCase()))];
+  const long = all.filter((t) => t.length >= 5);
+  const used = long.length > 0 ? long : all;
+  if (used.length === 0) return "";
+  const need = Math.min(2, used.length);
+  return bodies
+    .flatMap((body) => body.split(/^## /m).slice(1))
+    .map((section) => {
+      const words = new Set(tokenize(section));
+      return { section, score: used.filter((t) => words.has(t)).length };
+    })
+    .filter((s) => s.score >= need)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, SECTION_LIMIT)
+    .map((s) => `## ${s.section.trim()}`)
+    .join("\n\n");
+}
+
+/**
  * 1-hop wikilink expansion (F4b, index-first — no vectors): from the notes
  * already grounded (`mocs` — the shelf + term-matched MOCs actually loaded),
- * union every note they link to, keep only ids present in `visible` (M7 project
- * isolation already applied there — a global shelf's links pass through) and not
+ * union every note they link to, keep only ids present in `visible` (what the run
+ * may read, see `run-wall.ts`) and not
  * already in `alreadySeen`, score the survivors the same way `selectIndexes`
  * does, and return the top `EXPANSION_LIMIT` ids (deterministic, ties broken by
  * id). Pure — exported for tests.
@@ -143,7 +146,7 @@ export function selectLinkedNotes(
   const visibleById = new Map(visible.map((e) => [e.id, e]));
   const linked = new Set(mocs.flatMap((m) => m.links));
   return [...linked]
-    .filter((id) => !alreadySeen.has(id) && visibleById.has(id))
+    .filter((id) => !alreadySeen.has(id) && visibleById.has(id) && !id.startsWith(DISTILLED_PREFIX))
     .map((id) => {
       const entry = visibleById.get(id);
       // Non-null: filtered above by `visibleById.has(id)`.
@@ -163,9 +166,11 @@ function truncate(text: string, max: number): string {
 
 /**
  * Composes the `## Grounding (mozek)` block prepended to a run's system prompt
- * (Phase 4): the North Star, the top term-matched MOCs, and the project note —
- * each as `### <title>` + a budgeted body excerpt. Fail-open by design: any error
- * or an empty vault yields `""` so a memory hiccup never blocks a run.
+ * (Phase 4): the global brief, the learned rules, the project note, the North Star (its
+ * own project only) and the top term-matched MOCs. Every note comes from `notesForRun`, the
+ * one wall. The operator's fixed notes stand bare under a fixed `### ` heading; everything
+ * else, and every title, is enveloped as data. Fail-open by design: a missing note is skipped (an empty vault yields the
+ * brief alone) and any unexpected error yields `""`, so memory never blocks a run.
  */
 @Injectable()
 export class GroundingService {
@@ -186,81 +191,134 @@ export class GroundingService {
       const terms = input.matchedTerms?.length ? input.matchedTerms : tokenize(input.task);
       const sections: Array<{ title: string; body: string; raw?: boolean }> = [];
       const seen = new Set<string>();
+      // The only way to a note's text in this method. (The knowledge base list below reads its
+      // own registry note.)
+      const notes = await notesForRun(this.vault, {
+        projectId: input.projectId,
+        domain: input.domain,
+        unmarkedMocs: true,
+      }).catch((): Note[] => []);
+      const byId = (id: string): Note | undefined => notes.find((n) => n.id === id);
+      /** A note that stands bare for its id: never one from a folder where ids prove nothing. */
+      const fixedById = (id: string): Note | undefined =>
+        notes.find((n) => n.id === id && hasTrustedId(n));
+      const byFile = (file: string): Note | undefined => notes.find((n) => isFile(n, file));
 
-      const add = async (id: string): Promise<Note | null> => {
-        if (seen.has(id)) return null;
-        try {
-          const note = await this.vault.note(id);
-          seen.add(id);
-          sections.push({ title: note.title, body: note.body ?? "" });
-          return note;
-        } catch {
-          // Missing note (e.g. no NORTH-STAR note) — skip, never throw.
-          return null;
-        }
+      /** A fixed note of the operator's (or one he approved): bare, under a heading of ours. */
+      const addBare = (title: string, note: Note | undefined, body = note?.body ?? ""): void => {
+        if (!note || seen.has(note.id)) return;
+        seen.add(note.id);
+        sections.push({ title, body });
+      };
+      /** Push a section that must not be cut (an envelope): only when the whole block still fits. */
+      const pushWhole = (s: { title: string; body: string }): boolean => {
+        const next = { ...s, raw: true };
+        if (this.renderUntruncated([...sections, next]).length > BLOCK_BUDGET) return false;
+        sections.push(next);
+        return true;
+      };
+      /** Any other note: enveloped, its title too. Null when it was not added. */
+      const addData = (title: string, note: Note | undefined): Note | null => {
+        if (!note || seen.has(note.id) || !note.body?.trim()) return null;
+        const body = dataEnvelope({
+          label: title.toLowerCase(),
+          text: `Title: ${note.title.replace(/\s+/g, " ")}\n\n${note.body}`,
+          maxChars: DATA_NOTE_BUDGET,
+        });
+        if (!pushWhole({ title, body })) return null;
+        seen.add(note.id);
+        return note;
       };
 
-      await add(NORTH_STAR_ID);
-      await add(SELF_KNOWLEDGE_ID);
+      sections.push({ title: "ZIBBY", body: GLOBAL_BRIEF });
       // Learned review rules are grounded UNCONDITIONALLY, not term-matched: a rule
       // exists precisely because the operator already had to say it twice, so it
-      // must reach the run whether or not the task text happens to mention it. F8:
-      // a personal run stays out of work memory.
-      if (input.domain !== "personal") await add(GLOBAL_REVIEW_RULES_ID);
-      // Grouped with the global rules note, ahead of the department shelf and the
-      // term-matched/1-hop-expanded MOCs — not where the brief's other project-scoped
-      // add (`add(input.projectId)` below) sits. Operator-approved learned rules are
-      // high-value and bounded (`MAX_RENDERED_RULES`); MOC matches and wikilink
-      // expansion are speculative context. `render`'s whole-block truncation drops
-      // the tail, so when the char budget binds, the speculative material — added
-      // later in this function — is what should be cut, never a learned rule.
-      // No F8 domain guard here (unlike the global note above): this mirrors
-      // `add(input.projectId)`'s own established scoping below, which has never
-      // been domain-gated either — a project's learned rules follow the same rule
-      // as the project note itself. A deliberate choice, not an oversight.
-      if (input.projectId) await add(reviewRulesIdFor(input.projectId));
+      // must reach the run whether or not the task text happens to mention it. They come
+      // first because `render` drops the tail: when the char budget binds, the speculative
+      // material added later is what should be cut, never a learned rule. F8: a personal
+      // run stays out of work memory.
+      if (input.domain !== "personal") addBare("Review rules", byFile(GLOBAL_RULES_FILE));
+      if (input.projectId) {
+        addBare("Review rules of this project", byFile(projectRulesFile(input.projectId)));
+      }
+      // Before the shelf and the MOCs: its links are followed, and it outranks them.
+      const projectNote = input.projectId ? fixedById(input.projectId) : undefined;
+      if (projectNote) {
+        // The lessons are model output: lifted out of the note and grounded enveloped.
+        const { rest, entries: lessons } = splitLessons(projectNote.body ?? "");
+        addBare("Project note", projectNote, rest);
+        const newest: string[] = [];
+        for (const line of [...lessons].reverse()) {
+          if ([...newest, line].join("\n").length > LESSONS_BUDGET) break;
+          newest.push(line);
+        }
+        if (newest.length > 0) {
+          pushWhole({
+            title: "Decisions and lessons",
+            body: dataEnvelope({ label: "earlier runs of this project", text: newest.join("\n") }),
+          });
+        }
+      }
+      if (input.projectId) {
+        addBare("North Star", fixedById(NORTH_STAR_ID));
+        addBare("Self-Knowledge", SELF_KNOWLEDGE_FILES.map(byFile).find(Boolean));
+      }
       const mocs: Note[] = [];
-      const shelf = input.department ? await add(departmentShelfId(input.department)) : null;
-      if (shelf) mocs.push(shelf);
-      // F8 — a personal run also grounds the Personal shelf (fail-open: a missing
-      // shelf note is skipped by `add`'s own catch, same as any other note).
-      if (input.domain === "personal") {
-        const personalShelf = await add(departmentShelfId("per"));
-        if (personalShelf) mocs.push(personalShelf);
+      const shelves = [input.department, input.domain === "personal" ? PERSONAL_DEPARTMENT : null];
+      for (const id of shelves) {
+        const shelf = id ? addData("Department shelf", byId(departmentShelfId(id))) : null;
+        if (shelf) mocs.push(shelf);
       }
-      const entries = await this.vault.index().catch((): IndexEntry[] => []);
-      // M7 isolation: restrict the candidate set to this run's project before
-      // term-matching, so a run can never ground on another project's notes.
-      // F8: then domain isolation — a work run never sees a personal note.
-      const visible = withoutGoalPlans(
-        visibleInDomain(visibleToProject(entries, input.projectId), input.domain),
-      );
-      for (const entry of selectIndexes(terms, visible)) {
-        const moc = await add(entry.id);
-        if (moc) mocs.push(moc);
+      const entry = (n: Note): IndexEntry => ({
+        id: n.id,
+        title: n.title,
+        tier: n.tier,
+        tags: n.tags,
+        aliases: aliasesOf(n.frontmatter),
+      });
+      const addMatch = (note: Note | undefined): Note | null =>
+        note ? addData(isMoc(note) ? "Index" : "Topic page", note) : null;
+      const direct = notes.filter((n) => isMoc(n) || isTopic(n)).filter((n) => !seen.has(n.id));
+      for (const { id } of selectIndexes(terms, direct.map(entry))) {
+        const note = byId(id);
+        if (addMatch(note) && note && isMoc(note)) mocs.push(note);
       }
-      // F4b: 1-hop wikilink expansion over the notes just grounded, before the
-      // project note (index-first — no vectors, reuses the same scan cache).
-      for (const id of selectLinkedNotes(terms, mocs, visible, seen)) await add(id);
-      if (input.projectId) await add(input.projectId);
+      // F4b: 1-hop wikilink expansion over the notes just grounded and the project
+      // note (index-first — no vectors). Imports and digests under raw/ stay out.
+      // A link in the project note reaches an index only when that is marked `domain: work`.
+      const linkable = notes
+        .filter((n) => n.tier !== "daily" && !/^_?raw[\\/]/.test(n.path))
+        .filter((n) => !isUnmarkedMoc(n) || mocs.some((m) => m.links.includes(n.id)));
+      const linkedFrom = projectNote ? [...mocs, projectNote] : mocs;
+      for (const id of selectLinkedNotes(terms, linkedFrom, linkable.map(entry), seen)) {
+        addMatch(byId(id));
+      }
+      // Distilled notes are reached from the run's own project note and nowhere else.
+      if (projectNote) {
+        const bodies = notes
+          .filter((n) => isDistilled(n) && projectNote.links.includes(n.id))
+          .sort((a, b) => b.id.localeCompare(a.id))
+          .slice(0, DISTILLED_DAYS)
+          .map((n) => n.body ?? "");
+        const text = relevantSections(bodies, terms);
+        if (text) {
+          pushWhole({
+            title: "Earlier notes on this project",
+            body: dataEnvelope({ label: "distilled memory", text, maxChars: DATA_NOTE_BUDGET }),
+          });
+        }
+      }
       const kbList = await this.kbListSection(input.domain);
-      if (kbList) {
-        const withList = [...sections, { ...kbList, raw: true }];
-        if (this.renderUntruncated(withList).length <= BLOCK_BUDGET)
-          sections.push(withList.at(-1)!);
-      }
+      if (kbList) pushWhole(kbList);
       // Last, and only when it fits whole: a tail-truncated KB section would cut its
       // untrusted-data envelope open (Law 4). North-star etc. keep priority.
       const kb = await this.teamKbSection(input);
-      if (kb) {
-        const withKb = [...sections, { ...kb, raw: true }];
-        if (this.renderUntruncated(withKb).length <= BLOCK_BUDGET) sections.push(withKb.at(-1)!);
-      }
+      if (kb) pushWhole(kb);
 
       // Outside the block budget: a tail cut must never drop the host note.
       const hostNote = await this.gitHostNote(input);
-      const grounded = sections.length === 0 ? "" : this.render(sections);
-      return hostNote ? (grounded ? `${grounded}\n\n${hostNote}` : hostNote) : grounded;
+      const grounded = this.render(sections);
+      return hostNote ? `${grounded}\n\n${hostNote}` : grounded;
     } catch (error) {
       this.logger.warn(`grounding compose failed, continuing without it: ${String(error)}`);
       return "";

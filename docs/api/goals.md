@@ -111,6 +111,7 @@ the briefing and the events channel read the stores without the engine's depende
 | Planner         | `goal-planner.service.ts` | `GoalPlannerService`: one model run, prompt, `<goal-plan>` parser, note      |
 | Action executor | `goal-action-executor.ts` | `GoalActionExecutor`: ceiling filter + one handler per action type           |
 | Work handlers   | `goal-work-handlers.ts`   | `GoalWorkHandlers`: `start-task`, `run-loop`, `pr-action`                    |
+| Goal brief      | `goal-brief.ts`           | the attachment of a started task, the text of a finding                      |
 | Wake sources    | `goal-facts-sources.ts`   | `PrFactsSource`, `ApprovalFactsSource`, `ReplyFactsSource`                   |
 | Ticket triage   | `goal-ticket-triage.ts`   | `TicketFactsSource` (`triage` facts) and the `triage-ticket` handler         |
 | Messages        | `goal-message.service.ts` | `GoalMessageService`: `message`, the `goal-message` runner, `messages` facts |
@@ -241,6 +242,33 @@ Remaining budget (live: each `recordTask` lowers `runs`, so one plan cannot over
 `maxRunsPerCycle - taskIds.length`, and `maxCostUsdPerCycle` minus
 `BudgetLedgerStore.sumCostForTasks(taskIds, cycle.startedAt, now)` (`docs/api/budget.md`).
 
+### Goal brief (`start-task`, `run-loop`)
+
+A task one of these starts gets an attachment set with one file, `goal-brief.md`; its text and
+title are unchanged, and the run's prompt names the file like any attachment. It holds the goal's
+name, wanted outcome and predicate, then (each inside a data envelope, "none" when empty) the
+steps with this task's step marked, the last 8 attempts of the cycle (600 characters each, running
+ones included), the newest 10 `finding` events of earlier cycles, and the open decisions (waits,
+blocked steps, titles of pending candidates). It ends by asking the run to say what it decided,
+learned and left open. Best effort: when the state cannot be read or the file saved, a warning is
+logged and the task starts without it. `pr-action` gets no brief. The set is removed by the
+attachment sweep like any other.
+
+### Findings (`finding` timeline events)
+
+Each tick, before anything decides whether to call the planner, a task with a settled outcome
+(done or error) that has no finding yet gets one `finding` timeline event with `refs.taskId` (and
+`runId`): the error or the outcome summary, then the `Decided`, `Learned` and `Open` bullets of
+the run's `summary.md`, at most 1,000 characters. Once per task, across ticks and restarts (the
+timeline is the record). A finding is not a fact: it starts no planner call and changes nothing on
+the goal (mandate, autonomy, budget, approvals). Later cycles read it in the goal brief, as data.
+
+A finding can be **late**: a held, parked or done instance records none until it ticks again, and
+a run that died without an outcome records none unless it is resumed and settles. It can be
+**lost**: a task that finishes across a cycle change (also one carried over), a goal that expired,
+or a result dropped as stale on a parked instance that is never resumed. A failed write or read is
+logged and the tick goes on.
+
 ### Actions and the ceiling filter
 
 | Action             | Fields                                                                                                    | Min ceiling | Handler in this phase                                     |
@@ -250,8 +278,8 @@ Remaining budget (live: each `recordTask` lowers `runs`, so one plan cannot over
 | `wait`             | `waitingOn?`, `wakeAt?` (one required)                                                                    | tier1       | adds the waits; the earliest `wakeAt` wins, ≥ now + 5 min |
 | `done`             | `summary?`                                                                                                | tier1       | status `done`, `goal-done`                                |
 | `park`             | `reason`, `text?`                                                                                         | tier1       | status `parked`                                           |
-| `start-task`       | `actionId`, `text`, `title?`, `targetId?`, `stepId?`                                                      | tier2       | `createTask` in the instance's project                    |
-| `run-loop`         | `actionId`, `text`, `stepId?`                                                                             | tier2       | `createTask` with the goal's loop                         |
+| `start-task`       | `actionId`, `text`, `title?`, `targetId?`, `stepId?`                                                      | tier2       | `createTask` in the instance's project, with the brief    |
+| `run-loop`         | `actionId`, `text`, `stepId?`                                                                             | tier2       | `createTask` with the goal's loop, with the brief         |
 | `pr-action`        | `actionId`, `op` (review/address-comments/fix-ci), `projectId`, `repo`, `number`                          | tier2       | inbox service, `auto: true`                               |
 | `message`          | `actionId`, `to: { kind: slack-user \| pr, ref }`, `text`, `about?: { repo, number }` (required for `pr`) | tier2       | `GoalMessageService` (below)                              |
 | `propose`          | `candidates[]` (`id`, `title`, `why?`, `size` small\|large, `task`), ranked best first                    | tier1       | `GoalDecisionService` (below)                             |

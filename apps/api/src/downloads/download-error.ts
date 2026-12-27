@@ -10,6 +10,8 @@ export class DownloadError extends Error {
     message: string,
     readonly retryable: boolean,
     readonly keepPart = false,
+    /** Fewer automatic retries than the queue's own, for a failure that hammering makes worse. */
+    readonly maxRetries?: number,
   ) {
     super(message);
   }

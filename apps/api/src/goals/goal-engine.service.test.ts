@@ -10,6 +10,7 @@ import {
   emptyGoalState,
   resolveAutonomyLevels,
 } from "@zibby/contracts";
+import { Logger } from "@nestjs/common";
 import { Subject } from "rxjs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ActivityEventsService } from "../activity/activity-events.service";
@@ -46,6 +47,8 @@ describe("GoalEngineService", () => {
   let projectList: { id: string; companyId?: string }[];
   let systemConfig: ReturnType<typeof fakeSystemConfigStore>;
   let executor: GoalActionExecutor;
+  let runs: { taskId: string; runId: string; status: string; startedAt: string }[];
+  let getArtifact: ReturnType<typeof vi.fn>;
   let paused: boolean;
   /** The effective `autoDecideGoals` per instance key (what `goalStartLevel` resolves). */
   let startLevel: (key: string) => Promise<AutomationLevel>;
@@ -63,6 +66,8 @@ describe("GoalEngineService", () => {
     goals = new GoalsStorageService(dir);
     store = new GoalStateStore(dir);
     tasks = new Map();
+    runs = [];
+    getArtifact = vi.fn(async () => null);
     projectList = [];
     verifier = { verify: vi.fn(async () => [{ id: "predicate", passes: true, evidence: "ok" }]) };
     planner = { plan: vi.fn(async () => ({ plan: "", feasibility: "ok", actions: [] })) };
@@ -76,12 +81,16 @@ describe("GoalEngineService", () => {
         return t;
       },
     };
+    const taskRuns = {
+      listTaskRuns: async () => runs,
+      getArtifact: (...args: unknown[]) => getArtifact(...args),
+    };
     makeEngine = () =>
       new GoalEngineService(
         goals,
         store,
         { list: async () => projectList } as never,
-        new GoalFactsService([new TaskFactsSource(taskStore as never)]),
+        new GoalFactsService([new TaskFactsSource(taskStore as never, taskRuns as never)]),
         planner,
         executor,
         new BudgetLedgerStore(path.join(dir, "ledger")),
@@ -96,6 +105,8 @@ describe("GoalEngineService", () => {
         autonomy as never,
         undefined,
         verifier as never,
+        undefined,
+        taskRuns as never,
       );
     engine = makeEngine();
   });
@@ -1564,6 +1575,113 @@ describe("GoalEngineService", () => {
     expect(tick).toHaveBeenCalled();
   });
 
+  describe("findings", () => {
+    const findings = async () => (await store.timeline("g")).filter((e) => e.kind === "finding");
+    const finish = (id: string, status: "done" | "error" = "done", summary = `did ${id}`) =>
+      tasks.set(id, {
+        id,
+        status: "dispatched",
+        outcome: { status, summary, finishedAt: NOW.toISOString() },
+      });
+    /** An instance that already planned and holds these tasks. */
+    const holding = async (...ids: string[]) => {
+      await create();
+      for (const id of ids) tasks.set(id, { id, status: "dispatched" });
+      await engine.tick(NOW);
+      await setInstance({ taskIds: ids });
+      await engine.tick(later(1));
+      planner.plan.mockClear();
+    };
+
+    it("records one finding per finished task, once across ticks and engines", async () => {
+      await holding("t1", "t2");
+      runs = [{ taskId: "t1", runId: "r1", status: "done", startedAt: NOW.toISOString() }];
+      getArtifact.mockResolvedValue({
+        name: "summary.md",
+        content: "## Summary\n\nx\n\n**Learned:**\n- the\n**Open:**\n- the rest\n",
+      });
+      finish("t1");
+      finish("t2", "error", "it broke");
+      await engine.tick(later(2));
+      expect(getArtifact).toHaveBeenCalledWith("r1", "summary.md");
+      expect((await findings()).map((e) => e.refs)).toEqual([
+        { taskId: "t1", runId: "r1" },
+        { taskId: "t2" },
+      ]);
+      expect((await findings())[0]?.text).toBe("Done: did t1\nLearned: the\nOpen: the rest");
+      expect((await findings())[1]?.text).toBe("Failed: it broke");
+      await engine.tick(later(3));
+      await engine.tick(later(4));
+      engine = makeEngine();
+      await engine.tick(later(5));
+      expect(await findings()).toHaveLength(2);
+      // A finding is not a fact: only the tasks' own change planned again.
+      expect(planner.plan).toHaveBeenCalledTimes(1);
+    });
+
+    it("records it on a tick that does not call the planner", async () => {
+      await holding("t1");
+      finish("t1");
+      await setInstance({ limitedUntil: later(60).toISOString() });
+      await engine.tick(later(2));
+      expect(planner.plan).not.toHaveBeenCalled();
+      expect(await findings()).toHaveLength(1);
+    });
+
+    it("is not lost behind a task announced as waiting in the same tick", async () => {
+      await holding("t1", "t2");
+      finish("t1");
+      tasks.set("t2", { id: "t2", status: "awaiting-output" });
+      await engine.tick(later(2));
+      expect(await findings()).toHaveLength(1);
+    });
+
+    it("still records when the artifact cannot be read", async () => {
+      await holding("t1");
+      runs = [{ taskId: "t1", runId: "r1", status: "done", startedAt: NOW.toISOString() }];
+      getArtifact.mockRejectedValue(new Error("gone"));
+      finish("t1");
+      await engine.tick(later(2));
+      expect((await findings()).map((e) => e.text)).toEqual(["Done: did t1"]);
+    });
+
+    it("a parked instance records none; resumed, it records it once", async () => {
+      await holding("t1");
+      await setInstance({ status: "parked", parkedReason: "failed" });
+      finish("t1");
+      await engine.tick(later(2));
+      expect(await findings()).toEqual([]);
+      await store.resume("g", "_", NOW.toISOString());
+      await engine.tick(later(3));
+      await engine.tick(later(4));
+      expect(await findings()).toHaveLength(1);
+    });
+
+    it.each(["dispatched", "queued"] as const)("records none for a %s task", async (status) => {
+      await holding("t1");
+      tasks.set("t1", { id: "t1", status });
+      await engine.tick(later(2));
+      expect(await findings()).toEqual([]);
+    });
+
+    it("reads a long multi-line finding back and does not write it again", async () => {
+      await holding("t1");
+      runs = [{ taskId: "t1", runId: "r1", status: "done", startedAt: NOW.toISOString() }];
+      getArtifact.mockResolvedValue({
+        name: "summary.md",
+        content: `## Summary\n\n**Decided:**\n- ${"d".repeat(2000)}\n`,
+      });
+      finish("t1", "done", "s".repeat(2000));
+      await engine.tick(later(2));
+      await setInstance({ fingerprint: "stale" });
+      await engine.tick(later(3));
+      const all = await findings();
+      expect(all).toHaveLength(1);
+      expect(all[0]?.text).toHaveLength(1000);
+      expect(all[0]?.text).toContain("\nDecided: ");
+    });
+  });
+
   describe("work handlers (start-task, run-loop, pr-action)", () => {
     type Prs = {
       projectId: string;
@@ -1589,6 +1707,7 @@ describe("GoalEngineService", () => {
     });
     let scheduled: unknown[];
     let createTask: ReturnType<typeof vi.fn>;
+    let save: ReturnType<typeof vi.fn>;
     let review: ReturnType<typeof vi.fn>;
     let addressComments: ReturnType<typeof vi.fn>;
     let fixCi: ReturnType<typeof vi.fn>;
@@ -1602,6 +1721,7 @@ describe("GoalEngineService", () => {
         outcome: "dispatched",
         task: { id: `t-${++n}`, title: "T" },
       }));
+      save = vi.fn(async () => ({ attachmentSetId: "set_1", files: [] }));
       review = vi.fn(async () => ({ taskId: "rev-1" }));
       addressComments = vi.fn(async () => ({ taskId: "ac-1" }));
       fixCi = vi.fn(async () => ({ taskId: "ci-1" }));
@@ -1631,6 +1751,8 @@ describe("GoalEngineService", () => {
         { resolveCompany: async () => ({ id: "acme" }) } as never,
         { list: async () => [] } as never,
         { list: async () => scheduled } as never,
+        { save } as never,
+        store,
       ).onModuleInit();
     });
 
@@ -1644,7 +1766,7 @@ describe("GoalEngineService", () => {
       await engine.tick(NOW);
       expect(createTask).toHaveBeenCalledTimes(1);
       expect(createTask.mock.calls[0]?.slice(0, 5)).toEqual([
-        { text: "Fix the build", source: "goal", goalId: "g" },
+        { text: "Fix the build", source: "goal", goalId: "g", attachmentSetId: "set_1" },
         expect.any(Number),
         null, // a `_` instance's task has explicitly no project (no text match)
         { kind: "agent", id: "coder", name: "Coder" },
@@ -1669,6 +1791,42 @@ describe("GoalEngineService", () => {
         "Skipped start-task fix-1: already applied this cycle.",
       );
     });
+
+    it("start-task and run-loop attach the goal brief; text and title stay", async () => {
+      await create({ loop: { loopId: "polish" } });
+      plan(
+        { type: "start-task", actionId: "a", text: "Do it", title: "Title" },
+        { type: "run-loop", actionId: "b", text: "Polish it" },
+      );
+      await engine.tick(NOW);
+      expect(createTask.mock.calls.map((c) => c[0])).toEqual([
+        { text: "Do it", title: "Title", source: "goal", goalId: "g", attachmentSetId: "set_1" },
+        { text: "Polish it", source: "goal", goalId: "g", attachmentSetId: "set_1" },
+      ]);
+      expect(save).toHaveBeenCalledTimes(2);
+      const files = save.mock.calls[0]?.[0] as { originalname: string; buffer: Buffer }[];
+      expect(files.map((f) => f.originalname)).toEqual(["goal-brief.md"]);
+      expect(files[0]?.buffer.toString("utf8")).toContain("It is done.");
+    });
+
+    it.each(["save", "store"])(
+      "a failing %s still starts the task, without a brief",
+      async (at) => {
+        await create();
+        plan({ type: "start-task", actionId: "a", text: "Do it" });
+        const warn = vi.spyOn(Logger.prototype, "warn").mockImplementation(() => undefined);
+        if (at === "save") save.mockRejectedValue(new Error("disk full"));
+        else vi.spyOn(store, "timeline").mockRejectedValue(new Error("unreadable"));
+        await engine.tick(NOW);
+        expect(createTask.mock.calls[0]?.[0]).toEqual({
+          text: "Do it",
+          source: "goal",
+          goalId: "g",
+        });
+        expect(warn).toHaveBeenCalledWith(expect.stringContaining("goal brief not attached"));
+        warn.mockRestore();
+      },
+    );
 
     it("an unknown target is routed by the classifier, the task still starts in the instance's project", async () => {
       await create({ scope: { kind: "projects", projectIds: ["web"] } });

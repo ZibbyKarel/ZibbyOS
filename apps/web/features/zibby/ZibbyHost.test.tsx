@@ -52,8 +52,15 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 
+let apiUnreachable = false;
+vi.mock("../runs/runEvents", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../runs/runEvents")>()),
+  useApiUnreachable: () => apiUnreachable,
+}));
+
 // Reduced motion → the overlay opens/closes without animation delays.
 beforeEach(() => {
+  apiUnreachable = false;
   window.matchMedia = ((query: string) => ({
     matches: query.includes("prefers-reduced-motion"),
     media: query,
@@ -904,6 +911,13 @@ describe("ZibbyHost — orb state & status line", () => {
     voice = makeVoice();
     rerender();
     await waitFor(() => expect(focusInput).toHaveBeenCalled());
+  });
+
+  it("says in the hint that the API is not responding, since it covers the app's notice", async () => {
+    apiUnreachable = true;
+    renderHost();
+    await openOverlay();
+    expect(screen.getByTestId(ZibbyOverlayTestId.Hint)).toHaveTextContent("API neodpovídá");
   });
 
   it("shows the microphone error as the hint", async () => {

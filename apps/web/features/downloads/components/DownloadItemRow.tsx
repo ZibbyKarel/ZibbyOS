@@ -20,7 +20,13 @@ import { getDesktopOpenPath, getDesktopShowInFolder } from "../../web/desktopWeb
 import { useNow } from "../../../hooks/useNow";
 import { apiErrorStatus } from "../../../state/apiErrorStatus";
 import { isOperatorTokenError } from "../../../state/operatorToken";
-import { type DownloadEntry, formatBytes, formatDuration, isFinished } from "../downloads";
+import {
+  type DownloadEntry,
+  REENCODED_PROVIDERS,
+  formatBytes,
+  formatDuration,
+  isFinished,
+} from "../downloads";
 import {
   useCancelDownloadMutation,
   usePauseDownloadMutation,
@@ -38,6 +44,7 @@ export enum DownloadItemRowTestId {
   Speed = "download-item-speed",
   Restarts = "download-item-restarts",
   Availability = "download-item-availability",
+  Reencoded = "download-item-reencoded",
   ErrorLabel = "download-item-error-label",
   Pause = "download-item-pause",
   PauseWarning = "download-item-pause-warning",
@@ -155,6 +162,8 @@ export function DownloadItemRow({
           .filter(Boolean)
           .join(" · ")
       : null;
+  // The file may have been saved under a numbered name, `item.name` keeps the asked one.
+  const shownName = (item.state === "done" && item.path?.split("/").pop()) || item.name;
   const path = state === "done" && item.path ? item.path : showBatch ? batch.destination : null;
   const lastRestart = item.restarts?.at(-1);
   const restartLabel = lastRestart
@@ -197,6 +206,19 @@ export function DownloadItemRow({
     detail = t("row.findingPeers");
   }
 
+  // Without resume a broken transfer costs everything received: say so where it shows.
+  if (
+    detail &&
+    provider &&
+    !resumes &&
+    (state === "waiting" || state === "failed") &&
+    (item.error?.reason === "network" || item.error?.reason === "size-mismatch") &&
+    // Only when bytes really were lost: a logged restart, or the queue giving up on them.
+    (item.restarts?.length || item.error.message.endsWith("cannot resume a broken download"))
+  )
+    detail = `${detail} · ${t("row.noResume", { name: provider.name })}`;
+  const reencoded = REENCODED_PROVIDERS.has(item.providerId);
+
   const openPath = state === "done" && item.path && fileCount === 1 ? getDesktopOpenPath() : null;
   const showInFolder = state === "done" && item.path ? getDesktopShowInFolder() : null;
   const filePath = item.path ?? "";
@@ -209,7 +231,7 @@ export function DownloadItemRow({
 
   const params = { id: batch.id, itemId: item.id };
   const variables = { params, body: {} };
-  const named = (action: string) => t("row.actionAria", { action, name: item.name });
+  const named = (action: string) => t("row.actionAria", { action, name: shownName });
   const control = (label: string, icon: IconName, testId: string, onClick: () => void) => (
     <Button
       aria-label={named(label)}
@@ -229,8 +251,8 @@ export function DownloadItemRow({
 
   const availability = problem ?? "available";
   const name = (
-    <Typography truncate size="sm" title={item.name} type="note">
-      {item.name}
+    <Typography truncate size="sm" title={shownName} type="note">
+      {shownName}
     </Typography>
   );
 
@@ -278,11 +300,11 @@ export function DownloadItemRow({
                 reveal(openPath);
               }}
             >
-              {item.name}
+              {shownName}
             </TextLink>
           ) : WEB_LINK.test(item.url) ? (
             <TextLink truncate href={item.url} rel="noreferrer" target="_blank">
-              {item.name}
+              {shownName}
             </TextLink>
           ) : (
             name
@@ -291,7 +313,7 @@ export function DownloadItemRow({
         providerId={item.providerId}
         select={
           onPick ? (
-            <Checkbox checked={picked} label={item.name} onChange={onPick} size="sm" />
+            <Checkbox checked={picked} label={shownName} onChange={onPick} size="sm" />
           ) : undefined
         }
         status={
@@ -348,11 +370,21 @@ export function DownloadItemRow({
         {showProgress ? (
           <Progress
             height="50"
-            label={t("row.progressAria", { name: item.name })}
+            label={t("row.progressAria", { name: shownName })}
             pulse={state === "downloading"}
             tone={state === "downloading" ? "ink" : "idle"}
             value={pct}
           />
+        ) : null}
+        {reencoded ? (
+          <Typography
+            data-testid={DownloadItemRowTestId.Reencoded}
+            size="xs"
+            type="note"
+            variant="tertiary"
+          >
+            {t("reencoded")}
+          </Typography>
         ) : null}
         {path || detail || eta ? (
           <Stack align="center" direction="row" gap="100" justify="between">

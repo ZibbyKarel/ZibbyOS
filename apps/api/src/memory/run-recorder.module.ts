@@ -3,6 +3,8 @@ import { AgentsModule } from "../agents/agents.module";
 import { WorkflowsModule } from "../workflows/workflows.module";
 import { ProjectsModule } from "../projects/projects.module";
 import { MemoryModule } from "./memory.module";
+import { ScheduledTasksStorageModule } from "../tasks/scheduled-tasks-storage.module";
+import { RUN_PROJECT_RESOLVER } from "./recall.helper";
 import { RunRecorderService } from "./run-recorder.service";
 
 /**
@@ -13,7 +15,16 @@ import { RunRecorderService } from "./run-recorder.service";
  * is the exact shape TasksModule uses for outcome write-back.
  */
 @Module({
-  imports: [MemoryModule, AgentsModule, WorkflowsModule, ProjectsModule],
-  providers: [RunRecorderService],
+  imports: [
+    MemoryModule,
+    AgentsModule,
+    WorkflowsModule,
+    ProjectsModule,
+    ScheduledTasksStorageModule,
+  ],
+  providers: [
+    RunRecorderService,
+    { provide: RUN_PROJECT_RESOLVER, useExisting: RunRecorderService },
+  ],
 })
 export class RunRecorderModule {}

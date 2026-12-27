@@ -516,10 +516,16 @@ service sign-in in system Chrome and the list re-polls. See `docs/api/connected-
   error state on the card. It rides the same `collector` SSE refetch.
 - **Provider icons** (`ProviderIcon`, built on the DS `IconTile`: image with a glyph fallback, no new DS primitive).
   A small static favicon sits in front of the provider line of every collector entry, queue row and proposal row. Icons
-  are bundled under `apps/web/public/providers/<providerId>.png` (webshare, fastshare; 16 px favicons taken once from
+  are bundled under `apps/web/public/providers/<providerId>.png` (webshare, fastshare, sdilej, prehrajto, hellspy; 16 px favicons taken once from
   the providers' sites) and are never fetched at runtime. A provider without a bundled file (the id is not in the
   `BUNDLED` set in `ProviderIcon.tsx`) shows the neutral `link` glyph, so a new provider needs no icon. The icon is
-  decorative (`alt=""`, `aria-hidden`); the provider name stands next to it as text.
+  decorative (`alt=""`, `aria-hidden`); the provider name stands next to it as text. A direct link (`direct`, `HTTPS`)
+  shows the glyph.
+- **What a download row says about its source.** The proposal form shows a direct link's host on a line of its own
+  (taken from the item's `url`, never joined with the file name, which could spell a host) and, while its size is
+  unknown, that the name is unverified. Proposal and queue rows of `prehrajto` and `hellspy` say the file is a
+  re-encoded video, not the original (`REENCODED_PROVIDERS`). A row of a provider without resume
+  that lost bytes to a broken transfer (waiting or failed) says the site cannot resume it.
 - **Decided elsewhere.** `DownloadBatchApproval` keys the form by the approval id, so switching approvals
   in the sheet never carries a selection or folder over. A chat card for one batch that sees its
   proposal settle (expired, rejected, approved elsewhere) keeps a short note

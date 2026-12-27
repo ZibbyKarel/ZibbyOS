@@ -25,8 +25,45 @@ const item = (over: Partial<DownloadItem> = {}) =>
 const batch = (items: DownloadItem[]) =>
   ({ id: "dl_1", destination: "/Users/op/Downloads", items }) as DownloadBatch;
 
+describe("agent search rate limit", () => {
+  it("allows one search per 5 s and 20 per 10 minutes, per provider", async () => {
+    vi.useFakeTimers();
+    try {
+      const search = vi.fn(async () => []);
+      const service = tools({ search });
+      const run = (provider = "sdilej") => service.search(provider, "x");
+      expect((await run()).isError).toBeUndefined();
+      expect(await run()).toMatchObject({ isError: true, text: expect.stringContaining("Wait") });
+      expect((await run("hellspy")).isError).toBeUndefined();
+      for (let i = 1; i < 20; i++) {
+        vi.advanceTimersByTime(5_000);
+        expect((await run()).isError).toBeUndefined();
+      }
+      vi.advanceTimersByTime(5_000);
+      expect((await run()).isError).toBe(true);
+      vi.advanceTimersByTime(10 * 60_000);
+      expect((await run()).isError).toBeUndefined();
+      expect(search).toHaveBeenCalledTimes(22);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe("agent search of an unknown provider", () => {
+  it("is not counted", async () => {
+    const service = tools({ search: async () => [] });
+    await service.search("nope", "x");
+    expect((await service.search("nope", "x")).text).not.toContain("Too many");
+  });
+});
+
 function tools(over: Record<string, unknown>) {
-  const fake = { linkKey: (url: string) => url, ...over };
+  const fake = {
+    linkKey: (url: string) => url,
+    listProviders: () => [{ id: "webshare" }, { id: "sdilej" }, { id: "hellspy" }],
+    ...over,
+  };
   return new DownloadToolsService(
     fake as unknown as DownloadsService,
     fake as unknown as DownloadApprovalService,
@@ -112,7 +149,8 @@ describe("DownloadToolsService", () => {
       urls: ["https://a.example/1", "https://a.example/2"],
     });
     expect(add).toHaveBeenCalledWith({ urls: ["https://a.example/2"] });
-    expect(result.text).toContain("Skipped 1 link(s) already in the queue: https://a.example/1");
+    expect(result.text).toContain("Skipped 1 link(s) already in the queue: link 1");
+    expect(result.text).not.toContain("a.example/1");
   });
 
   it("adds nothing when every link is already open", async () => {
@@ -181,6 +219,17 @@ describe("DownloadToolsService", () => {
         expect(row).not.toHaveProperty("unverifiedName");
         expect(row).not.toHaveProperty("infoHash");
       }
+    });
+
+    it("agent rows mark a direct link's name as unverified until it was looked up", async () => {
+      const direct = (over: Partial<DownloadItem>) =>
+        item({ providerId: "direct", url: "https://a.example/x.iso", size: null, ...over });
+      const list = async () => [batch([direct({}), direct({ id: "2", size: 5 })])];
+      const { inside } = split((await tools({ list }).list()).text);
+      const rows = inside.map((row) => JSON.parse(row) as Record<string, unknown>);
+      expect(rows[0]).toMatchObject({ unverifiedName: true });
+      expect(rows[0]).not.toHaveProperty("infoHash");
+      expect(rows[1]).not.toHaveProperty("unverifiedName");
     });
 
     it("skips a queued magnet however it is spelled, without echoing its name", async () => {

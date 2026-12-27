@@ -10,6 +10,7 @@ import {
 } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { Readable } from "node:stream";
 import type { DownloadBatch, DownloadItem } from "@zibby/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type FakeFile, FakeWebshare } from "../../test/fake-webshare";
@@ -26,7 +27,8 @@ import { DownloadAccountsService } from "./accounts/download-accounts.service";
 import type { DownloadApprovalService } from "./download-approval.service";
 import { DownloadEventsService } from "./download-events.service";
 import { DownloadToolsService } from "./download-tools.service";
-import { DownloadHttp } from "./download-http";
+import { sanitizeFileName } from "./destination";
+import { DownloadHttp, type DownloadTransport } from "./download-http";
 import {
   DEFAULT_DOWNLOADS_OPTIONS,
   type DownloadsOptions,
@@ -34,6 +36,7 @@ import {
 } from "./downloads.service";
 import { DownloadsStore } from "./downloads.store";
 import type { DownloadProvider } from "./providers/provider";
+import { DirectProvider } from "./providers/direct.provider";
 import { FastshareProvider } from "./providers/fastshare.provider";
 import { TorrentProvider } from "./providers/torrent.provider";
 import { TorrentEngineCrashedError } from "./torrent/torrent-engine";
@@ -167,6 +170,7 @@ describe("DownloadsService", () => {
         ...DEFAULT_DOWNLOADS_OPTIONS,
         home,
         freeBytes: async () => 1e12,
+        sandboxed: () => true,
         retryBackoffMs: [],
         ...options,
       },
@@ -200,6 +204,13 @@ describe("DownloadsService", () => {
   const untilStates = (service: DownloadsService, id: string, expected: string[]) =>
     until(async () => expect(await states(service, id)).toEqual(expected));
   const settle = () => new Promise((resolve) => setTimeout(resolve, 80));
+  const MINUTE = 60_000;
+  /** The service's clock stands still until `advance`; real timers still end the attempts. */
+  function freezeClock() {
+    let now = Date.now();
+    vi.spyOn(Date, "now").mockImplementation(() => now);
+    return (ms: number) => void (now += ms);
+  }
   const onDisk = async (id: string) =>
     JSON.parse(await readFile(path.join(root, "state", `${id}.json`), "utf8")) as DownloadBatch;
 
@@ -362,6 +373,26 @@ describe("DownloadsService", () => {
         reason: "temporarily-unavailable",
         message: expect.stringMatching(/still not available after waiting/),
       });
+    });
+
+    it("gives up on files that wait for a free slot for longer than the cap", async () => {
+      const advance = freezeClock();
+      fake.foreignSlots = 2;
+      const { service, config } = await boot(3, {
+        slotBackoffMs: [5 * MINUTE],
+        maxWaitMs: 8 * MINUTE,
+      });
+      const id = await startAll(service, [fake.add("a"), fake.add("b")]);
+      await until(async () =>
+        expect((await service.get(id)).items.map((i) => i.wait?.reason)).toEqual([
+          "slots",
+          "slots",
+        ]),
+      );
+      advance(5 * MINUTE + 1);
+      await config.write(config.current());
+      await untilStates(service, id, ["failed", "failed"]);
+      expect((await service.get(id)).items.map((i) => i.error?.reason)).toEqual(["slots", "slots"]);
     });
   });
 
@@ -534,6 +565,83 @@ describe("DownloadsService", () => {
         /Folder not allowed/,
       );
       expect(await states(service, id)).toEqual(["proposed"]);
+    });
+
+    describe("direct links", () => {
+      const link = "https://a.example/x.iso?d=1";
+      const body = Buffer.alloc(3_000, "x");
+      const bootDirect = async () => {
+        const site = fakeSite((_url, { headers: { range } }) => ({
+          status: range ? 206 : 200,
+          headers: {
+            "content-length": String(range ? 1 : body.length),
+            ...(range ? { "content-range": `bytes 0-0/${body.length}` } : {}),
+            "content-disposition": "attachment; filename=real.iso",
+          },
+          body: range ? "x" : body,
+        }));
+        const http = new DownloadHttp(site.transport);
+        const { service } = await boot(3, {}, { http, providers: [new DirectProvider(http)] });
+        return { service, site };
+      };
+
+      it.each([
+        [true, '"v1"'],
+        [false, undefined],
+      ])("any host %s: the stored etag of an unfinished file is %s", async (anyHost, stored) => {
+        const site = fakeSite(() => ({
+          status: 206,
+          headers: { "content-length": "1", "content-range": "bytes 0-0/3000" },
+          body: "x",
+        }));
+        const transport: DownloadTransport = async (url, req) => {
+          const range = req.headers.range;
+          if (range) return site.transport(url, req);
+          const stream = new Readable({ read: () => undefined });
+          stream.push("x");
+          return {
+            status: 200,
+            headers: { "content-length": "3000", etag: '"v1"' },
+            body: stream,
+          };
+        };
+        const http = new DownloadHttp(transport);
+        const provider = Object.assign(new DirectProvider(http), { anyHost });
+        const { service } = await boot(3, {}, { http, providers: [provider] });
+        const id = await startAll(service, [link]);
+        await until(async () => expect((await first(service, id)).partPath).not.toBeNull());
+        expect((await first(service, id)).etag).toBe(stored);
+      });
+
+      it("an agent's link is proposed without contacting its address, which the approval names", async () => {
+        const { service, site } = await bootDirect();
+        const batch = await service.propose({ urls: [link] }, "run1", "run1");
+        await settle();
+        expect(site.requests).toEqual([]);
+        expect(batch.items).toMatchObject([
+          { state: "proposed", name: "x.iso", size: null, error: null },
+        ]);
+        const { detail } = requestApproval.mock.calls[0]?.[0] as { detail: string };
+        expect(detail).toContain("From a.example:\nx.iso · unknown size · HTTPS · name unverified");
+        await service.start(batch.id, {});
+        await untilStates(service, batch.id, ["done"]);
+        expect(await first(service, batch.id)).toMatchObject({ name: "real.iso", size: 3_000 });
+      });
+
+      it("an agent's link keeps a name that survives the check at the next boot", async () => {
+        const { service } = await bootDirect();
+        const odd = `https://a.example/${"a".repeat(179)}%20b.${"c".repeat(30)}`;
+        const { items } = await service.propose({ urls: [odd] }, "run1", "run1");
+        const name = items[0]?.name ?? "";
+        expect(sanitizeFileName(name)).toBe(name);
+      });
+
+      it("the operator's own link is looked up at once", async () => {
+        const { service, site } = await bootDirect();
+        const { items } = await service.createBatch({ urls: [link] });
+        expect(site.requests).toHaveLength(1);
+        expect(items).toMatchObject([{ state: "proposed", name: "real.iso", size: 3_000 }]);
+      });
     });
 
     it("shows dead and password-protected links as failed", async () => {
@@ -740,6 +848,19 @@ describe("DownloadsService", () => {
       ]);
     });
 
+    it("clears the earlier error once a retry transfers", async () => {
+      const advance = freezeClock();
+      const { service, config } = await boot(3, { retryBackoffMs: [MINUTE] });
+      const id = await startAll(service, [fake.add("a", { transfer: "cut" })]);
+      await until(async () => expect((await first(service, id)).wait?.reason).toBe("network"));
+      expect((await first(service, id)).error?.reason).toBe("network");
+      fake.add("a", { transfer: "hold" });
+      advance(MINUTE + 1);
+      await config.write(config.current());
+      await untilStates(service, id, ["downloading"]);
+      expect((await first(service, id)).error).toBeNull();
+    });
+
     it("a retryable failure that waits records nothing yet", async () => {
       const { service } = await boot(3, { retryBackoffMs: [60_000] });
       const id = await startAll(service, [fake.add("a", { transfer: "cut" })]);
@@ -803,6 +924,151 @@ describe("DownloadsService", () => {
       await untilStates(service, id, ["failed"]);
       expect(fake.count("file_link")).toBe(3);
       expect(fake.ranges).toEqual([undefined, undefined, undefined]);
+    });
+
+    it("restarts a provider without resume from zero at most 3 times, then says why", async () => {
+      const { service } = await boot(3, { retryBackoffMs: Array<number>(10).fill(5) });
+      const id = await startAll(service, [fake.add("a", { transfer: "cut" })]);
+      await untilStates(service, id, ["failed"]);
+      expect(fake.count("file_link")).toBe(4);
+      expect((await first(service, id)).error?.message).toContain(
+        "cannot resume a broken download",
+      );
+    });
+
+    it("keeps the normal retries when a broken transfer had received nothing", async () => {
+      const { service } = await boot(3, { retryBackoffMs: Array<number>(10).fill(5) });
+      const id = await startAll(service, [
+        fake.add("a", { body: Buffer.alloc(1), transfer: "cut" }),
+      ]);
+      await untilStates(service, id, ["failed"]);
+      expect(fake.count("file_link")).toBe(11);
+    });
+
+    it("still retries the first broken transfer after many failed lookups", async () => {
+      let calls = 0;
+      const base = otherProvider(fake);
+      const flaky: DownloadProvider = {
+        ...base,
+        resolve: async (url) => {
+          if (++calls <= 4)
+            return { kind: "failed", reason: "network", message: "down", retryable: true };
+          if (calls === 6) fake.add("a");
+          return {
+            kind: "ready",
+            url: `https://cdn.other.example/${url.split("/").pop()}`,
+            headers: {},
+            resumable: false,
+          };
+        },
+      };
+      const { service } = await boot(
+        3,
+        { retryBackoffMs: Array<number>(10).fill(5) },
+        { providers: [flaky] },
+      );
+      const id = await startAll(service, [other("a")]);
+      fake.add("a", { transfer: "cut" });
+      await untilStates(service, id, ["done"]);
+      expect(calls).toBe(6);
+    });
+
+    it.each([
+      [24 * 60 * 60_000, "waiting", "free-limit"],
+      [1, "failed", "temporarily-unavailable"],
+    ])(
+      "waits for a free download the site does not offer (at most %i ms)",
+      async (max, state, reason) => {
+        const limited: DownloadProvider = {
+          ...otherProvider(fake),
+          probe: async () => ({
+            kind: "file",
+            name: "a.bin",
+            size: null,
+            unavailable: "free-limit",
+          }),
+        };
+        const { service } = await boot(3, { maxWaitMs: max }, { providers: [limited] });
+        const id = await startAll(service, [other("a")]);
+        await untilStates(service, id, [state as "waiting" | "failed"]);
+        const item = await first(service, id);
+        expect(item.wait?.reason ?? item.error?.reason).toBe(reason);
+        expect([item.name, item.retries]).toEqual(["a.bin", 0]);
+      },
+    );
+
+    it("asks the operator when the lookup of a download meets a captcha", async () => {
+      let started = false;
+      const walled: DownloadProvider = {
+        ...otherProvider(fake),
+        probe: async () =>
+          started
+            ? { kind: "failed", reason: "captcha", message: "captcha", retryable: false }
+            : { kind: "file", name: "a.bin", size: null },
+      };
+      const { service } = await boot(3, {}, { providers: [walled] });
+      const batch = await service.propose({ urls: [other("a")] });
+      started = true;
+      await service.start(batch.id, {});
+      await untilStates(service, batch.id, ["needs-operator"]);
+    });
+
+    it("caps the retries of a failure that asks for it", async () => {
+      const challenged: DownloadProvider = {
+        ...otherProvider(fake),
+        resolve: async () => ({
+          kind: "failed",
+          reason: "provider-error",
+          message: "challenge",
+          retryable: true,
+          maxRetries: 2,
+        }),
+      };
+      const { service } = await boot(
+        3,
+        { retryBackoffMs: Array<number>(10).fill(5) },
+        { providers: [challenged] },
+      );
+      const id = await startAll(service, [other("a")]);
+      await untilStates(service, id, ["failed"]);
+      expect((await first(service, id)).retries).toBe(2);
+    });
+
+    it("probes no more files at once than the provider allows", async () => {
+      let running = 0;
+      let peak = 0;
+      const slow: DownloadProvider = {
+        ...otherProvider(fake),
+        capabilities: {
+          ...otherProvider(fake).capabilities,
+          anonymous: { maxParallel: 1, resumable: false },
+        },
+        probe: async () => {
+          peak = Math.max(peak, ++running);
+          await new Promise((r) => setTimeout(r, 5));
+          running -= 1;
+          return { kind: "file", name: "a.bin", size: 1 };
+        },
+      };
+      const { service } = await boot(3, {}, { providers: [slow] });
+      await service.propose({ urls: ["a", "b", "c"].map((n) => `https://other.example/${n}`) });
+      expect(peak).toBe(1);
+    });
+
+    it.each([
+      [100, "failed"],
+      [3_000, "done"],
+    ])("a page size of about 2000 bytes against %i sent: %s", async (sent, state) => {
+      const rounded: DownloadProvider = {
+        ...otherProvider(fake),
+        probe: async () => ({ kind: "file", name: "a.bin", size: null, approxSize: 2_000 }),
+      };
+      fake.add("a", { body: Buffer.alloc(sent) });
+      const { service } = await boot(3, {}, { providers: [rounded] });
+      const id = await startAll(service, ["https://other.example/a"]);
+      await untilStates(service, id, [state as "failed" | "done"]);
+      if (state === "failed")
+        expect((await first(service, id)).error?.reason).toBe("provider-changed");
     });
 
     it("refuses a transfer link to another host without connecting", async () => {
@@ -987,6 +1253,158 @@ describe("DownloadsService", () => {
         }),
       ]);
       await service.retryItem(id, "1");
+    });
+  });
+
+  describe("without the agent sandbox", () => {
+    const off = { sandboxed: () => false };
+    const stateFile = (id: string) => path.join(root, "state", `${id}.json`);
+    const edit = async (id: string, change: (item: DownloadItem) => void) => {
+      await settle();
+      const batch = await onDisk(id);
+      for (const item of batch.items) change(item);
+      await writeFile(stateFile(id), JSON.stringify(batch, null, 2));
+    };
+
+    it("starts nothing from files at boot; the operator's resume downloads", async () => {
+      const first = await boot(1, off);
+      const id = await startAll(first.service, [
+        fake.add("a", { transfer: "hold" }),
+        fake.add("b"),
+      ]);
+      await untilStates(first.service, id, ["downloading", "queued"]);
+      await first.service.onModuleDestroy();
+      fake.log.length = 0;
+      const { service } = await boot(3, off);
+      await settle();
+      expect(await states(service, id)).toEqual(["paused", "paused"]);
+      expect((await service.get(id)).items.map((i) => i.acceptedAt !== null)).toEqual([true, true]);
+      expect(fake.log).toEqual([]);
+      await service.resumeItem(id, "2");
+      await untilStates(service, id, ["paused", "done"]);
+    });
+
+    it("pauses a waiting item too and leaves a finished one done", async () => {
+      const first = await boot(3, { ...off, retryBackoffMs: [60_000] });
+      const id = await startAll(first.service, [fake.add("a", { transfer: "cut" }), fake.add("b")]);
+      await untilStates(first.service, id, ["waiting", "done"]);
+      await first.service.onModuleDestroy();
+      fake.log.length = 0;
+      const { service } = await boot(3, off);
+      await settle();
+      expect(await states(service, id)).toEqual(["paused", "done"]);
+      expect((await service.get(id)).items[0]?.wait).toBeNull();
+      expect(fake.log).toEqual([]);
+    });
+
+    it("refuses a hand edit that sets a paused item running", async () => {
+      const { service } = await boot(3, off);
+      const id = await startAll(service, [fake.add("a", { transfer: "hold" })]);
+      await untilStates(service, id, ["downloading"]);
+      await service.pauseItem(id, "1");
+      await settle();
+      fake.log.length = 0;
+      await edit(id, (item) => (item.state = "queued"));
+      await service.reload();
+      await settle();
+      expect((await first(service, id)).error?.reason).toBe("start-failed");
+      expect(await states(service, id)).toEqual(["failed"]);
+      expect(fake.log).toEqual([]);
+    });
+
+    it("refuses an edit of a paused item even when the last saved file still says queued", async () => {
+      const before = await boot(1, off);
+      const id = await startAll(before.service, [
+        fake.add("a", { transfer: "hold" }),
+        fake.add("b"),
+      ]);
+      await untilStates(before.service, id, ["downloading", "queued"]);
+      await before.service.onModuleDestroy();
+      // The boot's own write is lost, as when an edit lands before it.
+      vi.spyOn(DownloadsStore.prototype, "write").mockResolvedValueOnce(true);
+      const { service } = await boot(3, off);
+      fake.log.length = 0;
+      const batch = await onDisk(id);
+      (batch.items[1] as DownloadItem).name = "other.bin";
+      await writeFile(stateFile(id), JSON.stringify(batch, null, 2));
+      await service.reload();
+      await settle();
+      expect((await states(service, id))[1]).toBe("failed");
+      expect(fake.log).toEqual([]);
+    });
+
+    it("refuses the same edit again when the refusal could not be written", async () => {
+      const before = await boot(1, off);
+      const id = await startAll(before.service, [fake.add("a", { transfer: "hold" })]);
+      await untilStates(before.service, id, ["downloading"]);
+      await before.service.onModuleDestroy();
+      const { service } = await boot(3, off);
+      await settle();
+      fake.log.length = 0;
+      // As with a state folder that cannot be written: the refusal never reaches the file.
+      vi.spyOn(DownloadsStore.prototype, "write").mockResolvedValue(true);
+      for (const retries of [0, 1]) {
+        await edit(id, (item) => Object.assign(item, { state: "queued", retries }));
+        await service.reload();
+        await settle();
+        expect(await states(service, id)).toEqual(["failed"]);
+      }
+      expect(fake.log).toEqual([]);
+    });
+
+    it("refuses an old file that brings a cancelled item back", async () => {
+      const { service } = await boot(1, off);
+      const id = await startAll(service, [fake.add("a", { transfer: "hold" }), fake.add("b")]);
+      await untilStates(service, id, ["downloading", "queued"]);
+      await settle();
+      const old = await onDisk(id);
+      // A broken file is never written over, so the file does not learn of the cancel.
+      await writeFile(stateFile(id), "{");
+      await service.reload();
+      await service.cancelItem(id, "2");
+      await settle();
+      fake.log.length = 0;
+      (old.items[1] as DownloadItem).name = "other.bin";
+      await writeFile(stateFile(id), JSON.stringify(old, null, 2));
+      await service.reload();
+      await service.cancelItem(id, "1");
+      await settle();
+      expect((await states(service, id))[1]).toBe("failed");
+      expect(fake.log).not.toContain("get b");
+    });
+
+    it("does not let a hand edit lift the operator's stop", async () => {
+      const { service } = await boot(3, off);
+      const id = await startAll(service, [fake.add("a", { transfer: "hold" })]);
+      await untilStates(service, id, ["downloading"]);
+      await service.setStopped(true);
+      await untilStates(service, id, ["waiting"]);
+      fake.log.length = 0;
+      await writeFile(path.join(root, "state", "queue.control.json"), '{ "stopped": false }');
+      await service.reload();
+      await settle();
+      expect(await service.control()).toEqual({ stopped: true });
+      expect(await states(service, id)).toEqual(["waiting"]);
+      expect(fake.log).toEqual([]);
+      await service.setStopped(false);
+      await untilStates(service, id, ["downloading"]);
+    });
+
+    it("lets a hand edit pause a queued item", async () => {
+      const { service } = await boot(1, off);
+      const id = await startAll(service, [fake.add("a", { transfer: "hold" }), fake.add("b")]);
+      await untilStates(service, id, ["downloading", "queued"]);
+      await edit(id, (item) => {
+        if (item.id === "2") item.state = "paused";
+      });
+      await service.reload();
+      expect(await states(service, id)).toEqual(["downloading", "paused"]);
+    });
+
+    it("downloads what the operator starts while it runs", async () => {
+      const { service } = await boot(3, off);
+      const id = await startAll(service, [fake.add("a")]);
+      await untilStates(service, id, ["done"]);
     });
   });
 
@@ -1374,45 +1792,64 @@ describe("DownloadsService", () => {
     });
 
     it("the time stopped does not count toward the wait cap", async () => {
+      const advance = freezeClock();
       const busy: DownloadProvider = {
         ...otherProvider(fake),
         resolve: async () => ({
           kind: "wait",
-          until: new Date(Date.now() + 20),
+          until: new Date(Date.now() + 5 * MINUTE),
           reason: "temporarily-unavailable",
           message: "busy",
         }),
       };
-      const { service } = await boot(3, { maxWaitMs: 300 }, { providers: [busy] });
+      const { service, config } = await boot(3, { maxWaitMs: 20 * MINUTE }, { providers: [busy] });
       const id = await startAll(service, [other("a")]);
       await untilStates(service, id, ["waiting"]);
       await service.setStopped(true);
-      await new Promise((resolve) => setTimeout(resolve, 400));
+      // A wait still running when the hold begins does count, so let it end first.
+      advance(5 * MINUTE + 1);
+      await config.write(config.current());
+      await until(async () =>
+        expect((await first(service, id)).wait).toEqual({
+          until: null,
+          reason: "downloads-stopped",
+        }),
+      );
+      advance(48 * 60 * MINUTE);
       await service.setStopped(false);
-      await settle();
+      await until(async () =>
+        expect((await first(service, id)).wait?.reason).toBe("temporarily-unavailable"),
+      );
       expect(await states(service, id)).toEqual(["waiting"]);
-      expect((await first(service, id)).wait?.reason).toBe("temporarily-unavailable");
     });
 
     it("time held by a ZIBBY pause does not count toward the wait cap", async () => {
+      const advance = freezeClock();
       const busy: DownloadProvider = {
         ...otherProvider(fake),
         resolve: async () => ({
           kind: "wait",
-          until: new Date(Date.now() + 20),
+          until: new Date(Date.now() + 5 * MINUTE),
           reason: "temporarily-unavailable",
           message: "busy",
         }),
       };
-      const { service } = await boot(3, { maxWaitMs: 300 }, { providers: [busy] });
+      const { service, config } = await boot(3, { maxWaitMs: 20 * MINUTE }, { providers: [busy] });
       const id = await startAll(service, [other("a")]);
       await untilStates(service, id, ["waiting"]);
       await autonomy.set({ paused: true }, "operator");
-      await new Promise((resolve) => setTimeout(resolve, 400));
+      // A wait still running when the hold begins does count, so let it end first.
+      advance(5 * MINUTE + 1);
+      await config.write(config.current());
+      await until(async () =>
+        expect((await first(service, id)).wait).toEqual({ until: null, reason: "zibby-paused" }),
+      );
+      advance(48 * 60 * MINUTE);
       await autonomy.set({ paused: false }, "operator");
-      await settle();
+      await until(async () =>
+        expect((await first(service, id)).wait?.reason).toBe("temporarily-unavailable"),
+      );
       expect(await states(service, id)).toEqual(["waiting"]);
-      expect((await first(service, id)).wait?.reason).toBe("temporarily-unavailable");
     });
 
     it("a stop survives a restart", async () => {
@@ -1929,13 +2366,6 @@ describe("DownloadsService", () => {
       expect(engine.calls.length).toBeGreaterThan(2);
     });
 
-    const MINUTE = 60_000;
-    /** The service's clock stands still until `advance`; real timers still end the attempts. */
-    function freezeClock() {
-      let now = Date.now();
-      vi.spyOn(Date, "now").mockImplementation(() => now);
-      return (ms: number) => void (now += ms);
-    }
     const missedAgain = (service: DownloadsService, id: string, minutes: number) =>
       until(async () => {
         const item = await first(service, id);

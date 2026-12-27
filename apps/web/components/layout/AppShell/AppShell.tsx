@@ -30,6 +30,7 @@ import { counterSuffix } from "../../../features/inbox/inbox";
 import { useInboxCounts } from "../../../features/inbox/useInboxCounts";
 import { useApprovalsQuery } from "../../../features/approvals/queries";
 import { useRunsQuery } from "../../../features/runs/queries";
+import { ApiDownNotice } from "../../../features/runs";
 import { useIsPhone } from "../../../hooks/useIsPhone";
 import { useIsEmbedded } from "../../../hooks/useIsEmbedded";
 import { NotificationBell } from "../../../features/notifications";
@@ -418,6 +419,7 @@ function AppShellChrome({ children }: { children: ReactNode }) {
                 />
               )
             }
+            notice={<ApiDownNotice />}
             skipLinkLabel={t("skipToContent")}
             stripe={remote}
             subnav={

@@ -308,6 +308,10 @@
       "scopeVault": "Vault"
     }
   },
+  "apiDown": {
+    "title": "API neodpovídá",
+    "body": "Připojení se obnoví samo. Práce, která právě běžela, mohla být přerušena."
+  },
   "common": {
     "saveState": {
       "unsaved": "Neuložené změny",
@@ -6551,7 +6555,8 @@
       "operator": "Zrušeno ručně",
       "provider-changed": "Web poskytovatele se změnil a ZIBBY mu už nerozumí. Stahování z něj potřebuje aktualizaci.",
       "no-peers": "Nikdo teď soubor nesdílí",
-      "invalid-torrent": "Torrent je poškozený nebo má nepovolený obsah"
+      "invalid-torrent": "Torrent je poškozený nebo má nepovolený obsah",
+      "free-limit": "Stažení zdarma teď není dostupné (limit webu zdarma); zkusí se znovu"
     },
     "proposal": {
       "destination": "Cílová složka",
@@ -6573,7 +6578,9 @@
       "choose": "Vybrat soubory",
       "totalAtLeast": "Vybráno souborů: {count} · nejméně {size} (u {unknown} velikost zatím neznáme)",
       "totalUnknown": "Vybráno souborů: {count} · celková velikost zatím neznámá",
-      "torrentUnverified": "Název je neověřený, uvádí ho jen odkaz. Skutečný obsah se ukáže až po spuštění. Hash: {hash}"
+      "torrentUnverified": "Název je neověřený, uvádí ho jen odkaz. Skutečný obsah se ukáže až po spuštění. Hash: {hash}",
+      "host": "Server: {host}",
+      "directUnverified": "Název je neověřený, pochází jen z adresy. Skutečný název a velikost se ukážou až po schválení."
     },
     "row": {
       "progressOf": "{percent} z {size}",
@@ -6602,7 +6609,8 @@
       "openFailed": "Nepodařilo se otevřít: {reason}",
       "findingPeers": "hledám, kdo soubor sdílí",
       "peers": "{count, plural, one {# zdroj} few {# zdroje} other {# zdrojů}}",
-      "files": "{count, plural, one {# soubor} few {# soubory} other {# souborů}}"
+      "files": "{count, plural, one {# soubor} few {# soubory} other {# souborů}}",
+      "noResume": "{name} neumí navázat přerušené stahování."
     },
     "card": {
       "empty": "Nic se nestahuje ani nečeká na schválení.",
@@ -6634,13 +6642,13 @@
     "links": {
       "title": "Přidat odkazy",
       "label": "Odkazy",
-      "hint": "Jeden na řádek, nejvýš {max}. Odkazy přistanou ve sběrači, odtud je přidáš ke stažení.",
+      "hint": "Jeden na řádek, nejvýš {max}. Kromě podporovaných služeb jde i přímý https odkaz na soubor. Odkazy přistanou ve sběrači, odtud je přidáš ke stažení.",
       "submit": "Přidat do sběrače",
       "cancel": "Zrušit",
       "tooMany": "Najednou jde nejvýš {max} odkazů.",
-      "notLinks": "Některý řádek není podporovaný odkaz. Musí začínat http:// nebo https://, případně to může být magnet odkaz s hashem v1 (btih).",
+      "notLinks": "Některý řádek není podporovaný odkaz. Musí začínat https://, případně to může být magnet odkaz s hashem v1 (btih).",
       "full": "Sběrač je plný: nejdřív některé odkazy přidej ke stažení nebo odeber.",
-      "nothingAdded": "Nic nepřibylo: žádný odkaz nepatří podporované službě, nebo už všechny jsou ve sběrači či se stahují.",
+      "nothingAdded": "Nic nepřibylo: žádný odkaz nejde stáhnout (musí začínat https://, nebo to být magnet odkaz), nebo už všechny jsou ve sběrači či se stahují.",
       "failed": "Odkazy se nepodařilo přidat.",
       "notPrimary": "Stahování spravuje jiná, hlavní instance ZibbyOS."
     },
@@ -6746,7 +6754,8 @@
       "ungroup": "Zrušit balík",
       "usePackageFolder": "Použít složku balíku",
       "packageDestination": "Složka balíku"
-    }
+    },
+    "reencoded": "překódované video, ne originál"
   },
   "activitySummary": {
     "downloads": {

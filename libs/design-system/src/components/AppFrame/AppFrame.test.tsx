@@ -122,6 +122,18 @@ describe("AppFrame", () => {
     });
   });
 
+  it("gives the notice its own row above <main>, which keeps the flexible one", () => {
+    render(
+      <AppFrame header={<div>h</div>} notice={<p>down</p>} subnav={<nav>s</nav>}>
+        <div>c</div>
+      </AppFrame>,
+    );
+    expect(screen.getByTestId(AppFrameTestId.Notice)).toHaveTextContent("down");
+    expect(screen.getByTestId(AppFrameTestId.Main).parentElement).toHaveStyle({
+      gridTemplateRows: "min-content min-content minmax(0,1fr)",
+    });
+  });
+
   it("draws the top stripe over the header only when `stripe` is set", () => {
     const { rerender } = render(<AppFrame header={<div>Header</div>}>Content</AppFrame>);
     expect(screen.queryByTestId(AppFrameTestId.Stripe)).toBeNull();

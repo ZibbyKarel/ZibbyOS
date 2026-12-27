@@ -57,6 +57,27 @@ export async function writeFileAtomic(
 }
 
 /**
+ * {@link writeFileAtomic} for a file another program may edit: `next` replaces it only while
+ * it still holds `expected`. False when it changed; the caller reads it again. The check sits
+ * right before the rename, so the open window is the rename itself.
+ */
+export async function replaceIfUnchanged(
+  file: string,
+  expected: string,
+  next: string,
+): Promise<boolean> {
+  const tmp = `${file}.${randomBytes(6).toString("hex")}.tmp`;
+  try {
+    await fs.writeFile(tmp, next, "utf8");
+    if ((await fs.readFile(file, "utf8")) !== expected) return false;
+    await fs.rename(tmp, file);
+    return true;
+  } finally {
+    await fs.rm(tmp, { force: true });
+  }
+}
+
+/**
  * Map an id to an absolute file path *inside* `dir`, or return null if the id
  * could escape it. Two independent guards: a caller-supplied regex (no
  * separators / traversal) and a resolved-path containment check. `dir` must

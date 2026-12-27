@@ -38,6 +38,8 @@ export const DownloadReasonSchema = z.enum([
   /** The provider's parallel-download slots are taken. */
   "slots",
   "temporarily-unavailable",
+  /** The site offers no free download right now (its per-address limit); tried again later. */
+  "free-limit",
   "not-found",
   "password-protected",
   "not-public",
@@ -116,13 +118,20 @@ export const DownloadItemSchema = z.object({
     .nullable(),
   /**
    * Last problem: the cause of `failed` / `needs-operator`, why a proposal was `cancelled`, or what a
-   * retry is recovering from.
+   * waiting retry is recovering from.
    */
   error: z.object({ reason: DownloadReasonSchema, message: z.string() }).nullable(),
   /** Automatic retries used since the last start / retry. */
   retries: z.number().int().nonnegative(),
   /** The unfinished `.part` file this item owns. */
   partPath: z.string().nullable(),
+  /** Strong ETag of the unfinished part (direct links): the resume asks for the same version. */
+  etag: z
+    .string()
+    .max(200)
+    .regex(/^"[\x21\x23-\x7e]*"$/)
+    .optional()
+    .catch(undefined),
   /** The finished file. */
   path: z.string().nullable(),
   createdAt: IsoDateTimeSchema,

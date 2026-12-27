@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import * as path from "node:path";
 import { type DownloadBatch, MAX_COLLECTOR_ENTRIES, MAX_LINK_LENGTH } from "@zibby/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fakeSite } from "../../test/fake-fastshare";
 import { FakeTorrentEngine } from "../../test/fake-torrent";
 import type { DnsLookup } from "../shared/net/ssrf-guard";
 import { fakeSystemConfigStore } from "../system/system-config.fixture";
@@ -10,13 +11,14 @@ import type { DownloadApprovalService } from "./download-approval.service";
 import { DownloadCollectorService } from "./download-collector.service";
 import { DownloadCollectorStore } from "./download-collector.store";
 import { DownloadEventsService } from "./download-events.service";
-import type { DownloadHttp } from "./download-http";
+import { DownloadHttp } from "./download-http";
 import {
   DownloadConflictError,
   DownloadInvalidError,
   DownloadNotFoundError,
 } from "./downloads.errors";
 import type { DownloadsService } from "./downloads.service";
+import { DirectProvider } from "./providers/direct.provider";
 import { FastshareProvider } from "./providers/fastshare.provider";
 import { TorrentProvider } from "./providers/torrent.provider";
 import { WebshareProvider } from "./providers/webshare.provider";
@@ -58,6 +60,7 @@ describe("DownloadCollectorService", () => {
       [
         new WebshareProvider(http),
         new FastshareProvider(http),
+        new DirectProvider(new DownloadHttp(fakeSite(() => ({ status: 404 })).transport)),
         new TorrentProvider(engine, lookup),
       ],
     );
@@ -107,6 +110,18 @@ describe("DownloadCollectorService", () => {
     expect(result).toEqual({ added: 1, duplicate: 0, unsupported: 4, full: 0 });
     const onDisk = readFileSync(path.join(dir, "collector.json"), "utf8");
     expect(onDisk).not.toMatch(/hunter2|example\.com|user:pw/);
+  });
+
+  it("takes a link to any site only when the operator pastes it, never from the clipboard", async () => {
+    const service = make();
+    const link = "https://a.example/x?token=hunter2";
+    expect(await service.ingest([link], "clipboard")).toMatchObject({ added: 0, unsupported: 1 });
+    // Nothing collected: not even a file that could hold it.
+    for (const name of readdirSync(dir))
+      expect(readFileSync(path.join(dir, name), "utf8")).not.toContain("hunter2");
+    expect(await service.ingest([link], "manual")).toMatchObject({ added: 1, unsupported: 0 });
+    await service.settled();
+    expect((await service.list()).entries).toMatchObject([{ providerId: "direct", url: link }]);
   });
 
   it("skips a link already collected, in any spelling of it", async () => {
@@ -181,7 +196,7 @@ describe("DownloadCollectorService", () => {
     queued = [WS("busy")];
     const service = make(false);
     const result = await service.ingest(
-      [WS("busy"), WS("fresh"), WS("fresh"), "https://example.com/x"],
+      [WS("busy"), WS("fresh"), WS("fresh"), "http://example.com/x"],
       "manual",
     );
     expect(result).toEqual({ added: 1, duplicate: 2, unsupported: 1, full: 0 });
