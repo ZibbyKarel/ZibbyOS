@@ -231,13 +231,17 @@ none of its members reaches back through a fourth file. See
 ## Vault mirror (`ProjectVaultService`)
 
 Fire-and-forget: every `create`/`update` writes (and every `delete` removes) a
-Markdown note at `vault/projects/<id>.md`, frontmatter-tagged `project: <id>`
-so grounding's ownership filter scopes it correctly. Renders the project's own
-**raw** `identity.people` — deliberately **not** the
-company-merged effective roster (documented as a Phase 70 DEFERRED decision:
-this is a synchronous side effect of a plain mutation, and threading an async
-company lookup through it for advisory grounding text isn't worth it yet).
-Failures are swallowed — the registry write always wins.
+Markdown note at `vault/projects/<id>/<id>.md` (a legacy flat `projects/<id>.md` is moved
+there), frontmatter-tagged `project: <id>` so grounding's ownership filter scopes it
+correctly. An update rewrites only what the mirror generates: the frontmatter keys
+`title`, `type`, `id`, `project`, `path`, `desc`, `category`, the `# <name>` title, the
+`desc` quote and the `## Team` table at the top. Everything else (extra frontmatter keys,
+operator text, distiller links, the [decisions and lessons](./memory.md#decisions-and-lessons)
+section) is kept. A note whose frontmatter does not parse is left untouched. It renders the
+project's own **raw** `identity.people`, deliberately **not** the company-merged effective
+roster (documented as a Phase 70 DEFERRED decision: this is a synchronous side effect of a
+plain mutation, and threading an async company lookup through it for advisory grounding
+text isn't worth it yet). Failures are swallowed: the registry write always wins.
 
 ## Secrets (`ProjectSecretsStore`)
 

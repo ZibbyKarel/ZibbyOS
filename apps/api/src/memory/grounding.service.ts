@@ -8,6 +8,7 @@ import { tokenize } from "../tasks/keyword-scorer";
 import { isGoalPlanNoteId } from "../goals/goal-planner";
 import { GLOBAL_REVIEW_RULES_ID, reviewRulesIdFor } from "./review-rules-note";
 import { departmentShelfId } from "./department-shelf";
+import { splitLessons } from "./project-lessons";
 import { KbRegistryService } from "./kb-registry.service";
 import { VaultService, domainOf, escapeRegExp, isMocId } from "./vault.service";
 import { dataEnvelope } from "../shared/text/compose-prompt";
@@ -37,6 +38,8 @@ const DATA_NOTE_BUDGET = 1_500;
 const DISTILLED_PREFIX = "distilled-";
 const DISTILLED_DAYS = 3;
 const SECTION_LIMIT = 2;
+/** Characters of the project's newest lessons that ground a run. */
+const LESSONS_BUDGET = 1_000;
 
 /** Inputs for composing a run's grounding block. */
 export interface GroundingInput {
@@ -289,7 +292,20 @@ export class GroundingService {
         ? await this.vault.projectNote(input.projectId).catch(() => null)
         : null;
       const usable = own && (input.domain === "personal" || !domainOf(own.frontmatter));
-      const projectNote = usable ? await add(own.id, own) : null;
+      // The lessons are model output: lifted out of the note and grounded enveloped.
+      const { rest, entries: lessons } = splitLessons(own?.body ?? "");
+      const projectNote = usable ? await add(own.id, { ...own, body: rest }) : null;
+      if (projectNote && lessons.length > 0) {
+        const newest: string[] = [];
+        for (const line of [...lessons].reverse()) {
+          if ([...newest, line].join("\n").length > LESSONS_BUDGET) break;
+          newest.push(line);
+        }
+        pushWhole({
+          title: "Decisions and lessons",
+          body: dataEnvelope({ label: "earlier runs of this project", text: newest.join("\n") }),
+        });
+      }
       const mocs: Note[] = [];
       const shelf = input.department ? await add(departmentShelfId(input.department)) : null;
       if (shelf) mocs.push(shelf);

@@ -107,6 +107,48 @@ describe("VaultService write paths", () => {
     expect(entries.some((e) => e.includes(".tmp"))).toBe(false);
   });
 
+  describe("appendLessons", () => {
+    const line = (text: string) => `- 2026-12-27 · r1 · ${text}`;
+    const note = () => path.join(dir, "projects", "acme", "acme.md");
+
+    beforeEach(async () => {
+      await fs.mkdir(path.dirname(note()), { recursive: true });
+      await fs.writeFile(note(), "---\ntype: project\nid: acme\nproject: acme\n---\n# Acme\n");
+    });
+
+    it("survives a distiller link written in between", async () => {
+      await vault.appendLessons("acme", [line("first [x]")]);
+      await vault.updateIndex("acme", "distilled-2026-12-27");
+      expect(await vault.appendLessons("acme", [line("second")])).toEqual({
+        added: 1,
+        full: false,
+      });
+      const raw = await fs.readFile(note(), "utf8");
+      expect(raw).toContain(line("first [x]"));
+      expect(raw).toContain(line("second"));
+      expect(raw).toContain("[[distilled-2026-12-27]]");
+      expect((await vault.note("acme")).body).toContain("second");
+    });
+
+    it("loses nothing when two runs finish together", async () => {
+      await Promise.all([
+        vault.appendLessons("acme", [line("left")]),
+        vault.appendLessons("acme", [line("right")]),
+      ]);
+      const raw = await fs.readFile(note(), "utf8");
+      expect(raw).toContain("left");
+      expect(raw).toContain("right");
+    });
+
+    it("gives null and creates nothing without the project's own note", async () => {
+      expect(await vault.appendLessons("beta", [line("x")])).toBeNull();
+      await vault.createNote({ id: "gamma", tier: "knowledge", body: "a topic, not a project" });
+      expect(await vault.appendLessons("gamma", [line("x")])).toBeNull();
+      expect((await vault.note("gamma")).body).not.toContain("ZIBBY");
+      await expect(vault.note("beta")).rejects.toThrow();
+    });
+  });
+
   it("updateIndex: auto-creates a missing MOC and is idempotent", async () => {
     await vault.updateIndex("proj-moc", "learned-1");
     await vault.updateIndex("proj-moc", "learned-1");

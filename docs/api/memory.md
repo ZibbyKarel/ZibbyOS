@@ -261,11 +261,29 @@ load-bearing.
 **File:** `apps/api/src/memory/run-recorder.module.ts` and `run-recorder.service.ts`
 
 When an agent or workflow run reaches a terminal state (also swept on bootstrap for
-runs that ended across a restart), the recorder appends **one line** to today's daily
+runs that ended across a restart), the recorder appends one line to today's daily
 note: run id, agent/workflow, title, status, plus `[[project]]` and (for an owned run)
 `[[department-<id>-moc|id]]` links. It is at-most-once: `memory-recorded.json` is
 written into the run's cwd before the vault write, so a crash can lose a line but never
 duplicate one. It writes no run marker comment and does not update indexes.
+
+### Decisions and lessons
+
+For a run with a project, the recorder also copies the bullets under `**Decided:**` and
+`**Learned:**` of the run summary into the project's own note, under
+`## Decisions and lessons (ZIBBY)` (`project-lessons.ts`, `VaultService.appendLessons`).
+
+- One line per entry: `- <day> · <runId> · <text>`, at most 5 per run.
+- The text is model output, kept as data: one line, at most 300 characters, no wikilinks,
+  embeds, comments or HTML openers.
+- Append-only: the file is spliced as text, so frontmatter, line endings and operator text
+  stay as they were. New entries go after the last one. A text already there is skipped.
+- The section holds 40,000 characters of entries. Past that it takes none, and the daily
+  line says `lessons section full` until the operator prunes it.
+- No project note, no summary or no bullets: nothing is written. Failures are logged only.
+
+Grounding lifts the section out of the project note and adds the newest entries that fit
+1,000 characters right after it, inside a data envelope ("Decisions and lessons").
 
 The module also provides `RUN_PROJECT_RESOLVER` (`projectIdForRun`), used by run-facing
 recall. An agent run is matched by its persisted id or the same id without the pid

@@ -5,6 +5,11 @@ import type { Project } from "@zibby/contracts";
 import matter from "gray-matter";
 import { ensureDir, writeFileAtomic } from "../shared/file-storage";
 import { VAULT_DIR } from "../memory/vault.service";
+import { withPathLock } from "../shared/file-storage/file-lock";
+
+/** The frontmatter keys the mirror owns; every other key is the operator's. */
+const GENERATED_KEYS = ["title", "type", "id", "project", "path", "desc", "category"];
+const TEAM_HEADER = "| Name | Role | VIP |";
 
 /**
  * Mirrors project profiles into the vault as human-readable Markdown notes so
@@ -21,10 +26,17 @@ export class ProjectVaultService {
 
   async write(project: Project): Promise<void> {
     try {
-      await ensureDir(path.join(this.projectsDir, project.id));
-      await writeFileAtomic(this.noteFile(project.id), serialize(project));
-      // Migrate on write: a legacy flat note would otherwise duplicate the note id.
-      await fs.unlink(this.legacyFile(project.id)).catch(() => undefined);
+      // The vault's lock for this note: a finishing run appends lessons to the same file.
+      await withPathLock(`moc:${project.id}`, async () => {
+        const existing =
+          (await readIfExists(this.noteFile(project.id))) ??
+          (await readIfExists(this.legacyFile(project.id)));
+        await ensureDir(path.join(this.projectsDir, project.id));
+        // A note that does not parse throws here and stays as it is.
+        await writeFileAtomic(this.noteFile(project.id), serialize(project, existing));
+        // Migrate on write: a legacy flat note would otherwise duplicate the note id.
+        await fs.unlink(this.legacyFile(project.id)).catch(() => undefined);
+      });
     } catch {
       // Vault write is a best-effort mirror; never fail the registry op.
     }
@@ -48,7 +60,53 @@ export class ProjectVaultService {
   }
 }
 
-function serialize(project: Project): string {
+async function readIfExists(file: string): Promise<string | null> {
+  try {
+    return await fs.readFile(file, "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+    throw error;
+  }
+}
+
+/**
+ * `content` without the generated block at its top: the `# ` title, the old `desc` quote and
+ * the team table. Everything after them is returned untouched.
+ */
+function stripGenerated(content: string, desc: unknown): string {
+  const lines = content.split("\n");
+  const line = (i: number): string | undefined => lines[i]?.trimEnd();
+  const skipBlank = (i: number): number => {
+    while (line(i) === "") i++;
+    return i;
+  };
+  let at = skipBlank(0);
+  if (line(at)?.startsWith("# ")) at = skipBlank(at + 1);
+  if (typeof desc === "string" && desc) {
+    let i = at;
+    const quote = `> ${desc}`.split("\n").map((l) => l.trimEnd());
+    const matches = quote.filter(Boolean).every((q) => {
+      i = skipBlank(i);
+      return line(i++) === q;
+    });
+    if (matches) at = skipBlank(i);
+  }
+  if (line(at) === "## Team") {
+    let i = skipBlank(at + 1);
+    if (line(i) === TEAM_HEADER) {
+      while (line(i)?.startsWith("|")) i++;
+      at = skipBlank(i);
+    }
+  }
+  return lines.slice(at).join("\n");
+}
+
+/** The note for `project`, keeping what `existing` holds beyond the generated parts. */
+function serialize(project: Project, existing: string | null): string {
+  // Options turn gray-matter's cache off: it would hand back a half-parsed broken file.
+  const old = existing === null ? null : matter(existing, {});
+  const kept = Object.entries(old?.data ?? {}).filter(([key]) => !GENERATED_KEYS.includes(key));
+  const rest = old ? stripGenerated(old.content, (old.data as Record<string, unknown>).desc) : "";
   const frontmatter: Record<string, unknown> = {
     title: project.name,
     type: "project",
@@ -77,13 +135,17 @@ function serialize(project: Project): string {
   const people = project.identity?.people ?? [];
   if (people.length > 0) {
     lines.push("## Team", "");
-    lines.push("| Name | Role | VIP |");
+    lines.push(TEAM_HEADER);
     lines.push("|------|------|-----|");
     for (const person of people) {
-      lines.push(`| ${person.name} | ${person.role} | ${person.vip ? "✓" : ""} |`);
+      // One row per person: `stripGenerated` removes the table line by line.
+      const cell = (s: string): string => s.replace(/\s+/g, " ");
+      lines.push(`| ${cell(person.name)} | ${cell(person.role)} | ${person.vip ? "✓" : ""} |`);
     }
     lines.push("");
   }
 
-  return matter.stringify(lines.join("\n"), frontmatter);
+  const generated = lines.join("\n");
+  const body = rest ? `${generated}\n${rest}` : generated;
+  return matter.stringify(body, { ...frontmatter, ...Object.fromEntries(kept) });
 }

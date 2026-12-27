@@ -19,6 +19,7 @@ import matter from "gray-matter";
 import { resolveSafeFile, writeFileAtomic } from "../shared/file-storage/file-utils";
 import { withPathLock } from "../shared/file-storage/file-lock";
 import { DAILY_DIR, INBOX_DIR, isInboxPath, placementFor, tierOfPath } from "./vault-layout";
+import { spliceLessons } from "./project-lessons";
 
 /** DI token carrying the absolute path of the Obsidian vault directory. */
 export const VAULT_DIR = "VAULT_DIR";
@@ -683,6 +684,30 @@ export class VaultService implements OnModuleInit {
       this.cache = null;
       await this.logChange("index", mocId, moc.tier);
       return this.note(mocId);
+    });
+  }
+
+  /**
+   * Add run lessons to the project's own note; null when it has none. A raw splice on the
+   * file (no YAML round trip), so what the operator wrote stays byte for byte.
+   */
+  async appendLessons(
+    projectId: string,
+    lines: string[],
+  ): Promise<{ added: number; full: boolean } | null> {
+    // Same lock as `updateIndex`: both rewrite the project note.
+    return withPathLock(`moc:${projectId}`, async () => {
+      this.cache = null;
+      const own = await this.projectNote(projectId);
+      if (!own) return null;
+      const abs = this.absOf(own.path);
+      const { raw, added, full } = spliceLessons(await fs.readFile(abs, "utf8"), lines);
+      if (added > 0) {
+        await writeFileAtomic(abs, raw);
+        this.cache = null;
+        await this.logChange("append", projectId, own.tier);
+      }
+      return { added, full };
     });
   }
 

@@ -1011,6 +1011,77 @@ describe("GroundingService — the project note's links", () => {
   });
 });
 
+describe("GroundingService — decisions and lessons", () => {
+  let dir: string;
+  afterEach(() => fs.rm(dir, { recursive: true, force: true }));
+
+  const entry = (n: number, text: string) => `- 2026-12-27 · run_${n} · ${text}`;
+  const project = (vault: VaultService, body: string) =>
+    vault.createNote({
+      id: "acme",
+      tier: "knowledge",
+      title: "ACME Project",
+      body,
+      frontmatter: { type: "project", id: "acme" },
+    });
+  const lessons = (count: number) =>
+    `Operator prose.\n\n## Decisions and lessons (ZIBBY)\n\n${Array.from(
+      { length: count },
+      (_, i) => entry(i, `LESSON-${i} ${"l".repeat(150)}`),
+    ).join("\n")}\n`;
+  const run = { task: "rollback the release", projectId: "acme" };
+  const BOUNDARY = /<<<zibby-data-[0-9a-f]+>>>/;
+
+  it("grounds them once, enveloped, newest first, within 1000 characters", async () => {
+    const made = await makeVault(async (vault) => {
+      await project(vault, lessons(20));
+    });
+    dir = made.dir;
+    const block = await made.grounding.compose(run);
+    const [before, inside = "", after = ""] = block.split(BOUNDARY);
+    expect(before).toContain("Operator prose.");
+    expect(before).toContain("### Decisions and lessons");
+    expect(`${before}${after}`).not.toContain("LESSON-");
+    expect(inside.indexOf("LESSON-19")).toBeLessThan(inside.indexOf("LESSON-18"));
+    expect(inside).toContain("LESSON-19");
+    expect(inside).not.toContain("LESSON-10 ");
+    expect(inside.trim().length).toBeLessThanOrEqual(1000);
+    expect(block.indexOf("### ACME Project")).toBeLessThan(
+      block.indexOf("### Decisions and lessons"),
+    );
+  });
+
+  it("does not give them to another project", async () => {
+    const made = await makeVault(async (vault) => {
+      await project(vault, lessons(2));
+    });
+    dir = made.dir;
+    const block = await made.grounding.compose({ ...run, projectId: "beta" });
+    expect(block).not.toContain("LESSON-");
+  });
+
+  it("leaves them out whole when the envelope does not fit", async () => {
+    const big = "x".repeat(2500);
+    const made = await makeVault(async (vault) => {
+      for (const id of ["NORTH-STAR", SELF_KNOWLEDGE_ID, "review-rules"]) {
+        await vault.createNote({ id, tier: "memory", title: id, body: big });
+      }
+      await vault.createNote({
+        id: "acme-review-rules",
+        tier: "knowledge",
+        title: "Rules",
+        body: "y".repeat(1500),
+        frontmatter: { project: "acme" },
+      });
+      await project(vault, `${"p".repeat(2500)}\n${lessons(6)}`);
+    });
+    dir = made.dir;
+    const block = await made.grounding.compose(run);
+    expect(block).not.toContain("LESSON-");
+    expect(block).not.toMatch(BOUNDARY);
+  });
+});
+
 describe("review rules grounding", () => {
   let dir: string | null = null;
   afterEach(async () => {

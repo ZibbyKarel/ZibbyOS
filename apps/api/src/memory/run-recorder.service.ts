@@ -12,12 +12,14 @@ import { AgentsStorageService } from "../agents/agents.storage.service";
 import { WorkflowRunnerService } from "../workflows/workflow-runner.service";
 import { WorkflowsStorageService } from "../workflows/workflows.storage.service";
 import { matchesAgentRunId } from "../kb/kb-scope.service";
+import { summaryBody } from "../agents/agent-run-summary";
 import { ScheduledTasksStorageService } from "../tasks/scheduled-tasks.storage.service";
 import type { RunProjectResolver } from "./recall.helper";
 import { ProjectsStorageService } from "../projects/projects.storage.service";
 import { fileExists, writeFileAtomic } from "../shared/file-storage/file-utils";
 import { shelfDailyLink } from "./department-shelf";
-import { VaultService } from "./vault.service";
+import { lessonLines } from "./project-lessons";
+import { VaultService, localDate } from "./vault.service";
 import { isPrimaryInstance } from "../shared/instance-role";
 
 /** Marker file written into a run's cwd once it has been recorded (at-most-once). */
@@ -30,7 +32,7 @@ const TERMINAL_WORKFLOW = new Set<WorkflowRun["status"]>(["done", "failed"]);
 
 /**
  * Writes a durable trace of every finished run into the vault's episodic `raw/daily/`
- * note (Phase 4): the second half of the run lifecycle (ground → work → **record**).
+ * note, and its decisions and lessons into the project note (Phase 4): the second half of the run lifecycle (ground → work → **record**).
  * Mirrors {@link TaskSchedulerService}'s outcome write-back — subscribe to both
  * runners on init, sweep their lists on bootstrap (a run that finished across a
  * restart is rebuilt from disk WITHOUT re-emitting its terminal status, so the
@@ -116,8 +118,11 @@ export class RunRecorderService
       // lookup failure) is silently skipped, never fails the recording.
       const owner = (await this.agentsStore.get(run.agentId).catch(() => null))?.departments?.[0];
       const shelf = owner ? ` · ${shelfDailyLink(owner)}` : "";
+      const lessons = await this.recordLessons(projectId, run.runId, () =>
+        this.agentRunner.ensureSummary(run.runId, { run }),
+      );
       await this.vault.appendDaily(
-        `run ${run.runId} (${run.agentId})${title} → ${run.status}${link}${shelf}`,
+        `run ${run.runId} (${run.agentId})${title} → ${run.status}${link}${shelf}${lessons}`,
       );
     } catch (error) {
       this.logger.warn(`failed to record agent run ${run.runId}: ${String(error)}`);
@@ -133,11 +138,36 @@ export class RunRecorderService
       const outcome = run.runOutcome ? ` (${run.runOutcome})` : "";
       const owner = (await this.workflowsStore.get(run.workflowId).catch(() => null))?.department;
       const shelf = owner ? ` · ${shelfDailyLink(owner)}` : "";
+      const lessons = await this.recordLessons(projectId, run.workflowRunId, async () => {
+        const file = await this.workflowRunner.readArtifact(run.workflowRunId, "summary.md");
+        return file?.content;
+      });
       await this.vault.appendDaily(
-        `workflow ${run.workflowRunId} (${run.workflowId}) → ${run.status}${outcome} · ${stages} stages${suffix}${shelf}`,
+        `workflow ${run.workflowRunId} (${run.workflowId}) → ${run.status}${outcome} · ${stages} stages${suffix}${shelf}${lessons}`,
       );
     } catch (error) {
       this.logger.warn(`failed to record workflow run ${run.workflowRunId}: ${String(error)}`);
+    }
+  }
+
+  /**
+   * Copy the run summary's decisions and lessons into the project note; returns the daily
+   * line's suffix. Best effort: a failure is logged and never costs the daily line.
+   */
+  private async recordLessons(
+    projectId: string | null,
+    runId: string,
+    summary: () => Promise<string | null | undefined>,
+  ): Promise<string> {
+    if (!projectId) return "";
+    try {
+      const lines = lessonLines(summaryBody((await summary()) ?? ""), runId, localDate());
+      if (lines.length === 0) return "";
+      const written = await this.vault.appendLessons(projectId, lines);
+      return written?.full ? " · lessons section full" : "";
+    } catch (error) {
+      this.logger.warn(`failed to record lessons of run ${runId}: ${String(error)}`);
+      return "";
     }
   }
 
