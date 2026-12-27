@@ -100,7 +100,9 @@ The approval files carry no signature, so **without the sandbox** (non-macOS or 
   the partial file is kept where it can be continued.
 - An approved approval whose batch was not started yet (a crash in between) closes the batch with `start-failed`; add
   the links again.
-- While it runs, a hand edit cannot set an accepted item running (`start-failed`); it can still pause or cancel one.
+- While it runs, a hand edit cannot set an accepted item running (`start-failed`), also not one that already ended;
+  it can still pause or cancel one.
+- While it runs, an edit of `queue.control.json` can set the operator's stop but not lift it.
 
 Still open: such a process runs as the operator's OS user and can read the operator token too, so it could call the
 API itself.
@@ -331,7 +333,7 @@ restart. What an edit does:
   (`action: "downloads.restart"`, `refs.runRef` = batch, `refs.itemId` = item) or `"unlogged"` when none could be written.
   The last 50 are kept. Never for a pause, a cancel or a final failure. It is a record, not state: you may delete
   entries by hand and nothing reacts.
-- Edit `queue.control.json`: `{ "stopped": true }` stops the queue like the stop button, `false` plays it.
+- Edit `queue.control.json`: `{ "stopped": true }` stops the queue like the stop button, `false` plays it (not without the agent sandbox, see Approval).
 - Broken JSON: a WARN in the log, the last good state is kept, and the file is never overwritten until it is fixed.
 - A write from ZibbyOS never lands over a hand edit: the edited file is reloaded and merged 3-way against the content
   ZibbyOS last wrote, per item and per batch field, so whatever you did not touch keeps its live state. Operator and

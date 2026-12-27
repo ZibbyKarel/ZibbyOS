@@ -1333,6 +1333,63 @@ describe("DownloadsService", () => {
       expect(fake.log).toEqual([]);
     });
 
+    it("refuses the same edit again when the refusal could not be written", async () => {
+      const before = await boot(1, off);
+      const id = await startAll(before.service, [fake.add("a", { transfer: "hold" })]);
+      await untilStates(before.service, id, ["downloading"]);
+      await before.service.onModuleDestroy();
+      const { service } = await boot(3, off);
+      await settle();
+      fake.log.length = 0;
+      // As with a state folder that cannot be written: the refusal never reaches the file.
+      vi.spyOn(DownloadsStore.prototype, "write").mockResolvedValue(true);
+      for (const retries of [0, 1]) {
+        await edit(id, (item) => Object.assign(item, { state: "queued", retries }));
+        await service.reload();
+        await settle();
+        expect(await states(service, id)).toEqual(["failed"]);
+      }
+      expect(fake.log).toEqual([]);
+    });
+
+    it("refuses an old file that brings a cancelled item back", async () => {
+      const { service } = await boot(1, off);
+      const id = await startAll(service, [fake.add("a", { transfer: "hold" }), fake.add("b")]);
+      await untilStates(service, id, ["downloading", "queued"]);
+      await settle();
+      const old = await onDisk(id);
+      // A broken file is never written over, so the file does not learn of the cancel.
+      await writeFile(stateFile(id), "{");
+      await service.reload();
+      await service.cancelItem(id, "2");
+      await settle();
+      fake.log.length = 0;
+      (old.items[1] as DownloadItem).name = "other.bin";
+      await writeFile(stateFile(id), JSON.stringify(old, null, 2));
+      await service.reload();
+      await service.cancelItem(id, "1");
+      await settle();
+      expect((await states(service, id))[1]).toBe("failed");
+      expect(fake.log).not.toContain("get b");
+    });
+
+    it("does not let a hand edit lift the operator's stop", async () => {
+      const { service } = await boot(3, off);
+      const id = await startAll(service, [fake.add("a", { transfer: "hold" })]);
+      await untilStates(service, id, ["downloading"]);
+      await service.setStopped(true);
+      await untilStates(service, id, ["waiting"]);
+      fake.log.length = 0;
+      await writeFile(path.join(root, "state", "queue.control.json"), '{ "stopped": false }');
+      await service.reload();
+      await settle();
+      expect(await service.control()).toEqual({ stopped: true });
+      expect(await states(service, id)).toEqual(["waiting"]);
+      expect(fake.log).toEqual([]);
+      await service.setStopped(false);
+      await untilStates(service, id, ["downloading"]);
+    });
+
     it("lets a hand edit pause a queued item", async () => {
       const { service } = await boot(1, off);
       const id = await startAll(service, [fake.add("a", { transfer: "hold" }), fake.add("b")]);

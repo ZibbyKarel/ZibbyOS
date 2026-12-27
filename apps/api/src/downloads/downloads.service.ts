@@ -131,9 +131,9 @@ const MAX_ENGINE_CRASHES = 3;
 const MAX_TIMER_MS = 60 * 60_000;
 
 const FINISHED: ReadonlySet<DownloadItemState> = new Set(["done", "failed", "cancelled"]);
-/** Waits for the operator: nothing but them sets it running. */
+/** Waits for the operator, has ended or is gone: nothing but the operator sets it running. */
 const isStopped = (state: DownloadItemState | undefined) =>
-  state === "paused" || state === "needs-operator";
+  state === undefined || state === "paused" || state === "needs-operator" || FINISHED.has(state);
 const RETRYABLE: ReadonlySet<DownloadItemState> = new Set([
   "failed",
   "cancelled",
@@ -531,7 +531,8 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     }
     // The global stop is a file too.
     const { stopped } = await this.store.readControl();
-    if (stopped !== this.stopped) {
+    // Without the sandbox a file may set the stop, never lift it: only the operator's play does.
+    if (stopped !== this.stopped && (stopped || this.trustsFiles())) {
       this.applyStopped(stopped);
       touched = true;
     }
@@ -604,7 +605,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
                 was.providerId !== item.providerId)) ||
             (item.state === "proposed" && was.state !== "proposed") ||
             // Without the sandbox an edit may only stop an item. `base` can lag behind a pause
-            // not yet written, so an edited item that is stopped now counts too.
+            // not yet written, or hold a forged one, so an edited item that is stopped now counts too.
             (!this.trustsFiles() &&
               item.acceptedAt !== null &&
               item.state !== "paused" &&
