@@ -358,7 +358,7 @@ module importing the review-learning module):
   `VaultService.note()` as the bare basename `<projectId>-review-rules` (no
   `projects/` prefix — `VaultService.scan()` derives every note's id via
   `path.basename(file, ".md")`, same as `ProjectVaultService`'s own
-  `vault/projects/<id>.md` note, which is looked up as plain `<id>`), grounded
+  `vault/projects/<id>/<id>.md` note, which is looked up as plain `<id>`), grounded
   only into that project's runs.
 
 `render(projectId)` reads `ReviewRulesStore.listGrounded(projectId).project` and

@@ -82,10 +82,10 @@ writes.
 - Must be unique across every tier
 - Validated by `resolveSafeFile` (path-traversal protection)
 
-A note nested in a subfolder (e.g. `vault/projects/<id>.md`) still gets a bare
+A note nested in a subfolder (e.g. `vault/projects/<id>/<id>.md`) still gets a bare
 basename id — `VaultService.scan()` derives it via `path.basename(file, ".md")`,
 never the path relative to the vault root, so `VaultService.note(id)` only ever
-matches a plain basename. `ProjectVaultService` (`vault/projects/<id>.md`, id
+matches a plain basename. `ProjectVaultService` (`vault/projects/<id>/<id>.md`, id
 `<id>`) and `apps/api/src/memory/review-rules-note.ts`'s
 `reviewRulesIdFor(projectId)` (`vault/projects/<id>-review-rules.md`, id
 `<id>-review-rules`, no `projects/` prefix) both follow this rule.
@@ -467,7 +467,7 @@ The fix (purely restrictive, no migration):
 - `visibleToProject(entries, projectId)` narrows candidates _before_ term-matching: a
   run sees only global notes plus its own project's notes; an unattributed run sees
   only global notes.
-- Profile notes (`vault/projects/<id>.md`) are tagged `project: <id>`.
+- Profile notes (`vault/projects/<id>/<id>.md`) are tagged `project: <id>`.
 - Run-facing `recall_memory` is scoped by the verified run's project and is stricter than
   `visibleToProject` (see "Shared recall helper").
 

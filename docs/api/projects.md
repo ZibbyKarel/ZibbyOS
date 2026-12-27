@@ -355,7 +355,7 @@ without pulling in the whole projects module.
 - `path` is now **optional** (Phase 98) — don't assume every project has a
   host-resolvable directory without going through `ProjectLocalService`.
 - The vault mirror renders **raw**, not effective, project data — don't treat
-  `vault/projects/<id>.md` as authoritative for a company-linked project's
+  `vault/projects/<id>/<id>.md` as authoritative for a company-linked project's
   actual people/budget.
 - `deleteProject` never cascades to linked companies or to `companyId`
   references on other entities — same "allow delete, no cascade, dangling ref
