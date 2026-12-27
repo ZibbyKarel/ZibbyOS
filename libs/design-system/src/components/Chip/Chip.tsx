@@ -1,4 +1,4 @@
-import type { HTMLAttributes, Ref } from "react";
+import { Children, type HTMLAttributes, type Ref } from "react";
 import { type StateTone, normalizeToneLike } from "../../stateTone";
 import { cn } from "../../utils/cn";
 import { focusRing } from "../../utils/focus";
@@ -39,7 +39,7 @@ export interface ChipProps extends Omit<HTMLAttributes<HTMLSpanElement>, "classN
   onClose?: () => void;
   /** Accessible name for the close button (icon-only). Defaults to "Remove". */
   closeLabel?: string;
-  /** Never wider than its container: a long label ends in an ellipsis (string labels get a `title`). */
+  /** Never wider than its container: a text child ends in an ellipsis and gets it as `title`. */
   truncate?: boolean;
   ref?: Ref<HTMLSpanElement>;
 }
@@ -77,13 +77,18 @@ export function Chip({
       {...props}
     >
       {dot && <StatusDot data-testid={ChipTestId.Dot} pulse={pulse} size="75" tone={tone} />}
-      {truncate ? (
-        <span className="truncate" title={typeof children === "string" ? children : undefined}>
-          {children}
-        </span>
-      ) : (
-        children
-      )}
+      {truncate
+        ? // Only the text is cut: an icon beside it stays a flex item of the chip.
+          Children.map(children, (child) =>
+            typeof child === "string" ? (
+              <span className="truncate" title={child}>
+                {child}
+              </span>
+            ) : (
+              child
+            ),
+          )
+        : children}
       {closable && (
         <button
           aria-label={closeLabel}

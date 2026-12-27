@@ -26,7 +26,7 @@ describe("BoardColumns", () => {
     render(<BoardColumns columns={columns} layout="scroll" />);
 
     expect(screen.getByTestId(RoadmapBoardTestId.MoreRight)).toHaveTextContent("1");
-    expect(screen.getByTestId(RoadmapBoardTestId.MoreLeft)).toBeDisabled();
+    expect(screen.queryByTestId(RoadmapBoardTestId.MoreLeft)).not.toBeInTheDocument();
     await userEvent.click(screen.getByTestId(RoadmapBoardTestId.MoreRight));
     expect(scrollBy).toHaveBeenCalled();
   });

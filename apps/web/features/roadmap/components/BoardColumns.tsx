@@ -45,6 +45,14 @@ export function BoardColumns({ columns, layout }: BoardColumnsProps) {
     const boxes = [...(el.firstElementChild?.children ?? [])].map((c) => c.getBoundingClientRect());
     const left = boxes.filter((b) => b.left < view.left - 1).length;
     const right = boxes.filter((b) => b.right > view.right + 1).length;
+    // A button about to go away hands its focus to the board.
+    const active = document.activeElement?.getAttribute("data-testid");
+    if (
+      (!left && active === RoadmapBoardTestId.MoreLeft) ||
+      (!right && active === RoadmapBoardTestId.MoreRight)
+    ) {
+      el.focus();
+    }
     setHidden((h) => (h.left === left && h.right === right ? h : { left, right }));
   }, []);
   useEffect(measure);
@@ -115,24 +123,26 @@ export function BoardColumns({ columns, layout }: BoardColumnsProps) {
     <Stack gap="100">
       {(hidden.left > 0 || hidden.right > 0) && (
         <Stack align="center" direction="row" gap="100" justify="end">
-          <Button
-            data-testid={RoadmapBoardTestId.MoreLeft}
-            disabled={hidden.left === 0}
-            intent="ghost"
-            onClick={() => page(-1)}
-            size="sm"
-          >
-            {t("moreLeft", { count: hidden.left })}
-          </Button>
-          <Button
-            data-testid={RoadmapBoardTestId.MoreRight}
-            disabled={hidden.right === 0}
-            intent="ghost"
-            onClick={() => page(1)}
-            size="sm"
-          >
-            {t("moreRight", { count: hidden.right })}
-          </Button>
+          {hidden.left > 0 && (
+            <Button
+              data-testid={RoadmapBoardTestId.MoreLeft}
+              intent="ghost"
+              onClick={() => page(-1)}
+              size="sm"
+            >
+              {t("moreLeft", { count: hidden.left })}
+            </Button>
+          )}
+          {hidden.right > 0 && (
+            <Button
+              data-testid={RoadmapBoardTestId.MoreRight}
+              intent="ghost"
+              onClick={() => page(1)}
+              size="sm"
+            >
+              {t("moreRight", { count: hidden.right })}
+            </Button>
+          )}
         </Stack>
       )}
       <Container

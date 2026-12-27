@@ -217,35 +217,39 @@ export function RoadmapItemDialog({
               {blockers.map((blocker) => {
                 const sourceOwned = item.dependsOnFromSource.includes(blocker.id);
                 return (
-                  <Stack align="center" direction="row" gap="50" key={blocker.id}>
-                    <Container minW0>
-                      <Pressable
-                        data-testid={RoadmapItemDialogTestId.BlockerRow}
-                        onClick={() => onSelectItem(blocker.id)}
-                      >
-                        <Chip truncate tone="wait">
-                          <Icon aria-hidden name="pause" size="xs" />
-                          {blocker.name}
-                        </Chip>
-                      </Pressable>
-                    </Container>
-                    {sourceOwned ? (
-                      <Tooltip content={t("dialog.dependencySourceOwnedHint")}>
-                        <Tag data-testid={RoadmapItemDialogTestId.SourceOwnedBadge} size="sm">
-                          {t("dialog.dependencySourceOwned")}
-                        </Tag>
-                      </Tooltip>
-                    ) : (
-                      <Button
-                        aria-label={t("dialog.removeDependency", { name: blocker.name })}
-                        data-testid={`${RoadmapItemDialogTestId.RemoveDependency}-${blocker.id}`}
-                        icon="x"
-                        intent="ghost"
-                        onClick={() => removeDependency(blocker.id)}
-                        size="sm"
-                      />
-                    )}
-                  </Stack>
+                  <Container minW0 key={blocker.id} maxWidth="100%">
+                    <Stack align="center" direction="row" gap="50">
+                      <Container minW0>
+                        <Stack>
+                          <Pressable
+                            data-testid={RoadmapItemDialogTestId.BlockerRow}
+                            onClick={() => onSelectItem(blocker.id)}
+                          >
+                            <Chip truncate tone="wait">
+                              <Icon aria-hidden name="pause" size="xs" />
+                              {blocker.name}
+                            </Chip>
+                          </Pressable>
+                        </Stack>
+                      </Container>
+                      {sourceOwned ? (
+                        <Tooltip content={t("dialog.dependencySourceOwnedHint")}>
+                          <Tag data-testid={RoadmapItemDialogTestId.SourceOwnedBadge} size="sm">
+                            {t("dialog.dependencySourceOwned")}
+                          </Tag>
+                        </Tooltip>
+                      ) : (
+                        <Button
+                          aria-label={t("dialog.removeDependency", { name: blocker.name })}
+                          data-testid={`${RoadmapItemDialogTestId.RemoveDependency}-${blocker.id}`}
+                          icon="x"
+                          intent="ghost"
+                          onClick={() => removeDependency(blocker.id)}
+                          size="sm"
+                        />
+                      )}
+                    </Stack>
+                  </Container>
                 );
               })}
             </Stack>
@@ -275,15 +279,17 @@ export function RoadmapItemDialog({
             <Stack wrap direction="row" gap="75">
               {dependents.map((dependent) => (
                 <Container minW0 key={dependent.id} maxWidth="100%">
-                  <Pressable
-                    data-testid={RoadmapItemDialogTestId.DependentRow}
-                    onClick={() => onSelectItem(dependent.id)}
-                  >
-                    <Chip truncate tone="idle">
-                      <Icon aria-hidden name="arrow" size="xs" />
-                      {dependent.name}
-                    </Chip>
-                  </Pressable>
+                  <Stack>
+                    <Pressable
+                      data-testid={RoadmapItemDialogTestId.DependentRow}
+                      onClick={() => onSelectItem(dependent.id)}
+                    >
+                      <Chip truncate tone="idle">
+                        <Icon aria-hidden name="arrow" size="xs" />
+                        {dependent.name}
+                      </Chip>
+                    </Pressable>
+                  </Stack>
                 </Container>
               ))}
             </Stack>

@@ -17,6 +17,16 @@ describe("Chip", () => {
     expect(screen.getByTitle("a very long label")).toHaveClass("truncate");
   });
 
+  it("keeps an icon outside the truncated text", () => {
+    render(
+      <Chip truncate>
+        <i data-testid="icon" />
+        label
+      </Chip>,
+    );
+    expect(screen.getByTitle("label")).not.toContainElement(screen.getByTestId("icon"));
+  });
+
   it("renders as a span", () => {
     render(<Chip>test</Chip>);
     expect(screen.getByTestId(ChipTestId.Root).tagName).toBe("SPAN");
