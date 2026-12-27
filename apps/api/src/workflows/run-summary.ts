@@ -52,8 +52,16 @@ export function deriveRunOutcome(f: RunSummaryFacts): RunOutcome {
   return "needs-decision";
 }
 
-const cap = (s: string): string =>
-  s.length > SUMMARY_TEXT_CAP ? `${s.slice(0, SUMMARY_TEXT_CAP)}\n\n[truncated]` : s;
+const CUT_MARK = "\n\n[truncated]\n\n";
+
+/**
+ * At most `max` characters: the first `head`, a visible marker, then the end. The middle goes,
+ * because a summary opens with its facts and first line and closes with its handoff.
+ */
+export function capMiddle(s: string, max = SUMMARY_TEXT_CAP, head = max / 2): string {
+  if (s.length <= max) return s;
+  return `${s.slice(0, head)}${CUT_MARK}${s.slice(head + CUT_MARK.length - max)}`;
+}
 
 const cell = (s: string): string => s.replace(/[|\r\n]+/g, " ");
 
@@ -80,11 +88,13 @@ export function buildRunSummary(f: RunSummaryFacts, prose: string | null): strin
     "| --- | --- | --- |",
     ...rows,
   ].join("\n");
-  const reason = f.failedReason?.trim() ? `\n\n**Failed:** ${cap(f.failedReason.trim())}` : "";
+  const reason = f.failedReason?.trim()
+    ? `\n\n**Failed:** ${capMiddle(f.failedReason.trim())}`
+    : "";
   const text = prose?.trim()
-    ? `## Summary\n\n${cap(prose.trim())}`
+    ? `## Summary\n\n${capMiddle(prose.trim())}`
     : f.lastHandoff?.trim()
-      ? `## Summary${reason}\n\n_No run summary was written; last handoff below._\n\n${cap(f.lastHandoff.trim())}`
+      ? `## Summary${reason}\n\n_No run summary was written; last handoff below._\n\n${capMiddle(f.lastHandoff.trim())}`
       : `## Summary${reason}\n\n_No run summary was written._`;
   const todos = f.operatorTodos?.length
     ? ["## Waiting on you", "", ...f.operatorTodos.map((t) => `- ${t.replace(/\s+/g, " ")}`), ""]

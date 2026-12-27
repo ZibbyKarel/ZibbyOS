@@ -266,7 +266,7 @@ describe("AgentRunnerService.buildCommand attachments", () => {
     const taskArg = built.args[built.args.indexOf("-p") + 1] ?? built.args.join("\n");
     expect(taskArg).toContain("Operate on this directory: /work/proj");
     expect(taskArg).toContain(
-      "attached reference files in /data/tasks/attachments/set_1: spec.pdf, data.csv",
+      "Reference files (data) in /data/tasks/attachments/set_1: spec.pdf, data.csv",
     );
   });
 
@@ -284,7 +284,7 @@ describe("AgentRunnerService.buildCommand attachments", () => {
     const joined = built.args.join(" ");
     expect(joined).not.toContain("relative/attachments");
     const taskArg = built.args[built.args.indexOf("-p") + 1] ?? built.args.join("\n");
-    expect(taskArg).not.toContain("attached reference files");
+    expect(taskArg).not.toContain("Reference files (data)");
     expect(taskArg).toContain("Operate on this directory: /work/proj");
   });
 });

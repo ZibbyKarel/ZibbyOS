@@ -200,3 +200,15 @@ describe("summary with a handoff block", () => {
     }
   });
 });
+
+describe("long agent prose (Task 3 review)", () => {
+  it("is cut in the middle, keeping the first line and the handoff", () => {
+    const md = buildAgentRunSummary(
+      { agentId: "a", status: "done" },
+      `FIRST LINE\n${"p".repeat(9000)}\n**How verified:** tests`,
+      "",
+    );
+    expect(summaryLine(md, 200)).toContain("FIRST LINE");
+    expect(md).toContain("**How verified:** tests");
+  });
+});

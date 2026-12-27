@@ -259,7 +259,8 @@ on a new entry in the item's `runs[]`; `lifecycle → "running"`.
 When the item, or a ticket it `dependsOn`, has run before, the release attaches
 `ticket-context.md` (`ticket-context.ts`): records of the item's last 3 runs, newest first,
 and the last run of up to 10 blockers, each with its `summary.md` in a data envelope
-(Law 4). A summary over 4,000 characters is cut to its end (where the handoff is) and says
+(Law 4). A summary over 4,000 characters loses its middle (the first 1,500, which hold the failure reason
+and stage table, and the end with the handoff stay, with a `[truncated]` marker) and says
 so; an unreadable one says no summary was left; missing handoff labels are named.
 
 The file travels in a **new** attachment set, followed by copies of the item's own files;

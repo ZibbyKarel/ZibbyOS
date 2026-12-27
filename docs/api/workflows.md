@@ -256,6 +256,9 @@ Run fields added by the gates and the budget:
 | `StageRun.externalCostUsd` | a stage reported non-model spend                   | sum of `costUsd` over the lines of `<stageDir>/costs.jsonl`; absent when none                                                              |
 | `failedReason`             | the run was refused before any work                | e.g. `requires a web project, but the run has no project` — set with `status: "failed"`                                                    |
 
+Approving a budget park re-enters with the resume context a limit resume gets (progress, commits and a
+pending retry's failure), because the park can sit between a rejection and its retry.
+
 ### Log polling (unified surface)
 
 Detail, stage logs, artifacts, resume, and delete for a workflow run all live
@@ -283,7 +286,8 @@ workflow definitions declare nothing. The YAML frontmatter (`outcome`, `pr`,
 also persisted as `runOutcome` on the aggregate. It differs from `status`: a `done`
 run with a `pr` output and 0 commits ahead of base is `no-change-needed`. The body
 carries a stage table and the prose the last agent phase wrote to `run-summary.md` in
-its stage folder (capped). That phase is told how to write it by the shared `run-summary` recipe skill
+its stage folder. Text over 8 KB (that prose, the failure reason, the last handoff) is cut in
+the middle with a `[truncated]` marker, so the first line and the handoff survive. That phase is told how to write it by the shared `run-summary` recipe skill
 (`runSummaryInstruction`, the same text top-level agent runs get, including the required
 Done / Decided / Open / How verified handoff block, see
 [runner.md](./runner.md#run-summary-run-summarymd)). Without that file the engine falls back to facts plus the

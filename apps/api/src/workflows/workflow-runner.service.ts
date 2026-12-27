@@ -3067,12 +3067,24 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
       }
       const project = await this.projectForRun(run);
       const retries = new Map(Object.entries(run.retries ?? {}));
+      // A budget park can sit between a rejection and its retry: rebuild what that retry
+      // was to be told, as `resumeLimitPaused` does.
+      let resumeContext: string | undefined;
+      if (reason === "budget") {
+        const brief = this.pendingRetryBrief(run, workflow, gate.cursor);
+        resumeContext = await this.composeResumeContext(
+          run,
+          phaseIds,
+          brief ? { failureTail: await this.pendingFailureText(brief) } : {},
+        );
+      }
       const traceId = this.trace.getTraceId() ?? randomUUID();
       void this.trace.run({ traceId, runId: workflowRunId }, () =>
         this.drive(run, workflow, project, {
           cursor: gate.cursor as string,
           handoffSource: gate.handoffSource,
           retries,
+          resumeContext,
         }),
       );
     } catch (error) {

@@ -4397,6 +4397,9 @@ describe("retry brief (#14)", () => {
     await vi.waitFor(() => expect(run.status).toBe("done"));
     const retried = dispatched.filter((d) => d.phaseId === "build")[1];
     expect(retried?.consumed).toContain("This is a RETRY");
+    // The same resume context a limit resume gets: progress plus the pending failure.
+    expect(retried?.resumeContext).toContain("architekt");
+    expect(retried?.resumeContext).toContain("This is a RETRY");
   });
 
   describe("a brief still pending after a pause or crash", () => {

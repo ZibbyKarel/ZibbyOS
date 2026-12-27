@@ -133,3 +133,12 @@ describe("handoff block", () => {
     );
   });
 });
+
+describe("long prose (Task 3 review)", () => {
+  it("is cut in the middle, keeping the first line and the handoff", () => {
+    const md = buildRunSummary(facts(), `FIRST LINE\n${"p".repeat(9000)}\n**How verified:** tests`);
+    expect(md).toContain("## Summary\n\nFIRST LINE");
+    expect(md).toContain("[truncated]");
+    expect(md).toContain("**How verified:** tests");
+  });
+});

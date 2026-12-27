@@ -1,9 +1,11 @@
 import { dataEnvelope } from "../shared/text/compose-prompt";
-import { missingHandoffLabels } from "../workflows/run-summary";
+import { capMiddle, missingHandoffLabels } from "../workflows/run-summary";
 
 export const TICKET_CONTEXT_FILE = "ticket-context.md";
 
 const SUMMARY_MAX = 4_000;
+/** What a cut summary keeps of its start: the failure reason and the stage table. */
+const SUMMARY_HEAD = 1_500;
 /** An item name is tracker text: one line, capped. */
 const NAME_MAX = 200;
 
@@ -19,14 +21,13 @@ function summaryBlock(summary: string | null): string[] {
   if (summary === null) return ["No summary was left."];
   // Checked before the cut: a label above it was still written.
   const missing = missingHandoffLabels(summary);
-  // The handoff ends a summary, so the cut drops the beginning.
   const cut = summary.length > SUMMARY_MAX;
   return [
     ...(missing.length ? [`Handoff incomplete, missing: ${missing.join(", ")}.`] : []),
-    ...(cut ? [`The summary is long; it is cut to its last ${SUMMARY_MAX} characters.`] : []),
+    ...(cut ? [`The summary is long; its middle is cut out to ${SUMMARY_MAX} characters.`] : []),
     dataEnvelope({
       label: "Run summary",
-      text: cut ? summary.slice(-SUMMARY_MAX) : summary,
+      text: capMiddle(summary, SUMMARY_MAX, SUMMARY_HEAD),
       maxChars: SUMMARY_MAX,
     }),
   ];
