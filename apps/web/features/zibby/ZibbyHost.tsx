@@ -25,6 +25,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import { useIsPhone } from "../../hooks/useIsPhone";
 import { canvasUrls } from "../canvas/canvasUrl";
 import type { CanvasKeyPayload } from "../canvas/useCanvasBridge";
+import { useApiUnreachable } from "../runs";
 import { type OpenCanvas, useChat } from "../chat/ChatContext";
 import { chatSelection } from "../chat/chatDetail";
 import type { ChatMessageOrigin } from "../chat/components/ChatMessage";
@@ -179,6 +180,8 @@ const TRANSIENT_MS = 1500;
 export function ZibbyHost() {
   const t = useTranslations("zibby");
   const tVoice = useTranslations("zibbyVoice");
+  const tApiDown = useTranslations("apiDown");
+  const apiDown = useApiUnreachable();
   const tConversations = useTranslations("zibbyConversations");
   const compact = useIsPhone();
   const pathname = usePathname();
@@ -663,7 +666,10 @@ export function ZibbyHost() {
     ? tVoice(ZIBBY_VOICE_MESSAGE_KEYS[voice.hint])
     : voice.error
       ? tVoice(ZIBBY_VOICE_MESSAGE_KEYS[voice.error])
-      : null;
+      : apiDown
+        ? // The open overlay covers the shell, and with it `ApiDownNotice`.
+          tApiDown("title")
+        : null;
 
   const desktopWeb = getDesktopWeb();
   // The session's openable artifacts: the session panel's pinned cards (⌘1–9, ↑↓ in a detail).

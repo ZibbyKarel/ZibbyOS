@@ -76,6 +76,15 @@ describe("DownloadItemRow", () => {
     expect(screen.getByRole("progressbar")).toHaveAccessibleName("Průběh: film.mkv");
   });
 
+  it("done: shows the name the file was saved under; before that the item's name", () => {
+    const saved = { name: "Pack", path: "/Users/op/Downloads/Pack (1)" } as const;
+    const { unmount } = renderRow({ ...DONE, ...saved });
+    expect(screen.getByRole("link", { name: "Pack (1)" })).toBeInTheDocument();
+    unmount();
+    renderRow({ state: "downloading", ...saved, path: null });
+    expect(screen.getByRole("link", { name: "Pack" })).toBeInTheDocument();
+  });
+
   it("done: the path sits under the link; a queued row in a mixed list shows its batch folder", () => {
     const { unmount } = renderRow(DONE);
     expect(screen.getByTestId(Row.Path)).toHaveTextContent("/home/op/Downloads/film.mkv");

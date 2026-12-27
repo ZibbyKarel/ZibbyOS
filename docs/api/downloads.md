@@ -91,9 +91,21 @@ files") every batch is checked again
 approved `download-batch` approval whose id is the batch's `approvalId` and whose `runId` is the batch, and every item's
 name must survive `sanitizeFileName`, its link must belong to its provider and its `.part` and finished file must lie in
 the batch folder. What fails is stored as `failed` without `acceptedAt` and never runs. An approved approval that is not
-the one the batch parked closes the batch with `start-failed`. Not covered: without the sandbox (non-macOS or
-`ZIBBY_AGENT_SANDBOX=0`) a process that writes both a batch and a matching approval file still passes, because the
-approval files carry no signature.
+the one the batch parked closes the batch with `start-failed`.
+
+The approval files carry no signature, so **without the sandbox** (non-macOS or `ZIBBY_AGENT_SANDBOX=0`,
+`agentSandboxActive()`) no file starts anything:
+
+- At boot every accepted, unfinished item is stored as `paused` (`needs-operator` stays). The operator presses resume;
+  the partial file is kept where it can be continued.
+- An approved approval whose batch was not started yet (a crash in between) closes the batch with `start-failed`; add
+  the links again.
+- While it runs, a hand edit cannot set an accepted item running (`start-failed`), also not one that already ended;
+  it can still pause or cancel one.
+- While it runs, an edit of `queue.control.json` can set the operator's stop but not lift it.
+
+Still open: such a process runs as the operator's OS user and can read the operator token too, so it could call the
+API itself.
 
 The size is checked again when an item runs: a file that changed since the proposal fails with `file-changed`.
 
@@ -199,7 +211,8 @@ no API of its own to hand links to, and nothing is sent to a remote instance.
   magnets with a valid `btih` hash (`&amp;` is read as `&`; the check duplicates `parseMagnet`). At most 50 per paste,
   text over 100 000 characters is not looked at. A link over 8192 characters is dropped, also an `https` one that only
   exceeds it once percent-encoded. A link ends at whitespace, `<`, `>`, a double quote or a backtick, so a magnet with a
-  raw space in its name is cut there. A magnet inside an `https` link stays part of that link; one inside other text
+  raw space in its name is cut there, unless it is the whole text (one line, no other `https:`/`magnet:` link after a
+  space) and a magnet parameter (`&tr=`, `&dn=`, …) follows the last space: then the spaces are sent as `%20`. A magnet inside an `https` link stays part of that link; one inside other text
   (an `http:` link, say) is taken. The API receives a list, it does no extraction of its own; everything else is dropped on the spot and is not stored,
   sent or logged. The API's providers still decide what is really supported. A failed send is tried again on the next
   poll, three times at most per clipboard text (the count restarts with every new text). A clipboard that cannot be read is
@@ -254,7 +267,8 @@ host. After the approval the server's name is used, sanitised and quarantined as
 While a magnet's size is unknown its name is only what the link claims: its row carries `unverifiedName: true` and the
 full `infoHash`, and the approval `detail` adds `name unverified, hash <first 8 characters>` (`unverified-magnet.ts`).
 The interactive add skips links already in the queue by `linkKey` (Webshare and FastShare too: another spelling of the
-same file is skipped) and names a skipped magnet by its short hash. File names are remote text, so they come back as one JSON row
+same file is skipped) and names a skipped magnet by its short hash and any
+other skipped link by its number in the request (`link 2`): a URL is a stranger's text outside the envelope. File names are remote text, so they come back as one JSON row
 per file inside the untrusted-data envelope. In the chat, `propose_downloads` also drops a `downloads` card
 (`{ kind: "downloads", batchId }`). The `downloads` router is on the self-API's deny list.
 
@@ -319,7 +333,7 @@ restart. What an edit does:
   (`action: "downloads.restart"`, `refs.runRef` = batch, `refs.itemId` = item) or `"unlogged"` when none could be written.
   The last 50 are kept. Never for a pause, a cancel or a final failure. It is a record, not state: you may delete
   entries by hand and nothing reacts.
-- Edit `queue.control.json`: `{ "stopped": true }` stops the queue like the stop button, `false` plays it.
+- Edit `queue.control.json`: `{ "stopped": true }` stops the queue like the stop button, `false` plays it (not without the agent sandbox, see Approval).
 - Broken JSON: a WARN in the log, the last good state is kept, and the file is never overwritten until it is fixed.
 - A write from ZibbyOS never lands over a hand edit: the edited file is reloaded and merged 3-way against the content
   ZibbyOS last wrote, per item and per batch field, so whatever you did not touch keeps its live state. Operator and
@@ -330,6 +344,8 @@ restart. What an edit does:
   whose `acceptedAt` went from `null` to a time, or that was put back to `proposed` is stored as `failed` (`start-failed`, "started by hand without an approval"),
   and so is every accepted item of a new batch file (also one reusing the approval of a deleted batch). Every reloaded
   batch is revalidated like at boot as well. Nothing hand-made starts without an approval.
+- Without the agent sandbox an edit also cannot set an accepted item running (e.g. `paused` to `queued`): it is
+  stored as `failed` (`start-failed`). Pausing and cancelling by edit still work (see Approval).
 - A batch file restored by hand after it was deleted counts as new: its accepted items are refused; retry is not
   possible for them, add the links again.
 - Agents cannot write the directory (the sandbox keeps it read-only).
@@ -382,7 +398,8 @@ partial file). Play (`{ stopped: false }`) lets the held items go on; items paus
   limit.
 - Only the primary instance runs the queue and accepts changes (409 elsewhere); a secondary reads the files.
 - Shutdown aborts the transfers, stores them as `queued` and waits at most 3 s. After a restart interrupted items are
-  queued again; a provider without resume starts from byte 0.
+  queued again; a provider without resume starts from byte 0. Without the agent sandbox every unfinished accepted item
+  comes back `paused` instead and waits for the operator (see Approval).
 
 ## Transfer
 
@@ -392,6 +409,13 @@ Hosters (`transfer.ts`). Torrent traffic is not HTTP and none of the host rules 
   host. For both: HTTPS on the default port only, no credentials in the address, private and local addresses refused in
   the socket's DNS lookup. The transfer follows no redirect. Direct links, Přehraj.to and Hellspy.to follow at most 5
   while looking the link up, each checked the same way.
+- NAT64 addresses (`64:ff9b::/96`, what an IPv6-only network resolves IPv4 hosts to) are judged by the IPv4 inside:
+  public passes, private, loopback, link-local and CGNAT are refused, and so is an address the IPv4 cannot be read from.
+  `64:ff9b:1::/48` stays refused. The guard (`shared/net/ssrf-guard.ts`) is shared, so this also holds for torrent
+  trackers and peers and the canvas fetch proxy.
+- A direct link's strong `ETag` is stored with the unfinished part and sent as `If-Range` on resume; a 206 with another
+  tag drops the part. Hosters send none of this: their mirrors may tag one file differently.
+- A transfer that receives under 300 kB in 5 minutes (about 1 kB/s) ends as a `network` error and is retried.
 - The reply must be a 200 (206 for a resumed part) whose `Content-Length` matches the size the provider announced. The
   size of the written file is checked again.
 - Data goes to `<name>.part`, then the file gets its final name. The folder's real path is checked again after the part
@@ -440,8 +464,15 @@ per download, and the call succeeds only after the process is gone (waited for a
 - Abort is a `SIGKILL`: the files on disk are the state. The process also exits when the pipe closes, so
   normally it ends with the API. One stuck in a synchronous loop does not notice, and can outlive an API that died
   before it could kill it.
-- A process that ends without a result, closes the pipe, sends a malformed or oversized message, or reports the
-  end before every byte is verified is a `TorrentEngineCrashedError` (see In the queue). The start of its stderr goes to
+- The child says `{"type":"alive"}` every 10 s from a timer of its own, so the message means "my event loop still turns",
+  not "the download moves". After 6 silent intervals (about a minute) the API kills it. They are counted in ticks, so a
+  Mac waking from sleep costs one tick, not the process. A busy child is not silent: hashing the data on disk reads it
+  piece by piece and yields between the pieces, however large the torrent is. What this catches is a loop that never
+  yields. It does not catch a child that lives but never becomes ready: there is no time limit for that, because the
+  check of a large file already on disk reports nothing until it ends; such a child holds its slot until the operator
+  skips it. A download that is ready but gets nothing is the 5-minute stall (see In the queue).
+- A process that ends without a result, closes the pipe, stops responding for a minute, sends a malformed or oversized
+  message, or reports the end before every byte is verified is a `TorrentEngineCrashedError` (see In the queue). The start of its stderr goes to
   the API log, and so does the text of an error it reports: the item gets a fixed message instead.
 
 The packages are ESM, so `webtorrent-engine.ts` loads them with a real `import()` that `tsc` does not turn into
@@ -473,7 +504,7 @@ Every final path passes the destination policy before anything is written, so on
 size minus what staging already occupies, plus the other running transfers and 256 MB.
 
 When the engine is done, files in `content/` that are not planned are removed, and every planned file must have its
-exact length (`size-mismatch`, retried; a longer file is deleted). A link, a hard link or a special file in staging fails
+exact length (`size-mismatch`, retried; all longer files are deleted in that one attempt). A link, a hard link or a special file in staging fails
 the item. `content/` is quarantined first; then it (for a single-file torrent, the file in it) is renamed to the final name.
 Nothing existing is replaced (`name (1)`).
 The staging folder is removed afterwards. `removePart` (`transfer.ts`) deletes only a file unless the caller asks for a
@@ -661,8 +692,7 @@ a known site its provider refuses, such as a Webshare folder). 3 parallel, no ac
 
 Not covered:
 
-- A paused direct download resumes without a validator (no `ETag` / `If-Range`): a file replaced on the server by one
-  of equal size is spliced.
+- A server without a strong `ETag` is still resumed by size alone: a file replaced by one of equal size is spliced.
 - A server that gives a size for the ranged lookup but sends the body without `Content-Length`, or a single-use signed
   link, is retried up to the cap.
 
@@ -676,6 +706,12 @@ marked `anyHost`). A `resolve()` result
 is a transfer link (`ready`) or a torrent (`torrent`). Report expected outcomes as
 values: `ready`, `wait`, `needs-operator` or `failed`. For accounts, add `login`
 (`ProviderLogin`) and an `account` mode to the capabilities.
+
+## Providers that are not available
+
+| Provider  | Why                                                                                                                                                                                                                                                                             |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Datoid.cz | Its download host `s01.dynet.cz` resolved to the ISP's DNS block page (160.218.169.101) on 2026-12-27, so no download could be checked live, and big files need an account. Research: `docs/superpowers/research/2026-12-26-hosters-research.md` (a local note, not committed). |
 
 ## Tests
 

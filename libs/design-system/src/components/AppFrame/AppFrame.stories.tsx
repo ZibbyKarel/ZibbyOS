@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react";
 import { AppFrame } from "./AppFrame";
+import { Alert } from "../Alert/Alert";
 import { AppHeader } from "../AppHeader/AppHeader";
 import { ChatDock } from "../ChatDock/ChatDock";
 import { SubNav } from "../SubNav/SubNav";
@@ -92,6 +93,24 @@ export const RemoteStripe: Story = {
   render: () => (
     <div className="h-[720px] w-full">
       <AppFrame stripe header={header} rail={rail} subnav={subnav}>
+        <div className="p-6">
+          <Typography type="h2">Department: Dev</Typography>
+        </div>
+      </AppFrame>
+    </div>
+  ),
+};
+
+/** An app-wide warning in its own row above the page. */
+export const Notice: Story = {
+  render: () => (
+    <div className="h-[720px] w-full">
+      <AppFrame
+        header={header}
+        notice={<Alert severity="warn" title="The API is not responding" />}
+        rail={rail}
+        subnav={subnav}
+      >
         <div className="p-6">
           <Typography type="h2">Department: Dev</Typography>
         </div>

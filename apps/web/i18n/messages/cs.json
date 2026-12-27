@@ -307,6 +307,10 @@
       "scopeVault": "Vault"
     }
   },
+  "apiDown": {
+    "title": "API neodpovídá",
+    "body": "Připojení se obnoví samo. Práce, která právě běžela, mohla být přerušena."
+  },
   "common": {
     "saveState": {
       "unsaved": "Neuložené změny",
@@ -6573,7 +6577,7 @@
       "submit": "Přidat do sběrače",
       "cancel": "Zrušit",
       "tooMany": "Najednou jde nejvýš {max} odkazů.",
-      "notLinks": "Některý řádek není podporovaný odkaz. Musí začínat http:// nebo https://, případně to může být magnet odkaz s hashem v1 (btih).",
+      "notLinks": "Některý řádek není podporovaný odkaz. Musí začínat https://, případně to může být magnet odkaz s hashem v1 (btih).",
       "full": "Sběrač je plný: nejdřív některé odkazy přidej ke stažení nebo odeber.",
       "nothingAdded": "Nic nepřibylo: žádný odkaz nejde stáhnout (musí začínat https://, nebo to být magnet odkaz), nebo už všechny jsou ve sběrači či se stahují.",
       "failed": "Odkazy se nepodařilo přidat.",

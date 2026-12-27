@@ -1,6 +1,6 @@
 import { Socket } from "node:net";
 import type { ChildMessage, ChildRequest } from "./child-torrent-engine";
-import { InvalidTorrentError, type TorrentEngine } from "./torrent-engine";
+import { HEARTBEAT_MS, InvalidTorrentError, type TorrentEngine } from "./torrent-engine";
 import { WebTorrentEngine } from "./webtorrent-engine";
 
 /**
@@ -11,6 +11,8 @@ import { WebTorrentEngine } from "./webtorrent-engine";
 export function serve(engine: TorrentEngine): void {
   const channel = new Socket({ fd: 3 });
   const send = (message: ChildMessage) => void channel.write(`${JSON.stringify(message)}\n`);
+  // Only says that the event loop still turns, not that the download moves.
+  setInterval(() => send({ type: "alive" }), HEARTBEAT_MS);
   let input = "";
   channel.setEncoding("utf8");
   channel.on("data", (chunk: string) => {

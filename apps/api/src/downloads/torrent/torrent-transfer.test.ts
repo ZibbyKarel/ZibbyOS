@@ -232,20 +232,25 @@ describe("transferTorrent", () => {
       expect(await readdir(folder)).toEqual(["Pack.torrent.part"]);
     });
 
-    it("an oversized file is deleted, so the next attempt repairs it", async () => {
+    it("deletes every oversized file at once, so the next attempt repairs them", async () => {
       const partPath = await interrupted(PACK);
-      const file = path.join(partPath, "content", "a.bin");
+      const files = ["a.bin", path.join("sub", "b.bin")].map((f) =>
+        path.join(partPath, "content", f),
+      );
       const first = await options(PACK, { partPath });
-      afterDownload(() => writeFile(file, Buffer.concat([A, A])));
+      afterDownload(async () => {
+        for (const file of files) await writeFile(file, Buffer.concat([A, A, B, B]));
+      });
       await expect(transferTorrent(first.o)).rejects.toMatchObject({
         reason: "size-mismatch",
         retryable: true,
       });
-      await expect(lstat(file)).rejects.toMatchObject({ code: "ENOENT" });
-      expect(await readFile(path.join(partPath, "content", "sub", "b.bin"))).toEqual(B);
+      for (const file of files) await expect(lstat(file)).rejects.toMatchObject({ code: "ENOENT" });
       engine = new FakeTorrentEngine();
       const second = await options(PACK, { partPath });
-      expect(await readFile(path.join((await transferTorrent(second.o)).path, "a.bin"))).toEqual(A);
+      const published = (await transferTorrent(second.o)).path;
+      expect(await readFile(path.join(published, "a.bin"))).toEqual(A);
+      expect(await readFile(path.join(published, "sub", "b.bin"))).toEqual(B);
     });
 
     it("never publishes leftovers the torrent does not plan", async () => {

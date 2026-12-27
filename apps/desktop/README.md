@@ -78,6 +78,12 @@ Since 1.12.1 every release is signed with one stable self-signed certificate, **
 - Logs: `~/Library/Logs/ZibbyOS/{api,web}.log`
 - Source checkout: the repo the app was built from (baked into `Contents/Resources/build-info.json`)
 
+### API crash
+
+In local mode main restarts the API when its process ends on its own: after 1 s, 5 s, 15 s and 60 s. The fifth crash in a row gives up with a native dialog (**Try Again** starts over, **Quit** closes the app). An API that stayed up for 10 minutes starts the count again. Nothing is restarted while the app quits, updates or switches machines. A process that hangs without ending is not detected.
+
+While the API is unreachable for 3 s or more, the web shows a warning above the page; it goes away when the connection returns. Every start and exit of the API is written to `~/Library/Logs/ZibbyOS/api.log`. Runs that were in progress may be interrupted. Without the agent sandbox, unfinished downloads come back paused after the restart (`docs/api/downloads.md`).
+
 ### Ports
 
 The app always starts its own API on **4333** and web on **4000**. The dev servers (`pnpm api:dev` on 3333, `pnpm web:dev` on 3000) can run at the same time. If 4333 or 4000 is taken, the app shows an error and quits. Only one instance owns background work: if a live instance on another port holds `data/.instance.lock`, the app refuses to start until that one is stopped. Start order matters: start ZibbyOS first, then the dev server, which then joins as secondary (a dev server started first takes the lock itself).

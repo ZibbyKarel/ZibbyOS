@@ -5,6 +5,7 @@ import path from "node:path";
 import { Logger } from "@nestjs/common";
 import { z } from "zod";
 import {
+  HEARTBEAT_MS,
   InvalidTorrentError,
   type TorrentDownloadOptions,
   type TorrentEngine,
@@ -26,6 +27,11 @@ const MAX_MESSAGE_BYTES = 16 * 1024 * 1024;
 /** The start of what a dying process prints: the error; the rest is stack. */
 const MAX_STDERR_CHARS = 1000;
 const CLOSE_TIMEOUT_MS = 2000;
+/**
+ * A child silent for this many heartbeats is hung. Counted in ticks, not in time, so a Mac waking
+ * from sleep costs one of them.
+ */
+const MAX_SILENT_BEATS = 6;
 
 export type ChildRequest =
   | { kind: "metadata"; source: TorrentSource }
@@ -42,6 +48,7 @@ const ChildMessageSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("metadata"), torrentFile: z.string() }), // base64
   z.object({ type: z.literal("progress"), verified: Count, peers: Count }),
   z.object({ type: z.literal("done") }),
+  z.object({ type: z.literal("alive") }),
   z.object({
     type: z.literal("error"),
     invalid: z.boolean(),
@@ -66,6 +73,7 @@ export class ChildTorrentEngine implements TorrentEngine {
   /** `entry` stands next to this file in the build (`.js`) and in development (`.ts`). */
   constructor(
     private readonly entry = path.join(__dirname, `torrent-child${path.extname(__filename)}`),
+    private readonly heartbeatMs = HEARTBEAT_MS,
   ) {}
 
   parse(torrentFile: Uint8Array): Promise<TorrentMeta> {
@@ -116,7 +124,7 @@ export class ChildTorrentEngine implements TorrentEngine {
     cwd: string,
     request: ChildRequest,
     signal: AbortSignal,
-    onMessage: (message: ChildMessage) => { value: T } | null,
+    onMessage: (message: Exclude<ChildMessage, { type: "alive" }>) => { value: T } | null,
   ): Promise<T> {
     signal.throwIfAborted();
     const typescript = this.entry.endsWith(".ts");
@@ -150,6 +158,7 @@ export class ChildTorrentEngine implements TorrentEngine {
     // Missing when the process could not start; "error" follows then.
     const channel = child.stdio?.[3] as Socket | undefined;
     let abort = () => {};
+    let beat: NodeJS.Timeout | undefined;
 
     const outcome = await new Promise<{ value: T }>((resolve, reject) => {
       child.on("error", (cause) =>
@@ -159,12 +168,20 @@ export class ChildTorrentEngine implements TorrentEngine {
       signal.addEventListener("abort", abort, { once: true });
       channel?.on("error", () => undefined); // "close" follows
       channel?.once("close", () => reject(new TorrentEngineCrashedError("ended")));
+      let silent = 0;
+      beat = setInterval(() => {
+        if (++silent > MAX_SILENT_BEATS)
+          reject(new TorrentEngineCrashedError("stopped responding"));
+      }, this.heartbeatMs);
       channel?.on(
         "data",
         lines((line) => {
           if (signal.aborted) return false;
           try {
-            const result = onMessage(read(line));
+            const message = read(line);
+            silent = 0;
+            if (message.type === "alive") return true;
+            const result = onMessage(message);
             if (result) resolve(result);
             return result === null;
           } catch (error) {
@@ -177,6 +194,7 @@ export class ChildTorrentEngine implements TorrentEngine {
     }).catch((error: unknown) => ({ error }));
 
     signal.removeEventListener("abort", abort);
+    clearInterval(beat);
     child.kill("SIGKILL");
     channel?.destroy();
     let timer: NodeJS.Timeout | undefined;

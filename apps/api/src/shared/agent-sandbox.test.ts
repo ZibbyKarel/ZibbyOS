@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   AGENT_SANDBOX_ENV,
   agentReadOnlyDirs,
+  agentSandboxActive,
   agentSandboxProfile,
   agentSecretDirs,
   sandboxAgentCommand,
@@ -23,6 +24,15 @@ describe("agent sandbox (lead 3)", () => {
     const plain = { command: "claude", args: ["-p", "x"] };
     expect(sandboxAgentCommand("claude", ["-p", "x"], { [AGENT_SANDBOX_ENV]: "0" })).toEqual(plain);
     expect(sandboxAgentCommand("claude", ["-p", "x"], { VITEST: "true" })).toEqual(plain);
+  });
+
+  it("says when agents are not sandboxed", () => {
+    expect(agentSandboxActive({ [AGENT_SANDBOX_ENV]: "0" })).toBe(false);
+    expect(agentSandboxActive({ VITEST: "true" })).toBe(false);
+  });
+
+  it.runIf(process.platform === "darwin")("says agents are sandboxed by default", () => {
+    expect(agentSandboxActive({})).toBe(true);
   });
 
   it.runIf(process.platform === "darwin")("is on by default", () => {

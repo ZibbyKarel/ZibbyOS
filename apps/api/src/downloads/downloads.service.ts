@@ -32,6 +32,7 @@ import {
 import { ActivityLogService } from "../activity/activity-log.service";
 import { ApprovalsService } from "../approvals/approvals.service";
 import { AutonomyService } from "../autonomy/autonomy.service";
+import { agentSandboxActive } from "../shared/agent-sandbox";
 import { collisionResistantId } from "../shared/file-storage";
 import { isPrimaryInstance } from "../shared/instance-role";
 import { KbRegistryService } from "../memory/kb-registry.service";
@@ -96,6 +97,8 @@ export interface DownloadsOptions {
   torrentStallMs: number;
   /** The first wait before peers of a torrent are looked for again; it doubles with every miss. */
   torrentRetryMs: number;
+  /** Whether agents are sandboxed, so that they cannot have written the state files. */
+  sandboxed: () => boolean;
 }
 export const DOWNLOADS_OPTIONS = Symbol("DOWNLOADS_OPTIONS");
 export const DEFAULT_DOWNLOADS_OPTIONS: DownloadsOptions = {
@@ -110,6 +113,7 @@ export const DEFAULT_DOWNLOADS_OPTIONS: DownloadsOptions = {
   torrentMetadataMs: 90_000,
   torrentStallMs: 300_000,
   torrentRetryMs: 300_000,
+  sandboxed: () => agentSandboxActive(),
 };
 
 /** Wait for a provider that asked for one without saying how long. */
@@ -127,6 +131,9 @@ const MAX_ENGINE_CRASHES = 3;
 const MAX_TIMER_MS = 60 * 60_000;
 
 const FINISHED: ReadonlySet<DownloadItemState> = new Set(["done", "failed", "cancelled"]);
+/** Waits for the operator, has ended or is gone: nothing but the operator sets it running. */
+const isStopped = (state: DownloadItemState | undefined) =>
+  state === undefined || state === "paused" || state === "needs-operator" || FINISHED.has(state);
 const RETRYABLE: ReadonlySet<DownloadItemState> = new Set([
   "failed",
   "cancelled",
@@ -291,6 +298,11 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     @Optional() private readonly activity?: ActivityLogService,
   ) {}
 
+  /** Whether an agent cannot have written the state and approval files (the macOS sandbox). */
+  trustsFiles(): boolean {
+    return this.options.sandboxed();
+  }
+
   /** Load the state; the queue itself starts once every module is ready. */
   async onModuleInit(): Promise<void> {
     if (!isPrimaryInstance()) return;
@@ -302,11 +314,29 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
       this.batches.set(batch.id, batch);
       // A state file is only a claim: nothing in it is trusted before it is checked again.
       let changed = await this.revalidate(batch);
+      if (!this.trustsFiles()) changed = this.pauseAccepted(batch) || changed;
       for (const item of batch.items) changed = (await this.recover(item, batch)) || changed;
       if (changed) this.save(batch);
     }
     this.stopped = (await this.store.readControl()).stopped;
     this.running = true;
+  }
+
+  /** A file proves no start without the sandbox: what was unfinished waits for the operator. */
+  private pauseAccepted(batch: DownloadBatch): boolean {
+    const items = batch.items.filter(
+      (i) =>
+        i.acceptedAt !== null &&
+        !FINISHED.has(i.state) &&
+        i.state !== "paused" &&
+        i.state !== "needs-operator",
+    );
+    for (const item of items) this.set(item, { state: "paused", wait: null, bytesPerSec: null });
+    if (items.length > 0)
+      this.logger.warn(
+        `Download batch ${batch.id}: no agent sandbox, ${items.length} unfinished file(s) paused`,
+      );
+    return items.length > 0;
   }
 
   onApplicationBootstrap(): void {
@@ -501,7 +531,8 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     }
     // The global stop is a file too.
     const { stopped } = await this.store.readControl();
-    if (stopped !== this.stopped) {
+    // Without the sandbox a file may set the stop, never lift it: only the operator's play does.
+    if (stopped !== this.stopped && (stopped || this.trustsFiles())) {
       this.applyStopped(stopped);
       touched = true;
     }
@@ -560,6 +591,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
   ): Promise<void> {
     const baseItems = new Map(base?.items.map((i) => [i.id, i]));
     const before = new Map(base?.items.map((i) => [i.id, canonical(i)]));
+    const liveStates = new Map(live.items.map((i) => [i.id, i.state]));
     for (const item of edited.items) {
       const was = baseItems.get(item.id);
       // New unfinished items, new acceptances, changed links, and items put back to `proposed`
@@ -571,7 +603,15 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
               (was.acceptedAt === null ||
                 was.url !== item.url ||
                 was.providerId !== item.providerId)) ||
-            (item.state === "proposed" && was.state !== "proposed");
+            (item.state === "proposed" && was.state !== "proposed") ||
+            // Without the sandbox an edit may only stop an item. `base` can lag behind a pause
+            // not yet written, or hold a forged one, so an edited item that is stopped now counts too.
+            (!this.trustsFiles() &&
+              item.acceptedAt !== null &&
+              item.state !== "paused" &&
+              !FINISHED.has(item.state) &&
+              (item.state !== was.state ||
+                (canonical(item) !== before.get(item.id) && isStopped(liveStates.get(item.id)))));
       if (handStart) this.refuseHandStart(item);
     }
     const asRead = new Map(edited.items.map((i) => [i.id, canonical(i)]));
@@ -1547,7 +1587,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     attempt.transferring = true;
     attempt.resumable = link.resumable;
     attempt.host = hostOf(link.url);
-    this.set(item, { state: "downloading" });
+    this.set(item, { state: "downloading", error: null });
     this.announce(batch);
     const result = await transfer({
       http: this.http,
@@ -1563,11 +1603,13 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
       denied: await this.deniedRoots(),
       name: item.name,
       partPath: item.partPath,
+      // Direct links only: a hoster may serve one file from mirrors with different tags.
+      etag: provider.anyHost ? item.etag : undefined,
       freeBytes: this.options.freeBytes,
       reservedBytes: this.outstandingBytes(item),
       signal,
-      onPart: (partPath) => {
-        this.set(item, { partPath });
+      onPart: (partPath, etag) => {
+        this.set(item, { partPath, etag: provider.anyHost ? etag : undefined });
         this.save(batch);
       },
       onBytes: this.meter(attempt),
@@ -1656,7 +1698,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
       throw new DownloadError("file-changed", "the size is not the torrent's", false);
     attempt.transferring = true;
     attempt.host = "torrent";
-    this.set(item, { state: "downloading" });
+    this.set(item, { state: "downloading", error: null });
     this.announce(batch);
     let onBytes: ((received: number) => void) | null = null;
     try {

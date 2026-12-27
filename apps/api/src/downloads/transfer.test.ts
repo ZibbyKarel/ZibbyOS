@@ -83,6 +83,7 @@ describe("transfer", () => {
   ) {
     const calls = {
       part: [] as (string | null)[],
+      etag: [] as (string | undefined)[],
       resume: [] as boolean[],
       restart: [] as [string, boolean][],
       bytes: 0,
@@ -105,7 +106,10 @@ describe("transfer", () => {
       reservedBytes: 0,
       signal: new AbortController().signal,
       quarantine: async () => undefined,
-      onPart: (p) => calls.part.push(p),
+      onPart: (p, etag) => {
+        calls.part.push(p);
+        if (p !== null) calls.etag.push(etag);
+      },
       onBytes: (n) => (calls.bytes = n),
       onSize: () => undefined,
       onResume: (worked) => calls.resume.push(worked),
@@ -174,6 +178,31 @@ describe("transfer", () => {
     });
   });
 
+  describe("a slow drip", () => {
+    const drip = (): TransportResponse => ({
+      status: 200,
+      headers: { "content-length": String(BODY.length) },
+      body: Readable.from(
+        (async function* () {
+          for (let i = 0; i < BODY.length; i++) {
+            await new Promise((resolve) => setTimeout(resolve, 10));
+            yield BODY.subarray(i, i + 1);
+          }
+        })(),
+      ),
+    });
+
+    it("ends a transfer under the minimum speed, to be retried", async () => {
+      const { o } = options(drip, { minSpeed: { bytes: 1000, windowMs: 50 } });
+      await expect(transfer(o)).rejects.toMatchObject({ reason: "network", retryable: true });
+    });
+
+    it("lets a transfer above the minimum speed finish", async () => {
+      const { o } = options(drip, { minSpeed: { bytes: 1, windowMs: 100 } });
+      await expect(transfer(o)).resolves.toMatchObject({ size: BODY.length });
+    });
+  });
+
   describe("resuming a partial file", () => {
     const HEAD = BODY.subarray(0, 8);
     const TAIL = BODY.subarray(8);
@@ -215,6 +244,41 @@ describe("transfer", () => {
       expect(await readdir(folder)).toEqual([]);
       expect(calls.resume).toEqual([false]);
       expect(calls.part.at(-1)).toBeNull();
+    });
+
+    it.each([['"v1"'], [undefined]])(
+      "asks for the same version with If-Range when the part has etag %s",
+      async (etag) => {
+        const partPath = await partial();
+        const { o } = options(
+          (headers) => {
+            expect(headers.range).toBe("bytes=8-");
+            expect(headers["if-range"]).toBe(etag);
+            return reply(206, TAIL, { "content-range": `bytes 8-19/${BODY.length}` });
+          },
+          { partPath, ...(etag ? { etag } : {}) },
+        );
+        await transfer(o);
+      },
+    );
+
+    it("drops the part when a 206 carries another version", async () => {
+      const partPath = await partial();
+      const { o } = options(
+        () => reply(206, TAIL, { "content-range": `bytes 8-19/${BODY.length}`, etag: '"v2"' }),
+        { partPath, etag: '"v1"' },
+      );
+      await expect(transfer(o)).rejects.toBeInstanceOf(ResumeRejectedError);
+      expect(await readdir(folder)).toEqual([]);
+    });
+
+    it.each([
+      ['"v1"', '"v1"'],
+      ['W/"v1"', undefined],
+    ])("remembers the etag %s of a new part as %s", async (header, stored) => {
+      const { o, calls } = options(() => reply(200, BODY, { etag: header }));
+      await transfer(o);
+      expect(calls.etag).toEqual([stored]);
     });
 
     it("starts over from byte 0 when the server answers 200 instead of 206", async () => {
