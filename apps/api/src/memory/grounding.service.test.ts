@@ -6,19 +6,42 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   GLOBAL_BRIEF,
   GroundingService,
-  NORTH_STAR_ID,
-  SELF_KNOWLEDGE_ID,
-  ownsNorthStar,
   relevantSections,
   scoreEntry,
   selectIndexes,
   selectLinkedNotes,
-  visibleInDomain,
-  visibleToProject,
 } from "./grounding.service";
 import { reviewRulesIdFor } from "./review-rules-note";
+import { NORTH_STAR_ID, ownsNorthStar } from "./run-wall";
 import { tokenize } from "../tasks/keyword-scorer";
 import { VaultService, ownerProjectOf } from "./vault.service";
+
+const SELF_KNOWLEDGE_ID = "self-knowledge";
+
+/** Every envelope gets a random boundary; the rest of a block is deterministic. */
+const sameBoundary = (block: string): string =>
+  block.replace(/<<<zibby-data-[0-9a-f]+>>>/g, "<<<boundary>>>");
+
+/**
+ * `createNote` drops most ids into `wiki/topics/`. The notes ZIBBY and the operator keep
+ * elsewhere are moved to their real place, because the wall goes by the file.
+ */
+async function place(root: string): Promise<void> {
+  const files = await fs.readdir(root, { recursive: true });
+  for (const from of files.filter((f) => f.endsWith(".md"))) {
+    const name = path.basename(from);
+    const to = /-review-rules\.md$/.test(name)
+      ? `projects/${name}`
+      : name === "review-rules.md"
+        ? name
+        : name === `${SELF_KNOWLEDGE_ID}.md` || /^(?!department-).*-moc\.md$/.test(name)
+          ? `wiki/meta/${name}`
+          : from;
+    if (to === from) continue;
+    await fs.mkdir(path.dirname(path.join(root, to)), { recursive: true });
+    await fs.rename(path.join(root, from), path.join(root, to));
+  }
+}
 
 /** Build a service over a fresh temp vault seeded by `seed`. */
 async function makeVault(
@@ -28,6 +51,8 @@ async function makeVault(
   const vault = new VaultService(dir);
   await vault.onModuleInit();
   await seed(vault);
+  await place(dir);
+  vault.invalidate();
   return { dir, grounding: new GroundingService(vault) };
 }
 
@@ -153,43 +178,6 @@ describe("ownerProjectOf", () => {
   });
 });
 
-describe("visibleToProject (M7 isolation)", () => {
-  const entries = [
-    { id: "global-moc", title: "Global", tier: "knowledge" as const },
-    { id: "alpha-moc", title: "Alpha", tier: "knowledge" as const, project: "alpha" },
-    { id: "beta-moc", title: "Beta", tier: "knowledge" as const, project: "beta" },
-  ];
-
-  it("a project run sees global + its own notes, never another project's", () => {
-    expect(visibleToProject(entries, "alpha").map((e) => e.id)).toEqual([
-      "global-moc",
-      "alpha-moc",
-    ]);
-  });
-
-  it("an unattributed run sees only global notes", () => {
-    expect(visibleToProject(entries, undefined).map((e) => e.id)).toEqual(["global-moc"]);
-  });
-});
-
-describe("visibleInDomain (F8 personal-domain isolation)", () => {
-  const entries = [
-    { id: "work-moc", title: "Work", tier: "knowledge" as const },
-    { id: "personal-jot", title: "Jot", tier: "knowledge" as const, domain: "personal" as const },
-  ];
-
-  it("a work run (domain absent) never sees a personal note", () => {
-    expect(visibleInDomain(entries, undefined).map((e) => e.id)).toEqual(["work-moc"]);
-  });
-
-  it("a personal run sees personal + global/work notes", () => {
-    expect(visibleInDomain(entries, "personal").map((e) => e.id)).toEqual([
-      "work-moc",
-      "personal-jot",
-    ]);
-  });
-});
-
 describe("GroundingService.compose", () => {
   let dir: string | null = null;
   afterEach(async () => {
@@ -210,12 +198,14 @@ describe("GroundingService.compose", () => {
       tier: "knowledge",
       title: "Rohlik Delivery",
       body: "Grocery delivery project.",
+      frontmatter: { domain: "work" },
     });
     await vault.createNote({
       id: "billing-moc",
       tier: "knowledge",
       title: "Billing",
       body: "Invoices.",
+      frontmatter: { domain: "work" },
     });
     await vault.createNote({ id: "noise", tier: "knowledge", title: "Noise", body: "Irrelevant." });
     await vault.createNote({
@@ -256,7 +246,7 @@ describe("GroundingService.compose", () => {
     const made = await makeVault(seedFull);
     dir = made.dir;
     const block = await made.grounding.compose({ task: "x", projectId: "acme" });
-    expect(block).toContain("ACME Project");
+    expect(block).toContain("The project note.");
   });
 
   it("caps MOCs at two beyond the North Star + project note", async () => {
@@ -368,7 +358,7 @@ describe("GroundingService.compose", () => {
     expect(headings.length).toBe(4);
   });
 
-  it("F4b: composing the same fixture twice yields byte-identical blocks (determinism)", async () => {
+  it("F4b: composing the same fixture twice yields the same block but for the envelope boundaries (determinism)", async () => {
     const made = await makeVault(async (vault) => {
       await vault.createNote({
         id: "NORTH-STAR",
@@ -381,19 +371,21 @@ describe("GroundingService.compose", () => {
         tier: "knowledge",
         title: "Dev MOC",
         body: "See [[deploy-runbook-moc]].",
+        frontmatter: { domain: "work" },
       });
       await vault.createNote({
         id: "deploy-runbook-moc",
         tier: "knowledge",
         title: "Deploy Runbook",
         body: "How to deploy.",
+        frontmatter: { domain: "work" },
       });
     });
     dir = made.dir;
     const input = { task: "x", matchedTerms: ["dev", "deploy"] };
     const first = await made.grounding.compose(input);
     const second = await made.grounding.compose(input);
-    expect(first).toBe(second);
+    expect(sameBoundary(first)).toBe(sameBoundary(second));
     expect(first).toContain("Deploy Runbook");
   });
 
@@ -420,6 +412,7 @@ describe("GroundingService.compose", () => {
         tier: "knowledge",
         title: "Billing",
         body: "Invoices.",
+        frontmatter: { domain: "work" },
       });
     });
     dir = made.dir;
@@ -448,6 +441,7 @@ describe("GroundingService.compose", () => {
         tier: "knowledge",
         title: "Billing",
         body: "Invoices.",
+        frontmatter: { domain: "work" },
       });
     });
     dir = made.dir;
@@ -500,13 +494,14 @@ describe("GroundingService.compose", () => {
         tier: "knowledge",
         title: "Dev — polička",
         body: "The delivery dev's shelf.",
-        frontmatter: { department: "dev" },
+        frontmatter: { department: "dev", domain: "work" },
       });
       await vault.createNote({
         id: "billing-moc",
         tier: "knowledge",
         title: "Billing",
         body: "Invoices.",
+        frontmatter: { domain: "work" },
       });
     });
     dir = made.dir;
@@ -539,6 +534,7 @@ describe("GroundingService.compose", () => {
         tier: "knowledge",
         title: "Billing",
         body: "Invoices.",
+        frontmatter: { domain: "work" },
       });
     });
     dir = made.dir;
@@ -548,7 +544,7 @@ describe("GroundingService.compose", () => {
       department: "dev",
     });
     const withoutOwner = await made.grounding.compose({ task: "x", matchedTerms: ["billing"] });
-    expect(withOwner).toBe(withoutOwner);
+    expect(sameBoundary(withOwner)).toBe(sameBoundary(withoutOwner));
   });
 
   it("F4a: no department in the input → unchanged (regression)", async () => {
@@ -591,8 +587,9 @@ describe("GroundingService.compose", () => {
         tier: "knowledge",
         title: "Goals merge",
         body: "[[goal-prs-web-plan]]",
+        frontmatter: { domain: "work" },
       });
-      // Placed outside raw/ (where the planner writes) so only `withoutGoalPlans` keeps it out.
+      // Placed outside raw/ (where the planner writes) so only the goal-plan rule keeps it out.
       await fs.mkdir(path.join(vault.root, "wiki", "topics"), { recursive: true });
       await fs.writeFile(
         path.join(vault.root, "wiki", "topics", "goal-prs-web-plan.md"),
@@ -691,6 +688,7 @@ describe("GroundingService — topic pages (fail closed)", () => {
         tier: "knowledge",
         title: "Dns hub",
         body: "[[dns]]",
+        frontmatter: { domain: "work" },
       });
     });
     dir = made.dir;
@@ -729,6 +727,7 @@ describe("GroundingService — topic pages (fail closed)", () => {
         tier: "knowledge",
         title: "Dns hub",
         body: "[[dns]]",
+        frontmatter: { domain: "work" },
       });
     });
     dir = made.dir;
@@ -797,6 +796,7 @@ describe("GroundingService — topic pages (fail closed)", () => {
         tier: "knowledge",
         title: "Dns hub",
         body: "[[dns-unmarked]] [[dns-other]] [[dns-home]]",
+        frontmatter: { domain: "work" },
       });
     });
     dir = made.dir;
@@ -804,7 +804,8 @@ describe("GroundingService — topic pages (fail closed)", () => {
       const block = await made.grounding.compose({ task: "fix dns", projectId });
       expect(block).toContain("Dns hub");
       expect(block).not.toMatch(/UNMARKED|FOREIGN|PERSONAL/);
-      expect(markers(block)).toBe(0);
+      // The hub itself, as data.
+      expect(markers(block)).toBe(2);
     }
   });
 
@@ -831,23 +832,10 @@ describe("relevantSections", () => {
 
   it("keeps a matching section of the run's project and drops the intro and the rest", () => {
     const body = `rollback release acme intro\n${section("Deploy acme", "rollback the release")}${section("Faktury acme", "invoices")}`;
-    const out = relevantSections([body], terms, "acme");
+    const out = relevantSections([body], terms);
     expect(out).toContain("Deploy acme");
     expect(out).not.toContain("Faktury");
     expect(out).not.toContain("intro");
-  });
-
-  it("requires the section to name the project as a whole word, however well it matches", () => {
-    const body = [
-      section("Unmarked", "rollback release"),
-      section("Foreign", "beta rollback release"),
-      section("Lookalike", "acme-web rollback release"),
-      section("Shared beta and acme", "rollback release"),
-      section("Family budget", "rollback release of the acme subscription"),
-    ].join("");
-    const out = relevantSections([body], terms, "acme");
-    expect(out).toContain("Shared");
-    expect(out).not.toMatch(/Unmarked|Foreign|Lookalike|Family budget/);
   });
 
   it("takes only the two sections with the most distinct hits", () => {
@@ -866,7 +854,7 @@ describe("relevantSections", () => {
       ...filler.slice(4),
       section("SecondOne acme", "reconciliation statement monthly should change before"),
     ].join("");
-    const out = relevantSections([body], task, "acme");
+    const out = relevantSections([body], task);
     expect(out.match(/^## /gm)).toHaveLength(2);
     expect(out).toContain("BestOne");
     expect(out).toContain("SecondOne");
@@ -874,9 +862,9 @@ describe("relevantSections", () => {
 
   it("needs two shared words, or one for a single-term task", () => {
     const body = section("Deploy acme", "rollback");
-    expect(relevantSections([body], terms, "acme")).toBe("");
-    expect(relevantSections([body], ["rollback"], "acme")).toContain("Deploy");
-    expect(relevantSections([body], [], "acme")).toBe("");
+    expect(relevantSections([body], terms)).toBe("");
+    expect(relevantSections([body], ["rollback"])).toContain("Deploy");
+    expect(relevantSections([body], [])).toBe("");
   });
 });
 
@@ -967,12 +955,14 @@ describe("GroundingService — the project note's links", () => {
         tier: "knowledge",
         title: "Release",
         body: "[[distilled-2026-12-20]]",
+        frontmatter: { domain: "work" },
       });
       await vault.createNote({
         id: "department-dev-moc",
         tier: "knowledge",
         title: "Dev shelf",
         body: "[[distilled-2026-12-20]]",
+        frontmatter: { domain: "work" },
       });
       await project(vault, "no links");
     });
@@ -1016,13 +1006,14 @@ describe("GroundingService — the project note's links", () => {
         tier: "knowledge",
         title: "Release hub",
         body: "x",
+        frontmatter: { domain: "work" },
       });
       await project(vault, "the project");
     });
     dir = made.dir;
     const block = await made.grounding.compose(run);
-    expect(block.indexOf("ACME Project")).toBeGreaterThan(-1);
-    expect(block.indexOf("ACME Project")).toBeLessThan(block.indexOf("Release hub"));
+    expect(block.indexOf("the project")).toBeGreaterThan(-1);
+    expect(block.indexOf("the project")).toBeLessThan(block.indexOf("Release hub"));
   });
 });
 
@@ -1061,7 +1052,7 @@ describe("GroundingService — decisions and lessons", () => {
     expect(inside).toContain("LESSON-19");
     expect(inside).not.toContain("LESSON-10 ");
     expect(inside.trim().length).toBeLessThanOrEqual(1000);
-    expect(block.indexOf("### ACME Project")).toBeLessThan(
+    expect(block.indexOf("### Project note")).toBeLessThan(
       block.indexOf("### Decisions and lessons"),
     );
   });
@@ -1073,26 +1064,6 @@ describe("GroundingService — decisions and lessons", () => {
     dir = made.dir;
     const block = await made.grounding.compose({ ...run, projectId: "beta" });
     expect(block).not.toContain("LESSON-");
-  });
-
-  it("leaves them out whole when the envelope does not fit", async () => {
-    const made = await makeVault(async (vault) => {
-      // The lessons come early, so only oversized headings can leave them no room.
-      for (const id of ["review-rules", "acme-review-rules"]) {
-        await vault.createNote({
-          id,
-          tier: "knowledge",
-          title: "T".repeat(1500),
-          body: "y".repeat(2500),
-          frontmatter: id.startsWith("acme") ? { project: "acme" } : {},
-        });
-      }
-      await project(vault, `${"p".repeat(2500)}\n${lessons(6)}`);
-    });
-    dir = made.dir;
-    const block = await made.grounding.compose(run);
-    expect(block).not.toContain("LESSON-");
-    expect(block).not.toMatch(BOUNDARY);
   });
 });
 
@@ -1133,7 +1104,7 @@ describe("GroundingService — the global brief and the North Star", () => {
       vault.createNote({ id, tier: "memory", title: id, body, frontmatter: fm });
     await note(NORTH_STAR_ID, `STAR-BODY ${extra}`, { project: "acme" });
     await note(SELF_KNOWLEDGE_ID, `SELF-BODY ${extra}`);
-    await note("department-dev-moc", "SHELF-BODY");
+    await note("department-dev-moc", "SHELF-BODY", { domain: "work" });
     await note(
       "acme",
       `PROJECT-BODY ${extra}\n\n## Decisions and lessons (ZIBBY)\n\n${Array.from(

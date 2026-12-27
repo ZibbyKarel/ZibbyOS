@@ -49,6 +49,7 @@ import { AutonomyService } from "../autonomy/autonomy.service";
 import { SignalBusService } from "../automations/signal-bus.service";
 import { ArtifactsStorageService, artifactRecordId } from "../artifacts/artifacts.storage.service";
 import { GateEvaluatorService } from "../gates/gate-evaluator.service";
+import { runDomainOf } from "../memory/department-shelf";
 import { GroundingService } from "../memory/grounding.service";
 import { DuplicateNoteError, VaultService } from "../memory/vault.service";
 import { ClaudePreflightService } from "../runner/claude-preflight.service";
@@ -4702,6 +4703,7 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
         projectId: project?.id,
         matchedTerms,
         department,
+        domain: runDomainOf(department, !!project),
       });
       // P1-T2: `cwd` is THIS stage's own sandbox folder, a subdirectory of the run
       // root (`path.dirname(cwd)`). The handoff into `consumes` is now a relative

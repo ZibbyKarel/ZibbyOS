@@ -3,7 +3,7 @@ import type { INestApplication } from "@nestjs/common";
 import { Test } from "@nestjs/testing";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import type { SearchHit, Skill } from "@zibby/contracts";
+import type { Note, SearchHit, Skill } from "@zibby/contracts";
 import request from "supertest";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { AutomationsStorageService } from "../automations/automations.storage.service";
@@ -22,7 +22,18 @@ import { RUN_PROJECT_RESOLVER } from "./recall.helper";
 import { VaultService } from "./vault.service";
 
 const skillsList = vi.fn<() => Promise<Skill[]>>();
-const search = vi.fn<(query: string) => Promise<SearchHit[]>>();
+const search = vi.fn<(query: string, within?: readonly Note[]) => Promise<SearchHit[]>>();
+const allNotes = vi.fn<() => Promise<Note[]>>();
+const note = (id: string, title: string, frontmatter: Record<string, unknown>): Note => ({
+  id,
+  title,
+  path: `wiki/meta/${id}.md`,
+  tier: "memory",
+  frontmatter,
+  body: title,
+  links: [],
+  backlinks: [],
+});
 const emptyList = () => vi.fn().mockResolvedValue([]);
 const projectIdForRun = vi.fn<(runId: string) => Promise<string | null>>();
 
@@ -43,7 +54,7 @@ async function buildApp(auth: KbMcpAuthService, withResolver: boolean) {
     providers: [
       { provide: KbMcpAuthService, useValue: auth },
       KbMcpAuthGuard,
-      { provide: VaultService, useValue: { search } },
+      { provide: VaultService, useValue: { search, allNotes } },
       { provide: SkillsStorageService, useValue: { list: skillsList } },
       { provide: McpServersStorageService, useValue: { list: emptyList() } },
       { provide: CommandsStorageService, useValue: { list: emptyList() } },
@@ -79,6 +90,7 @@ describe("POST /api/memory/mcp", () => {
   afterEach(() => {
     skillsList.mockReset();
     search.mockReset();
+    allNotes.mockReset();
     projectIdForRun.mockReset();
   });
 
@@ -184,6 +196,9 @@ describe("POST /api/memory/mcp", () => {
       },
     ]);
 
+    const shared = note("calendar-moc", "Calendar integration", { domain: "work" });
+    allNotes.mockResolvedValue([shared, note("home-moc", "Home", {})]);
+
     const client = await connectClient();
     const result = await client.callTool({
       name: "recall_memory",
@@ -192,7 +207,7 @@ describe("POST /api/memory/mcp", () => {
     const text = firstTextContent(result);
     expect(text).toContain("Calendar integration");
     expect(text).toContain("service-account auth");
-    expect(search).toHaveBeenCalledWith("calendar");
+    expect(search).toHaveBeenCalledWith("calendar", [shared]);
     await client.close();
   });
 
@@ -203,21 +218,27 @@ describe("POST /api/memory/mcp", () => {
     });
 
     async function recall(headers: Record<string, string>, url?: string): Promise<string> {
-      search.mockResolvedValue([
-        { id: "work-moc", title: "global note", tier: "memory", snippet: "g" },
-        { id: "a", title: "acme note", tier: "memory", snippet: "a", project: "acme" },
+      allNotes.mockResolvedValue([
+        note("work-moc", "global note", { domain: "work" }),
+        note("home-moc", "unmarked note", {}),
+        note("a", "acme note", { project: "acme" }),
       ]);
+      // The search returns exactly what it was allowed to look at.
+      search.mockImplementation(async (_q, within = []) =>
+        within.map((n) => ({ id: n.id, title: n.title, tier: n.tier, snippet: n.title })),
+      );
       const client = await connectClient(headers, url);
       const result = await client.callTool({ name: "recall_memory", arguments: { query: "q" } });
       await client.close();
       return firstTextContent(result);
     }
 
-    it("adds the verified run's own project notes", async () => {
+    it("adds the verified run's own project notes to the shared ones", async () => {
       projectIdForRun.mockResolvedValue("acme");
       const out = await recall(signed());
       expect(out).toContain("acme note");
-      expect(out).not.toContain("global note");
+      expect(out).toContain("global note");
+      expect(out).not.toContain("unmarked note");
       expect(projectIdForRun).toHaveBeenCalledWith("coder_1");
     });
 

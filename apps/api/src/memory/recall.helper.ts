@@ -1,6 +1,7 @@
 import type { SearchHit } from "@zibby/contracts";
 import { envelopeInbound } from "../shared/text/untrusted-envelope";
-import { type VaultService, isMocId } from "./vault.service";
+import { type RunScope, isDistilled, notesForRun } from "./run-wall";
+import type { VaultService } from "./vault.service";
 
 /** Cap on how many memory hits a recall surfaces — signal, not the whole vault. */
 export const MAX_RECALL_HITS = 5;
@@ -70,51 +71,39 @@ export interface RunProjectResolver {
   projectIdForRun(runId: string): Promise<string | null>;
 }
 
-/** Which hits a recall may surface — absent means the operator's own, unscoped recall. */
-export interface RecallScope {
-  /**
-   * Run-facing recall (the `zibby-entities` MCP any run is granted), fail closed like
-   * grounding: never a personal note (F8). With `projectId` only notes that project
-   * owns; without one only unowned MOCs (M7).
-   */
-  globalWorkOnly?: boolean;
-  /** With `globalWorkOnly`: the run's project. */
-  projectId?: string;
-}
-
-function visibleToRun(hit: SearchHit, projectId: string | undefined): boolean {
-  if (hit.domain === "personal") return false;
-  return projectId ? hit.project === projectId : !hit.project && isMocId(hit.id);
-}
-
 /**
  * Search the Obsidian vault and render the top few hits compactly (title +
  * snippet), in Czech — the shared implementation behind the `recall_memory`
  * MCP tool, reused by both the chat-scoped controller (`chat-mcp.controller.ts`)
  * and the entity-directory controller (`entity-mcp.controller.ts`) so the
- * vault-search + formatting logic lives in exactly one place. Each hit's snippet
- * is vault-note content — which can include raw/imported notes (external files)
- * or distilled model output — so it is enveloped (Law 4) before it enters the
- * returned string; `title`/`tier` are vault-controlled metadata and stay bare.
- * Chat recall stays unscoped: the operator is the principal (F8 decision).
+ * vault-search + formatting logic lives in exactly one place. A hit's title and
+ * snippet are vault-note content (imports, model output), so both sit inside the
+ * envelope (Law 4); only the tier stays bare.
+ *
+ * With `run` (the `zibby-entities` MCP any run is granted) the search itself sees only
+ * the notes behind {@link notesForRun}, the wall grounding uses. Without it this is the
+ * operator's own chat recall, unscoped: the operator is the principal (F8 decision).
  */
 export async function recallMemory(
   vault: VaultService,
   query: string,
-  scope: RecallScope = {},
+  run?: RunScope,
 ): Promise<string> {
-  const hits: SearchHit[] = (await searchWithTermFallback(vault, query)).filter(
-    (h) => !scope.globalWorkOnly || visibleToRun(h, scope.projectId),
-  );
+  // A digest section is reached from the project note's links (grounding), never by search.
+  const within = run && (await notesForRun(vault, run)).filter((n) => !isDistilled(n));
+  const hits = await searchWithTermFallback((q) => vault.search(q, within), query);
   if (hits.length === 0) {
     return `V paměti jsem nic k „${query}" nenašel.`;
   }
   const lines = await Promise.all(
     hits.slice(0, MAX_RECALL_HITS).map(async (h) => {
-      const slack = SLACK_DIGEST_ID.test(h.id)
-        ? extractSlackEntries(h.id, (await vault.note(h.id)).body ?? "", query)
-        : null;
-      return `- ${h.title} (${h.tier}): ${envelopeInbound(slack ?? h.snippet)}`;
+      // By id, so only for the operator: a run keeps the snippet of the file that was checked.
+      const slack =
+        !run && SLACK_DIGEST_ID.test(h.id)
+          ? extractSlackEntries(h.id, (await vault.note(h.id)).body ?? "", query)
+          : null;
+      const title = h.title.replace(/\s+/g, " ");
+      return `- (${h.tier}): ${envelopeInbound(`Title: ${title}\n\n${slack ?? h.snippet}`)}`;
     }),
   );
   return [`Našel jsem v paměti k „${query}":`, ...lines].join("\n");
@@ -125,15 +114,18 @@ export async function recallMemory(
  * ("s kým jsem řešil migraci DNS…") never matches. When the full query finds nothing,
  * search each term (>= 3 chars) and rank notes by rarity-weighted term coverage.
  */
-async function searchWithTermFallback(vault: VaultService, query: string): Promise<SearchHit[]> {
-  const direct = await vault.search(query);
+async function searchWithTermFallback(
+  search: (q: string) => Promise<SearchHit[]>,
+  query: string,
+): Promise<SearchHit[]> {
+  const direct = await search(query);
   if (direct.length > 0) return direct;
-  // raw (unfolded) terms: vault.search is a plain substring match on the original text
+  // raw (unfolded) terms: search is a plain substring match on the original text
   const terms = [...new Set(queryTerms(query, false))];
   if (terms.length < 2) return direct;
   const byId = new Map<string, { hit: SearchHit; score: number }>();
   for (const term of terms) {
-    const found = await vault.search(term);
+    const found = await search(term);
     for (const hit of found) {
       const prev = byId.get(hit.id);
       const w = 1 / found.length;

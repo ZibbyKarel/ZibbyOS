@@ -206,7 +206,6 @@ export class EntityMcpController {
       async ({ query }) =>
         text(
           await recallMemory(this.vault, query, {
-            globalWorkOnly: true,
             projectId: await this.projectOfRun(runId),
           }),
         ),
@@ -217,7 +216,7 @@ export class EntityMcpController {
 
   /**
    * The project of the guard-verified run, so recall adds its own notes. Looked up lazily
-   * (the provider lives above the runners). Any failure means no project: global notes only.
+   * (the provider lives above the runners). Any failure means no project: shared notes only.
    */
   private async projectOfRun(runId: string | undefined): Promise<string | undefined> {
     if (!runId || !this.moduleRef) return undefined;

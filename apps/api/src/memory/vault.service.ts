@@ -16,7 +16,11 @@ import {
   type UpdateNoteInput,
 } from "@zibby/contracts";
 import matter from "gray-matter";
-import { resolveSafeFile, writeFileAtomic } from "../shared/file-storage/file-utils";
+import {
+  replaceIfUnchanged,
+  resolveSafeFile,
+  writeFileAtomic,
+} from "../shared/file-storage/file-utils";
 import { withPathLock } from "../shared/file-storage/file-lock";
 import { DAILY_DIR, INBOX_DIR, isInboxPath, placementFor, tierOfPath } from "./vault-layout";
 import { spliceLessons } from "./project-lessons";
@@ -101,7 +105,7 @@ function tagsOf(frontmatter: Record<string, unknown>): string[] {
  * A frontmatter `aliases` value, filtered down to actual strings (F4b retrieval
  * keywords — same tolerance posture as {@link tagsOf}).
  */
-function aliasesOf(frontmatter: Record<string, unknown>): string[] {
+export function aliasesOf(frontmatter: Record<string, unknown>): string[] {
   const raw = frontmatter.aliases;
   return Array.isArray(raw) ? raw.filter((t): t is string => typeof t === "string") : [];
 }
@@ -288,39 +292,6 @@ export class VaultService implements OnModuleInit {
     return (entryPoints.length > 0 ? entryPoints : notes).map((n) => this.toEntry(n));
   }
 
-  /**
-   * Grounding's candidates: `direct` may match by term, `all` only resolves links.
-   * `read` returns the very file an entry was filtered on. An id held by more than one
-   * file is left out: `note(id)` would answer with whichever comes first.
-   */
-  async groundingEntries(): Promise<{
-    direct: IndexEntry[];
-    all: IndexEntry[];
-    read: (id: string) => Note | undefined;
-  }> {
-    const scanned = await this.scan();
-    const files = new Map<string, number>();
-    for (const n of scanned) files.set(n.id, (files.get(n.id) ?? 0) + 1);
-    const notes = scanned.filter((n) => files.get(n.id) === 1 && !isReviewPack(n.frontmatter));
-    const byId = new Map(notes.map((n) => [n.id, n]));
-    const topics = path.join("wiki", "topics") + path.sep;
-    const direct = notes.filter((n) => isMocId(n.id) || n.path.startsWith(topics));
-    // Imports and Slack digests under raw/ must not become reachable by a link.
-    const all = notes.filter(
-      (n) =>
-        n.tier !== "daily" &&
-        (n.id.startsWith("distilled-") || !/^_?raw$/.test(n.path.split(path.sep)[0] ?? "")),
-    );
-    return {
-      direct: direct.map((n) => this.toEntry(n)),
-      all: all.map((n) => this.toEntry(n)),
-      read: (id) => {
-        const found = byId.get(id);
-        return found && this.toNote(found, scanned);
-      },
-    };
-  }
-
   /** The note `projectId` itself owns under its own id (the project vault's folder first). */
   async projectNote(projectId: string): Promise<Note | null> {
     const notes = await this.scan();
@@ -425,18 +396,20 @@ export class VaultService implements OnModuleInit {
     }));
   }
 
-  async search(q: string): Promise<SearchHit[]> {
+  /** Full-text search; `within` limits it to notes already chosen for the caller (a run's). */
+  async search(q: string, within?: readonly Note[]): Promise<SearchHit[]> {
     const query = q.trim().toLowerCase();
     if (!query) return [];
-    const notes = await this.scan();
+    const notes = within ?? (await this.scan());
     const hits: Array<SearchHit & { score: number }> = [];
     for (const n of notes) {
       if (isReviewPack(n.frontmatter)) continue;
       const inTitle = n.title.toLowerCase().includes(query);
-      const idx = n.body.toLowerCase().indexOf(query);
+      const body = n.body ?? "";
+      const idx = body.toLowerCase().indexOf(query);
       if (!inTitle && idx < 0) continue;
       const at = idx < 0 ? 0 : idx;
-      const snippet = n.body
+      const snippet = body
         .slice(Math.max(0, at - 30), at + 90)
         .replace(/\s+/g, " ")
         .trim();
@@ -701,13 +674,17 @@ export class VaultService implements OnModuleInit {
       const own = await this.projectNote(projectId);
       if (!own) return null;
       const abs = this.absOf(own.path);
-      const { raw, added, full } = spliceLessons(await fs.readFile(abs, "utf8"), lines);
-      if (added > 0) {
-        await writeFileAtomic(abs, raw);
+      // The operator may be saving the same note in Obsidian, which knows no lock.
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const before = await fs.readFile(abs, "utf8");
+        const { raw, added, full } = spliceLessons(before, lines);
+        if (added === 0) return { added, full };
+        if (!(await replaceIfUnchanged(abs, before, raw))) continue;
         this.cache = null;
         await this.logChange("append", projectId, own.tier);
+        return { added, full };
       }
-      return { added, full };
+      throw new Error(`the note of ${projectId} kept changing, lessons not recorded`);
     });
   }
 

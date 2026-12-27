@@ -1,4 +1,4 @@
-import type { DepartmentId } from "@zibby/contracts";
+import type { DepartmentId, NoteDomain } from "@zibby/contracts";
 
 /**
  * Every department's knowledge shelf id is prefixed with this. `vault/departments/<id>/MOC.md`
@@ -26,4 +26,18 @@ export function departmentShelfId(id: DepartmentId): string {
  */
 export function shelfDailyLink(id: DepartmentId): string {
   return `[[${departmentShelfId(id)}|${id}]]`;
+}
+
+/** The operator's private department: its work is his life, not a delivery project. */
+export const PERSONAL_DEPARTMENT: DepartmentId = "per";
+
+/**
+ * A run's life-domain. Nothing on a run says it, so it follows the owning department: a run
+ * of the Personal Office with no project is personal, everything else is work.
+ */
+export function runDomainOf(
+  department: DepartmentId | undefined,
+  hasProject: boolean,
+): NoteDomain | undefined {
+  return department === PERSONAL_DEPARTMENT && !hasProject ? "personal" : undefined;
 }

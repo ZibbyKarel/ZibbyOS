@@ -4693,4 +4693,35 @@ describe("WorkflowRunnerService — active work (#19)", () => {
     expect(buildClaude.mock.calls[0]?.[0].task).toContain("POZOR");
     expect(compose.mock.calls[0]?.[0].task).not.toContain("active-work.md");
   });
+
+  it("claude: grounding is personal only for the Personal Office without a project", async () => {
+    process.env.AGENT_RUNNER_MODE = "claude";
+    const compose = vi.fn<(opts: { domain?: string }) => Promise<string>>();
+    compose.mockResolvedValue("");
+    Object.assign(h.service as unknown as object, {
+      claude: withRunEngine({
+        buildClaudeCommand: vi.fn(async () => ({ command: "claude", args: [] })),
+        resolveEngine: () => ({ engine: "claude" }),
+      }),
+      grounding: { compose },
+    });
+    const service = h.service as unknown as {
+      buildStageCommand(...a: unknown[]): Promise<unknown>;
+    };
+    const none = undefined;
+    try {
+      for (const [project, department] of [
+        [null, "per"],
+        [{ id: "acme", name: "Acme", path: stageCwd }, "per"],
+        [null, "dev"],
+      ]) {
+        await service.buildStageCommand(
+          ...[phase, stageCwd, project, null, none, none, none, none, department],
+        );
+      }
+    } finally {
+      delete process.env.AGENT_RUNNER_MODE;
+    }
+    expect(compose.mock.calls.map(([input]) => input.domain)).toEqual(["personal", none, none]);
+  });
 });

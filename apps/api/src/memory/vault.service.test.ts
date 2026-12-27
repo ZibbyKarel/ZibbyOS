@@ -1,7 +1,7 @@
 import { promises as fs } from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { lessonLines } from "./project-lessons";
 import {
   DuplicateNoteError,
@@ -151,6 +151,28 @@ describe("VaultService write paths", () => {
       expect(raw).toContain("right");
     });
 
+    it("keeps an operator edit saved between its read and its write", async () => {
+      const writeFile = fs.writeFile.bind(fs);
+      const spy = vi.spyOn(fs, "writeFile").mockImplementation(async (file, ...rest) => {
+        await writeFile(file, ...rest);
+        // Obsidian saves right after our first temp file is written.
+        if (String(file).endsWith(".tmp") && spy.mock.calls.length === 1) {
+          await fs.appendFile(note(), "operator edit\n");
+        }
+      });
+      try {
+        expect(await vault.appendLessons("acme", [line("mine")])).toMatchObject({ added: 1 });
+      } finally {
+        spy.mockRestore();
+      }
+      const raw = await fs.readFile(note(), "utf8");
+      expect(raw).toContain("operator edit");
+      expect(raw).toContain("mine");
+      expect((await fs.readdir(path.dirname(note()))).filter((f) => f.endsWith(".tmp"))).toEqual(
+        [],
+      );
+    });
+
     it("gives null and creates nothing without the project's own note", async () => {
       expect(await vault.appendLessons("beta", [line("x")])).toBeNull();
       await vault.createNote({ id: "gamma", tier: "knowledge", body: "a topic, not a project" });
@@ -247,45 +269,6 @@ describe("VaultService write paths", () => {
     expect(ownerDepartmentOf({ department: "dev" })).toBe("dev");
     expect(ownerDepartmentOf({ department: "Not A Department" })).toBeUndefined();
     expect(ownerDepartmentOf({})).toBeUndefined();
-  });
-
-  it("groundingEntries(): MOCs and topic pages match, links reach all but noise", async () => {
-    await vault.createNote({ id: "INDEX", tier: "memory", body: "x" });
-    await vault.createNote({ id: "dns", tier: "knowledge", body: "x" });
-    await vault.createNote({ id: "2026-12-20", tier: "daily", body: "x" });
-    await vault.createNote({
-      id: "acme-pack",
-      tier: "knowledge",
-      body: "x",
-      frontmatter: { type: "review-pack" },
-    });
-    await vault.createNote({ id: "distilled-2026-12-20", tier: "knowledge", body: "x" });
-    await vault.createNote({ id: "slack-2026-12-20", tier: "knowledge", body: "x" });
-    await vault.createNote({
-      id: "imported",
-      tier: "knowledge",
-      body: "x",
-      frontmatter: { raw: true },
-    });
-
-    // Two files, one id: which one `note(id)` returns is not what a filter would have checked.
-    await fs.mkdir(path.join(dir, "areas"), { recursive: true });
-    await fs.writeFile(path.join(dir, "areas", "twin.md"), "a");
-    await fs.writeFile(path.join(dir, "wiki", "topics", "twin.md"), "b");
-    vault.invalidate();
-
-    const { direct, all, read } = await vault.groundingEntries();
-    expect(read("twin")).toBeUndefined();
-    expect(read("dns")?.body).toBe("x");
-    expect(direct.map((e) => e.id).sort()).toEqual(["INDEX", "dns"]);
-    // vault-log is the vault's own note: reachable by a link, never term-matched.
-    expect(all.map((e) => e.id).sort()).toEqual([
-      "INDEX",
-      "distilled-2026-12-20",
-      "dns",
-      "vault-log",
-    ]);
-    expect((await vault.index()).map((e) => e.id)).toEqual(["INDEX"]);
   });
 
   it("F4b: index() carries tags/aliases/department from a fixture note", async () => {
