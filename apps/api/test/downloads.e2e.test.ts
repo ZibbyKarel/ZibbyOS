@@ -152,6 +152,14 @@ describe("Downloads API (e2e)", () => {
         linkHosts: ["sdilej.cz", "www.sdilej.cz"],
       },
       {
+        id: "prehrajto",
+        name: "Přehraj.to",
+        canSearch: true,
+        maxParallel: 2,
+        resumable: true,
+        linkHosts: ["prehraj.to", "www.prehraj.to", "prehrajto.cz"],
+      },
+      {
         id: "direct",
         name: "HTTPS",
         canSearch: false,

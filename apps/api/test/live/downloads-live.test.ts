@@ -13,6 +13,9 @@ interface LiveFile {
   magic?: Buffer;
 }
 
+/** The start of the MP4 streams of the two video sites. */
+const MP4 = Buffer.from("00000020667479706d703432", "hex");
+
 /** One public, legal file per provider. */
 const LIVE: LiveFile[] = [
   {
@@ -26,6 +29,13 @@ const LIVE: LiveFile[] = [
     url: "https://sdilej.cz/10471809/ubuntu-18.04.1-desktop-amd64.iso",
     name: "ubuntu-18.04.1-desktop-amd64.iso",
     minSize: null,
+  },
+  {
+    id: "prehrajto",
+    url: "https://prehraj.to/big-buck-bunny-1080p/596a585a36979",
+    name: "Big_Buck_Bunny_1080p [1080p].mp4",
+    minSize: 100_000_000,
+    magic: MP4,
   },
 ];
 
