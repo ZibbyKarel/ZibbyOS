@@ -1232,6 +1232,23 @@ describe("RoadmapGateService", () => {
       });
     });
 
+    it("resume drops the requested change, so an old `done` cannot settle the resumed run", async () => {
+      await store.put(
+        item({
+          lifecycle: "failed",
+          runs: [{ taskId: "task-1", runRef: "old-run", startedAt: NOW, outcome: "failed" }],
+          requestedChange: {
+            change: "done",
+            reason: "r",
+            runId: "old-run",
+            taskId: "task-1",
+            at: NOW,
+          },
+        }),
+      );
+      expect((await makeGate().resume("acme", "item-1")).requestedChange).toBeUndefined();
+    });
+
     it("resume 409s when the last run has no runRef", async () => {
       await store.put(
         item({

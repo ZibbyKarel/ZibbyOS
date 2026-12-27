@@ -348,7 +348,14 @@ export class RoadmapGateService {
             outcome: "running",
           };
         }
-        return { ...current, lifecycle: "running", runs, updatedAt: now };
+        // Asked by the failed attempt: it must not settle the resumed one.
+        return {
+          ...current,
+          requestedChange: undefined,
+          lifecycle: "running",
+          runs,
+          updatedAt: now,
+        };
       });
     });
   }

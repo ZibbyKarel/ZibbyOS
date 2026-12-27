@@ -57,11 +57,16 @@ export function agentSecretDirs(): string[] {
 /**
  * Directories whose files ZIBBY itself trusts at boot, so a sandboxed agent may read but never
  * write them: the download state (a batch file with `acceptedAt` starts a transfer) and the
- * approvals (an approved `download-batch` starts one too). Agents reach both only through the
+ * approvals (an approved `download-batch` starts one too), and the roadmap (a `todo` item or a
+ * flipped `autoImplement` in `_config.json` starts paid work). Agents reach them only through the
  * API, never by file.
  */
 export function agentReadOnlyDirs(): string[] {
-  const dirs = [dataDir("downloads"), process.env.APPROVALS_DIR ?? dataDir("approvals")];
+  const dirs = [
+    dataDir("downloads"),
+    process.env.APPROVALS_DIR ?? dataDir("approvals"),
+    process.env.ROADMAP_DIR ?? dataDir("roadmap"),
+  ];
   return [...new Set(dirs.flatMap(withRealPath))];
 }
 

@@ -86,7 +86,9 @@ resolution?         // "wont-do" | "duplicate": why an `archived` item was close
 duplicateOf?        // the item (same project) a "duplicate" points to
 discoveredFrom?     // { runId, taskId, itemId? }: the run that filed this ticket; server-set, no API body accepts it
 requestedChange?    // { change, duplicateOf?, reason, runId, taskId, phaseId?, at }: what the run asked for its own
-                    // ticket; server-set, cleared by the next release, close and reopen
+                    // ticket; server-set, cleared by the next release, resume, close and reopen
+triageRecommendation? // { decision, reason, goalId, at }: a goal's advice on a `triage` ticket it may not
+                    // decide; server-set, cleared by accept, close and reopen
 assignee?           // TaskTarget: who should do it; operator-owned, `null` in a PATCH clears it
 linkedPr?           // sync-owned: an open PR naming this item's key ({ number, url, title }); set/cleared by the sync while the item is sync-owned; gate-owned lifecycles keep it untouched
 sourceStatus?       // sync-owned: { name, done } — the source's own status ("In Progress", "open"); done = Jira status category
@@ -529,14 +531,16 @@ There is no tool to accept, play, move or edit a ticket. For its own ticket a ru
 
 **Input.** `name` 3 to 200 characters, stored as one line; `description` 1 to 8000. Any other
 key is an error, so an agent cannot name a project, assignee, lifecycle or dependency. Both
-texts pass `sanitizeInbound`.
+texts pass `sanitizeInbound`, and invisible characters (zero-width, bidi, tags) are removed. In
+the name `@` becomes `＠`, because the name ends up as a PR title and must not notify anyone.
 
 **Project.** Taken from the task of the calling run (the run id the MCP guard verified),
 never from the input. A sub-run uses its root run's task. Refused: an unknown run, a run
 without a task (a goal director or planner, the chat), a task without a project, and a run
 inside a loop (it carries the loop's task and could file on every iteration).
 
-**Duplicates.** The same name in the project, ignoring case, width, spacing and punctuation,
+**Duplicates.** The same name in the project, ignoring case, width, spacing, punctuation and
+invisible characters,
 returns the existing ticket's id and lifecycle and files nothing. Closed (rejected) tickets
 count, `done` ones do not: a bug can come back. Names are compared, not meaning.
 
@@ -544,6 +548,10 @@ count, `done` ones do not: a bug can come back. Names are compared, not meaning.
 50 in `triage` per project.
 
 Each new ticket adds an activity entry `roadmap-item-outcome` with `status: "triage"`.
+
+**On disk.** The roadmap directory is read-only for sandboxed agent processes
+(`agentReadOnlyDirs`, macOS), so an agent cannot write a `todo` item or flip `autoImplement` by
+file and skip triage.
 
 ### Requested changes
 

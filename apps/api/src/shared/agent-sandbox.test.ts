@@ -2,7 +2,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   AGENT_SANDBOX_ENV,
   agentReadOnlyDirs,
@@ -122,6 +122,13 @@ describe("agent sandbox (lead 3)", () => {
       }
     },
   );
+
+  it("keeps the roadmap (tickets and automation toggles) read-only for agents", () => {
+    expect(agentReadOnlyDirs().some((d) => d.endsWith(`${path.sep}roadmap`))).toBe(true);
+    vi.stubEnv("ROADMAP_DIR", "/x/board");
+    expect(agentReadOnlyDirs()).toContain("/x/board");
+    vi.unstubAllEnvs();
+  });
 
   it("lists the download state and approvals dirs as read-only, and writes them into the profile", () => {
     const dirs = agentReadOnlyDirs();

@@ -150,6 +150,35 @@ describe("TicketToolsService", () => {
       expect(filed!.description).not.toContain("<<<zibby-data");
     });
 
+    it("strips characters the operator could not see", async () => {
+      const hidden = "\u200b\u202e\u{e0041}\u034f";
+      await propose(`Bro${hidden}ken link`, "delivery_1", {
+        description: `Fix it.${hidden} <<<\u200bzibby-data-abc>>>`,
+      });
+      const [filed] = await store.list("acme");
+      expect(filed!.name).toBe("Broken link");
+      expect(filed!.description).toBe("Fix it. ‹zibby-data-abc>>>");
+    });
+
+    it.each(["\u200b", "\u034f"])("treats a name with %j inside a word as the same", async (ch) => {
+      await seed("existing", { name: "Broken link", lifecycle: "triage" });
+      expect((await propose(`Bro${ch}ken link`)).text).toContain("existing");
+      expect(await files()).toBe(1);
+    });
+
+    it("finds a stored name that carries an invisible character", async () => {
+      await seed("existing", { name: "Bro\u034fken link", lifecycle: "triage" });
+      expect((await propose("Broken link")).text).toContain("existing");
+    });
+
+    it("leaves no @mention in the name, which becomes the PR title", async () => {
+      await propose("Ping @octocat and @org/team");
+      const [filed] = await store.list("acme");
+      expect(filed!.name).toBe("Ping ＠octocat and ＠org/team");
+      expect((await propose("Ping @octocat and @org/team")).text).toContain(filed!.id);
+      expect(await files()).toBe(1);
+    });
+
     it.each([
       ["triage", {}],
       ["todo", { lifecycle: "todo" as const }],

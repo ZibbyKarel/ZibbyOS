@@ -46,6 +46,12 @@ describe("GoalTicketTriage", () => {
   const accept = vi.fn();
   const close = vi.fn();
   const recommend = vi.fn();
+  let stored: RoadmapItem[] = [];
+  const get = vi.fn(async (_projectId: string, id: string) => {
+    const found = stored.find((i) => i.id === id);
+    if (!found) throw new Error("not found");
+    return found;
+  });
   let paused = false;
 
   beforeEach(() => {
@@ -53,6 +59,7 @@ describe("GoalTicketTriage", () => {
     close.mockReset().mockResolvedValue({});
     recommend.mockReset().mockResolvedValue({});
     paused = false;
+    stored = [ticket("roadmap_1")];
   });
 
   const run = async (
@@ -62,6 +69,7 @@ describe("GoalTicketTriage", () => {
       key?: string;
       autonomy?: AutomationLevel;
       reportOnly?: boolean;
+      budgetExhausted?: boolean;
     } = {},
   ) => {
     const executor = new GoalActionExecutor();
@@ -69,6 +77,7 @@ describe("GoalTicketTriage", () => {
       executor,
       { accept, close, recommend } as never,
       { isPaused: () => paused } as never,
+      { get } as never,
     ).onModuleInit();
     const instance: GoalInstance = { status: "planning", taskIds: [] };
     const ctx = new GoalActionContext(
@@ -80,6 +89,7 @@ describe("GoalTicketTriage", () => {
     );
     ctx.autonomy = over.autonomy ?? "semi";
     ctx.reportOnly = over.reportOnly ?? false;
+    if (over.budgetExhausted) vi.spyOn(ctx, "budgetExhausted", "get").mockReturnValue(true);
     const action: GoalAction = {
       type: "triage-ticket",
       itemId: "roadmap_1",
@@ -138,6 +148,56 @@ describe("GoalTicketTriage", () => {
     expect(recommend).not.toHaveBeenCalled();
   });
 
+  const expectLeftToOperator = async (why: RegExp, over: { budgetExhausted?: boolean } = {}) => {
+    const [line] = await run("accept", { autonomy: "auto", ...over });
+    expect(line).toMatch(why);
+    expect(accept).not.toHaveBeenCalled();
+    expect(recommend).toHaveBeenCalledWith(
+      "web",
+      "roadmap_1",
+      expect.objectContaining({ decision: "accept" }),
+    );
+  };
+
+  it("accepts a first-generation ticket filed from an ordinary ticket", async () => {
+    stored = [
+      ticket("roadmap_1", {
+        discoveredFrom: { runId: "run-2", taskId: "task-2", itemId: "parent" },
+      }),
+      ticket("parent", { discoveredFrom: undefined, lifecycle: "running" }),
+    ];
+    await run("accept", { autonomy: "auto" });
+    expect(accept).toHaveBeenCalledWith("web", "roadmap_1");
+  });
+
+  it.each([
+    ["the origin ticket was itself filed by an agent", [ticket("parent")]],
+    ["the origin ticket is gone", []],
+  ])("leaves a ticket to the operator when %s", async (_label, parents) => {
+    stored = [
+      ticket("roadmap_1", {
+        discoveredFrom: { runId: "run-2", taskId: "task-2", itemId: "parent" },
+      }),
+      ...parents,
+    ];
+    await expectLeftToOperator(/filed by the work on a ticket an agent filed/);
+  });
+
+  it("accepts nothing when the cycle's budget is used up", async () => {
+    await expectLeftToOperator(/budget/, { budgetExhausted: true });
+  });
+
+  it("accepts no ticket whose text it saw only in part", async () => {
+    stored = [ticket("roadmap_1", { description: "d".repeat(301) })];
+    await expectLeftToOperator(/truncated/);
+  });
+
+  it("may still reject a truncated ticket at auto", async () => {
+    stored = [ticket("roadmap_1", { description: "d".repeat(301) })];
+    await run("reject", { autonomy: "auto" });
+    expect(close).toHaveBeenCalled();
+  });
+
   it("only reports while Autonomy is paused", async () => {
     paused = true;
     expect((await run("accept", { autonomy: "auto" }))[0]).toMatch(/^report: Not done.*paused/);
@@ -179,7 +239,13 @@ describe("TicketFactsSource", () => {
         description: "Something is broken.",
         fromTaskId: "task-1",
       },
-      { itemId: "new", name: "Ticket new", description: "d".repeat(300), fromTaskId: "task-1" },
+      {
+        itemId: "new",
+        name: "Ticket new",
+        description: `${"d".repeat(300)} […truncated]`,
+        truncated: true,
+        fromTaskId: "task-1",
+      },
     ]);
     expect(list).toHaveBeenCalledWith("web");
   });

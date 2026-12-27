@@ -63,9 +63,16 @@ const invalid = (error: z.ZodError): TicketToolResult =>
     `Invalid input: ${error.issues.map((i) => `${i.path.join(".") || "input"}: ${i.message}`).join("; ")}`,
   );
 
+/** Zero-width, bidi, tag and other characters nobody sees on screen. */
+const INVISIBLE = /[\p{Cf}\p{Default_Ignorable_Code_Point}]/gu;
+
+/** Agent text as stored: only what the operator can see, then the inbound sanitizer. */
+const visible = (text: string, max: number) => sanitizeInbound(text.replace(INVISIBLE, ""), max);
+
 /** Two names that differ only in case, spacing, width or punctuation are the same ticket. */
 function normalizedName(name: string): string {
   return name
+    .replace(INVISIBLE, "")
     .normalize("NFKC")
     .toLowerCase()
     .replace(/[^\p{L}\p{N}]+/gu, " ")
@@ -96,10 +103,12 @@ export class TicketToolsService {
   async propose(runId: string, input: unknown): Promise<TicketToolResult> {
     const parsed = ProposeTicketSchema.safeParse(input);
     if (!parsed.success) return invalid(parsed.error);
-    const name = sanitizeInbound(parsed.data.name, NAME_MAX)
-      .replace(/[\s\p{Cf}]+/gu, " ")
+    // The name becomes the task and PR title, where `@name` would notify a real account.
+    const name = visible(parsed.data.name, NAME_MAX)
+      .replace(/\s+/g, " ")
+      .replaceAll("@", "＠")
       .trim();
-    const description = sanitizeInbound(parsed.data.description, DESCRIPTION_MAX);
+    const description = visible(parsed.data.description, DESCRIPTION_MAX);
     const key = normalizedName(name);
     if (name.length < NAME_MIN || !key || !description) {
       return fail("Invalid input: the name and the description need readable text.");
@@ -166,7 +175,7 @@ export class TicketToolsService {
     const parsed = RequestTicketChangeSchema.safeParse(input);
     if (!parsed.success) return invalid(parsed.error);
     const { change, duplicateOf } = parsed.data;
-    const reason = sanitizeInbound(parsed.data.reason, REASON_MAX).trim();
+    const reason = visible(parsed.data.reason, REASON_MAX).trim();
     if (!reason) return fail("Invalid input: the reason needs readable text.");
     if ((change === "duplicate") !== (duplicateOf !== undefined)) {
       return fail("Invalid input: duplicateOf is required for duplicate and only for it.");

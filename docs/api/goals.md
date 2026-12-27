@@ -340,7 +340,7 @@ Autonomy, error) records no id.
 
 - **Opt-in:** only a goal whose `verbs` list `triage-ticket` (see Mandate verbs above).
 - **Facts** `triage`: up to 20 `triage` tickets of the instance's project that have no
-  recommendation yet, oldest first, as `{ itemId, name, description (300 chars), fromTaskId }`.
+  recommendation yet, oldest first, as `{ itemId, name, description (300 chars, then `[…truncated]`and`truncated: true`), fromTaskId }`.
   Left out for a `_` instance, with none waiting, or when the goal's ceiling or verbs exclude
   `triage-ticket`. So a new ticket changes the facts and **wakes every goal of that project that
   may triage it** (one planner run each). The text is an agent's claim: it sits in the prompt's
@@ -352,6 +352,10 @@ Autonomy, error) records no id.
   report-only pass and while Autonomy is paused it is a report. It costs no budget and starts
   nothing itself, but with the project's `autoImplement` on the next roadmap tick may start an
   accepted ticket.
+- **What `auto` may not accept** (it records a recommendation instead, so the ticket waits for the
+  operator): a ticket filed by the work on a ticket that an agent itself filed (one generation, so
+  accepted tickets cannot feed themselves without end), a ticket whose text was truncated, and any
+  ticket once the cycle's budget is used up.
 - **Scope:** the project is always the instance's own; a ticket of another project, or one no
   longer in `triage` (checked again under the gate lock), is a report and does not change.
 - **Not its own tickets:** planner runs have no tools, and a director run has no task, so
