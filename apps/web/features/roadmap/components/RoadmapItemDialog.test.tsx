@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithProviders as render, screen, within } from "../../../test/render";
 import { RoadmapItemDialog, RoadmapItemDialogTestId } from "./RoadmapItemDialog";
 import { TicketActionsTestId } from "./TicketActions";
+import { TicketNoticesTestId } from "./TicketNotices";
 
 type MutateVars = {
   params: { projectId: string; itemId: string };
@@ -17,6 +18,8 @@ const updateRoadmapItem = vi.fn<(vars: MutateVars) => void>();
 vi.mock("../mutations", () => ({
   useUpdateRoadmapItemMutation: () => ({ mutate: updateRoadmapItem, isPending: false }),
   useReopenRoadmapItemMutation: () => ({ mutate: vi.fn(), isPending: false }),
+  useAcceptRoadmapItemMutation: () => ({ mutate: vi.fn(), isPending: false }),
+  useCloseRoadmapItemMutation: () => ({ mutate: vi.fn(), isPending: false }),
 }));
 vi.mock("../../workflows/queries", () => ({
   useWorkflowsQuery: () => ({ data: [{ id: "delivery", name: "Delivery" }] }),
@@ -64,6 +67,23 @@ describe("RoadmapItemDialog", () => {
     expect(rendered).toHaveTextContent("Heading");
     expect(rendered).toHaveTextContent("keeps going");
     expect(rendered.textContent).toContain("link");
+  });
+
+  it("renders an agent-filed description as text, with Accept and the filing run", () => {
+    const filed = item({
+      id: "t1",
+      lifecycle: "triage",
+      description: "<img src=x> **bold**",
+      discoveredFrom: { runId: "r1", taskId: "k1" },
+    });
+    render(
+      <RoadmapItemDialog itemId="t1" items={[filed]} onClose={vi.fn()} onSelectItem={vi.fn()} />,
+    );
+    const description = screen.getByTestId(RoadmapItemDialogTestId.Description);
+    expect(description).toHaveTextContent("<img src=x> **bold**");
+    expect(screen.queryByTestId(MarkdownTestId.Root)).not.toBeInTheDocument();
+    expect(screen.getByTestId(TicketActionsTestId.Accept)).toBeInTheDocument();
+    expect(screen.getByTestId(TicketNoticesTestId.Run)).toBeInTheDocument();
   });
 
   it("returns nothing for an id that isn't in the item list", () => {

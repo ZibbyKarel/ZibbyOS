@@ -6,3 +6,4 @@ export { useRestartRoadmapItemMutation } from "./useRestartRoadmapItemMutation";
 export { useUpdateRoadmapItemMutation } from "./useUpdateRoadmapItemMutation";
 export { useCloseRoadmapItemMutation } from "./useCloseRoadmapItemMutation";
 export { useReopenRoadmapItemMutation } from "./useReopenRoadmapItemMutation";
+export { useAcceptRoadmapItemMutation } from "./useAcceptRoadmapItemMutation";

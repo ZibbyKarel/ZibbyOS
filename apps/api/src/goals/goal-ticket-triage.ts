@@ -4,11 +4,18 @@ import { sanitizeInbound } from "../shared/text/untrusted-envelope";
 import { AutonomyService } from "../autonomy/autonomy.service";
 import { RoadmapGateService } from "../roadmap/roadmap-gate.service";
 import { RoadmapStore } from "../roadmap/roadmap.store";
-import { type GoalActionContext, GoalActionExecutor, reportFromGoal } from "./goal-action-executor";
+import { GoalActionExecutor, reportFromGoal } from "./goal-action-executor";
 import type { GoalFactsContext, GoalFactsSource } from "./goal-facts";
 
 const FACTS_MAX = 20;
 const DESCRIPTION_MAX = 300;
+
+type HeldBy = NonNullable<NonNullable<RoadmapItem["triageRecommendation"]>["heldBy"]>;
+const HELD_WHY: Record<HeldBy, string> = {
+  budget: "the cycle's budget is used up",
+  truncated: "its text is truncated for the planner",
+  chain: "it was filed by the work on a ticket an agent filed",
+};
 
 /** The planner sees only the start of such a ticket, so it may not accept it. */
 const isTruncated = (item: RoadmapItem) => item.description.length > DESCRIPTION_MAX;
@@ -47,7 +54,7 @@ export class TicketFactsSource implements GoalFactsSource {
 /**
  * The `triage-ticket` action on a ticket an agent filed: at `auto` the goal accepts or rejects it,
  * at `semi` it only records a recommendation and the operator decides, and so it does at `auto`
- * for an accept it may not make ({@link GoalTicketTriage.acceptBlocker}). Accepting starts
+ * for an accept it may not make (`heldBy` on the recommendation). Accepting starts
  * nothing itself. {@link GoalActionExecutor} has already applied the ceiling, the verbs and the
  * expiry; the autonomy check is here because `STARTING_ACTIONS` would allow it only at `auto`.
  * The project is the instance's own, and the gate refuses any ticket not in `triage` (the
@@ -62,23 +69,16 @@ export class GoalTicketTriage implements OnModuleInit {
     private readonly roadmap: RoadmapStore,
   ) {}
 
-  /** Why an `auto` goal still may not accept this ticket, or `undefined` when it may. */
-  private async acceptBlocker(
-    ctx: GoalActionContext,
-    projectId: string,
-    itemId: string,
-  ): Promise<string | undefined> {
-    if (ctx.budgetExhausted) return "the cycle's budget is used up";
+  /** What about this ticket forbids a goal to accept it, or `undefined` when nothing does. */
+  private async ticketHold(projectId: string, itemId: string): Promise<HeldBy | undefined> {
     const item = await this.roadmap.get(projectId, itemId);
-    if (isTruncated(item)) return "its text is truncated for the planner";
+    if (isTruncated(item)) return "truncated";
     const originId = item.discoveredFrom?.itemId;
     if (!originId) return undefined;
     // One generation only, else accepted tickets file new ones without end. A missing origin
     // cannot be checked, so it counts too.
     const origin = await this.roadmap.get(projectId, originId).catch(() => null);
-    return !origin || origin.discoveredFrom
-      ? "it was filed by the work on a ticket an agent filed"
-      : undefined;
+    return !origin || origin.discoveredFrom ? "chain" : undefined;
   }
 
   onModuleInit(): void {
@@ -91,16 +91,19 @@ export class GoalTicketTriage implements OnModuleInit {
         return notDone("Starting and deciding goals is Manual here");
       }
       if (this.autonomy.isPaused()) return notDone("Autonomy is paused");
-      const why =
-        ctx.autonomy !== "auto"
-          ? "Semi-auto"
-          : a.decision === "accept"
-            ? await this.acceptBlocker(ctx, projectId, a.itemId)
-            : undefined;
+      const auto = ctx.autonomy === "auto";
+      const heldBy =
+        a.decision !== "accept"
+          ? undefined
+          : auto && ctx.budgetExhausted
+            ? "budget"
+            : await this.ticketHold(projectId, a.itemId);
+      const why = !auto ? "Semi-auto" : heldBy && HELD_WHY[heldBy];
       if (why) {
         await this.gate.recommend(projectId, a.itemId, {
           decision: a.decision,
           reason: sanitizeInbound(a.reason, 500),
+          ...(heldBy ? { heldBy } : {}),
           goalId: ctx.goal.id,
           at: ctx.now.toISOString(),
         });

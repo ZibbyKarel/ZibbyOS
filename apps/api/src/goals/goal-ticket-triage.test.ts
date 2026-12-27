@@ -148,14 +148,18 @@ describe("GoalTicketTriage", () => {
     expect(recommend).not.toHaveBeenCalled();
   });
 
-  const expectLeftToOperator = async (why: RegExp, over: { budgetExhausted?: boolean } = {}) => {
+  const expectLeftToOperator = async (
+    why: RegExp,
+    heldBy: string,
+    over: { budgetExhausted?: boolean } = {},
+  ) => {
     const [line] = await run("accept", { autonomy: "auto", ...over });
     expect(line).toMatch(why);
     expect(accept).not.toHaveBeenCalled();
     expect(recommend).toHaveBeenCalledWith(
       "web",
       "roadmap_1",
-      expect.objectContaining({ decision: "accept" }),
+      expect.objectContaining({ decision: "accept", heldBy }),
     );
   };
 
@@ -180,16 +184,26 @@ describe("GoalTicketTriage", () => {
       }),
       ...parents,
     ];
-    await expectLeftToOperator(/filed by the work on a ticket an agent filed/);
+    await expectLeftToOperator(/filed by the work on a ticket an agent filed/, "chain");
   });
 
   it("accepts nothing when the cycle's budget is used up", async () => {
-    await expectLeftToOperator(/budget/, { budgetExhausted: true });
+    await expectLeftToOperator(/budget/, "budget", { budgetExhausted: true });
   });
 
   it("accepts no ticket whose text it saw only in part", async () => {
     stored = [ticket("roadmap_1", { description: "d".repeat(301) })];
-    await expectLeftToOperator(/truncated/);
+    await expectLeftToOperator(/truncated/, "truncated");
+  });
+
+  it("says at semi too that the goal could not have accepted the ticket", async () => {
+    stored = [ticket("roadmap_1", { description: "d".repeat(301) })];
+    await run("accept", { autonomy: "semi" });
+    expect(recommend).toHaveBeenCalledWith(
+      "web",
+      "roadmap_1",
+      expect.objectContaining({ heldBy: "truncated" }),
+    );
   });
 
   it("may still reject a truncated ticket at auto", async () => {

@@ -87,7 +87,7 @@ duplicateOf?        // the item (same project) a "duplicate" points to
 discoveredFrom?     // { runId, taskId, itemId? }: the run that filed this ticket; server-set, no API body accepts it
 requestedChange?    // { change, duplicateOf?, reason, runId, taskId, phaseId?, at }: what the run asked for its own
                     // ticket; server-set, cleared by the next release, resume, close and reopen
-triageRecommendation? // { decision, reason, goalId, at }: a goal's advice on a `triage` ticket it may not
+triageRecommendation? // { decision, reason, heldBy?, goalId, at }: a goal's advice on a `triage` ticket it may not
                     // decide; server-set, cleared by accept, close and reopen
 assignee?           // TaskTarget: who should do it; operator-owned, `null` in a PATCH clears it
 linkedPr?           // sync-owned: an open PR naming this item's key ({ number, url, title }); set/cleared by the sync while the item is sync-owned; gate-owned lifecycles keep it untouched

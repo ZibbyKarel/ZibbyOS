@@ -4,6 +4,7 @@ import type { InboxRoadmapItem } from "@zibby/contracts";
 import {
   Alert,
   Button,
+  CodeBlock,
   Container,
   CopyableText,
   type DotTone,
@@ -53,6 +54,7 @@ import {
 import { useProjectsQuery } from "../../projects/queries";
 import { AssigneeSelect } from "../../roadmap/components/AssigneeSelect";
 import { TicketActions } from "../../roadmap/components/TicketActions";
+import { TicketNotices } from "../../roadmap/components/TicketNotices";
 import { usePlayRoadmapItemMutation } from "../../roadmap/mutations/usePlayRoadmapItemMutation";
 import { useUpdateRoadmapItemMutation } from "../../roadmap/mutations/useUpdateRoadmapItemMutation";
 import { useRoadmapItemQuery } from "../../roadmap/queries/useRoadmapItemQuery";
@@ -478,6 +480,7 @@ function InboxItemView({
 
         <Grid cols={1} gap="200" sidebar="right">
           <Stack gap="200">
+            <TicketNotices item={it} />
             {(waitingFailed || waitingMerge) && (
               <Alert
                 data-testid={InboxItemScreenTestId.Waiting}
@@ -525,7 +528,11 @@ function InboxItemView({
               radius="lg"
             >
               {it.description.trim() ? (
-                <Markdown escapeHtml source={it.description} />
+                it.discoveredFrom ? (
+                  <CodeBlock maxHeight="none" text={it.description} />
+                ) : (
+                  <Markdown escapeHtml source={it.description} />
+                )
               ) : (
                 <Typography type="body" variant="secondary">
                   {t("detail.noDescription", { source: sourceName })}

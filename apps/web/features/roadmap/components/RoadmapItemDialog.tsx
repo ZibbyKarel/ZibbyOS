@@ -4,6 +4,7 @@ import type { RoadmapItem, RoadmapItemRun, RoadmapRunOutcome } from "@zibby/cont
 import {
   Button,
   Chip,
+  CodeBlock,
   Dialog,
   type DotTone,
   FilePreview,
@@ -23,6 +24,7 @@ import { useUpdateRoadmapItemMutation } from "../mutations";
 import { blockersOf, buildRoadmapLookup, dependentsOf } from "../roadmap-board";
 import { AssigneeSelect } from "./AssigneeSelect";
 import { TicketActions } from "./TicketActions";
+import { TicketNotices } from "./TicketNotices";
 
 export enum RoadmapItemDialogTestId {
   Root = "roadmap-item-dialog",
@@ -155,6 +157,7 @@ export function RoadmapItemDialog({
       width="lg"
     >
       <Stack data-testid={RoadmapItemDialogTestId.Root} gap="250">
+        <TicketNotices item={item} />
         {item.level !== "epic" && (
           <Stack data-testid={RoadmapItemDialogTestId.Assignee}>
             <AssigneeSelect
@@ -171,7 +174,11 @@ export function RoadmapItemDialog({
 
         <Stack data-testid={RoadmapItemDialogTestId.Description} gap="75">
           <Typography type="label">{t("dialog.description")}</Typography>
-          <Markdown escapeHtml source={item.description} />
+          {item.discoveredFrom ? (
+            <CodeBlock maxHeight="none" text={item.description} />
+          ) : (
+            <Markdown escapeHtml source={item.description} />
+          )}
         </Stack>
 
         <Stack data-testid={RoadmapItemDialogTestId.Attachments} gap="75">

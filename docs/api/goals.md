@@ -355,7 +355,9 @@ Autonomy, error) records no id.
 - **What `auto` may not accept** (it records a recommendation instead, so the ticket waits for the
   operator): a ticket filed by the work on a ticket that an agent itself filed (one generation, so
   accepted tickets cannot feed themselves without end), a ticket whose text was truncated, and any
-  ticket once the cycle's budget is used up.
+  ticket once the cycle's budget is used up. The recommendation says which as `heldBy` (`chain`,
+  `truncated`, `budget`); the ticket page shows it. A `semi` recommendation to accept carries
+  `chain` or `truncated` too.
 - **Scope:** the project is always the instance's own; a ticket of another project, or one no
   longer in `triage` (checked again under the gate lock), is a report and does not change.
 - **Not its own tickets:** planner runs have no tools, and a director run has no task, so

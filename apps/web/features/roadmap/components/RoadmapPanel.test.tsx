@@ -68,6 +68,8 @@ vi.mock("../mutations", () => ({
   useUpdateRoadmapItemMutation: () => hooks.update,
   usePlayRoadmapItemMutation: () => hooks.play,
   useReopenRoadmapItemMutation: () => ({ mutate: vi.fn(), isPending: false }),
+  useAcceptRoadmapItemMutation: () => ({ mutate: vi.fn(), isPending: false }),
+  useCloseRoadmapItemMutation: () => ({ mutate: vi.fn(), isPending: false }),
 }));
 
 describe("RoadmapPanel", () => {

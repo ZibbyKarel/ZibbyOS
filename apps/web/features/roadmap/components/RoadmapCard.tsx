@@ -23,6 +23,7 @@ import { useResumeRoadmapItemMutation } from "../mutations/useResumeRoadmapItemM
 import { useRestartRoadmapItemMutation } from "../mutations/useRestartRoadmapItemMutation";
 import type { BoardColumn } from "../roadmap-board";
 import { epicHue, stripMarkdownPreview } from "../roadmap-board";
+import { TicketActions } from "./TicketActions";
 
 export enum RoadmapCardTestId {
   Root = "roadmap-card",
@@ -37,6 +38,7 @@ export enum RoadmapCardTestId {
   Blocker = "roadmap-card-blocker",
   BlockerTooltip = "roadmap-card-blocker-tooltip",
   Dependents = "roadmap-card-dependents",
+  Triage = "roadmap-card-triage",
 }
 
 export interface RoadmapCardProps {
@@ -136,7 +138,9 @@ export function RoadmapCard({
   const resumeMutation = useResumeRoadmapItemMutation(item.projectId);
 
   const hasExternalLink = Boolean(item.source.externalKey && item.source.url);
-  const preview = stripMarkdownPreview(item.description);
+  const triage = item.lifecycle === "triage";
+  // An agent's text stays exactly as written.
+  const preview = item.discoveredFrom ? item.description : stripMarkdownPreview(item.description);
 
   // A failed item's last run is resumable only when it actually reached a
   // dispatched task (has a `runRef`) — mirrors the gate's own 409 condition
@@ -211,7 +215,7 @@ export function RoadmapCard({
                 </Typography>
               )}
             </Stack>
-            {item.lifecycle === "failed" ? (
+            {triage ? null : item.lifecycle === "failed" ? (
               <MenuButton ariaLabel={t("card.actionsLabel")} items={failedActions} size="sm" />
             ) : item.lifecycle === "todo" ? (
               <Tooltip content={t("card.play")}>
@@ -254,6 +258,11 @@ export function RoadmapCard({
                 <Typography truncate size="sm" type="text" weight="semibold">
                   {item.name}
                 </Typography>
+                {triage && (
+                  <Chip dot data-testid={RoadmapCardTestId.Triage} tone="wait">
+                    {t("card.triage")}
+                  </Chip>
+                )}
                 {item.lifecycle === "failed" && (
                   <Chip dot data-testid={RoadmapCardTestId.Failed} tone="bad">
                     {t("card.failed")}
@@ -280,6 +289,8 @@ export function RoadmapCard({
               )}
             </Stack>
           </Pressable>
+
+          {triage && <TicketActions item={item} />}
 
           {item.linkedPr && (
             <a

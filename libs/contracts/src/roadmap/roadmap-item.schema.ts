@@ -283,6 +283,11 @@ export const RoadmapItemSchema = z.object({
     .object({
       decision: z.enum(["accept", "reject"]),
       reason: z.string().min(1).max(500),
+      /**
+       * Why no goal may accept this ticket, whatever its autonomy (`budget`: not this cycle).
+       * Absent when only the autonomy level left the decision to the operator.
+       */
+      heldBy: z.enum(["truncated", "chain", "budget"]).optional(),
       goalId: z.string().min(1),
       at: IsoDateTimeSchema,
     })

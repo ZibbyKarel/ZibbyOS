@@ -3633,7 +3633,8 @@
       "blockedMany": "blokován ({count})",
       "blockedTooltipTitle": "Čeká na:",
       "blocks": "blokuje {count}",
-      "openDetail": "Zobrazit detail: {name}"
+      "openDetail": "Zobrazit detail: {name}",
+      "triage": "K posouzení"
     },
     "dialog": {
       "description": "Popis",
@@ -3677,7 +3678,27 @@
     },
     "ticket": {
       "close": "Uzavřít",
-      "reopen": "Znovu otevřít"
+      "reopen": "Znovu otevřít",
+      "accept": "Přijmout",
+      "reject": "Odmítnout",
+      "confirmRequested": "Potvrdit",
+      "error": "Nepovedlo se. Obnov stránku a zkus to znovu.",
+      "recommends": {
+        "accept": "Plánovač doporučuje přijmout",
+        "reject": "Plánovač doporučuje odmítnout"
+      },
+      "requested": {
+        "wont-do": "Běh navrhuje uzavřít jako „neuděláme“",
+        "duplicate": "Běh navrhuje uzavřít jako duplicitu"
+      },
+      "heldBy": {
+        "truncated": "Cíl ho přijmout nesmí: plánovač viděl jen začátek popisu.",
+        "chain": "Cíl ho přijmout nesmí: vznikl při práci na tiketu, který založil agent.",
+        "budget": "Cíl ho nepřijal: rozpočet cyklu byl vyčerpaný."
+      },
+      "filedByAgent": "Založil agent",
+      "filedRun": "Běh, který ho založil",
+      "filedOrigin": "Původní tiket"
     },
     "closeDialog": {
       "title": "Uzavřít: {name}",

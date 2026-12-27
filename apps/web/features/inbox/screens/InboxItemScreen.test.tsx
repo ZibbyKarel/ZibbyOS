@@ -4,6 +4,7 @@ import { LoadErrorTestId } from "../../../components/LoadError/LoadError";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, renderWithProviders, screen } from "../../../test/render";
 import { TicketActionsTestId } from "../../roadmap/components/TicketActions";
+import { TicketNoticesTestId } from "../../roadmap/components/TicketNotices";
 import { InboxItemScreen, InboxItemScreenTestId } from "./InboxItemScreen";
 
 const { hooks, process, push, openNewTask, play, refetchList } = vi.hoisted(() => ({
@@ -49,6 +50,12 @@ vi.mock("../../roadmap/mutations/usePlayRoadmapItemMutation", () => ({
 }));
 vi.mock("../../roadmap/mutations/useReopenRoadmapItemMutation", () => ({
   useReopenRoadmapItemMutation: () => ({ mutate: vi.fn(), isPending: false }),
+}));
+vi.mock("../../roadmap/mutations/useCloseRoadmapItemMutation", () => ({
+  useCloseRoadmapItemMutation: () => ({ mutate: vi.fn(), isPending: false }),
+}));
+vi.mock("../../roadmap/mutations/useAcceptRoadmapItemMutation", () => ({
+  useAcceptRoadmapItemMutation: () => ({ mutate: vi.fn(), isPending: false }),
 }));
 vi.mock("../../roadmap/mutations/useUpdateRoadmapItemMutation", () => ({
   useUpdateRoadmapItemMutation: () => ({ mutate: vi.fn(), isPending: false }),
@@ -332,5 +339,25 @@ describe("InboxItemScreen without a stored record", () => {
     expect(screen.queryByTestId(TicketActionsTestId.Close)).not.toBeInTheDocument();
     expect(screen.queryByTestId(InboxItemScreenTestId.Play)).not.toBeInTheDocument();
     expect(screen.queryByTestId(InboxItemScreenTestId.Assignee)).not.toBeInTheDocument();
+  });
+});
+
+describe("InboxItemScreen for a ticket an agent filed", () => {
+  it("says so and shows the description as text, not Markdown", () => {
+    setData([
+      item({
+        lifecycle: "triage",
+        description: "<img src=x onerror=alert(1)> **bold**",
+        discoveredFrom: { runId: "r1", taskId: "k1" },
+      }),
+    ]);
+    renderWithProviders(<InboxItemScreen itemId="i1" projectId="api" />);
+
+    expect(screen.getByTestId(TicketNoticesTestId.Run)).toBeInTheDocument();
+    const description = screen.getByTestId(InboxItemScreenTestId.Description);
+    expect(description).toHaveTextContent("<img src=x onerror=alert(1)> **bold**");
+    expect(description.querySelector("img, strong")).toBeNull();
+    expect(screen.getByTestId(TicketActionsTestId.Accept)).toBeInTheDocument();
+    expect(screen.queryByTestId(InboxItemScreenTestId.Play)).not.toBeInTheDocument();
   });
 });

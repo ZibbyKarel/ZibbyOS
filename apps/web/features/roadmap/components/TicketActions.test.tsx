@@ -10,6 +10,7 @@ type Vars = { params: { projectId: string; itemId: string }; body: unknown };
 
 const closeItem = vi.fn<(vars: Vars) => void>();
 const reopenItem = vi.fn<(vars: Vars) => void>();
+const acceptItem = vi.fn<(vars: Vars) => void>();
 const { hooks } = vi.hoisted(() => ({
   hooks: {
     items: [] as unknown[],
@@ -25,6 +26,7 @@ vi.mock("../mutations", () => ({
     error: hooks.error,
   }),
   useReopenRoadmapItemMutation: () => ({ mutate: reopenItem, isPending: false }),
+  useAcceptRoadmapItemMutation: () => ({ mutate: acceptItem, isPending: false }),
 }));
 vi.mock("../queries", () => ({ useRoadmapItemsQuery: () => ({ data: hooks.items }) }));
 
@@ -66,6 +68,7 @@ describe("TicketActions", () => {
   beforeEach(() => {
     closeItem.mockClear();
     reopenItem.mockClear();
+    acceptItem.mockClear();
     hooks.items = [self, other];
     hooks.error = null;
   });
@@ -89,6 +92,42 @@ describe("TicketActions", () => {
     expect(reopenItem).toHaveBeenCalledWith({
       params: { projectId: "proj-1", itemId: "t1" },
       body: {},
+    });
+  });
+
+  it("offers Accept and Reject for triage, with the planner's advice", async () => {
+    const triageRecommendation = {
+      decision: "accept" as const,
+      reason: "real",
+      goalId: "g",
+      at: "2026-07-02T00:00:00.000Z",
+    };
+    render(<TicketActions item={item({ id: "t1", lifecycle: "triage", triageRecommendation })} />);
+    expect(screen.queryByTestId(TicketActionsTestId.Close)).not.toBeInTheDocument();
+    expect(screen.getByTestId(TicketActionsTestId.Recommendation)).toBeInTheDocument();
+    const params = { projectId: "proj-1", itemId: "t1" };
+
+    await userEvent.click(screen.getByTestId(TicketActionsTestId.Accept));
+    expect(acceptItem).toHaveBeenCalledWith({ params, body: {} });
+    await userEvent.click(screen.getByTestId(TicketActionsTestId.Reject));
+    expect(closeItem.mock.calls[0]![0]).toEqual({ params, body: { resolution: "wont-do" } });
+  });
+
+  it("confirms a run's requested duplicate through the filled-in close dialog", async () => {
+    const requestedChange = {
+      change: "duplicate" as const,
+      duplicateOf: "t2",
+      reason: "same",
+      runId: "r1",
+      taskId: "k1",
+      at: "2026-07-02T00:00:00.000Z",
+    };
+    render(<TicketActions item={item({ id: "t1", lifecycle: "failed", requestedChange })} />);
+    await userEvent.click(screen.getByTestId(TicketActionsTestId.Confirm));
+    await userEvent.click(screen.getByTestId(CloseItemDialogTestId.Confirm));
+    expect(closeItem.mock.calls[0]![0].body).toEqual({
+      resolution: "duplicate",
+      duplicateOf: "t2",
     });
   });
 

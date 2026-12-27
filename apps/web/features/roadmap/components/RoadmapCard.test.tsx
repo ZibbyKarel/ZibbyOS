@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithProviders as render, screen, within } from "../../../test/render";
 import { RoadmapCard, type RoadmapCardProps, RoadmapCardTestId } from "./RoadmapCard";
+import { TicketActionsTestId } from "./TicketActions";
 
 const restartRoadmapItem = vi.fn();
 const resumeRoadmapItem = vi.fn();
@@ -13,6 +14,12 @@ vi.mock("../mutations/useRestartRoadmapItemMutation", () => ({
 }));
 vi.mock("../mutations/useResumeRoadmapItemMutation", () => ({
   useResumeRoadmapItemMutation: () => ({ mutate: resumeRoadmapItem, isPending: false }),
+}));
+
+vi.mock("../mutations", () => ({
+  useCloseRoadmapItemMutation: () => ({ mutate: vi.fn(), isPending: false }),
+  useReopenRoadmapItemMutation: () => ({ mutate: vi.fn(), isPending: false }),
+  useAcceptRoadmapItemMutation: () => ({ mutate: vi.fn(), isPending: false }),
 }));
 
 function item(partial: Partial<RoadmapItem> & Pick<RoadmapItem, "id">): RoadmapItem {
@@ -518,5 +525,31 @@ describe("RoadmapCard", () => {
     expect(dotOf("awaiting-merge")).toBe(dotOf("todo"));
     expect(dotOf("needs-you")).not.toBe(dotOf("todo"));
     expect(dotOf("needs-you")).not.toBe(dotOf("in-progress"));
+  });
+});
+
+describe("RoadmapCard in triage", () => {
+  it("has a badge and Accept/Reject, and no Play at all", () => {
+    render(
+      <RoadmapCard
+        blockers={[]}
+        column="ready"
+        dependents={[]}
+        item={item({
+          id: "t1",
+          lifecycle: "triage",
+          description: "<img onerror=x> [a](b)",
+          discoveredFrom: { runId: "r1", taskId: "k1" },
+        })}
+        onHoverChange={vi.fn()}
+        onSelect={vi.fn()}
+        onSelectDependency={vi.fn()}
+      />,
+    );
+    expect(screen.getByTestId(RoadmapCardTestId.Triage)).toBeInTheDocument();
+    expect(screen.getByTestId(TicketActionsTestId.Accept)).toBeInTheDocument();
+    expect(screen.getByTestId(TicketActionsTestId.Reject)).toBeInTheDocument();
+    expect(screen.queryByTestId(RoadmapCardTestId.Play)).not.toBeInTheDocument();
+    expect(screen.getByText("<img onerror=x> [a](b)")).toBeInTheDocument();
   });
 });

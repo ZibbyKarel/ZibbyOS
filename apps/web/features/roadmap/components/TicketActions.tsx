@@ -1,60 +1,130 @@
 "use client";
 
 import type { RoadmapItem, RoadmapItemLifecycle } from "@zibby/contracts";
-import { Button, Stack } from "@zibby/design-system";
+import { Button, Chip, Stack, Typography } from "@zibby/design-system";
 import { useTranslations } from "next-intl";
-import { useState } from "react";
-import { useReopenRoadmapItemMutation } from "../mutations";
+import { type MouseEvent, useState } from "react";
+import {
+  useAcceptRoadmapItemMutation,
+  useCloseRoadmapItemMutation,
+  useReopenRoadmapItemMutation,
+} from "../mutations";
 import { CloseItemDialog } from "./CloseItemDialog";
 
 export enum TicketActionsTestId {
   Close = "ticket-actions-close",
   Reopen = "ticket-actions-reopen",
+  Accept = "ticket-actions-accept",
+  Reject = "ticket-actions-reject",
+  Confirm = "ticket-actions-confirm",
+  Recommendation = "ticket-actions-recommendation",
+  Error = "ticket-actions-error",
 }
 
-/** The states the gate accepts a close from; `archived` offers Reopen instead. */
+/** The states the dialog closes from; `triage` rejects in one click, `archived` offers Reopen. */
 const CLOSABLE: readonly RoadmapItemLifecycle[] = ["todo", "failed", "external", "enqueued"];
 
 export interface TicketActionsProps {
   item: RoadmapItem;
 }
 
-/** A ticket's top-right actions: Close, or Reopen once it is archived. */
+/** What a failed run asked for, when closing the ticket is how to grant it. */
+export function requestedClose(item: RoadmapItem) {
+  const asked = item.lifecycle === "failed" ? item.requestedChange : undefined;
+  if (!asked || asked.change === "done") return undefined;
+  return { resolution: asked.change, duplicateOf: asked.duplicateOf };
+}
+
+/** A ticket's actions: Accept or Reject in triage, else Close, or Reopen once archived. */
 export function TicketActions({ item }: TicketActionsProps) {
   const t = useTranslations("roadmap.ticket");
   const reopenMut = useReopenRoadmapItemMutation(item.projectId);
-  const [closing, setClosing] = useState(false);
+  const acceptMut = useAcceptRoadmapItemMutation(item.projectId);
+  const rejectMut = useCloseRoadmapItemMutation(item.projectId);
+  const [closing, setClosing] = useState<"manual" | "requested">();
+  const triage = item.lifecycle === "triage";
+  const archived = item.lifecycle === "archived";
+  const asked = requestedClose(item);
 
-  if (item.lifecycle !== "archived" && !CLOSABLE.includes(item.lifecycle)) return null;
+  if (!triage && !archived && !CLOSABLE.includes(item.lifecycle)) return null;
+
+  const params = { projectId: item.projectId, itemId: item.id };
+  // The board card hosts these too, so no click travels further.
+  const click = (action: () => void) => (e: MouseEvent) => {
+    e.stopPropagation();
+    action();
+  };
 
   return (
-    <Stack align="center" direction="row" gap="100" justify="end">
-      {item.lifecycle === "archived" ? (
+    <Stack wrap align="center" direction="row" gap="100" justify="end">
+      {triage ? (
+        <>
+          {item.triageRecommendation && (
+            <Chip data-testid={TicketActionsTestId.Recommendation} tone="run">
+              {t(`recommends.${item.triageRecommendation.decision}`)}
+            </Chip>
+          )}
+          <Button
+            data-testid={TicketActionsTestId.Accept}
+            loading={acceptMut.isPending}
+            onClick={click(() => acceptMut.mutate({ params, body: {} }))}
+            size="sm"
+          >
+            {t("accept")}
+          </Button>
+          <Button
+            data-testid={TicketActionsTestId.Reject}
+            intent="ghost"
+            loading={rejectMut.isPending}
+            onClick={click(() => rejectMut.mutate({ params, body: { resolution: "wont-do" } }))}
+            size="sm"
+          >
+            {t("reject")}
+          </Button>
+          {(acceptMut.isError || rejectMut.isError) && (
+            <Typography data-testid={TicketActionsTestId.Error} size="sm" tone="bad" type="note">
+              {t("error")}
+            </Typography>
+          )}
+        </>
+      ) : archived ? (
         <Button
           data-testid={TicketActionsTestId.Reopen}
           intent="ghost"
           loading={reopenMut.isPending}
-          onClick={() =>
-            reopenMut.mutate({
-              params: { projectId: item.projectId, itemId: item.id },
-              body: {},
-            })
-          }
+          onClick={click(() => reopenMut.mutate({ params, body: {} }))}
           size="sm"
         >
           {t("reopen")}
         </Button>
       ) : (
-        <Button
-          data-testid={TicketActionsTestId.Close}
-          intent="ghost"
-          onClick={() => setClosing(true)}
-          size="sm"
-        >
-          {t("close")}
-        </Button>
+        <>
+          {asked && (
+            <Button
+              data-testid={TicketActionsTestId.Confirm}
+              onClick={click(() => setClosing("requested"))}
+              size="sm"
+            >
+              {t("confirmRequested")}
+            </Button>
+          )}
+          <Button
+            data-testid={TicketActionsTestId.Close}
+            intent="ghost"
+            onClick={click(() => setClosing("manual"))}
+            size="sm"
+          >
+            {t("close")}
+          </Button>
+        </>
       )}
-      {closing && <CloseItemDialog item={item} onClose={() => setClosing(false)} />}
+      {closing && (
+        <CloseItemDialog
+          initial={closing === "requested" ? asked : undefined}
+          item={item}
+          onClose={() => setClosing(undefined)}
+        />
+      )}
     </Stack>
   );
 }

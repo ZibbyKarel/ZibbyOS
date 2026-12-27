@@ -16,17 +16,19 @@ export enum CloseItemDialogTestId {
 
 export interface CloseItemDialogProps {
   item: RoadmapItem;
+  /** Filled in when the operator confirms what a run asked for. */
+  initial?: { resolution: RoadmapResolution; duplicateOf?: string };
   onClose: () => void;
 }
 
 /** Close a ticket without doing it: the reason, and for a duplicate the ticket it duplicates. */
-export function CloseItemDialog({ item, onClose }: CloseItemDialogProps) {
+export function CloseItemDialog({ item, initial, onClose }: CloseItemDialogProps) {
   const t = useTranslations("roadmap.closeDialog");
   const tk = useTranslations();
   const closeMut = useCloseRoadmapItemMutation(item.projectId);
   const { data: items = [] } = useRoadmapItemsQuery(item.projectId);
-  const [resolution, setResolution] = useState<RoadmapResolution>("wont-do");
-  const [duplicateOf, setDuplicateOf] = useState("");
+  const [resolution, setResolution] = useState<RoadmapResolution>(initial?.resolution ?? "wont-do");
+  const [duplicateOf, setDuplicateOf] = useState(initial?.duplicateOf ?? "");
 
   const canConfirm = (resolution === "wont-do" || duplicateOf !== "") && !closeMut.isPending;
 

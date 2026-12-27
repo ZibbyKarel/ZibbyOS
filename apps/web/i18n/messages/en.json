@@ -3633,7 +3633,8 @@
       "blockedMany": "blocked ({count})",
       "blockedTooltipTitle": "Waiting on:",
       "blocks": "blocks {count}",
-      "openDetail": "Show detail: {name}"
+      "openDetail": "Show detail: {name}",
+      "triage": "To triage"
     },
     "dialog": {
       "description": "Description",
@@ -3677,7 +3678,27 @@
     },
     "ticket": {
       "close": "Close",
-      "reopen": "Reopen"
+      "reopen": "Reopen",
+      "accept": "Accept",
+      "reject": "Reject",
+      "confirmRequested": "Confirm",
+      "error": "That didn't work. Reload and try again.",
+      "recommends": {
+        "accept": "Planner recommends accepting",
+        "reject": "Planner recommends rejecting"
+      },
+      "requested": {
+        "wont-do": "The run suggests closing this as won't do",
+        "duplicate": "The run suggests closing this as a duplicate"
+      },
+      "heldBy": {
+        "truncated": "No goal can accept it: the planner saw only the start of the description.",
+        "chain": "No goal can accept it: it came from work on a ticket an agent had filed.",
+        "budget": "The goal did not accept it: the cycle's budget was used up."
+      },
+      "filedByAgent": "Filed by an agent",
+      "filedRun": "Filing run",
+      "filedOrigin": "Origin ticket"
     },
     "closeDialog": {
       "title": "Close: {name}",
