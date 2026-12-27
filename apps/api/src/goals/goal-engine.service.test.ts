@@ -10,6 +10,7 @@ import {
   emptyGoalState,
   resolveAutonomyLevels,
 } from "@zibby/contracts";
+import { Logger } from "@nestjs/common";
 import { Subject } from "rxjs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ActivityEventsService } from "../activity/activity-events.service";
@@ -1644,6 +1645,18 @@ describe("GoalEngineService", () => {
       expect((await findings()).map((e) => e.text)).toEqual(["Done: did t1"]);
     });
 
+    it("a parked instance records none; resumed, it records it once", async () => {
+      await holding("t1");
+      await setInstance({ status: "parked", parkedReason: "failed" });
+      finish("t1");
+      await engine.tick(later(2));
+      expect(await findings()).toEqual([]);
+      await store.resume("g", "_", NOW.toISOString());
+      await engine.tick(later(3));
+      await engine.tick(later(4));
+      expect(await findings()).toHaveLength(1);
+    });
+
     it.each(["dispatched", "queued"] as const)("records none for a %s task", async (status) => {
       await holding("t1");
       tasks.set("t1", { id: "t1", status });
@@ -1801,6 +1814,7 @@ describe("GoalEngineService", () => {
       async (at) => {
         await create();
         plan({ type: "start-task", actionId: "a", text: "Do it" });
+        const warn = vi.spyOn(Logger.prototype, "warn").mockImplementation(() => undefined);
         if (at === "save") save.mockRejectedValue(new Error("disk full"));
         else vi.spyOn(store, "timeline").mockRejectedValue(new Error("unreadable"));
         await engine.tick(NOW);
@@ -1809,6 +1823,8 @@ describe("GoalEngineService", () => {
           source: "goal",
           goalId: "g",
         });
+        expect(warn).toHaveBeenCalledWith(expect.stringContaining("goal brief not attached"));
+        warn.mockRestore();
       },
     );
 

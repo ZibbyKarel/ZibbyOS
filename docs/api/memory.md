@@ -468,6 +468,9 @@ The fix (purely restrictive, no migration):
   run sees only global notes plus its own project's notes; an unattributed run sees
   only global notes.
 - Profile notes (`vault/projects/<id>/<id>.md`) are tagged `project: <id>`.
+- Grounding is narrower than this filter: the North Star and self-knowledge reach only the
+  owning project's work runs (`ownsNorthStar`), and a note that is not a MOC needs the run's
+  project as its owner (see the grounding steps above).
 - Run-facing `recall_memory` is scoped by the verified run's project and is stricter than
   `visibleToProject` (see "Shared recall helper").
 

@@ -6,6 +6,8 @@ import { Test } from "@nestjs/testing";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AppModule } from "../src/app.module";
+import { GoalEngineService } from "../src/goals/goal-engine.service";
+import { TaskRunsService } from "../src/tasks/task-runs.service";
 import { GoalDirectorStore } from "../src/goals/goal-director.store";
 import { GoalStateStore } from "../src/goals/goal-state.store";
 import { withOperator } from "./operator-token";
@@ -45,6 +47,11 @@ describe("Goals API (e2e)", () => {
   const http = () => request(app.getHttpServer());
   /** Creating an enabled goal (and widening one) needs the operator token. */
   const create = (b: object) => withOperator(http().post(BASE)).send(b);
+
+  it("gives the engine the run artifacts for its findings", () => {
+    // Optional injection: a DI miss would only show as findings without the handoff bullets.
+    expect(Reflect.get(app.get(GoalEngineService), "taskRuns")).toBe(app.get(TaskRunsService));
+  });
 
   it("CRUD with roll-up, 409 duplicate, 404 unknown", async () => {
     const created = await create(body).expect(201);
