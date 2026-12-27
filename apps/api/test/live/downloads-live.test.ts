@@ -37,6 +37,13 @@ const LIVE: LiveFile[] = [
     minSize: 100_000_000,
     magic: MP4,
   },
+  {
+    id: "hellspy",
+    url: "https://hellspy.to/video/a70cdb3e31940ccd/7954733",
+    name: "big_buck_bunny_1080p_surround [1080p].mp4",
+    minSize: 100_000_000,
+    magic: MP4,
+  },
 ];
 
 /**

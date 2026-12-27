@@ -160,6 +160,14 @@ describe("Downloads API (e2e)", () => {
         linkHosts: ["prehraj.to", "www.prehraj.to", "prehrajto.cz"],
       },
       {
+        id: "hellspy",
+        name: "Hellspy.to",
+        canSearch: true,
+        maxParallel: 2,
+        resumable: true,
+        linkHosts: ["hellspy.to", "www.hellspy.to"],
+      },
+      {
         id: "direct",
         name: "HTTPS",
         canSearch: false,

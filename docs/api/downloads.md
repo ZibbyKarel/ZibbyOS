@@ -2,7 +2,7 @@
 
 Downloads files from file hosters, direct https links and BitTorrent magnet links into any folder the API process can write to (home, a mounted volume such as a NAS share, a temp dir). The operator's own add
 (the downloads page, the collector, an interactive chat turn) goes straight to the end of the queue. What ZIBBY adds on
-its own (a run, a remote chat turn) is only **proposed**; nothing of it is transferred until the operator approves it. Providers: Webshare.cz, FastShare, Sdilej.cz, Přehraj.to, torrents (magnet links, see Torrents) and any other https link to a file (see
+its own (a run, a remote chat turn) is only **proposed**; nothing of it is transferred until the operator approves it. Providers: Webshare.cz, FastShare, Sdilej.cz, Přehraj.to, Hellspy.to, torrents (magnet links, see Torrents) and any other https link to a file (see
 Direct links).
 In the web: the `downloads` chat card, `/work/downloads` and the approval sheet (`docs/web/overview.md`).
 
@@ -580,6 +580,12 @@ fastshare.cz) to a `dataN.sdilej.cz` host. Search works. A captcha ends as `need
 `providers/prehrajto.provider.ts` (`prehrajto`): the highest of the player's MP4 streams, without an account. The name
 is `<title> [1080p].mp4` and the size is that of the stream, not of the uploaded original, so search hits show no size.
 2 at a time, resumable. Search works.
+
+## Hellspy.to
+
+`providers/hellspy.provider.ts` (`hellspy`): the highest MP4 rendition the site's JSON API lists, without an account.
+Name and size are those of the rendition (`<file name> [1080p].mp4`), so search hits show no size. 2 at a time,
+resumable. Search works.
 
 ## Direct links
 

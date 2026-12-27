@@ -33,7 +33,7 @@ export function registerDownloadTools(
         provider: z
           .string()
           .default("webshare")
-          .describe("Provider id: `webshare`, `fastshare`, `sdilej` or `prehrajto`."),
+          .describe("Provider id: `webshare`, `fastshare`, `sdilej`, `prehrajto` or `hellspy`."),
         query: z.string().trim().min(1).max(200).describe("Words from the file name."),
       },
     },
