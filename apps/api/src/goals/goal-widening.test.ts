@@ -84,6 +84,12 @@ describe("goalPatchWidens", () => {
     const limited: Goal = { ...stored, verbs: ["start-task", "message"] };
     const vcases: [string, Goal, UpdateGoalInput, string[]][] = [
       ["set verbs on a goal without them narrows", stored, { verbs: ["start-task"] }, []],
+      [
+        "opting into triage widens, even from no list",
+        stored,
+        { verbs: ["start-task", "triage-ticket"] },
+        ["verbs"],
+      ],
       ["remove a verb narrows", limited, { verbs: ["start-task"] }, []],
       ["same verbs reordered", limited, { verbs: ["message", "start-task"] }, []],
       ["add a verb widens", limited, { verbs: ["start-task", "message", "merge"] }, ["verbs"]],

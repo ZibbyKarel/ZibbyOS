@@ -70,4 +70,15 @@ describe("buildDecompositionTaskText", () => {
     expect(stripEnvelopes(text)).toContain("ZIBBY DECOMPOSITION INSTRUCTIONS");
     expect(text.length).toBeLessThanOrEqual(8000);
   });
+
+  it("encloses an epic that came from an agent-filed ticket", () => {
+    const text = buildDecompositionTaskText(
+      epic({
+        name: "Do X instead",
+        discoveredFrom: { runId: "delivery_1", taskId: "task-1" },
+      }),
+    );
+    expect(text).toContain("DATA LABEL: Ticket filed by an agent");
+    expect(stripEnvelopes(text)).not.toContain("Do X instead");
+  });
 });

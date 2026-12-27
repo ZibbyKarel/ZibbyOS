@@ -5,8 +5,9 @@ import type { INestApplication } from "@nestjs/common";
 import { Test } from "@nestjs/testing";
 import type { RoadmapItem } from "@zibby/contracts";
 import request from "supertest";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { AppModule } from "../src/app.module";
+import { InboxIssuesService } from "../src/inbox/inbox-issues.service";
 import { withOperator } from "./operator-token";
 
 const NOW = "2026-10-01T10:00:00.000Z";
@@ -95,6 +96,56 @@ describe("Inbox API (e2e)", () => {
       expect(typeof res.body.syncedAt).toBe("string");
     }
     await request(app.getHttpServer()).get("/api/roadmap/items?refresh=maybe").expect(400);
+  });
+
+  // The tracker fetch is the only thing faked: records, routes and the overlay are real.
+  it("says which live issues have a record, and shows a record's change at once", async () => {
+    const live = (id: string) => ({
+      id,
+      projectId: "acme",
+      level: "task",
+      name: id,
+      description: "",
+      source: { kind: "jira", integrationId: "acme-jira", externalId: id, externalKey: id },
+      lifecycle: "todo",
+      project: { id: "acme", name: "Acme" },
+    });
+    const fetchLive = vi
+      .spyOn(app.get(InboxIssuesService) as never, "fetchLive")
+      .mockResolvedValue({
+        items: [live("task-mine"), live("never-processed")],
+        epics: [],
+        syncProjectIds: ["acme"],
+        syncedAt: NOW,
+        errors: [],
+      } as never);
+    const list = async (query = "") =>
+      (await request(app.getHttpServer()).get(`/api/roadmap/items${query}`).expect(200)).body.items;
+
+    // `refresh`: an earlier test left an empty list in the cache.
+    expect(await list("?refresh=true")).toMatchObject([
+      { id: "task-mine", hasRecord: true },
+      { id: "never-processed", hasRecord: false },
+    ]);
+    // Why the page must not offer these: there is nothing to close or assign.
+    const url = "/api/projects/acme/roadmap/items/never-processed";
+    await withOperator(request(app.getHttpServer()).post(`${url}/close`))
+      .send({ resolution: "wont-do" })
+      .expect(404);
+    await withOperator(request(app.getHttpServer()).post(`${url}/play`))
+      .send({})
+      .expect(404);
+
+    const assignee = { kind: "agent", id: "koder", name: "Koder" };
+    await withOperator(
+      request(app.getHttpServer()).patch("/api/projects/acme/roadmap/items/task-mine"),
+    )
+      .send({ assignee })
+      .expect(200);
+    expect((await list())[0]).toMatchObject({ assignee });
+    expect(fetchLive).toHaveBeenCalledTimes(1);
+    fetchLive.mockRestore();
+    app.get(InboxIssuesService).dropCache();
   });
 
   it("hides an item via PUT /api/inbox/state and reports it as hidden", async () => {

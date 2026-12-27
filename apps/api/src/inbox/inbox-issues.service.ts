@@ -38,6 +38,10 @@ const ZIBBY_LIFECYCLES: readonly RoadmapItemLifecycle[] = [
   "failed",
 ];
 
+/** A record ZIBBY owns: it is working on it, or the operator closed it here. */
+const isOwnState = (record: RoadmapItem) =>
+  ZIBBY_LIFECYCLES.includes(record.lifecycle) || record.resolution !== undefined;
+
 /** The live list has no item with this project + id (never fetched, no longer assigned, or hidden by a failure). */
 export class InboxItemNotFoundError extends Error {
   constructor(projectId: string, itemId: string) {
@@ -46,7 +50,9 @@ export class InboxItemNotFoundError extends Error {
   }
 }
 
-type LiveList = Omit<InboxItemsResponse, "items"> & { items: Omit<InboxRoadmapItem, "hidden">[] };
+/** A tracker issue as fetched; the local record and the hidden flag are laid over it per read. */
+type LiveItem = RemoteIssue & Pick<InboxRoadmapItem, "project" | "companyId" | "teamId">;
+type LiveList = Omit<InboxItemsResponse, "items"> & { items: LiveItem[] };
 type JiraIntegration = Integration & { config: JiraConfig };
 
 /** The fields the live fetch owns; everything else on an item is local or defaulted. */
@@ -133,6 +139,36 @@ function ownerOf(
   return owner ?? (projects[0] as Project);
 }
 
+/** A live issue with ZIBBY's own record of it laid over. */
+function overlay(
+  remote: LiveItem,
+  local: RoadmapItem | undefined,
+  syncedAt = new Date().toISOString(),
+): Omit<InboxRoadmapItem, "hidden"> {
+  const lifecycle = local && isOwnState(local) ? local.lifecycle : remote.lifecycle;
+  return {
+    ...remote,
+    lifecycle,
+    attachments: [],
+    dependsOn: local?.dependsOn ?? [],
+    dependsOnFromSource: [],
+    runs: local?.runs ?? [],
+    syncNotes: [],
+    ...(local?.lastFailureReason ? { lastFailureReason: local.lastFailureReason } : {}),
+    ...(local?.overrideBlocked !== undefined ? { overrideBlocked: local.overrideBlocked } : {}),
+    ...(local?.enqueuedAt ? { enqueuedAt: local.enqueuedAt } : {}),
+    ...(local?.output ? { output: local.output } : {}),
+    ...(local?.resolution ? { resolution: local.resolution } : {}),
+    ...(local?.duplicateOf ? { duplicateOf: local.duplicateOf } : {}),
+    ...(local?.requestedChange ? { requestedChange: local.requestedChange } : {}),
+    ...(local?.triageRecommendation ? { triageRecommendation: local.triageRecommendation } : {}),
+    ...(local?.assignee ? { assignee: local.assignee } : {}),
+    hasRecord: local !== undefined,
+    createdAt: local?.createdAt ?? remote.updatedAt ?? syncedAt,
+    updatedAt: remote.updatedAt ?? syncedAt,
+  };
+}
+
 /**
  * The Issues widget's data (docs/plans/live-issues-plan.md): issues assigned to the operator,
  * fetched live from Jira and GitHub, never copied to disk. A roadmap-store item with the same id
@@ -177,10 +213,19 @@ export class InboxIssuesService {
     }
     const [base, state] = await Promise.all([live.value, this.state.read()]);
     const hidden = new Set(state.hidden.map((k) => hiddenKey(k.integrationId, k.externalId)));
+    // Local records are read per request, not cached with the fetch: any write shows at once.
+    const projectIds = [...new Set(base.items.map((i) => i.projectId))];
+    const records = new Map(
+      await Promise.all(
+        projectIds.map(
+          async (id) => [id, new Map((await this.roadmap.list(id)).map((i) => [i.id, i]))] as const,
+        ),
+      ),
+    );
     return {
       ...base,
       items: base.items.map((item) => ({
-        ...item,
+        ...overlay(item, records.get(item.projectId)?.get(item.id), base.syncedAt),
         hidden: hidden.has(
           hiddenKey(item.source.integrationId ?? "", item.source.externalId ?? ""),
         ),
@@ -201,6 +246,9 @@ export class InboxIssuesService {
     // refresh drops a stale override from an earlier attempt.
     const taskOverride =
       override?.title || override?.text || override?.target ? override : undefined;
+    // `archived` only ever comes from a record closed here. The caller's list may predate a
+    // reopen, so it is never written back.
+    const lifecycle = item.lifecycle === "archived" ? undefined : item.lifecycle;
     const snapshot = {
       name: item.name,
       description: item.description,
@@ -219,7 +267,7 @@ export class InboxIssuesService {
         attachments: [],
         dependsOn: [],
         dependsOnFromSource: [],
-        lifecycle: item.lifecycle,
+        lifecycle: lifecycle ?? "todo",
         runs: [],
         syncNotes: [],
         createdAt: now,
@@ -228,8 +276,10 @@ export class InboxIssuesService {
     } catch (error) {
       if (!(error instanceof RoadmapItemConflictError)) throw error;
       await this.roadmap.update(item.projectId, item.id, (current) => {
-        wrote = !ZIBBY_LIFECYCLES.includes(current.lifecycle);
-        return wrote ? { ...current, ...snapshot, lifecycle: item.lifecycle } : current;
+        wrote = !isOwnState(current);
+        return wrote
+          ? { ...current, ...snapshot, lifecycle: lifecycle ?? current.lifecycle }
+          : current;
       });
     }
     try {
@@ -300,7 +350,7 @@ export class InboxIssuesService {
       }
     }
 
-    const items: Omit<InboxRoadmapItem, "hidden">[] = [];
+    const items: LiveItem[] = [];
     const epics = new Map<string, InboxEpic>();
     const prs = await getPrs().then(
       (r) => r.prs,
@@ -368,34 +418,9 @@ export class InboxIssuesService {
         // links only
       }
     }
-    const overlays = new Map<string, Map<string, RoadmapItem>>();
-    const overlayOf = async (projectId: string) => {
-      let byId = overlays.get(projectId);
-      if (!byId) {
-        byId = new Map((await this.roadmap.list(projectId)).map((i) => [i.id, i]));
-        overlays.set(projectId, byId);
-      }
-      return byId;
-    };
-    const push = async (project: Project, remote: RemoteIssue) => {
-      const local = (await overlayOf(project.id)).get(remote.id);
-      const now = new Date().toISOString();
-      const lifecycle =
-        local && ZIBBY_LIFECYCLES.includes(local.lifecycle) ? local.lifecycle : remote.lifecycle;
+    const push = (project: Project, remote: RemoteIssue) => {
       items.push({
         ...remote,
-        lifecycle,
-        attachments: [],
-        dependsOn: local?.dependsOn ?? [],
-        dependsOnFromSource: [],
-        runs: local?.runs ?? [],
-        syncNotes: [],
-        ...(local?.lastFailureReason ? { lastFailureReason: local.lastFailureReason } : {}),
-        ...(local?.overrideBlocked !== undefined ? { overrideBlocked: local.overrideBlocked } : {}),
-        ...(local?.enqueuedAt ? { enqueuedAt: local.enqueuedAt } : {}),
-        ...(local?.output ? { output: local.output } : {}),
-        createdAt: local?.createdAt ?? remote.updatedAt ?? now,
-        updatedAt: remote.updatedAt ?? now,
         project: { id: project.id, name: project.name },
         ...(project.companyId ? { companyId: project.companyId } : {}),
         ...(project.teamId ? { teamId: project.teamId } : {}),
@@ -447,7 +472,7 @@ export class InboxIssuesService {
             ...mergedGithub,
             ...mergedGitlab,
           ]);
-          await push(project, {
+          push(project, {
             id,
             projectId: project.id,
             level: "task",
@@ -504,7 +529,7 @@ export class InboxIssuesService {
             ...prs.filter((p) => p.source === "github" && sameRepo(p.repo, repo)),
             ...mergedGithub.filter((p) => sameRepo(p.repo, repo)),
           ]);
-          await push(project, {
+          push(project, {
             id: roadmapItemIdForSource(integrationId, externalId),
             projectId: project.id,
             level: "task",
@@ -542,7 +567,7 @@ export class InboxIssuesService {
             ...prs.filter((p) => p.source === "gitlab" && sameRepo(p.repo, link.repo)),
             ...mergedGitlab.filter((p) => sameRepo(p.repo, link.repo)),
           ]);
-          await push(project, {
+          push(project, {
             id: roadmapItemIdForSource(integrationId, externalId),
             projectId: project.id,
             level: "task",

@@ -1,6 +1,6 @@
 "use client";
 
-import type { RoadmapItemLevel } from "@zibby/contracts";
+import type { RoadmapItemLevel, TaskTarget } from "@zibby/contracts";
 import {
   Button,
   Dialog,
@@ -13,6 +13,7 @@ import {
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { useCreateRoadmapItemMutation } from "../mutations";
+import { AssigneeSelect } from "./AssigneeSelect";
 
 export enum RoadmapItemFormDialogTestId {
   Root = "roadmap-item-form-dialog",
@@ -69,6 +70,7 @@ export function RoadmapItemFormDialog({
 
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
+  const [assignee, setAssignee] = useState<TaskTarget>();
   const [dropError, setDropError] = useState<string | null>(null);
 
   const dialogTitle = level === "epic" ? t("create.epicTitle") : t("create.taskTitle");
@@ -99,7 +101,7 @@ export function RoadmapItemFormDialog({
     createMut.mutate(
       {
         params: { projectId },
-        body: { level, name: name.trim(), description, parentId },
+        body: { level, name: name.trim(), description, parentId, assignee },
       },
       {
         onSuccess: (result) => {
@@ -159,6 +161,8 @@ export function RoadmapItemFormDialog({
           onChange={(e) => setName(e.target.value)}
           value={name}
         />
+
+        {level !== "epic" && <AssigneeSelect onChange={setAssignee} value={assignee} />}
 
         <Stack data-testid={RoadmapItemFormDialogTestId.Description} gap="100">
           <MarkdownEditor

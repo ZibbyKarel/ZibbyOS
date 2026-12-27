@@ -1,7 +1,8 @@
 "use client";
 
 import type { RoadmapItem } from "@zibby/contracts";
-import { Card, Container, Grid, Panel, Pressable, Stack, Typography } from "@zibby/design-system";
+import { isCleared } from "@zibby/contracts";
+import { Container, Pressable, Stack, Typography } from "@zibby/design-system";
 import { useTranslations } from "next-intl";
 import { type CSSProperties, useState } from "react";
 import {
@@ -15,16 +16,10 @@ import {
   epicHue,
   groupByColumn,
 } from "../roadmap-board";
+import { BoardColumns, RoadmapBoardTestId } from "./BoardColumns";
 import { RoadmapCard } from "./RoadmapCard";
 
-export enum RoadmapBoardTestId {
-  Root = "roadmap-board",
-  Header = "roadmap-board-header",
-  EpicDetail = "roadmap-board-epic-detail",
-  Column = "roadmap-column",
-  ColumnBody = "roadmap-column-body",
-  ColumnEmpty = "roadmap-column-empty",
-}
+export { RoadmapBoardTestId };
 
 export interface RoadmapBoardProps {
   /**
@@ -50,8 +45,6 @@ export interface RoadmapBoardProps {
    */
   onSelectEpic: () => void;
 }
-
-const COLUMN_MAX_HEIGHT = "28rem";
 
 /** The header dot's colour in all-tasks mode (no epic to hash) — the same
  * neutral fallback `ArchiveRow` uses for a department-less row. */
@@ -124,72 +117,30 @@ export function RoadmapBoard({ epic, items, onSelectItem, onSelectEpic }: Roadma
         )}
       </Stack>
 
-      <Grid cols={3} gap="150">
-        {BOARD_COLUMNS.map((column) => {
-          const columnItems = groups[column];
-          return (
-            <Panel
-              data-testid={RoadmapBoardTestId.Column}
-              /* Label and count sit together on the left, as in the mock — the
-                 count is a property OF the label ("TO DO 12"), and pushing it to
-                 the far edge (`headerEnd`) read as an unrelated second field. */
-              header={
-                <Stack align="baseline" direction="row" gap="100">
-                  <Typography size="xs" type="label">
-                    {columnLabel[column]}
-                  </Typography>
-                  <Typography mono size="xs" type="note" variant="tertiary">
-                    {columnItems.length}
-                  </Typography>
-                </Stack>
-              }
-              key={column}
-            >
-              <Container
-                data-testid={RoadmapBoardTestId.ColumnBody}
-                maxHeight={COLUMN_MAX_HEIGHT}
-                overflowY="auto"
-                padding="150"
-              >
-                <Stack gap="100">
-                  {columnItems.length === 0 ? (
-                    <Card
-                      background="surface"
-                      borderStyle="dashed"
-                      data-testid={RoadmapBoardTestId.ColumnEmpty}
-                      radius="sm"
-                    >
-                      <Container padding="150">
-                        <Typography mono align="center" size="xs" type="note" variant="tertiary">
-                          {t("board.empty")}
-                        </Typography>
-                      </Container>
-                    </Card>
-                  ) : (
-                    columnItems.map((item) => (
-                      <RoadmapCard
-                        blockers={blockersOf(item, get)}
-                        column={column}
-                        dependents={dependentsOf(item, items)}
-                        // Only all-tasks mode needs the attribution line (D2) —
-                        // every card is already the selected epic's own child
-                        // in filtered mode, so the line would be redundant.
-                        epic={epic ? undefined : get(item.parentId ?? "")}
-                        highlighted={highlightedIds.has(item.id)}
-                        item={item}
-                        key={item.id}
-                        onHoverChange={(hovering) => setHoveredId(hovering ? item.id : null)}
-                        onSelect={() => onSelectItem(item.id)}
-                        onSelectDependency={onSelectItem}
-                      />
-                    ))
-                  )}
-                </Stack>
-              </Container>
-            </Panel>
-          );
-        })}
-      </Grid>
+      <BoardColumns
+        columns={BOARD_COLUMNS.map((column) => ({
+          id: column,
+          label: columnLabel[column],
+          count: groups[column].length,
+          cards: groups[column].map((item) => (
+            <RoadmapCard
+              blockers={blockersOf(item, get).filter((b) => !isCleared(b.id, get))}
+              column={column}
+              dependents={dependentsOf(item, items)}
+              // Only all-tasks mode needs the attribution line (D2) — every card is
+              // already the selected epic's own child in filtered mode.
+              epic={epic ? undefined : get(item.parentId ?? "")}
+              highlighted={highlightedIds.has(item.id)}
+              item={item}
+              key={item.id}
+              onHoverChange={(hovering) => setHoveredId(hovering ? item.id : null)}
+              onSelect={() => onSelectItem(item.id)}
+              onSelectDependency={onSelectItem}
+            />
+          )),
+        }))}
+        layout="grid"
+      />
     </Stack>
   );
 }

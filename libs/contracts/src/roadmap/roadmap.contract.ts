@@ -10,7 +10,12 @@ import {
   RoadmapItemSchema,
   UpdateRoadmapItemSchema,
 } from "./roadmap-item.schema";
-import { OverrideRoadmapItemSchema, PlayRoadmapItemsSchema } from "./roadmap-play.schema";
+import { RoadmapBoardResponseSchema } from "./roadmap-board.schema";
+import {
+  CloseRoadmapItemSchema,
+  OverrideRoadmapItemSchema,
+  PlayRoadmapItemsSchema,
+} from "./roadmap-play.schema";
 
 const c = initContract();
 
@@ -33,6 +38,15 @@ const c = initContract();
  */
 export const roadmapContract = c.router(
   {
+    getRoadmapBoard: {
+      method: "GET",
+      path: "/roadmap/board",
+      responses: {
+        200: RoadmapBoardResponseSchema,
+      },
+      summary: "Cross-project board: every ticket ZIBBY has something to do with",
+    },
+
     listRoadmapItems: {
       method: "GET",
       path: "/projects/:projectId/roadmap",
@@ -152,6 +166,46 @@ export const roadmapContract = c.router(
         409: ErrorSchema,
       },
       summary: "Resume a failed item's last run in place (reuses the existing resume machinery)",
+    },
+
+    closeRoadmapItem: {
+      method: "POST",
+      path: "/projects/:projectId/roadmap/items/:itemId/close",
+      pathParams: z.object({ projectId: ProjectIdSchema, itemId: RoadmapItemIdSchema }),
+      body: CloseRoadmapItemSchema,
+      responses: {
+        200: RoadmapItemSchema,
+        404: ErrorSchema,
+        409: ErrorSchema,
+        422: ErrorSchema,
+      },
+      summary: "Close an item without doing it (won't do, or duplicate of another item)",
+    },
+
+    reopenRoadmapItem: {
+      method: "POST",
+      path: "/projects/:projectId/roadmap/items/:itemId/reopen",
+      pathParams: z.object({ projectId: ProjectIdSchema, itemId: RoadmapItemIdSchema }),
+      body: EmptyBodySchema,
+      responses: {
+        200: RoadmapItemSchema,
+        404: ErrorSchema,
+        409: ErrorSchema,
+      },
+      summary: "Return a closed or archived item to todo",
+    },
+
+    acceptRoadmapItem: {
+      method: "POST",
+      path: "/projects/:projectId/roadmap/items/:itemId/accept",
+      pathParams: z.object({ projectId: ProjectIdSchema, itemId: RoadmapItemIdSchema }),
+      body: EmptyBodySchema,
+      responses: {
+        200: RoadmapItemSchema,
+        404: ErrorSchema,
+        409: ErrorSchema,
+      },
+      summary: "Accept a ticket an agent filed: triage to todo",
     },
 
     // 125e — bulk play ("zařadit vše"). Never 409s: an id that isn't `todo` is

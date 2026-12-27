@@ -1,6 +1,6 @@
 "use client";
 
-import type { RoadmapItem } from "@zibby/contracts";
+import type { RoadmapBoardCard, RoadmapItem } from "@zibby/contracts";
 import {
   Button,
   Card,
@@ -23,6 +23,7 @@ import { useResumeRoadmapItemMutation } from "../mutations/useResumeRoadmapItemM
 import { useRestartRoadmapItemMutation } from "../mutations/useRestartRoadmapItemMutation";
 import type { BoardColumn } from "../roadmap-board";
 import { epicHue, stripMarkdownPreview } from "../roadmap-board";
+import { TicketActions } from "./TicketActions";
 
 export enum RoadmapCardTestId {
   Root = "roadmap-card",
@@ -37,24 +38,30 @@ export enum RoadmapCardTestId {
   Blocker = "roadmap-card-blocker",
   BlockerTooltip = "roadmap-card-blocker-tooltip",
   Dependents = "roadmap-card-dependents",
+  Triage = "roadmap-card-triage",
+  Resolution = "roadmap-card-resolution",
 }
 
 export interface RoadmapCardProps {
   item: RoadmapItem;
   /** This item's readiness column — drives the edge tone (a `failed` item still
    * carries a distinct error dot; see {@link stateToneFor}). */
-  column: BoardColumn;
+  column: BoardColumn | RoadmapBoardCard["column"];
+  /** The owning project, on the cross-project board. */
+  projectName?: string;
+  /** The run or needs-you line, already translated. */
+  status?: string;
   /**
    * This item's own epic, passed only in all-tasks mode (126c/D2) — renders the
    * epic-attribution line so two identically-named tasks from different epics
    * stay distinguishable. `undefined` in epic-filtered mode, where every card
    * already belongs to the same epic and the line would be redundant.
    */
-  epic?: RoadmapItem;
-  /** Resolved `dependsOn` targets, in order (see `blockersOf`). */
-  blockers: RoadmapItem[];
+  epic?: Pick<RoadmapItem, "id" | "name">;
+  /** `dependsOn` targets still in the way, in order (see `blockersOf`, `isCleared`). */
+  blockers: Pick<RoadmapItem, "id" | "name" | "lifecycle">[];
   /** Every project item that depends on this one (see `dependentsOf`). */
-  dependents: RoadmapItem[];
+  dependents: Pick<RoadmapItem, "id" | "name" | "lifecycle">[];
   /** Hover-highlighted because it's a blocker/dependent of the currently hovered card. */
   highlighted?: boolean;
   onHoverChange: (hovering: boolean) => void;
@@ -70,14 +77,22 @@ export interface RoadmapCardProps {
  *
  * A blocked item deliberately gets NO dot colour of its own: the operator's call was
  * that blocking is carried by the badge alone. */
-function stateToneFor(column: BoardColumn, item: RoadmapItem): StateTone {
+function stateToneFor(column: RoadmapCardProps["column"], item: RoadmapItem): StateTone {
   if (item.lifecycle === "failed") return "error";
+  // Closed without being done must not read as done.
+  if (item.resolution) return "idle";
   switch (column) {
     case "in-progress":
+    case "review":
+    case "testing":
       return "working";
     case "done":
       return "done";
+    case "needs-you":
+      return "blocked";
     case "ready":
+    case "todo":
+    case "awaiting-merge":
       return "idle";
   }
 }
@@ -110,6 +125,8 @@ function hueDotStyle(hue: string): CSSProperties {
 export function RoadmapCard({
   item,
   column,
+  projectName,
+  status,
   epic,
   blockers,
   dependents,
@@ -124,7 +141,9 @@ export function RoadmapCard({
   const resumeMutation = useResumeRoadmapItemMutation(item.projectId);
 
   const hasExternalLink = Boolean(item.source.externalKey && item.source.url);
-  const preview = stripMarkdownPreview(item.description);
+  const triage = item.lifecycle === "triage";
+  // An agent's text stays exactly as written.
+  const preview = item.discoveredFrom ? item.description : stripMarkdownPreview(item.description);
 
   // A failed item's last run is resumable only when it actually reached a
   // dispatched task (has a `runRef`) — mirrors the gate's own 409 condition
@@ -199,7 +218,7 @@ export function RoadmapCard({
                 </Typography>
               )}
             </Stack>
-            {item.lifecycle === "failed" ? (
+            {triage ? null : item.lifecycle === "failed" ? (
               <MenuButton ariaLabel={t("card.actionsLabel")} items={failedActions} size="sm" />
             ) : item.lifecycle === "todo" ? (
               <Tooltip content={t("card.play")}>
@@ -238,26 +257,57 @@ export function RoadmapCard({
             onClick={onSelect}
           >
             <Stack align="stretch" gap="50">
-              <Stack align="center" direction="row" gap="75" justify="between">
-                <Typography truncate size="sm" type="text" weight="semibold">
-                  {item.name}
-                </Typography>
-                {item.lifecycle === "failed" && (
-                  <Chip dot data-testid={RoadmapCardTestId.Failed} tone="bad">
-                    {t("card.failed")}
-                  </Chip>
-                )}
-                {item.lifecycle === "external" && (
-                  <Chip dot data-testid={RoadmapCardTestId.External} tone="run">
-                    {t("card.external")}
-                  </Chip>
-                )}
-              </Stack>
+              <Typography lines={3} size="sm" type="text" weight="semibold">
+                {item.name}
+              </Typography>
+              {(triage ||
+                item.resolution ||
+                item.lifecycle === "failed" ||
+                item.lifecycle === "external") && (
+                <Stack wrap direction="row" gap="75">
+                  {triage && (
+                    <Chip dot data-testid={RoadmapCardTestId.Triage} tone="wait">
+                      {t("card.triage")}
+                    </Chip>
+                  )}
+                  {item.resolution && (
+                    <Chip data-testid={RoadmapCardTestId.Resolution} tone="idle">
+                      {t(
+                        item.resolution === "duplicate"
+                          ? "closeDialog.duplicate"
+                          : "closeDialog.wontDo",
+                      )}
+                    </Chip>
+                  )}
+                  {item.lifecycle === "failed" && (
+                    <Chip dot data-testid={RoadmapCardTestId.Failed} tone="bad">
+                      {t("card.failed")}
+                    </Chip>
+                  )}
+                  {item.lifecycle === "external" && (
+                    <Chip dot data-testid={RoadmapCardTestId.External} tone="run">
+                      {t("card.external")}
+                    </Chip>
+                  )}
+                </Stack>
+              )}
               <Typography truncate size="xs" type="note" variant="secondary">
                 {preview}
               </Typography>
+              {projectName && (
+                <Typography mono truncate size="2xs" type="note" variant="tertiary">
+                  {projectName}
+                </Typography>
+              )}
+              {status && (
+                <Typography size="xs" type="note" variant="secondary">
+                  {status}
+                </Typography>
+              )}
             </Stack>
           </Pressable>
+
+          {triage && <TicketActions item={item} />}
 
           {item.linkedPr && (
             <a
@@ -293,10 +343,9 @@ export function RoadmapCard({
             <Stack wrap align="center" direction="row" gap="75">
               {/*
                * One badge, not one chip per blocker (126f) — a task blocked by five
-               * issues used to grow five chips and stop being scannable. Tone `bad`
-               * when ANY blocker is archived (mirrors `edgeToneFor`'s own rule: an
-               * archived blocker can never reach `done`, a dead end needing the
-               * Tier-3 override, not an ordinary wait), else `wait`. The label spends
+               * issues used to grow five chips and stop being scannable. The caller
+               * passes only blockers not yet cleared (`isCleared`), so every one is
+               * an ordinary wait. The label spends
                * the operator's two words on count instead of picking one arbitrarily
                * (D11): singular "čeká", plural "blokován (N)". Titles are data, so the
                * tooltip is composed here from `blockers`, not a translated blob (D12).
@@ -318,9 +367,7 @@ export function RoadmapCard({
                       </Typography>
                       {blockers.map((blocker) => (
                         <Typography as="span" key={blocker.id} size="xs" type="note">
-                          {blocker.lifecycle === "archived"
-                            ? t("card.blockedArchivedMarker", { name: blocker.name })
-                            : blocker.name}
+                          {blocker.name}
                         </Typography>
                       ))}
                     </Stack>
@@ -333,13 +380,7 @@ export function RoadmapCard({
                       onSelect();
                     }}
                   >
-                    <Chip
-                      tone={
-                        blockers.some((blocker) => blocker.lifecycle === "archived")
-                          ? "bad"
-                          : "wait"
-                      }
-                    >
+                    <Chip tone="wait">
                       <Icon aria-hidden name="pause" size="xs" />
                       {blockers.length === 1
                         ? t("card.blockedOne")

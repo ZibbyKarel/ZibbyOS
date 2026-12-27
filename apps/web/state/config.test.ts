@@ -5,6 +5,7 @@ describe("sectionForPath", () => {
   it.each([
     ["/dashboard", "dashboard"],
     ["/dashboard/inbox/issues/p/i", "dashboard"],
+    ["/dashboard/board", "dashboard"],
     ["/work/goals", "work"],
     ["/work/goals/my-prs", "work"],
     ["/work/automations", "work"],
@@ -33,6 +34,11 @@ describe("sectionForPath", () => {
 });
 
 describe("SECTIONS sub-menus", () => {
+  it("puts the board between the Bridge and the Inbox", () => {
+    const dashboard = SECTIONS.find((s) => s.id === "dashboard");
+    expect(dashboard?.tabs.map((t) => t.id)).toEqual(["map", "board", "overview"]);
+  });
+
   it("groups AI and Settings sub-menus", () => {
     const ids = (id: string) => SECTIONS.find((s) => s.id === id)?.tabs.map((t) => t.id);
     expect(ids("workforce")).toEqual([

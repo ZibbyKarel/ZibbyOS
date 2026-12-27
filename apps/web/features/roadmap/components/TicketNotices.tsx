@@ -1,0 +1,85 @@
+"use client";
+
+import type { RoadmapItem } from "@zibby/contracts";
+import { Alert, Stack, TextLink, Typography } from "@zibby/design-system";
+import Link from "next/link";
+import { useTranslations } from "next-intl";
+import type { ComponentProps } from "react";
+import { issueHref } from "../../inbox/inbox";
+import { requestedClose } from "./TicketActions";
+
+export enum TicketNoticesTestId {
+  Root = "ticket-notices",
+  Run = "ticket-notices-run",
+  Origin = "ticket-notices-origin",
+  Recommendation = "ticket-notices-recommendation",
+  RequestedChange = "ticket-notices-requested-change",
+  HeldBy = "ticket-notices-held-by",
+}
+
+export interface TicketNoticesProps {
+  item: RoadmapItem;
+}
+
+function AppLink(props: ComponentProps<"a">) {
+  return <Link {...(props as ComponentProps<typeof Link>)} />;
+}
+
+/** What an agent wrote about a ticket: that it filed it, what a planner advises and what a
+ * failed run asked for. All of it is untrusted text and renders as plain text only. */
+export function TicketNotices({ item }: TicketNoticesProps) {
+  const t = useTranslations("roadmap.ticket");
+  const filed = item.discoveredFrom;
+  const advice = item.lifecycle === "triage" ? item.triageRecommendation : undefined;
+  const asked = requestedClose(item);
+  if (!filed && !advice && !asked) return null;
+
+  return (
+    <Stack data-testid={TicketNoticesTestId.Root} gap="100">
+      {filed && (
+        <Stack wrap align="center" direction="row" gap="100">
+          <Typography type="label">{t("filedByAgent")}</Typography>
+          <TextLink
+            data-testid={TicketNoticesTestId.Run}
+            href={`/activity/runs/${encodeURIComponent(filed.runId)}`}
+            linkComponent={AppLink}
+          >
+            {t("filedRun")}
+          </TextLink>
+          {filed.itemId && (
+            <TextLink
+              data-testid={TicketNoticesTestId.Origin}
+              href={issueHref({ id: filed.itemId, project: { id: item.projectId, name: "" } })}
+              linkComponent={AppLink}
+            >
+              {t("filedOrigin")}
+            </TextLink>
+          )}
+        </Stack>
+      )}
+      {advice && (
+        <Alert
+          data-testid={TicketNoticesTestId.Recommendation}
+          severity="info"
+          title={t(`recommends.${advice.decision}`)}
+        >
+          <Typography type="bodySm">{advice.reason}</Typography>
+          {advice.heldBy && (
+            <Typography data-testid={TicketNoticesTestId.HeldBy} type="bodySm">
+              {t(`heldBy.${advice.heldBy}`)}
+            </Typography>
+          )}
+        </Alert>
+      )}
+      {asked && item.requestedChange && (
+        <Alert
+          data-testid={TicketNoticesTestId.RequestedChange}
+          severity="warn"
+          title={t(`requested.${asked.resolution}`)}
+        >
+          <Typography type="bodySm">{item.requestedChange.reason}</Typography>
+        </Alert>
+      )}
+    </Stack>
+  );
+}

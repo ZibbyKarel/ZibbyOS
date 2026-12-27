@@ -1,7 +1,11 @@
 import type { InboxPrsResponse, Integration, Project, RoadmapItem } from "@zibby/contracts";
 import { describe, expect, it, vi } from "vitest";
 import { GitlabClient } from "../git-host/gitlab-client";
-import { RoadmapItemConflictError, RoadmapItemNotFoundError } from "../roadmap/roadmap.errors";
+import {
+  RoadmapItemConflictError,
+  RoadmapItemLifecycleError,
+  RoadmapItemNotFoundError,
+} from "../roadmap/roadmap.errors";
 import { InboxIssuesService, InboxItemNotFoundError } from "./inbox-issues.service";
 import { InboxService } from "./inbox.service";
 
@@ -142,7 +146,9 @@ function build(opts: Opts = {}) {
       },
     ),
   };
-  const gate = { play: vi.fn(async (projectId: string, id: string) => roadmap.get(projectId, id)) };
+  const gate = {
+    play: vi.fn(async (projectId: string, id: string) => roadmap.get(projectId, id)),
+  };
   const prs: InboxPrsResponse = { prs: opts.prs ?? [], errors: [] };
   const getPrs = vi.fn(async () => prs);
   const service = new InboxIssuesService(
@@ -318,6 +324,79 @@ describe("InboxIssuesService.list", () => {
       dependsOn: ["j1-acme-6"],
     });
     expect(res.items[1]).toMatchObject({ lifecycle: "todo", runs: [] });
+  });
+
+  it("keeps a record closed here closed; a plain archived one takes the live lifecycle", async () => {
+    const assignee = { kind: "agent" as const, id: "writer", name: "Writer" };
+    const { service } = build({
+      jiraIssues: [issue("ACME-5"), issue("ACME-6")],
+      local: [
+        localItem("j1-acme-5", {
+          lifecycle: "archived",
+          resolution: "duplicate",
+          duplicateOf: "j1-acme-6",
+          assignee,
+        }),
+        localItem("j1-acme-6", { lifecycle: "archived" }),
+      ],
+    });
+    const res = await service.list(false, async () => ({ prs: [], errors: [] }));
+    expect(res.items[0]).toMatchObject({
+      lifecycle: "archived",
+      resolution: "duplicate",
+      duplicateOf: "j1-acme-6",
+      assignee,
+    });
+    expect(res.items[1]).toMatchObject({ lifecycle: "todo" });
+  });
+
+  it("shows what a run requested for the ticket", async () => {
+    const requestedChange = {
+      change: "wont-do" as const,
+      reason: "Works as designed",
+      runId: "run-1",
+      taskId: "task-1",
+      at: "2026-07-28T00:00:00.000Z",
+    };
+    const { service } = build({
+      jiraIssues: [issue("ACME-5")],
+      local: [localItem("j1-acme-5", { lifecycle: "failed", requestedChange })],
+    });
+    const { items } = await service.list(false, async () => ({ prs: [], errors: [] }));
+    expect(items[0]).toMatchObject({ requestedChange });
+  });
+
+  it("close, list, reopen, process leaves the record open", async () => {
+    const { service, roadmap } = build({
+      jiraIssues: [issue("ACME-5")],
+      local: [localItem("j1-acme-5", { lifecycle: "archived", resolution: "wont-do" })],
+    });
+    const noPrs = async () => ({ prs: [], errors: [] });
+    const [closed] = (await service.list(false, noPrs)).items;
+    await roadmap.update("acme", "j1-acme-5", (current) => ({
+      ...current,
+      lifecycle: "todo",
+      resolution: undefined,
+    }));
+
+    // the caller still holds the list it got while the record was closed
+    await service.process(closed!);
+
+    expect((await roadmap.get("acme", "j1-acme-5")).lifecycle).toBe("todo");
+  });
+
+  it("shows a record written after the fetch without fetching again", async () => {
+    const { service, calls, roadmap } = build({ jiraIssues: [issue("ACME-5")] });
+    const noPrs = async () => ({ prs: [], errors: [] });
+    const [before] = (await service.list(false, noPrs)).items;
+    expect(before).toMatchObject({ lifecycle: "todo", hasRecord: false });
+    const fetched = calls.length;
+
+    await roadmap.put(localItem(before!.id, { lifecycle: "running" }));
+    const [after] = (await service.list(false, noPrs)).items;
+
+    expect(after).toMatchObject({ lifecycle: "running", hasRecord: true });
+    expect(calls).toHaveLength(fetched);
   });
 
   it("flags a hidden item", async () => {
@@ -592,6 +671,28 @@ describe("InboxIssuesService.process / InboxService.processItem", () => {
       name: "Mine",
       lifecycle: "running",
     });
+  });
+
+  it("never overwrites a closed record, so play refuses it", async () => {
+    const closed = localItem("j1-acme-5", {
+      name: "Mine",
+      lifecycle: "archived",
+      resolution: "wont-do",
+    });
+    const { service, roadmap, gate } = build({ local: [closed] });
+    // The real gate's rule: only a `todo` task can be played.
+    gate.play.mockImplementationOnce(async (projectId: string, id: string) => {
+      const record = await roadmap.get(projectId, id);
+      if (record.lifecycle !== "todo") {
+        throw new RoadmapItemLifecycleError(projectId, id, "is already in flight");
+      }
+      return record;
+    });
+
+    await expect(service.process(live, { title: "T" })).rejects.toBeInstanceOf(
+      RoadmapItemLifecycleError,
+    );
+    await expect(roadmap.get("acme", "j1-acme-5")).resolves.toEqual(closed);
   });
 
   it("stores the operator's task override on a new record before playing", async () => {

@@ -198,13 +198,13 @@ function DialogHeader({
     >
       <Row gap="150" justify="between">
         <div
-          className="font-sans font-semibold text-[15px] leading-5 text-ink"
+          className="min-w-0 flex-1 wrap-anywhere font-sans font-semibold text-[15px] leading-5 text-ink"
           data-testid={DialogTestId.Title}
           id={titleId}
         >
           {title}
         </div>
-        <Row align="center" gap="100">
+        <Row align="center" gap="100" shrink={false}>
           {headerActions && <div data-testid={DialogTestId.HeaderActions}>{headerActions}</div>}
           {onClose && (
             <button

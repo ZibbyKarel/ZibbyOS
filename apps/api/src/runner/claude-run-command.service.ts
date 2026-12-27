@@ -237,6 +237,8 @@ export const OPERATING_CONTRACT = [
   "- Reviewing a workflow phase: read the advisor notes of the stages you review",
   "  (`../<NN>-<phase>/advisor/*.md` next to your stage folder). A deviation an advisor",
   "  approved there is declared and is not a gap by itself.",
+  "- Work you find outside your task (a bug elsewhere, a missing test): do not do it, and do",
+  "  not only mention it. File it with `mcp__zibby-run__propose_ticket`, one ticket per problem.",
   "- If a tool call is denied for lack of permission and you cannot finish the task without",
   "  it, do NOT report success. End your final message with a line of exactly",
   "  `ZIBBY_STATUS: blocked <tool and why>` — the run is then marked failed for the operator.",

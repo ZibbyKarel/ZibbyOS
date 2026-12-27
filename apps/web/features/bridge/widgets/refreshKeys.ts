@@ -17,6 +17,7 @@ import { getBudgetQueryKey } from "../../projects/queries/keys";
 import { getProjectCiQueryKeyRoot } from "../../projects/queries/useProjectCiQuery";
 import { getProjectsQueryKey } from "../../projects/queries/useProjectsQuery";
 import { getProposalsQueryKey } from "../../proposals/queries/useProposalsQuery";
+import { getRoadmapBoardQueryKey } from "../../roadmap/queries/useRoadmapBoardQuery";
 import { taskRunsRootKey } from "../../runs/queries/keys";
 import { getTeamsQueryKey } from "../../teams/queries/useTeamsQuery";
 import { getTodoQueryKey } from "../../todo/queries/useTodoQuery";
@@ -51,4 +52,5 @@ export const WIDGET_REFRESH_KEYS: Partial<Record<WidgetType, readonly QueryKey[]
   goals: [getGoalsQueryKey()],
   automations: [getAutomationsQueryKey()],
   downloads: [getDownloadBatchesQueryKey(), getDownloadCollectorQueryKey()],
+  board: [getRoadmapBoardQueryKey()],
 };

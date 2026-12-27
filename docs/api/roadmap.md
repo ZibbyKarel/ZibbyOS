@@ -81,7 +81,15 @@ dependsOnFromSource: string[]    // the subset the source owns; re-sync (125b) m
 overrideBlocked?    // Tier-3 "pustit i tak"
 origin?             // "zibby-decomposed" -> the "navrhla ZIBBY" badge (125g); cleared on any operator edit
 output?             // 125e: the gate's terminal output choice for this item's task; absent = { type: "pr" }
-lifecycle           // "todo" | "external" | "enqueued" | "running" | "awaiting-merge" | "done" | "failed" | "archived"
+lifecycle           // "triage" | "todo" | "external" | "enqueued" | "running" | "awaiting-merge" | "done" | "failed" | "archived"
+resolution?         // "wont-do" | "duplicate": why an `archived` item was closed; absent on an old synced copy
+duplicateOf?        // the item (same project) a "duplicate" points to
+discoveredFrom?     // { runId, taskId, itemId? }: the run that filed this ticket; server-set, no API body accepts it
+requestedChange?    // { change, duplicateOf?, reason, runId, taskId, phaseId?, at }: what the run asked for its own
+                    // ticket; server-set, cleared by the next release, resume, close and reopen
+triageRecommendation? // { decision, reason, heldBy?, goalId, at }: a goal's advice on a `triage` ticket it may not
+                    // decide; server-set, cleared by accept, close and reopen
+assignee?           // TaskTarget: who should do it; operator-owned, `null` in a PATCH clears it
 linkedPr?           // sync-owned: an open PR naming this item's key ({ number, url, title }); set/cleared by the sync while the item is sync-owned; gate-owned lifecycles keep it untouched
 sourceStatus?       // sync-owned: { name, done } — the source's own status ("In Progress", "open"); done = Jira status category
                     // "done" / closed GitHub issue or milestone. Rewritten every sync. Feeds the Inbox (docs/api/inbox.md)
@@ -112,27 +120,25 @@ and deliberately excludes `todo`/`enqueued`/`archived`, which describe the
 
 There is no `blocked` field on the schema. `roadmap-readiness.ts` exports:
 
+- `isCleared(id, get)` — is a dependency out of the way: `done` yes;
+  `archived` only with a `resolution`, and a `duplicate` only as cleared as the
+  item its `duplicateOf` points to (a loop is not cleared). A dependency `get()` can't
+  resolve (a dangling id) is **not cleared**, so a missing dependency blocks.
 - `isBlocked(item, get)` — `!item.overrideBlocked && item.dependsOn.some(id
-=> get(id)?.lifecycle !== "done")`. A dependency `get()` can't resolve
-  (a dangling id) counts as **not done**, so a missing dependency blocks.
+=> !isCleared(id, get))`.
 - `readiness(item, get)` — maps an item to one of five states, in this
   order: `done` (lifecycle `done`) → `archived` (lifecycle `archived`) →
   `blocked` (derived) → `in-progress` (`enqueued`/`running`/`awaiting-merge`)
-  → `ready` (everything else, including `failed` — a failed item is exactly
+  → `ready` (everything else, including `triage` and `failed` — a failed item is exactly
   what the operator can act on right now via Restart/Resume, and it still
-  never unblocks a dependent since `isBlocked` tests `lifecycle !== "done"`).
-  `archived` is not a board column at all; the future board filters it out.
+  never unblocks a dependent).
+  `archived` is not a board column: the cross-project board hides an old archived copy and shows a closed item under done (see "Cross-project board").
 
-**Watch out — an archived blocker never clears.** `isBlocked` tests
-`lifecycle !== "done"`, and `archived` is not `done`, so every dependent of an
-item the source stopped returning stays blocked indefinitely. That is the right
-fail-closed behaviour (an item whose source issue vanished has demonstrably not
-shipped, and silently unblocking on it is how the wrong-order failure this phase
-exists to prevent gets back in), but it is a trap if the board just renders
-"čeká na X" with no hint that X is gone: the operator sees a card waiting on
-something that will never arrive. **The board (125d) must mark an archived
-blocker distinctly on the dependency badge**, so the only escape — the Tier-3
-`overrideBlocked` — is a visible choice rather than a guess.
+**Only an explicit close clears an `archived` blocker.** An item archived without
+a `resolution` (old synced copies, records the source stopped returning) keeps
+blocking: its tracker issue may still be open, and with `autoImplement` on the
+dependents would start unwatched. Reopen and close it (or set "pustit i tak")
+to unblock them.
 
 ## Jira/GitHub issues are not in the roadmap store
 
@@ -236,7 +242,11 @@ On release, the gate calls `TaskSchedulerService.createTask` with:
   units are even eligible at stage 2 (see
   [tasks.md](./tasks.md#a-required-pr-sink-is-a-hard-constraint-not-a-hint)), and it is
   passed into `classifyDepartment` as well so both stages see the same constraint.
-- `explicitTarget` = **the item's DEPARTMENT** (`{ kind: "department", id }`),
+- A target given for this release skips classification: the operator-approved
+  routing target, else `taskOverride.target`, else the item's `assignee`. The
+  assignee stays on the item (the override is one-shot), so a restart goes to the
+  same target.
+- Otherwise `explicitTarget` = **the item's DEPARTMENT** (`{ kind: "department", id }`),
   resolved by `RoadmapGateService.classifyDepartment` →
   `TaskClassifierService.classifyDepartment`. See "Department-first release" below.
   It used to be **absent** ("the classifier picks the target", the original
@@ -474,6 +484,23 @@ reasoned version):
    context file is attached (see [Ticket context](#ticket-context)); it issues no
    directive of its own, so a spoofed copy has nothing useful to imitate.
 
+**Tickets filed by agents** (`discoveredFrom`, see [below](#tickets-filed-by-agents)) are
+untrusted too, although their source is `manual`, and stay so after they are accepted:
+accepting a ticket is not authoring it. Where their text goes:
+
+- **Task and decomposition text:** name and description inside one data envelope labelled
+  "Ticket filed by an agent".
+- **The footer** (siblings, epic), the headings of `ticket-context.md` and the activity log:
+  the ticket's id instead of its name.
+- **Routing** (`buildRoadmapRoutingText`): the bare name and description, like imported
+  issues. The router and the classifier remove every envelope (`stripEnvelopes`), so an
+  enclosed ticket would route on nothing. A release takes from their answer only a department or a
+  unit of the catalogue, plus the reason and matched terms (kept as the trace; the terms also
+  choose which index notes ground the run). Tool grants and paths from the answer are not used,
+  and it is all read only after the ticket was accepted and played.
+- **`active-work.md`** and the goal facts: the name inside their own data envelope.
+- **PR title, approval card, run detail:** the name as shown text, for people.
+
 ### Tier-3 override — "pustit i tak"
 
 `override(projectId, itemId, overrideBlocked)` sets the flag
@@ -483,6 +510,102 @@ attempts an immediate drain, so an item blocked ONLY by this dependency
 releases right away instead of waiting for the next unrelated drain trigger.
 Setting the flag on a `todo` item does **not** play it — play stays the
 operator's separate click.
+
+### Tickets filed by agents
+
+A run that finds work outside its task files it with the MCP tool
+`mcp__zibby-run__propose_ticket({ name, description })` (`ticket-tools.service.ts`). The
+ticket gets level `task`, source `manual` and lifecycle **`triage`**. Nothing starts a
+`triage` item: play, bulk play, restart, resume, `autoImplement` and Play on its epic all
+leave it alone, and it blocks its dependents. The operator decides. A goal of the project may too,
+only if its `verbs` list `triage-ticket` (opt-in, [goals.md](./goals.md)): at autonomy `auto` it
+decides, at `semi` it only stores a `triageRecommendation` for the operator.
+
+- **accept** (`POST …/accept`, `RoadmapGateService.accept`): `triage` → `todo`, 409 from any
+  other lifecycle. It starts nothing itself, but from then on it is an ordinary `todo` item,
+  so with `autoImplement` on the next tick picks it up.
+- **close** (won't do / duplicate): rejects it.
+
+There is no tool to accept, play, move or edit a ticket. For its own ticket a run can only
+[request a change](#requested-changes).
+
+**Input.** `name` 3 to 200 characters, stored as one line; `description` 1 to 8000. Any other
+key is an error, so an agent cannot name a project, assignee, lifecycle or dependency. Both
+texts pass `sanitizeInbound`, and invisible characters (zero-width, bidi, tags) are removed. In
+the name `@` becomes `＠`, because the name ends up as a PR title and must not notify anyone.
+
+**Project.** Taken from the task of the calling run (the run id the MCP guard verified),
+never from the input. A sub-run uses its root run's task. Refused: an unknown run, a run
+without a task (a goal director or planner, the chat), a task without a project, and a run
+inside a loop (it carries the loop's task and could file on every iteration).
+
+**Duplicates.** The same name in the project, ignoring case, width, spacing, punctuation and
+invisible characters,
+returns the existing ticket's id and lifecycle and files nothing. Closed (rejected) tickets
+count, `done` ones do not: a bug can come back. Names are compared, not meaning.
+
+**Limits.** 5 tickets per task, counting every ticket it ever filed whatever became of it, and
+50 in `triage` per project.
+
+Each new ticket adds an activity entry `roadmap-item-outcome` with `status: "triage"`.
+
+**On disk.** The roadmap directory is read-only for sandboxed agent processes
+(`agentReadOnlyDirs`, macOS), so an agent cannot write a `todo` item or flip `autoImplement` by
+file and skip triage.
+
+### Requested changes
+
+`mcp__zibby-run__request_ticket_change({ change, duplicateOf?, reason })` records on the ticket
+the calling run works on what that run thinks should happen to it (`requestedChange`). **A
+request is never an approval:** the lifecycle does not change, nothing is closed, and no
+approval or autonomy rule is read or written.
+
+| `change`              | Who may request it                                             | What then happens                                                                                                                                        |
+| --------------------- | -------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `wont-do`,`duplicate` | any run of the ticket's current task                           | when the run ends without an artifact, the board asks the operator to close it (row 4)                                                                   |
+| `done`                | only a run whose current phase is a review or testing **gate** | the ticket ends `done` without a PR if the run changed nothing (see [Lifecycle completion](#lifecycle-completion-running--awaiting-merge--done--failed)) |
+
+- **The ticket** is the one of the run's task (`roadmapItemId`), never an input. The ticket must
+  be `running` and the task must be its latest one, so a superseded run cannot write to it.
+- **`done`** looks at the calling workflow run itself: it must be `running`, have no parent run
+  and not wait for a sub-run or branches, and its current phase must have the role `review` or
+  `testing` (see [Phase role](#cross-project-board)). A plain agent run and the phase that wrote
+  the work are refused.
+- **Input:** `reason` 1 to 1000 characters through `sanitizeInbound`, untrusted wherever it is
+  shown. `duplicateOf` is required for `duplicate`, refused otherwise, and follows the same rules
+  as a close. Any other key is an error.
+
+**Known limit:** the MCP token identifies the run, not the phase. "Confirmed by a reviewer"
+means a gate phase was current when the call arrived. A process that an earlier phase left
+running could still call at that moment. The second condition (the run changed nothing) limits the
+damage; closing the gap needs the phase inside the signed run id.
+
+### Closing a ticket
+
+`close(projectId, itemId, { resolution, duplicateOf? })` turns a ticket into
+`archived` + `resolution` (`"wont-do"`, or `"duplicate"` with `duplicateOf`), and
+drops any `taskOverride`. 409 from `running`, `awaiting-merge`, `done` or an
+already closed item. `duplicateOf` must be another existing item of the same
+project whose own duplicate chain does not lead back (422 otherwise). Checked and
+written under the `roadmap-gate:<projectId>` lock, so it cannot race a release;
+after the lock is free the project is drained, because dependents may now be
+unblocked. `reopen` works only from `archived` (a closed item, or an old synced
+copy) and returns the item to `todo` without the two fields. A closed item has to
+be reopened before it can be played; a closed childless epic is not decomposed
+either. Closing an epic leaves its children as they are, but nothing starts them
+unattended: `autoImplement` skips them, Play on the closed epic is refused (409),
+and a decomposition still running at the close adds no children. A child that was already
+`enqueued` at the close stays queued and starts when its blocker clears. Play, restart
+and resume re-check the lifecycle when they write, so none can overwrite a close.
+ZIBBY does not write to the tracker: close the Jira/GitHub/GitLab issue
+there yourself.
+
+Two limits:
+
+- Close waits for the gate lock; a drain that is classifying holds it for up to
+  about 15 s per item.
+- An approval left over from ambiguous routing stays in the list after a close.
+  Approving it does nothing (`releaseRouted` acts only on `enqueued`).
 
 ### Restart vs Resume (a `failed` item's two recovery actions)
 
@@ -530,7 +653,10 @@ item whose task now carries an `outcome`:
   **document artifact** reaches `done` DIRECTLY, without ever passing through
   `awaiting-merge` — a document can never be merged and must not wait for a
   merge that will never come.
-- `outcome.status === "done"` with neither of the above (a `pr` output that
+- `outcome.status === "done"` with neither on a `pr` task, but a `done` [request](#requested-changes) of this
+  same task, and the run's own `runOutcome` is `no-change-needed` → `done`. When the run cannot
+  be read, or has any other outcome, the next rule applies.
+- `outcome.status === "done"` with none of the above (a `pr` output that
   never produced one) → **no artifact**, `failed` — never silently `done`.
 
 A periodic call to `reconcileRunning` is **125h's job** (the roadmap tick);
@@ -601,6 +727,10 @@ subclass, so `/api/health`'s `watchers[]` and the `/settings?tab=system` watcher
 report it like the rest.
 
 ### Where the UI lives
+
+The item dialog has Close (reason, and the ticket it duplicates) and Reopen at the
+top and an assignee select (automatic, workflows, agents); the create dialog has
+the same select. Cards count only blockers that are not yet cleared.
 
 The two surfaces are split by what they _are_, not by what they touch:
 
@@ -810,6 +940,48 @@ file's other imports reach back through it), so ordinary `forwardRef` on both
 of those two provider injections resolves it cleanly with no wider blast
 radius. See `roadmap.module.ts`'s own docblock for the full reasoning.
 
+## Cross-project board
+
+`GET /api/roadmap/board` → `{ cards: RoadmapBoardCard[] }` (`RoadmapBoardService`). A card
+is the item plus `project`, `column`, `needsYou?`, `blockedBy` (only the blockers that
+still block), `epic?` and `run?` (`runId`, `status`, `phaseId?`). The column is derived on
+every request from the item and its run; it is never stored and nothing can set it. A card
+carries only the first 300 characters of the description and the last run.
+
+**Included:** level `task`, in an existing project, and one of: manual source, at least one
+run, a ZIBBY lifecycle (`enqueued`, `running`, `awaiting-merge`, `failed`), or a
+resolution. Untouched tracker copies stay in the Inbox. The run is the one of the item's
+last `runs[].taskId`.
+
+**Column** (`board-column.ts`, first match wins):
+
+| #   | Condition                                                                                       | Column         | `needsYou`    |
+| --- | ----------------------------------------------------------------------------------------------- | -------------- | ------------- |
+| 1   | `triage`                                                                                        | needs-you      | triage        |
+| 2   | `archived` without `resolution`                                                                 | not shown      |               |
+| 3   | `done`, or `archived` with `resolution`                                                         | done           |               |
+| 4   | `failed` with a requested `wont-do` or `duplicate`                                              | needs-you      | close-request |
+| 5   | `failed`                                                                                        | needs-you      | failed        |
+| 6   | `awaiting-merge`                                                                                | awaiting-merge |               |
+| 7   | `enqueued` with an open routing question                                                        | needs-you      | routing       |
+| 8   | `running`, run status `awaiting-approval`, `parked`, `paused`, `held`, `error` or `interrupted` | needs-you      | run           |
+| 9   | `running`, current phase role `testing`                                                         | testing        |               |
+| 10  | `running`, current phase role `review`                                                          | review         |               |
+| 11  | `running`, `external`                                                                           | in-progress    |               |
+| 12  | `todo`, `enqueued`                                                                              | todo           |               |
+
+**Phase role** (`phase-role.ts`): a phase counts only with `qualify: true` (a gate that can
+reject work). It is `testing` when one of its skills is `test-automator`, `qa-expert`,
+`ui-ux-tester` or `e2e-testing`, otherwise `review`. Any other phase is ordinary work.
+
+**Limits**
+
+- The done column holds the last 30 days (by `updatedAt`), at most 50 cards, newest first.
+- A phase that runs a sub-workflow or parallel branches shows as in progress.
+- A workflow edited while a run is in flight can give the wrong role until the run ends.
+- One unreadable project or unreadable run feed does not fail the request: the project is
+  skipped, or the columns are derived without runs.
+
 ## Storage — the two-level file store
 
 `RoadmapStore` is modeled directly on `ChannelItemStore`
@@ -859,6 +1031,10 @@ on the resolved file path.
   is included deliberately: without it, a `delete` interleaving with an in-flight
   `update` lets the update's atomic rename land _after_ the unlink and resurrect
   the item.
+- `roadmap-gate:<projectId>` covers drain, `releaseRouted`, accept, close and reopen.
+  Close drains only after releasing it.
+- `roadmap-triage:<projectId>` covers `propose_ticket`: duplicate check, both limits and the
+  write, so parallel calls cannot file twice or pass a limit.
 
 ## Attachment sweep
 
@@ -887,7 +1063,8 @@ Per-project (`/api/projects/:projectId/roadmap/...`):
 - `PATCH /projects/:projectId/roadmap/items/:itemId` — partial edit of the
   operator-owned fields (see "Ownership split" above); `parentId: null`
   clears it (same convention as `UpdateAgentSchema.avatar`). Clears `origin`
-  on every edit.
+  on every edit. `assignee: null` clears the assignee the same way (create
+  accepts `assignee` too).
 - `DELETE /projects/:projectId/roadmap/items/:itemId` — delete (404 if
   missing).
 - `GET|PUT /projects/:projectId/roadmap/config` — the per-project
@@ -905,6 +1082,15 @@ Per-project (`/api/projects/:projectId/roadmap/...`):
 - `POST /projects/:projectId/roadmap/items/:itemId/resume` (125e) — resume
   a `failed` item's last run in place (`TaskRunsService.resume`). 409
   outside `failed`, or when the last run has no resumable `runRef`.
+- `POST /projects/:projectId/roadmap/items/:itemId/close` — close without doing
+  it; body `{ resolution: "wont-do" }` or `{ resolution: "duplicate",
+duplicateOf }` (a malformed body is 400). 404 / 409 / 422, see "Closing a
+  ticket".
+- `POST /projects/:projectId/roadmap/items/:itemId/reopen` — `archived` back to
+  `todo`. 404 / 409.
+- `POST /projects/:projectId/roadmap/items/:itemId/accept` — `triage` to `todo`.
+  404 / 409, see "Tickets filed by agents".
+- `GET /roadmap/board` — see "Cross-project board".
 - `POST /projects/:projectId/roadmap/play` (125e) — bulk play ("zařadit
   vše"); body `{ itemIds: string[] }` → the items actually moved to
   `enqueued` (non-`todo` ids are silently skipped, never a partial-batch
@@ -912,7 +1098,7 @@ Per-project (`/api/projects/:projectId/roadmap/...`):
 
 ### Error mapping
 
-`roadmap.errors.ts` declares five errors; `makeErrorMapper("RoadmapItem", …)`
+`roadmap.errors.ts` declares six errors; `makeErrorMapper("RoadmapItem", …)`
 maps three of them, plus a per-route `extra` callback (125e) for the two the
 generic mapper doesn't cover:
 
@@ -922,10 +1108,11 @@ generic mapper doesn't cover:
 | `InvalidRoadmapItemIdError`    | 404    | the item id is unsafe as a file name (traversal, separators) |
 | `InvalidRoadmapProjectIdError` | 404    | the **project** id is unsafe as a directory name             |
 | `RoadmapItemConflictError`     | 409    | create hit an existing `(projectId, id)`                     |
-| `RoadmapItemLifecycleError`    | 409    | a play/restart/resume state-machine violation (125e)         |
+| `RoadmapItemLifecycleError`    | 409    | a play/restart/resume/close/reopen state-machine violation   |
+| `InvalidDuplicateError`        | 422    | close only: itself, unknown, or leads back to the item       |
 | `CorruptRoadmapItemFileError`  | 500    | **deliberately unmapped** — see below                        |
 
-The play/restart/resume routes also map a bare `ProjectNotFoundError` from
+The play/restart/resume/close/reopen routes also map a bare `ProjectNotFoundError` from
 `RoadmapGateService` (the item's project record was deleted after the item
 was created) to 404 — `overrideRoadmapItem`'s `extra` maps only that case,
 since `override` never throws `RoadmapItemLifecycleError` and its contract

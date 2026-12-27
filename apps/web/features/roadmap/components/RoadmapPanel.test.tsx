@@ -55,6 +55,8 @@ const { hooks } = vi.hoisted(() => ({
 vi.mock("../queries", () => ({
   useRoadmapItemsQuery: () => hooks.items,
 }));
+vi.mock("../../workflows/queries", () => ({ useWorkflowsQuery: () => ({ data: [] }) }));
+vi.mock("../../agents/queries", () => ({ useAgentsQuery: () => ({ data: [] }) }));
 
 // The whole `../mutations` barrel is replaced, so every hook the panel's SUBTREE
 // reaches for has to be here — not just the panel's own two. `RoadmapItemDialog`
@@ -65,6 +67,9 @@ vi.mock("../mutations", () => ({
   useCreateRoadmapItemMutation: () => hooks.create,
   useUpdateRoadmapItemMutation: () => hooks.update,
   usePlayRoadmapItemMutation: () => hooks.play,
+  useReopenRoadmapItemMutation: () => ({ mutate: vi.fn(), isPending: false }),
+  useAcceptRoadmapItemMutation: () => ({ mutate: vi.fn(), isPending: false }),
+  useCloseRoadmapItemMutation: () => ({ mutate: vi.fn(), isPending: false }),
 }));
 
 describe("RoadmapPanel", () => {

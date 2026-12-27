@@ -14,7 +14,7 @@ import { getActivityQueryKey } from "../activity/queries/useActivityQuery";
 import { prependActivityEntry } from "../activity/queries/useActivityFeedInfiniteQuery";
 import { getDayOverviewQueryKey } from "../briefing/queries/useDayOverviewQuery";
 import { getBriefingQueryKey } from "../briefing/queries/useBriefingQuery";
-import { getInboxItemsQueryKey } from "../inbox/queries/useInboxItemsQuery";
+import { invalidateRoadmapViews } from "../roadmap/queries/invalidateRoadmapViews";
 import { getInboxPrsQueryKey, getInboxRootKey } from "../inbox/queries/useInboxPrsQuery";
 import { getChannelItemsQueryKey } from "../integrations/queries/useChannelItemsQuery";
 import { getWorkflowRunQueryKey } from "../workflows/queries/keys";
@@ -288,7 +288,8 @@ export function RunEventsProvider({ children }: { children: ReactNode }) {
           (INBOX_REFRESH_ACTIVITY_KINDS as readonly string[]).includes(parsed.kind)
         ) {
           void qc.invalidateQueries({ queryKey: getInboxPrsQueryKey() });
-          void qc.invalidateQueries({ queryKey: getInboxItemsQueryKey() });
+          // Board, ticket page and Inbox list.
+          invalidateRoadmapViews(qc);
         }
       }
       // A new run may be a scheduled task firing (scheduled → dispatched); refresh

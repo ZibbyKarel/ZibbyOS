@@ -320,7 +320,7 @@ Variant-B "release a blocked child" branch (the child is already dead).
 retry-cap and re-drive logic (agent runs have no parked terminal state, so a
 flapped-out limit pause fails to `error` with a readable reason).
 
-**Agent sandbox.** On macOS (unless `ZIBBY_AGENT_SANDBOX=0` is set in the API's environment), agent processes are started through `/usr/bin/sandbox-exec` with a profile that allows everything except reading or writing the token directories (`~/.config/zibby` and the directories of `ZIBBY_OPERATOR_TOKEN_FILE` / `ZIBBY_INSTANCE_TOKEN_FILE`) and ZIBBY's stored-secret directories (`storedSecretDirs()`: the integration, MCP, AI-provider and project credential dirs, the download link collector, `<dataDir>/.secrets` and the chat dir, each as written and as its real path), so the kernel refuses them to the agent and to every process it starts, whatever path or tool it uses (`shared/agent-sandbox.ts`). Two more directories are **read-only** to it (`agentReadOnlyDirs()`: `<dataDir>/downloads` and the approvals dir), because ZIBBY trusts their files at boot: a batch file with `acceptedAt` or an approved `download-batch` approval would start a transfer. Agents reach both only through the API. It covers runs (`RunnerCore`), remote chat turns and the one-shot `claude` helpers; the operator's own interactive chat session stays outside it. On by default (operator's decision, 2026-12-11). Exercised under it: a real `claude -p` turn with a Bash tool call, and headless Chromium and system Chrome launches.
+**Agent sandbox.** On macOS (unless `ZIBBY_AGENT_SANDBOX=0` is set in the API's environment), agent processes are started through `/usr/bin/sandbox-exec` with a profile that allows everything except reading or writing the token directories (`~/.config/zibby` and the directories of `ZIBBY_OPERATOR_TOKEN_FILE` / `ZIBBY_INSTANCE_TOKEN_FILE`) and ZIBBY's stored-secret directories (`storedSecretDirs()`: the integration, MCP, AI-provider and project credential dirs, the download link collector, `<dataDir>/.secrets` and the chat dir, each as written and as its real path), so the kernel refuses them to the agent and to every process it starts, whatever path or tool it uses (`shared/agent-sandbox.ts`). Three more directories are **read-only** to it (`agentReadOnlyDirs()`: `<dataDir>/downloads`, the approvals dir and the roadmap dir), because ZIBBY trusts their files: a batch file with `acceptedAt` or an approved `download-batch` approval would start a transfer, and a `todo` roadmap item or a flipped `autoImplement` would start paid work. Agents reach them only through the API. It covers runs (`RunnerCore`), remote chat turns and the one-shot `claude` helpers; the operator's own interactive chat session stays outside it. On by default (operator's decision, 2026-12-11). Exercised under it: a real `claude -p` turn with a Bash tool call, and headless Chromium and system Chrome launches.
 
 ## `ClaudeRunCommandService` — the `claude -p` command builder
 
@@ -811,6 +811,16 @@ per-boot and in memory.
 
 `zibby-run` also offers `search_downloads`, `propose_downloads` and `list_downloads` to every run with a verified
 run id (`docs/api/downloads.md`); proposing only parks an approval.
+
+`zibby-run` offers `propose_ticket` to every run with a verified run id: it files work found
+outside the task as a `triage` ticket in the run's own project and starts nothing
+(`docs/api/roadmap.md`, Tickets filed by agents). The operating contract tells every run to use it
+instead of doing or only mentioning such work.
+
+`request_ticket_change` records what the run asks for the ticket it works on (`wont-do`,
+`duplicate`, or `done` from a review or testing gate phase only). It never changes the ticket's
+lifecycle (`docs/api/roadmap.md`, Requested changes). The verified run id names the run, not the
+phase, so the gate check reads the run's current phase when the call arrives.
 
 `zibby-run` also hosts the goal director's tools (`goal_get` … `finish_turn`, see
 `docs/api/goals.md` — Director tools). They appear only for a run whose `X-Zibby-Run-Id` the

@@ -9,6 +9,15 @@ describe("Typography", () => {
     expect(screen.getByTestId(TypographyTestId.Root)).toHaveTextContent("Ahoj");
   });
 
+  it("clamps to the given number of lines", () => {
+    render(
+      <Typography lines={3} type="text">
+        A
+      </Typography>,
+    );
+    expect(screen.getByTestId(TypographyTestId.Root)).toHaveClass("line-clamp-3", "wrap-anywhere");
+  });
+
   it("maps each type to the right element", () => {
     const { rerender } = render(<Typography type="pageTitle">A</Typography>);
     expect(screen.getByTestId(TypographyTestId.Root).tagName).toBe("H1");

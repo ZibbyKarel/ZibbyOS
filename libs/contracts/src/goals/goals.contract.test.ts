@@ -173,12 +173,23 @@ describe("mandate verbs", () => {
       .sort();
     expect([...GoalVerbSchema.options].sort()).toEqual(restrictable);
     expect(restrictable).toEqual(
-      ["merge", "message", "pr-action", "propose", "run-loop", "start-task"].sort(),
+      [
+        "merge",
+        "message",
+        "pr-action",
+        "propose",
+        "run-loop",
+        "start-task",
+        "triage-ticket",
+      ].sort(),
     );
   });
 
   it("absent verbs allow everything; present verbs allow only the listed work kinds", () => {
     expect(verbsAllow(undefined, "merge")).toBe(true);
+    // Opt-in: an upgrade must not make an existing goal pay for triage.
+    expect(verbsAllow(undefined, "triage-ticket")).toBe(false);
+    expect(verbsAllow(["triage-ticket"], "triage-ticket")).toBe(true);
     expect(verbsAllow(["start-task"], "start-task")).toBe(true);
     expect(verbsAllow(["start-task"], "message")).toBe(false);
     // Bookkeeping is never restricted.

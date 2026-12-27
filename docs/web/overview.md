@@ -534,6 +534,15 @@ service sign-in in system Chrome and the list re-polls. See `docs/api/connected-
   account. No SSE, so the status is polled; the password lives only in the form field and in the one
   request. Pause warns about starting over unless the account's `resume` is `verified`.
 
+## Board
+
+`/dashboard/board` (tab next to the Bridge) shows every project's tickets in the seven columns the
+API derives (`docs/api/roadmap.md`, "Cross-project board"), filtered by project through `?project=`.
+A card opens the ticket page (`docs/api/inbox.md`, "Detail page fallback"). It polls every 15 s and
+is refreshed by ticket mutations and activity events. The Bridge widget `board` shows the count per
+column, reports "needs you" and links to the page; it is added from the widget catalogue, saved
+layouts stay as they were.
+
 ## Goals (mandates)
 
 - **Page** `/work/goals` (nav entry "Cíle", under Work): goal cards (`GoalCard` over the DS

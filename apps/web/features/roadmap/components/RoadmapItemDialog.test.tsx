@@ -1,20 +1,30 @@
+import { DialogTestId } from "@zibby/design-system";
 import type { RoadmapItem } from "@zibby/contracts";
 import { DropdownTestId, MarkdownTestId } from "@zibby/design-system";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithProviders as render, screen, within } from "../../../test/render";
 import { RoadmapItemDialog, RoadmapItemDialogTestId } from "./RoadmapItemDialog";
+import { TicketActionsTestId } from "./TicketActions";
+import { TicketNoticesTestId } from "./TicketNotices";
 
 type MutateVars = {
   params: { projectId: string; itemId: string };
-  body: { dependsOn: string[] };
+  body: { dependsOn?: string[]; assignee?: unknown };
 };
 
 const updateRoadmapItem = vi.fn<(vars: MutateVars) => void>();
 
 vi.mock("../mutations", () => ({
   useUpdateRoadmapItemMutation: () => ({ mutate: updateRoadmapItem, isPending: false }),
+  useReopenRoadmapItemMutation: () => ({ mutate: vi.fn(), isPending: false }),
+  useAcceptRoadmapItemMutation: () => ({ mutate: vi.fn(), isPending: false }),
+  useCloseRoadmapItemMutation: () => ({ mutate: vi.fn(), isPending: false }),
 }));
+vi.mock("../../workflows/queries", () => ({
+  useWorkflowsQuery: () => ({ data: [{ id: "delivery", name: "Delivery" }] }),
+}));
+vi.mock("../../agents/queries", () => ({ useAgentsQuery: () => ({ data: [] }) }));
 
 // The "open run" affordance navigates — a local router mock (overriding the global
 // next/navigation stub in vitest.setup.tsx) so the exact path can be asserted.
@@ -59,6 +69,23 @@ describe("RoadmapItemDialog", () => {
     expect(rendered.textContent).toContain("link");
   });
 
+  it("renders an agent-filed description as text, with Accept and the filing run", () => {
+    const filed = item({
+      id: "t1",
+      lifecycle: "triage",
+      description: "<img src=x> **bold**",
+      discoveredFrom: { runId: "r1", taskId: "k1" },
+    });
+    render(
+      <RoadmapItemDialog itemId="t1" items={[filed]} onClose={vi.fn()} onSelectItem={vi.fn()} />,
+    );
+    const description = screen.getByTestId(RoadmapItemDialogTestId.Description);
+    expect(description).toHaveTextContent("<img src=x> **bold**");
+    expect(screen.queryByTestId(MarkdownTestId.Root)).not.toBeInTheDocument();
+    expect(screen.getByTestId(TicketActionsTestId.Accept)).toBeInTheDocument();
+    expect(screen.getByTestId(TicketNoticesTestId.Run)).toBeInTheDocument();
+  });
+
   it("returns nothing for an id that isn't in the item list", () => {
     render(
       <RoadmapItemDialog itemId="missing" items={[]} onClose={vi.fn()} onSelectItem={vi.fn()} />,
@@ -66,7 +93,7 @@ describe("RoadmapItemDialog", () => {
     expect(screen.queryByTestId(RoadmapItemDialogTestId.Root)).not.toBeInTheDocument();
   });
 
-  it("shows attachments, blockers (marking an archived one), dependents and run history", async () => {
+  it("shows attachments, every dependency (no archived marker), dependents and run history", async () => {
     const blocker = item({ id: "blocker-1", name: "PROJ-1", lifecycle: "archived" });
     const dependent = item({ id: "dep-1", name: "PROJ-2" });
     const target = item({
@@ -96,7 +123,7 @@ describe("RoadmapItemDialog", () => {
     );
 
     expect(screen.getByText("spec.pdf")).toBeInTheDocument();
-    expect(screen.getByText(/PROJ-1 — zdroj ji už nevrací/)).toBeInTheDocument();
+    expect(screen.getByTestId(RoadmapItemDialogTestId.BlockerRow)).toHaveTextContent(/^PROJ-1$/);
     expect(screen.getByRole("link", { name: "PR #42" })).toHaveAttribute(
       "href",
       "https://github.com/example/repo/pull/42",
@@ -104,6 +131,42 @@ describe("RoadmapItemDialog", () => {
 
     await userEvent.click(screen.getByTestId(RoadmapItemDialogTestId.BlockerRow));
     expect(onSelectItem).toHaveBeenCalledWith("blocker-1");
+  });
+
+  it("has the Close action and sends a PATCH when the assignee changes", async () => {
+    render(
+      <RoadmapItemDialog
+        itemId="t5"
+        items={[item({ id: "t5" })]}
+        onClose={vi.fn()}
+        onSelectItem={vi.fn()}
+      />,
+    );
+    expect(screen.getByTestId(TicketActionsTestId.Close)).toBeInTheDocument();
+
+    const field = within(screen.getByTestId(RoadmapItemDialogTestId.Assignee));
+    await userEvent.click(field.getByTestId(DropdownTestId.Trigger));
+    await userEvent.click(screen.getAllByTestId(DropdownTestId.Option)[1]!);
+
+    expect(updateRoadmapItem).toHaveBeenCalledWith({
+      params: { projectId: "proj-1", itemId: "t5" },
+      body: { assignee: { kind: "workflow", id: "delivery", name: "Delivery" } },
+    });
+  });
+
+  it("offers no assignee for an epic, and keeps the actions in the header", () => {
+    render(
+      <RoadmapItemDialog
+        itemId="e"
+        items={[item({ id: "e", level: "epic" })]}
+        onClose={vi.fn()}
+        onSelectItem={vi.fn()}
+      />,
+    );
+    expect(screen.queryByTestId(RoadmapItemDialogTestId.Assignee)).not.toBeInTheDocument();
+    expect(
+      within(screen.getByTestId(DialogTestId.HeaderActions)).getByTestId(TicketActionsTestId.Close),
+    ).toBeInTheDocument();
   });
 
   it("shows the failure reason for a failed item that has one", () => {

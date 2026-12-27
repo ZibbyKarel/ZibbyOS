@@ -2,6 +2,7 @@ import { Inject, Injectable, forwardRef } from "@nestjs/common";
 import { promises as fs } from "node:fs";
 import * as path from "node:path";
 import type {
+  CloseRoadmapItemInput,
   DepartmentId,
   Project,
   RoadmapItem,
@@ -28,8 +29,8 @@ import { TaskRunsService } from "../tasks/task-runs.service";
 import { TaskSchedulerService } from "../tasks/task-scheduler.service";
 import { writeRoadmapBackRef } from "./roadmap-back-ref";
 import { RoadmapDecompositionService } from "./roadmap-decomposition.service";
-import { buildRoadmapRoutingText, buildRoadmapTaskText } from "./roadmap-task-text";
-import { RoadmapItemLifecycleError } from "./roadmap.errors";
+import { bareName, buildRoadmapRoutingText, buildRoadmapTaskText } from "./roadmap-task-text";
+import { InvalidDuplicateError, RoadmapItemLifecycleError } from "./roadmap.errors";
 import { RoadmapStore } from "./roadmap.store";
 import { RoutingProposalStore } from "./routing-proposal.store";
 import { TICKET_CONTEXT_FILE, type TicketRun, buildTicketContext } from "./ticket-context";
@@ -52,6 +53,31 @@ export const DEFAULT_ROADMAP_DEPARTMENT: DepartmentId = "dev";
 /** Parse a PR number out of a GitHub (`.../pull/123`) or GitLab (`.../-/merge_requests/123`) url; `undefined` if it doesn't match. */
 export function parsePrNumberFromUrl(url: string): number | undefined {
   return parsePrNumber(url) ?? undefined;
+}
+
+/** `running`/`awaiting-merge` have work in flight, `done` is finished: none can be closed. */
+const UNCLOSABLE: readonly RoadmapItem["lifecycle"][] = ["running", "awaiting-merge", "done"];
+
+/** Shared with ticket-tools: throws {@link InvalidDuplicateError}. */
+export function assertDuplicateTarget(
+  itemId: string,
+  duplicateOf: string,
+  items: RoadmapItem[],
+): void {
+  const seen = new Set<string>();
+  let next: string | undefined = duplicateOf;
+  while (next !== undefined && !seen.has(next)) {
+    if (next === itemId) {
+      const reason = next === duplicateOf ? "it is the item itself" : "it leads back to the item";
+      throw new InvalidDuplicateError(itemId, duplicateOf, reason);
+    }
+    seen.add(next);
+    const target = items.find((i) => i.id === next);
+    if (!target && next === duplicateOf) {
+      throw new InvalidDuplicateError(itemId, duplicateOf, "there is no such item");
+    }
+    next = target?.duplicateOf;
+  }
 }
 
 /**
@@ -149,7 +175,7 @@ export class RoadmapGateService {
         `is already in flight (lifecycle "${item.lifecycle}")`,
       );
     }
-    await this.enqueue(projectId, itemId);
+    await this.enqueue(projectId, itemId, "todo");
     await this.drain(projectId);
     return this.roadmap.get(projectId, itemId);
   }
@@ -167,6 +193,12 @@ export class RoadmapGateService {
    * is always a safe, idempotent action rather than a one-shot gate.
    */
   private async playEpic(projectId: string, epic: RoadmapItem): Promise<RoadmapItem> {
+    if (epic.resolution) {
+      throw new RoadmapItemLifecycleError(projectId, epic.id, "is closed — reopen it first");
+    }
+    if (epic.lifecycle === "triage") {
+      throw new RoadmapItemLifecycleError(projectId, epic.id, "waits in triage — accept it first");
+    }
     const items = await this.roadmap.list(projectId);
     const children = items.filter((i) => i.parentId === epic.id);
     if (children.length > 0) {
@@ -178,7 +210,7 @@ export class RoadmapGateService {
     // must not be decomposed — someone (or the source) is already on it, the
     // same not-safe-to-start guard a task gets via the `todo` check above.
     // An epic that already has children is unaffected by this branch.
-    if (epic.lifecycle === "external" || epic.lifecycle === "done") {
+    if (["external", "done", "archived"].includes(epic.lifecycle)) {
       throw new RoadmapItemLifecycleError(
         projectId,
         epic.id,
@@ -208,7 +240,12 @@ export class RoadmapGateService {
       const itemId = itemIds[i]!;
       const item = await this.roadmap.get(projectId, itemId); // 404s on an unknown/unsafe id
       if (item.level === "epic" || item.lifecycle !== "todo") continue;
-      await this.enqueue(projectId, itemId, base + i);
+      try {
+        await this.enqueue(projectId, itemId, "todo", base + i);
+      } catch (error) {
+        if (error instanceof RoadmapItemLifecycleError) continue; // changed since the read
+        throw error;
+      }
       touched.push(itemId);
     }
     await this.drain(projectId);
@@ -252,7 +289,7 @@ export class RoadmapGateService {
         `can only be restarted from "failed" (currently "${item.lifecycle}")`,
       );
     }
-    await this.enqueue(projectId, itemId);
+    await this.enqueue(projectId, itemId, "failed");
     await this.drain(projectId);
     return this.roadmap.get(projectId, itemId);
   }
@@ -269,46 +306,167 @@ export class RoadmapGateService {
    * when `TaskRunsService.resume` itself rejects (not currently resumable).
    */
   async resume(projectId: string, itemId: string): Promise<RoadmapItem> {
-    const item = await this.roadmap.get(projectId, itemId);
-    if (item.lifecycle !== "failed") {
-      throw new RoadmapItemLifecycleError(
-        projectId,
-        itemId,
-        `can only be resumed from "failed" (currently "${item.lifecycle}")`,
-      );
-    }
-    const lastRun = item.runs[item.runs.length - 1];
-    if (!lastRun?.runRef) {
-      throw new RoadmapItemLifecycleError(
-        projectId,
-        itemId,
-        "has no resumable run — use restart instead",
-      );
-    }
-    let resumed: { runId: string };
-    try {
-      resumed = await this.taskRuns.resume(lastRun.runRef);
-    } catch (error) {
-      throw new RoadmapItemLifecycleError(
-        projectId,
-        itemId,
-        `could not be resumed: ${error instanceof Error ? error.message : String(error)}`,
-      );
-    }
-    const now = new Date().toISOString();
-    return this.roadmap.update(projectId, itemId, (current) => {
-      const runs = [...current.runs];
-      const idx = runs.length - 1;
-      const prior = runs[idx];
-      if (prior) {
-        runs[idx] = {
-          taskId: prior.taskId,
-          runRef: resumed.runId,
-          startedAt: now,
-          outcome: "running",
-        };
+    // Held across check, resume and write, so a close cannot land in between.
+    return withPathLock(`roadmap-gate:${projectId}`, async () => {
+      const item = await this.roadmap.get(projectId, itemId);
+      if (item.lifecycle !== "failed") {
+        throw new RoadmapItemLifecycleError(
+          projectId,
+          itemId,
+          `can only be resumed from "failed" (currently "${item.lifecycle}")`,
+        );
       }
-      return { ...current, lifecycle: "running", runs, updatedAt: now };
+      const lastRun = item.runs[item.runs.length - 1];
+      if (!lastRun?.runRef) {
+        throw new RoadmapItemLifecycleError(
+          projectId,
+          itemId,
+          "has no resumable run — use restart instead",
+        );
+      }
+      let resumed: { runId: string };
+      try {
+        resumed = await this.taskRuns.resume(lastRun.runRef);
+      } catch (error) {
+        throw new RoadmapItemLifecycleError(
+          projectId,
+          itemId,
+          `could not be resumed: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
+      const now = new Date().toISOString();
+      return this.roadmap.update(projectId, itemId, (current) => {
+        const runs = [...current.runs];
+        const idx = runs.length - 1;
+        const prior = runs[idx];
+        if (prior) {
+          runs[idx] = {
+            taskId: prior.taskId,
+            runRef: resumed.runId,
+            startedAt: now,
+            outcome: "running",
+          };
+        }
+        // Asked by the failed attempt: it must not settle the resumed one.
+        return {
+          ...current,
+          requestedChange: undefined,
+          lifecycle: "running",
+          runs,
+          updatedAt: now,
+        };
+      });
+    });
+  }
+
+  // ---------------------------------------------------------------------
+  // Accept / close / reopen
+  // ---------------------------------------------------------------------
+
+  /** Accept a ticket an agent filed: `triage` → `todo`. Starts nothing, so it does not drain. */
+  async accept(projectId: string, itemId: string): Promise<RoadmapItem> {
+    return withPathLock(`roadmap-gate:${projectId}`, () =>
+      this.roadmap.update(projectId, itemId, (current) => {
+        if (current.lifecycle !== "triage") {
+          throw new RoadmapItemLifecycleError(
+            projectId,
+            itemId,
+            `can only be accepted from "triage" (currently "${current.lifecycle}")`,
+          );
+        }
+        return {
+          ...current,
+          lifecycle: "todo",
+          triageRecommendation: undefined,
+          updatedAt: new Date().toISOString(),
+        };
+      }),
+    );
+  }
+
+  /** A goal's advice on a `triage` ticket; the ticket stays there for the operator. */
+  async recommend(
+    projectId: string,
+    itemId: string,
+    triageRecommendation: NonNullable<RoadmapItem["triageRecommendation"]>,
+  ): Promise<RoadmapItem> {
+    return withPathLock(`roadmap-gate:${projectId}`, () =>
+      this.roadmap.update(projectId, itemId, (current) => {
+        if (current.lifecycle !== "triage") {
+          throw new RoadmapItemLifecycleError(
+            projectId,
+            itemId,
+            `is not waiting in triage (currently "${current.lifecycle}")`,
+          );
+        }
+        return { ...current, triageRecommendation, updatedAt: new Date().toISOString() };
+      }),
+    );
+  }
+
+  /**
+   * Close an item without doing it: `archived` + a resolution. Checked and
+   * written under the gate lock so it cannot race a release; the drain runs
+   * after the lock is free (it takes the same one) because dependents may now
+   * be unblocked. ZIBBY does not touch the tracker issue.
+   */
+  async close(
+    projectId: string,
+    itemId: string,
+    input: CloseRoadmapItemInput,
+    from?: RoadmapItem["lifecycle"],
+  ): Promise<RoadmapItem> {
+    await withPathLock(`roadmap-gate:${projectId}`, async () => {
+      const item = await this.roadmap.get(projectId, itemId);
+      if (
+        UNCLOSABLE.includes(item.lifecycle) ||
+        item.resolution ||
+        // `from`: the caller may close only an item still in this state (a goal's rejection).
+        (from && item.lifecycle !== from)
+      ) {
+        throw new RoadmapItemLifecycleError(
+          projectId,
+          itemId,
+          `cannot be closed (${item.resolution ? "already closed" : `lifecycle "${item.lifecycle}"`})`,
+        );
+      }
+      if (input.resolution === "duplicate") {
+        assertDuplicateTarget(itemId, input.duplicateOf, await this.roadmap.list(projectId));
+      }
+      await this.roadmap.update(projectId, itemId, (current) => ({
+        ...current,
+        ...input,
+        lifecycle: "archived",
+        taskOverride: undefined,
+        requestedChange: undefined,
+        triageRecommendation: undefined,
+        updatedAt: new Date().toISOString(),
+      }));
+    });
+    await this.drain(projectId);
+    return this.roadmap.get(projectId, itemId);
+  }
+
+  /** Return an `archived` item (closed here, or an old synced copy) to `todo`. */
+  async reopen(projectId: string, itemId: string): Promise<RoadmapItem> {
+    return withPathLock(`roadmap-gate:${projectId}`, async () => {
+      const item = await this.roadmap.get(projectId, itemId);
+      if (item.lifecycle !== "archived") {
+        throw new RoadmapItemLifecycleError(
+          projectId,
+          itemId,
+          `can only be reopened from "archived" (currently "${item.lifecycle}")`,
+        );
+      }
+      return this.roadmap.update(projectId, itemId, (current) => ({
+        ...current,
+        resolution: undefined,
+        duplicateOf: undefined,
+        requestedChange: undefined,
+        triageRecommendation: undefined,
+        lifecycle: "todo",
+        updatedAt: new Date().toISOString(),
+      }));
     });
   }
 
@@ -356,15 +514,17 @@ export class RoadmapGateService {
 
     const todoTaskIds = own
       .filter((i) => i.level !== "epic" && i.lifecycle === "todo" && !isBlocked(i, get))
+      .filter((i) => !(i.parentId && get(i.parentId)?.resolution)) // closed epic
       .map((i) => i.id);
     if (todoTaskIds.length > 0) await this.playBulk(projectId, todoTaskIds);
 
     for (const epic of own) {
       if (epic.level !== "epic") continue;
-      // `archived`: gone from the source. `external`/`done`: someone (or the
+      // `triage`: nobody accepted it. `archived`: gone from the source. `external`/`done`: someone (or the
       // source itself) is already on it — the same not-safe-to-start guard a
       // task gets, extended to epics (Important #2 review finding).
       if (
+        epic.lifecycle === "triage" ||
         epic.lifecycle === "archived" ||
         epic.lifecycle === "external" ||
         epic.lifecycle === "done"
@@ -473,9 +633,9 @@ export class RoadmapGateService {
         });
       }
     }
-    // `done` only: `isBlocked` clears a dependency edge exactly when the blocker
-    // reaches `done`, so a move to `awaiting-merge` or `failed` unblocks nobody and
-    // a drain there would have nothing to release.
+    // `done` only: of the moves made here it is the one `isCleared` accepts, so a
+    // move to `awaiting-merge` or `failed` unblocks nobody and a drain there would
+    // have nothing to release. (`close` clears an edge too, and drains itself.)
     if (anyDone) await this.drain(projectId);
   }
 
@@ -508,6 +668,11 @@ export class RoadmapGateService {
       await this.markDone(projectId, item.id, last);
       return true;
     }
+    // `pr` only: for any other output `no-change-needed` is a default, not a checked fact.
+    if (task.output?.type === "pr" && (await this.confirmedDone(projectId, item.id, last.taskId))) {
+      await this.markDone(projectId, item.id, last);
+      return true;
+    }
     // Expected an artifact (a `pr` output that never produced one, or any other
     // choice) and got neither — no artifact, so the item failed (master plan:
     // "No artifact / errored → failed").
@@ -524,18 +689,24 @@ export class RoadmapGateService {
   // Internals
   // ---------------------------------------------------------------------
 
+  /** `expected` is re-checked inside the write: the item may have been closed since it was read. */
   private async enqueue(
     projectId: string,
     itemId: string,
+    expected: RoadmapItem["lifecycle"],
     atMs: number = Date.now(),
   ): Promise<void> {
     const enqueuedAt = new Date(atMs).toISOString();
-    await this.roadmap.update(projectId, itemId, (current) => ({
-      ...current,
-      lifecycle: "enqueued",
-      enqueuedAt,
-      updatedAt: enqueuedAt,
-    }));
+    await this.roadmap.update(projectId, itemId, (current) => {
+      if (current.lifecycle !== expected) {
+        throw new RoadmapItemLifecycleError(
+          projectId,
+          itemId,
+          `changed to lifecycle "${current.lifecycle}" before it could be queued`,
+        );
+      }
+      return { ...current, lifecycle: "enqueued", enqueuedAt, updatedAt: enqueuedAt };
+    });
   }
 
   /**
@@ -639,7 +810,8 @@ export class RoadmapGateService {
     // TODO 7 — the operator's edits from the new-task page replace the issue's own words and,
     // with a target, are an explicit target like an approved one (classification skipped).
     const override = item.taskOverride;
-    const target = approvedTarget ?? override?.target;
+    // The assignee stays on the item (never cleared here), so a restart goes to the same target.
+    const target = approvedTarget ?? override?.target ?? item.assignee;
     const worded = override?.text ? { ...item, description: override.text } : item;
     const text = buildRoadmapTaskText(worded, allItems);
     // The item's own words, footer-free. Used for BOTH routing stages: stage 1 here and
@@ -714,13 +886,14 @@ export class RoadmapGateService {
     await this.roadmap.update(item.projectId, item.id, (current) => ({
       ...current,
       taskOverride: undefined,
+      requestedChange: undefined,
       lifecycle: "running",
       runs: [...current.runs, run],
       updatedAt: now,
     }));
     void this.activity.record({
       kind: "roadmap-item-dispatched",
-      summary: `Roadmap item dispatched: ${item.name}`,
+      summary: `Roadmap item dispatched: ${bareName(item)}`,
       refs: { projectId: item.projectId, itemId: item.id, taskId: result.task.id },
     });
   }
@@ -793,7 +966,7 @@ export class RoadmapGateService {
       });
     }
     return {
-      item: item.name,
+      item: bareName(item),
       startedAt: run.startedAt,
       outcome: run.outcome,
       ...(run.prUrl ? { prUrl: run.prUrl } : {}),
@@ -872,7 +1045,7 @@ export class RoadmapGateService {
    * so a broken proposals dir degrades to today's guess-and-dispatch rather than
    * wedging every release.
    */
-  private async pendingRoutingItemIds(projectId: string): Promise<Set<string>> {
+  async pendingRoutingItemIds(projectId: string): Promise<Set<string>> {
     // try/catch, not `.catch()`: a store that throws SYNCHRONOUSLY never produces a
     // promise to attach a handler to, so `.catch()` alone would let the failure escape
     // and wedge the whole drain — the opposite of the fail-open this promises.
@@ -1030,6 +1203,19 @@ export class RoadmapGateService {
     });
   }
 
+  /**
+   * A run without an artifact still finishes its ticket when a gate phase of THIS task confirmed
+   * it (`request_ticket_change`) and the run itself verifiably changed nothing. The agent's word
+   * alone is never enough: any other or unknown run outcome fails the item.
+   */
+  private async confirmedDone(projectId: string, itemId: string, taskId: string): Promise<boolean> {
+    // Read again: the request may be newer than the sweep's list.
+    const { requestedChange } = await this.roadmap.get(projectId, itemId);
+    if (requestedChange?.change !== "done" || requestedChange.taskId !== taskId) return false;
+    const run = await this.taskRuns.getTaskRun(taskId).catch(() => null);
+    return run?.runOutcome === "no-change-needed";
+  }
+
   private async markFailed(
     projectId: string,
     itemId: string,
@@ -1098,7 +1284,7 @@ export class RoadmapGateService {
     }));
     void this.activity.record({
       kind: "roadmap-item-outcome",
-      summary: `Roadmap item done: ${updated.name}`,
+      summary: `Roadmap item done: ${bareName(updated)}`,
       refs: { projectId, itemId, status: "done", taskId: run.taskId },
     });
   }

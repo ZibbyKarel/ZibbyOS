@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { IsoDateTimeSchema } from "../common.schema";
+import { RoadmapItemIdSchema } from "../roadmap/roadmap-item.schema";
 import type { GoalCeiling, GoalVerb } from "./goal.schema";
 import { GoalInstanceSchema, GoalParkedReasonSchema, GoalStepSchema } from "./goal-state.schema";
 
@@ -118,6 +119,13 @@ export const GoalActionSchema = z.discriminatedUnion("type", [
   }),
   /** Directional goal: tick a checklist item the planner verified; all done = the instance is done. */
   z.object({ type: z.literal("update-checklist"), id: z.string().min(1), done: z.boolean() }),
+  /** Accept or reject a ticket an agent filed (`triage`) in the instance's own project. */
+  z.object({
+    type: z.literal("triage-ticket"),
+    itemId: RoadmapItemIdSchema,
+    decision: z.enum(["accept", "reject"]),
+    reason: z.string().min(1).max(500),
+  }),
   /**
    * Merge a PR — only with a valid merge grant, otherwise a "ready to merge" report. Every
    * precondition is re-read from the git host at merge time; nothing here is trusted.
@@ -167,6 +175,7 @@ export const GOAL_ACTION_MIN_CEILING: Record<GoalActionType, GoalCeiling> = {
   // Runs at tier1 too: the handler writes the ranked report only (manual semantics).
   propose: "tier1",
   "update-checklist": "tier1",
+  "triage-ticket": "tier2",
   merge: "tier3",
 };
 
@@ -194,10 +203,15 @@ export const GOAL_ACTION_RESTRICTABLE: Record<GoalActionType, boolean> = {
   "pr-action": true,
   message: true,
   propose: true,
+  "triage-ticket": true,
   merge: true,
 };
 
-/** Whether a goal's mandate verbs allow `type` (absent verbs = all). Only filters, like the ceiling. */
+/**
+ * Whether a goal's mandate verbs allow `type` (absent verbs = all, except `triage-ticket`, which
+ * is opt-in: every new ticket costs a planner run). Only filters, like the ceiling.
+ */
 export function verbsAllow(verbs: readonly GoalVerb[] | undefined, type: GoalActionType): boolean {
-  return !verbs || !GOAL_ACTION_RESTRICTABLE[type] || (verbs as readonly string[]).includes(type);
+  if (!GOAL_ACTION_RESTRICTABLE[type]) return true;
+  return verbs ? (verbs as readonly string[]).includes(type) : type !== "triage-ticket";
 }

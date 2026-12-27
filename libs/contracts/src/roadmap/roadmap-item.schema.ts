@@ -89,7 +89,8 @@ export type RoadmapOrigin = z.infer<typeof RoadmapOriginSchema>;
  * task; `running` → `awaiting-merge` once a PR artifact lands, or straight to
  * `done` for a document artifact; `awaiting-merge` → `done` on merge;
  * anything that ends without an artifact → `failed`; an item the source stops
- * returning → `archived` (never deleted).
+ * returning, or one that is closed (then with a `resolution`) → `archived`
+ * (never deleted). A closed item no longer blocks, see `isCleared`.
  *
  * `external` — the source says someone is already working on it outside
  * ZIBBY (Jira status category not To Do, or an open PR names its key).
@@ -99,8 +100,12 @@ export type RoadmapOrigin = z.infer<typeof RoadmapOriginSchema>;
  * EPIC's childless-decompose path (`RoadmapGateService.playEpic`) and
  * `autoPickup`'s decomposition pass both refuse an `external` (or `done`)
  * epic instead.
+ *
+ * `triage` — an agent filed the item (`discoveredFrom`) and nobody has decided about it.
+ * Nothing starts it; accept moves it to `todo`, close rejects it.
  */
 export const RoadmapItemLifecycleSchema = z.enum([
+  "triage",
   "todo",
   "external",
   "enqueued",
@@ -111,6 +116,30 @@ export const RoadmapItemLifecycleSchema = z.enum([
   "archived",
 ]);
 export type RoadmapItemLifecycle = z.infer<typeof RoadmapItemLifecycleSchema>;
+
+/**
+ * Why an `archived` item was closed without being done. Closed = lifecycle
+ * `archived` + a resolution; a plain `archived` is an old synced copy.
+ */
+export const RoadmapResolutionSchema = z.enum(["wont-do", "duplicate"]);
+export type RoadmapResolution = z.infer<typeof RoadmapResolutionSchema>;
+
+/**
+ * What a run asked for its own ticket. A request, never a decision: `wont-do` and `duplicate`
+ * wait for the operator's close. `done` is accepted only from a review or testing gate phase,
+ * and counts only when the run then ends without a change (`RoadmapGateService`).
+ */
+export const RoadmapRequestedChangeSchema = z.object({
+  change: z.enum(["done", "wont-do", "duplicate"]),
+  duplicateOf: RoadmapItemIdSchema.optional(),
+  /** An agent's text: untrusted wherever it is shown or fed on. */
+  reason: z.string().min(1).max(1000),
+  runId: z.string().min(1),
+  taskId: z.string().min(1),
+  phaseId: z.string().optional(),
+  at: IsoDateTimeSchema,
+});
+export type RoadmapRequestedChange = z.infer<typeof RoadmapRequestedChangeSchema>;
 
 /**
  * One run's outcome as recorded on the item, distinct from `RunStatusSchema`
@@ -229,6 +258,42 @@ export const RoadmapItemSchema = z.object({
    */
   output: TaskOutputSchema.optional(),
   lifecycle: RoadmapItemLifecycleSchema,
+  /** Set only by close, removed by reopen; see {@link RoadmapResolutionSchema}. */
+  resolution: RoadmapResolutionSchema.optional(),
+  /** The item (same project) this one duplicates. Set only with `resolution: "duplicate"`. */
+  duplicateOf: RoadmapItemIdSchema.optional(),
+  /**
+   * The run and task that filed this ticket (and the ticket it was working on). Server-set at
+   * creation and never changed; its presence means name and description are an agent's text.
+   */
+  discoveredFrom: z
+    .object({
+      runId: z.string().min(1),
+      taskId: z.string().min(1),
+      itemId: RoadmapItemIdSchema.optional(),
+    })
+    .optional(),
+  /** Server-set by `request_ticket_change`; cleared by the next release, close and reopen. */
+  requestedChange: RoadmapRequestedChangeSchema.optional(),
+  /**
+   * A goal's advice on a `triage` ticket where it may not decide it itself. Server-set; cleared by
+   * accept, close and reopen. `reason` is model-written: plain text, data when shown to a model.
+   */
+  triageRecommendation: z
+    .object({
+      decision: z.enum(["accept", "reject"]),
+      reason: z.string().min(1).max(500),
+      /**
+       * Why no goal may accept this ticket, whatever its autonomy (`budget`: not this cycle).
+       * Absent when only the autonomy level left the decision to the operator.
+       */
+      heldBy: z.enum(["truncated", "chain", "budget"]).optional(),
+      goalId: z.string().min(1),
+      at: IsoDateTimeSchema,
+    })
+    .optional(),
+  /** Who should do it. Operator-owned; stays on the item, so a restart goes to the same target. */
+  assignee: TaskTargetSchema.optional(),
   /**
    * Stamped by `play`/`playBulk`/`restart` at the moment an item becomes
    * `enqueued` — the gate drains a project's enqueued items strictly FIFO by
@@ -298,6 +363,7 @@ export const CreateRoadmapItemSchema = z.object({
   parentId: RoadmapItemIdSchema.optional(),
   dependsOn: z.array(RoadmapItemIdSchema).optional().default([]),
   overrideBlocked: z.boolean().optional(),
+  assignee: TaskTargetSchema.optional(),
 });
 export type CreateRoadmapItemInput = z.infer<typeof CreateRoadmapItemSchema>;
 
@@ -320,6 +386,8 @@ export const UpdateRoadmapItemSchema = z.object({
   overrideBlocked: z.boolean().optional(),
   /** The gate's terminal output choice for this item's task (125e) — see the field's own docblock. */
   output: TaskOutputSchema.optional(),
+  /** `null` clears it — same convention as `parentId`. */
+  assignee: TaskTargetSchema.nullable().optional(),
 });
 export type UpdateRoadmapItemInput = z.infer<typeof UpdateRoadmapItemSchema>;
 

@@ -78,6 +78,47 @@ describe("isBlocked", () => {
   });
 });
 
+describe("isBlocked — what clears a blocker", () => {
+  const dependent = item({ id: "a", dependsOn: ["b"] });
+  const blocked = (...others: RoadmapItem[]) =>
+    isBlocked(dependent, storeOf([dependent, ...others]));
+  const duplicate = (id: string, of: string) =>
+    withLifecycle(id, "archived", { resolution: "duplicate", duplicateOf: of });
+
+  it("only an archived blocker carrying a resolution stops blocking", () => {
+    expect(blocked(withLifecycle("b", "archived"))).toBe(true);
+    expect(blocked(withLifecycle("b", "archived", { resolution: "wont-do" }))).toBe(false);
+  });
+
+  it("a duplicate of an open item still blocks", () => {
+    expect(blocked(duplicate("b", "c"), withLifecycle("c", "todo"))).toBe(true);
+  });
+
+  it("a duplicate of a done or closed item does not block", () => {
+    expect(blocked(duplicate("b", "c"), withLifecycle("c", "done"))).toBe(false);
+    expect(
+      blocked(duplicate("b", "c"), withLifecycle("c", "archived", { resolution: "wont-do" })),
+    ).toBe(false);
+  });
+
+  it("a duplicate cycle blocks and terminates", () => {
+    expect(blocked(duplicate("b", "c"), duplicate("c", "b"))).toBe(true);
+  });
+
+  it("a duplicate of a plain archived item, or of nothing named, still blocks", () => {
+    expect(blocked(duplicate("b", "c"), withLifecycle("c", "archived"))).toBe(true);
+    expect(blocked(withLifecycle("b", "archived", { resolution: "duplicate" }))).toBe(true);
+  });
+
+  it("a duplicate of a missing item blocks", () => {
+    expect(blocked(duplicate("b", "ghost"))).toBe(true);
+  });
+
+  it.each(["failed", "running", "awaiting-merge"] as const)("a %s blocker still blocks", (s) => {
+    expect(blocked(withLifecycle("b", s))).toBe(true);
+  });
+});
+
 describe("readiness", () => {
   it("done beats blocked — a finished item stays done even with an unmet dependency", () => {
     const a = item({ id: "a", dependsOn: ["b"], lifecycle: "done" });
@@ -135,5 +176,12 @@ describe("readiness", () => {
   it("maps an item worked on outside ZIBBY (external) to in-progress", () => {
     const ext = withLifecycle("ext", "external");
     expect(readiness(ext, storeOf([ext]))).toBe("in-progress");
+  });
+
+  it("triage -> ready, and it still blocks a dependent", () => {
+    const proposed = withLifecycle("t", "triage");
+    const dependent = item({ id: "a", dependsOn: ["t"], lifecycle: "todo" });
+    expect(readiness(proposed, storeOf([proposed]))).toBe("ready");
+    expect(readiness(dependent, storeOf([dependent, proposed]))).toBe("blocked");
   });
 });

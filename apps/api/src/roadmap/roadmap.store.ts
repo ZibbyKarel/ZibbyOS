@@ -156,6 +156,8 @@ export class RoadmapStore implements OnModuleInit {
     return withPathLock(file, async () => {
       const current = await this.get(projectId, itemId);
       const next = mutate(current);
+      // A record the schema rejects would vanish from lists and break every later action.
+      RoadmapItemSchema.parse(next);
       await writeFileAtomic(file, JSON.stringify(next, null, 2));
       return next;
     });
