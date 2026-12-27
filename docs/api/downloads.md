@@ -585,6 +585,13 @@ a known site its provider refuses, such as a Webshare folder). 3 parallel, no ac
   size, a compressed reply, too many redirects. 404/410 are `not-found`, 401/403 `not-public`; 429 and 5xx are retried.
 - Never collected from the clipboard, and an agent's link is not contacted before the approval (`anyHost`, see above).
 
+Not covered:
+
+- A paused direct download resumes without a validator (no `ETag` / `If-Range`): a file replaced on the server by one
+  of equal size is spliced.
+- A server that gives a size for the ranged lookup but sends the body without `Content-Length`, or a single-use signed
+  link, is retried up to the cap.
+
 ## Adding a provider
 
 Implement `DownloadProvider` (`providers/provider.ts`) and add it to `providers/index.ts` above `DirectProvider`, which takes every

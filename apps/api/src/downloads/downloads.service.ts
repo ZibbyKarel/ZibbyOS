@@ -1903,7 +1903,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
   }
 
   /** For an approval line. The name of a provider that takes any site says nothing: its host is added. */
-  private providerName(item: DownloadItem): string {
+  providerName(item: DownloadItem): string {
     const provider = this.provider(item.providerId);
     const name = provider?.name ?? item.providerId;
     return provider?.anyHost ? `${name} (${hostOf(item.url)})` : name;

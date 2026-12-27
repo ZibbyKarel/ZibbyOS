@@ -2,12 +2,12 @@ import type { DownloadProvider } from "./providers/provider";
 
 /**
  * Equal for two links to the same file, however they are spelled: the provider's `canonicalKey`. A link
- * without one is compared by `fallback`: the queue takes it as written, the link collector normalises it.
+ * without one is compared by `fallback`: the queue takes the parsed address, the link collector normalises more.
  */
 export function linkKey(
   providers: readonly DownloadProvider[],
   raw: string,
-  fallback: (raw: string) => string = (link) => link,
+  fallback: (raw: string) => string = (link) => new URL(link).href,
 ): string {
   const url = new URL(raw);
   const provider = providers.find((p) => p.matches(url));

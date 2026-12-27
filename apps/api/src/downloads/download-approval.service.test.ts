@@ -4,6 +4,7 @@ import path from "node:path";
 import type { Approval, AutomationKey, DownloadBatch, DownloadSelection } from "@zibby/contracts";
 import { AUTOMATION_KEYS, DOWNLOAD_APPROVAL_TTL_MS } from "@zibby/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { SHA256SUMS_URL, directSite } from "../../test/fake-direct";
 import { FakeTorrentEngine } from "../../test/fake-torrent";
 import { FakeWebshare } from "../../test/fake-webshare";
 import type { ActivityLogService } from "../activity/activity-log.service";
@@ -22,6 +23,8 @@ import { DownloadHttp } from "./download-http";
 import { DownloadInvalidError } from "./downloads.errors";
 import { DEFAULT_DOWNLOADS_OPTIONS, DownloadsService } from "./downloads.service";
 import { DownloadsStore } from "./downloads.store";
+import { DirectProvider } from "./providers/direct.provider";
+import type { DownloadProvider } from "./providers/provider";
 import { TorrentProvider } from "./providers/torrent.provider";
 import { WebshareProvider } from "./providers/webshare.provider";
 
@@ -47,7 +50,7 @@ describe("download-batch approval", () => {
     await rm(root, { recursive: true, force: true });
   });
 
-  async function boot() {
+  async function boot(extra: DownloadProvider[] = []) {
     const http = new DownloadHttp(fake.transport);
     const events = new DownloadEventsService();
     const approvals = new ApprovalsService(
@@ -58,7 +61,7 @@ describe("download-batch approval", () => {
       fakeSystemConfigStore({ maxConcurrentDownloads: 3 }),
       events,
       http,
-      [new WebshareProvider(http), new TorrentProvider(new FakeTorrentEngine())],
+      [new WebshareProvider(http), new TorrentProvider(new FakeTorrentEngine()), ...extra],
       { ...DEFAULT_DOWNLOADS_OPTIONS, home, freeBytes: async () => 1e12 },
       approvals,
       undefined,
@@ -129,6 +132,15 @@ describe("download-batch approval", () => {
       expect(detail).toContain(
         "\nBig Film · unknown size · Torrent · name unverified, hash aaaaaaaa",
       );
+    });
+
+    it("names the host of a direct link in the record", async () => {
+      const { approvals, runner } = await boot([
+        new DirectProvider(new DownloadHttp(directSite().transport)),
+      ]);
+      const batch = await runner.add({ urls: [SHA256SUMS_URL] });
+      const { detail } = await approvals.get(batch.approvalId ?? "");
+      expect(detail).toContain("SHA256SUMS · 302 B · HTTPS (cdimage.debian.org)");
     });
 
     it("an operator-added batch survives a restart", async () => {

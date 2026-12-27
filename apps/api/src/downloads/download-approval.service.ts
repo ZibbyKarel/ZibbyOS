@@ -181,7 +181,6 @@ export class DownloadApprovalService
    * and when none of the links can be downloaded; a failed start cancels the batch and rethrows.
    */
   async add(input: CreateDownloadBatch): Promise<DownloadBatch> {
-    const names = new Map(this.downloads.listProviders().map((p) => [p.id, p.name]));
     const created = await this.downloads.createBatch(input, undefined, {
       approve: async (batch) => {
         const items = batch.items.filter((i) => i.state === "proposed");
@@ -195,7 +194,7 @@ export class DownloadApprovalService
             `Operator added ${items.length} file(s) to ${batch.destination}`,
             ...items.map(
               (i) =>
-                `${i.name} · ${formatSize(i.size)} · ${names.get(i.providerId) ?? i.providerId}` +
+                `${i.name} · ${formatSize(i.size)} · ${this.downloads.providerName(i)}` +
                 unverifiedNote(i),
             ),
           ].join("\n"),

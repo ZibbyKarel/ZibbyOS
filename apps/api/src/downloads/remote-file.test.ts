@@ -200,6 +200,9 @@ describe("names", () => {
     ['attachment; filename="a b.iso"', "a b.iso"],
     ['attachment; filename="a;b.iso"; size=3', "a;b.iso"],
     [String.raw`attachment; filename="a \"b\".iso"`, 'a "b".iso'],
+    // Node hands headers over as latin1: raw UTF-8 bytes are decoded, real latin1 is kept.
+    [`attachment; filename="${Buffer.from("Příklad.zip").toString("latin1")}"`, "Příklad.zip"],
+    ['attachment; filename="caf\u00e9.zip"', "caf\u00e9.zip"],
     [`attachment; filename="x.zip"; filename*=UTF-8''P%C5%99%C3%ADklad.zip`, "Příklad.zip"],
     [`attachment; filename*=UTF-8''%zz.zip; filename="x.zip"`, "x.zip"],
     ["attachment", null],

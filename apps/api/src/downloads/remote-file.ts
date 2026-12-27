@@ -90,13 +90,23 @@ function decode(text: string): string | null {
   }
 }
 
+/** Node hands header bytes over as latin1; a server that sent raw UTF-8 gets it back. */
+function fromLatin1(text: string): string {
+  if (/[^\x00-\xff]/.test(text)) return text;
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(Buffer.from(text, "latin1"));
+  } catch {
+    return text;
+  }
+}
+
 /** The file name of a `Content-Disposition`: `filename*` first, then `filename`; null when there is none. */
 export function dispositionName(header: string | null): string | null {
   if (header === null) return null;
   const encoded = /(?:^|;)\s*filename\*\s*=\s*UTF-8'[^']*'([^;\s]+)/i.exec(header)?.[1];
   const plain = /(?:^|;)\s*filename\s*=\s*(?:"((?:\\.|[^"\\])*)"|([^;"]+))/i.exec(header);
-  const name =
-    (encoded && decode(encoded)) || (plain?.[1]?.replace(/\\(.)/g, "$1") ?? plain?.[2])?.trim();
+  const raw = plain?.[1]?.replace(/\\(.)/g, "$1") ?? plain?.[2];
+  const name = (encoded && decode(encoded)) || (raw && fromLatin1(raw).trim());
   return name ? capRemoteName(name) : null;
 }
 
