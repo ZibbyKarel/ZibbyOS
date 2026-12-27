@@ -257,6 +257,12 @@ note: run id, agent/workflow, title, status, plus `[[project]]` and (for an owne
 written into the run's cwd before the vault write, so a crash can lose a line but never
 duplicate one. It writes no run marker comment and does not update indexes.
 
+The module also provides `RUN_PROJECT_RESOLVER` (`projectIdForRun`), used by run-facing
+recall. An agent run is matched by its persisted id or the same id without the pid
+suffix, and its `project` label is read as an id, then as a name. A workflow run takes
+the project of its task (`taskId`, confirmed against the registry) and falls back to
+`projectPath`. Anything else has no project.
+
 ## MemoryDistillerModule
 
 **Files:** `apps/api/src/memory/memory-distiller.module.ts`,
@@ -400,9 +406,12 @@ content.
 
 Scope: the chat `recall_memory` is unscoped (the operator is the principal, F8). The
 entity-directory `recall_memory`, which any run is granted, passes
-`{ globalWorkOnly: true }` — project-owned and `domain: personal` notes are dropped
-before capping, so a run in project A can never recall project B's (or personal)
-notes. A run's own project notes reach it through grounding instead.
+`{ globalWorkOnly: true, projectId }` — other projects' notes and `domain: personal`
+notes are dropped before capping, so a run in project A can never recall project B's
+(or personal) notes. `projectId` is the run's own project, looked up through
+`RUN_PROJECT_RESOLVER` for the run id that `KbMcpAuthGuard` verified
+(`X-Zibby-Run-Id` with its `X-Zibby-Run-Sig`). No verified id, no resolver, an unknown
+run or a failed lookup all leave the scope at global notes only.
 
 ## Cross-project isolation (M7)
 
@@ -422,6 +431,8 @@ The fix (purely restrictive, no migration):
   run sees only global notes plus its own project's notes; an unattributed run sees
   only global notes.
 - Profile notes (`vault/projects/<id>.md`) are tagged `project: <id>`.
+- Run-facing `recall_memory` follows the same rule: global work notes plus the verified
+  run's own project (see "Shared recall helper").
 
 ## Error states
 

@@ -11,6 +11,9 @@ import { AgentRunnerService } from "../agents/agent-runner.service";
 import { AgentsStorageService } from "../agents/agents.storage.service";
 import { WorkflowRunnerService } from "../workflows/workflow-runner.service";
 import { WorkflowsStorageService } from "../workflows/workflows.storage.service";
+import { matchesAgentRunId } from "../kb/kb-scope.service";
+import { ScheduledTasksStorageService } from "../tasks/scheduled-tasks.storage.service";
+import type { RunProjectResolver } from "./recall.helper";
 import { ProjectsStorageService } from "../projects/projects.storage.service";
 import { fileExists, writeFileAtomic } from "../shared/file-storage/file-utils";
 import { shelfDailyLink } from "./department-shelf";
@@ -42,7 +45,9 @@ const TERMINAL_WORKFLOW = new Set<WorkflowRun["status"]>(["done", "failed"]);
  * never duplicate one (the daily append has no dedup of its own).
  */
 @Injectable()
-export class RunRecorderService implements OnModuleInit, OnApplicationBootstrap, OnModuleDestroy {
+export class RunRecorderService
+  implements OnModuleInit, OnApplicationBootstrap, OnModuleDestroy, RunProjectResolver
+{
   private readonly logger = new Logger(RunRecorderService.name);
   private readonly unsubscribers: Array<() => void> = [];
 
@@ -53,6 +58,7 @@ export class RunRecorderService implements OnModuleInit, OnApplicationBootstrap,
     private readonly projects: ProjectsStorageService,
     private readonly agentsStore: AgentsStorageService,
     private readonly workflowsStore: WorkflowsStorageService,
+    private readonly tasks: ScheduledTasksStorageService,
   ) {}
 
   onModuleInit(): void {
@@ -121,7 +127,7 @@ export class RunRecorderService implements OnModuleInit, OnApplicationBootstrap,
   private async recordWorkflow(run: WorkflowRun): Promise<void> {
     if (!(await this.claim(run.cwd))) return;
     try {
-      const projectId = await this.resolveProjectByPath(run.projectPath);
+      const projectId = await this.projectOfWorkflow(run);
       const suffix = projectId ? ` · [[${projectId}]]` : "";
       const stages = run.stageRuns.length;
       const outcome = run.runOutcome ? ` (${run.runOutcome})` : "";
@@ -133,6 +139,26 @@ export class RunRecorderService implements OnModuleInit, OnApplicationBootstrap,
     } catch (error) {
       this.logger.warn(`failed to record workflow run ${run.workflowRunId}: ${String(error)}`);
     }
+  }
+
+  /** The project of an agent run (header or persisted id) or a workflow run, or null. */
+  async projectIdForRun(runId: string): Promise<string | null> {
+    const agents = await this.agentRunner.listAll().catch((): AgentRun[] => []);
+    const agent = agents.find((r) => matchesAgentRunId(r.runId, runId));
+    if (agent) return this.resolveProjectRef(agent.project);
+    const workflows = await this.workflowRunner.listAll().catch((): WorkflowRun[] => []);
+    const workflow = workflows.find((r) => r.workflowRunId === runId);
+    return workflow ? this.projectOfWorkflow(workflow) : null;
+  }
+
+  /** Its task's project (most workflow runs carry no path), else the path's. */
+  private async projectOfWorkflow(run: WorkflowRun): Promise<string | null> {
+    const task = run.taskId ? await this.tasks.get(run.taskId).catch(() => null) : null;
+    if (task?.projectId) {
+      const project = await this.projects.get(task.projectId).catch(() => null);
+      if (project) return project.id;
+    }
+    return this.resolveProjectByPath(run.projectPath);
   }
 
   /** Resolve a free-form project label (id or exact name) to its id, or null. */

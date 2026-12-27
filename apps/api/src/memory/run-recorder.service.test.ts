@@ -97,11 +97,17 @@ describe("RunRecorderService", () => {
     workflowList?: () => WorkflowRun[];
     agentsStore?: { get: (id: string) => Promise<{ departments?: string[] }> };
     workflowsStore?: { get: (id: string) => Promise<{ department?: string }> };
+    tasks?: { get: (id: string) => Promise<{ projectId?: string }> };
   }): RunRecorderService {
-    const agentRunner = { ...opts.agent, listRunning: opts.agentList ?? (() => []) };
+    const agentRunner = {
+      ...opts.agent,
+      listRunning: opts.agentList ?? (() => []),
+      listAll: async () => (opts.agentList ?? (() => []))(),
+    };
     const workflowRunner = {
       ...opts.workflow,
       list: opts.workflowList ?? (() => []),
+      listAll: async () => (opts.workflowList ?? (() => []))(),
       readArtifact: opts.readArtifact ?? (async () => null),
     };
     return new RunRecorderService(
@@ -111,6 +117,7 @@ describe("RunRecorderService", () => {
       (opts.projects ?? noProjects) as never,
       (opts.agentsStore ?? noAgentsStore) as never,
       (opts.workflowsStore ?? noWorkflowsStore) as never,
+      (opts.tasks ?? { get: async () => Promise.reject(new Error("no such task")) }) as never,
     );
   }
 
@@ -252,6 +259,67 @@ describe("RunRecorderService", () => {
     const daily = await readDaily();
     expect(daily).toMatch(/run coder_123 \(coder\) fix bug → done/);
     expect(daily).not.toContain("department-");
+  });
+
+  const registry = {
+    get: async (id: string): Promise<Project> => {
+      if (id === "acme") return { id: "acme", name: "ACME", path: "/repos/acme" };
+      if (id === "beta") return { id: "beta", name: "Beta", path: "/repos/beta" };
+      throw new Error("no such project");
+    },
+    list: async (): Promise<Project[]> => [{ id: "beta", name: "Beta", path: "/repos/beta" }],
+  };
+
+  async function recordedLine(
+    over: Partial<WorkflowRun>,
+    taskProject: string | undefined,
+  ): Promise<string> {
+    const agent = makeRunner<AgentRun>();
+    const workflow = makeRunner<WorkflowRun>();
+    const svc = build({
+      agent,
+      workflow,
+      projects: registry,
+      tasks: { get: async () => ({ projectId: taskProject }) },
+    });
+    svc.onModuleInit();
+    workflow.emit(workflowRun(over));
+    await vi.waitFor(async () => expect(await readDaily()).toContain("delivery_123"));
+    return readDaily();
+  }
+
+  it("links a path-less workflow run to its task's project", async () => {
+    expect(await recordedLine({ taskId: "t1" }, "acme")).toContain("[[acme]]");
+  });
+
+  it("prefers the task's project over the path", async () => {
+    const daily = await recordedLine({ taskId: "t1", projectPath: "/repos/beta" }, "acme");
+    expect(daily).toContain("[[acme]]");
+    expect(daily).not.toContain("[[beta]]");
+  });
+
+  it("falls back to the path when the task's project no longer exists", async () => {
+    const daily = await recordedLine({ taskId: "t1", projectPath: "/repos/beta" }, "gone");
+    expect(daily).toContain("[[beta]]");
+  });
+
+  it("links nothing when neither the task nor the path names a project", async () => {
+    expect(await recordedLine({ taskId: "t1" }, "gone")).not.toContain("[[");
+  });
+
+  it("projectIdForRun resolves agent and workflow runs, and nothing else", async () => {
+    const svc = build({
+      agent: makeRunner<AgentRun>(),
+      workflow: makeRunner<WorkflowRun>(),
+      projects: registry,
+      agentList: () => [agentRun({ runId: "coder_123_77", project: "acme" })],
+      workflowList: () => [workflowRun({ projectPath: "/repos/beta" })],
+    });
+    expect(await svc.projectIdForRun("coder_123_77")).toBe("acme");
+    expect(await svc.projectIdForRun("coder_123")).toBe("acme");
+    expect(await svc.projectIdForRun("delivery_123")).toBe("beta");
+    expect(await svc.projectIdForRun("nope")).toBeNull();
+    expect(await svc.projectIdForRun("coder")).toBeNull();
   });
 
   it("F4a: an owned workflow run's daily line links its department's shelf", async () => {

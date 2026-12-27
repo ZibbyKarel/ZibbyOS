@@ -80,6 +80,29 @@ describe("recallMemory — run-scope isolation", () => {
     expect(out).not.toContain("personal note");
   });
 
+  it("globalWorkOnly with a projectId also keeps that project's notes, never personal ones", async () => {
+    const more: SearchHit[] = [
+      ...hits.slice(0, 2),
+      { id: "o", title: "other note", tier: "memory", snippet: "o", project: "beta" },
+      { id: "h", title: "personal note", tier: "memory", snippet: "h", domain: "personal" },
+      {
+        id: "ha",
+        title: "owned diary",
+        tier: "memory",
+        snippet: "ha",
+        project: "acme",
+        domain: "personal",
+      },
+    ];
+    const out = await recallMemory(fakeVault(more), "q", {
+      globalWorkOnly: true,
+      projectId: "acme",
+    });
+    expect(out).toContain("global note");
+    expect(out).toContain("project note");
+    expect(out).not.toMatch(/other note|personal note|owned diary/);
+  });
+
   it("globalWorkOnly with only filtered hits reports nothing found", async () => {
     const out = await recallMemory(fakeVault(hits.slice(1)), "q", { globalWorkOnly: true });
     expect(out).toBe('V paměti jsem nic k „q" nenašel.');

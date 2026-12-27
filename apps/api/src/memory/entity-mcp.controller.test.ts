@@ -18,11 +18,13 @@ import { McpServersStorageService } from "../mcp/mcp.storage.service";
 import { ProjectsStorageService } from "../projects/projects.storage.service";
 import { SkillsStorageService } from "../skills/skills.storage.service";
 import { EntityMcpController } from "./entity-mcp.controller";
+import { RUN_PROJECT_RESOLVER } from "./recall.helper";
 import { VaultService } from "./vault.service";
 
 const skillsList = vi.fn<() => Promise<Skill[]>>();
 const search = vi.fn<(query: string) => Promise<SearchHit[]>>();
 const emptyList = () => vi.fn().mockResolvedValue([]);
+const projectIdForRun = vi.fn<(runId: string) => Promise<string | null>>();
 
 /**
  * HTTP e2e for the entity-directory MCP server (Phase 106) — same minimal
@@ -35,34 +37,39 @@ const emptyList = () => vi.fn().mockResolvedValue([]);
  * hand-rolling the JSON-RPC framing — the surest way to prove the stateless
  * (`sessionIdGenerator: undefined`) wiring actually round-trips.
  */
+async function buildApp(auth: KbMcpAuthService, withResolver: boolean) {
+  const moduleRef = await Test.createTestingModule({
+    controllers: [EntityMcpController],
+    providers: [
+      { provide: KbMcpAuthService, useValue: auth },
+      KbMcpAuthGuard,
+      { provide: VaultService, useValue: { search } },
+      { provide: SkillsStorageService, useValue: { list: skillsList } },
+      { provide: McpServersStorageService, useValue: { list: emptyList() } },
+      { provide: CommandsStorageService, useValue: { list: emptyList() } },
+      { provide: HooksStorageService, useValue: { list: emptyList() } },
+      { provide: ProjectsStorageService, useValue: { list: emptyList() } },
+      { provide: CompaniesStorageService, useValue: { list: emptyList() } },
+      { provide: IntegrationsStorageService, useValue: { list: emptyList() } },
+      { provide: LoopsStorageService, useValue: { list: emptyList() } },
+      { provide: AutomationsStorageService, useValue: { list: emptyList() } },
+      ...(withResolver ? [{ provide: RUN_PROJECT_RESOLVER, useValue: { projectIdForRun } }] : []),
+    ],
+  }).compile();
+  const app = moduleRef.createNestApplication();
+  await app.init();
+  await app.listen(0);
+  const { port } = app.getHttpServer().address() as AddressInfo;
+  return { app, baseUrl: `http://127.0.0.1:${port}` };
+}
+
 describe("POST /api/memory/mcp", () => {
   let app: INestApplication;
   let baseUrl: string;
   const auth = new KbMcpAuthService();
 
   beforeAll(async () => {
-    const moduleRef = await Test.createTestingModule({
-      controllers: [EntityMcpController],
-      providers: [
-        { provide: KbMcpAuthService, useValue: auth },
-        KbMcpAuthGuard,
-        { provide: VaultService, useValue: { search } },
-        { provide: SkillsStorageService, useValue: { list: skillsList } },
-        { provide: McpServersStorageService, useValue: { list: emptyList() } },
-        { provide: CommandsStorageService, useValue: { list: emptyList() } },
-        { provide: HooksStorageService, useValue: { list: emptyList() } },
-        { provide: ProjectsStorageService, useValue: { list: emptyList() } },
-        { provide: CompaniesStorageService, useValue: { list: emptyList() } },
-        { provide: IntegrationsStorageService, useValue: { list: emptyList() } },
-        { provide: LoopsStorageService, useValue: { list: emptyList() } },
-        { provide: AutomationsStorageService, useValue: { list: emptyList() } },
-      ],
-    }).compile();
-    app = moduleRef.createNestApplication();
-    await app.init();
-    await app.listen(0);
-    const { port } = app.getHttpServer().address() as AddressInfo;
-    baseUrl = `http://127.0.0.1:${port}`;
+    ({ app, baseUrl } = await buildApp(auth, true));
   });
 
   afterAll(async () => {
@@ -72,13 +79,17 @@ describe("POST /api/memory/mcp", () => {
   afterEach(() => {
     skillsList.mockReset();
     search.mockReset();
+    projectIdForRun.mockReset();
   });
 
   /** Fresh MCP client + transport per call — the server is stateless, so each
    *  request starts its own session-less round trip (mirrors a real run). */
-  async function connectClient(): Promise<Client> {
-    const transport = new StreamableHTTPClientTransport(new URL(`${baseUrl}/api/memory/mcp`), {
-      requestInit: { headers: { Authorization: `Bearer ${auth.runBearerToken}` } },
+  async function connectClient(
+    headers: Record<string, string> = {},
+    url = baseUrl,
+  ): Promise<Client> {
+    const transport = new StreamableHTTPClientTransport(new URL(`${url}/api/memory/mcp`), {
+      requestInit: { headers: { Authorization: `Bearer ${auth.runBearerToken}`, ...headers } },
     });
     const client = new Client({ name: "entity-mcp-test-client", version: "1.0.0" });
     await client.connect(transport);
@@ -176,5 +187,58 @@ describe("POST /api/memory/mcp", () => {
     expect(text).toContain("service-account auth");
     expect(search).toHaveBeenCalledWith("calendar");
     await client.close();
+  });
+
+  describe("recall_memory scope", () => {
+    const signed = () => ({
+      "X-Zibby-Run-Id": "coder_1",
+      "X-Zibby-Run-Sig": auth.signRunId("coder_1"),
+    });
+
+    async function recall(headers: Record<string, string>, url?: string): Promise<string> {
+      search.mockResolvedValue([
+        { id: "g", title: "global note", tier: "memory", snippet: "g" },
+        { id: "a", title: "acme note", tier: "memory", snippet: "a", project: "acme" },
+      ]);
+      const client = await connectClient(headers, url);
+      const result = await client.callTool({ name: "recall_memory", arguments: { query: "q" } });
+      await client.close();
+      return firstTextContent(result);
+    }
+
+    it("adds the verified run's own project notes", async () => {
+      projectIdForRun.mockResolvedValue("acme");
+      expect(await recall(signed())).toContain("acme note");
+      expect(projectIdForRun).toHaveBeenCalledWith("coder_1");
+    });
+
+    it("stays global without a verified run id", async () => {
+      projectIdForRun.mockResolvedValue("acme");
+      const unsigned: Record<string, string>[] = [{}, { "X-Zibby-Run-Id": "coder_1" }];
+      for (const headers of unsigned) {
+        const out = await recall(headers);
+        expect(out).toContain("global note");
+        expect(out).not.toContain("acme note");
+      }
+      expect(projectIdForRun).not.toHaveBeenCalled();
+    });
+
+    it("stays global when the resolver finds nothing or throws", async () => {
+      projectIdForRun.mockResolvedValue(null);
+      expect(await recall(signed())).not.toContain("acme note");
+      projectIdForRun.mockRejectedValue(new Error("boom"));
+      expect(await recall(signed())).not.toContain("acme note");
+    });
+
+    it("stays global when no resolver is provided", async () => {
+      const bare = await buildApp(auth, false);
+      try {
+        const out = await recall(signed(), bare.baseUrl);
+        expect(out).toContain("global note");
+        expect(out).not.toContain("acme note");
+      } finally {
+        await bare.app.close();
+      }
+    });
   });
 });

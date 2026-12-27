@@ -1,5 +1,6 @@
-import type { IncomingMessage, ServerResponse } from "node:http";
-import { Controller, Get, Logger, Post, Req, Res, UseGuards } from "@nestjs/common";
+import type { ServerResponse } from "node:http";
+import { Controller, Get, Logger, Optional, Post, Req, Res, UseGuards } from "@nestjs/common";
+import { ModuleRef } from "@nestjs/core";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { z } from "zod";
@@ -9,11 +10,11 @@ import { CompaniesStorageService } from "../companies/companies.storage.service"
 import { LoopsStorageService } from "../loops/loops.storage.service";
 import { HooksStorageService } from "../hooks/hooks.storage.service";
 import { IntegrationsStorageService } from "../integrations/integrations.storage.service";
-import { KbMcpAuthGuard } from "../kb/kb-mcp-auth.guard";
+import { type KbAuthedRequest, KbMcpAuthGuard } from "../kb/kb-mcp-auth.guard";
 import { McpServersStorageService } from "../mcp/mcp.storage.service";
 import { ProjectsStorageService } from "../projects/projects.storage.service";
 import { SkillsStorageService } from "../skills/skills.storage.service";
-import { recallMemory } from "./recall.helper";
+import { RUN_PROJECT_RESOLVER, type RunProjectResolver, recallMemory } from "./recall.helper";
 import { VaultService } from "./vault.service";
 import { SkipInstanceAuth } from "../instance-auth/instance-token.guard";
 
@@ -118,12 +119,13 @@ export class EntityMcpController {
     private readonly integrations: IntegrationsStorageService,
     private readonly loops: LoopsStorageService,
     private readonly automations: AutomationsStorageService,
+    @Optional() private readonly moduleRef?: ModuleRef,
   ) {}
 
   @Post("api/memory/mcp")
   @UseGuards(KbMcpAuthGuard)
-  async handle(@Req() req: IncomingMessage, @Res() res: ServerResponse): Promise<void> {
-    const server = this.buildServer();
+  async handle(@Req() req: KbAuthedRequest, @Res() res: ServerResponse): Promise<void> {
+    const server = this.buildServer(req.kbRunId);
     // Stateless: no session id, single JSON response per request (simplest round-trip).
     const transport = new StreamableHTTPServerTransport({
       sessionIdGenerator: undefined,
@@ -167,7 +169,7 @@ export class EntityMcpController {
   }
 
   /** Build a per-request MCP server with the entity-directory tools registered. */
-  private buildServer(): McpServer {
+  private buildServer(runId: string | undefined): McpServer {
     const server = new McpServer({ name: "zibby-entities", version: "1.0.0" });
 
     server.registerTool(
@@ -202,10 +204,32 @@ export class EntityMcpController {
           query: z.string().describe("What to look up in memory."),
         },
       },
-      async ({ query }) => text(await recallMemory(this.vault, query, { globalWorkOnly: true })),
+      async ({ query }) =>
+        text(
+          await recallMemory(this.vault, query, {
+            globalWorkOnly: true,
+            projectId: await this.projectOfRun(runId),
+          }),
+        ),
     );
 
     return server;
+  }
+
+  /**
+   * The project of the guard-verified run, so recall adds its own notes. Looked up lazily
+   * (the provider lives above the runners). Any failure means no project: global notes only.
+   */
+  private async projectOfRun(runId: string | undefined): Promise<string | undefined> {
+    if (!runId || !this.moduleRef) return undefined;
+    try {
+      const resolver = this.moduleRef.get<RunProjectResolver>(RUN_PROJECT_RESOLVER, {
+        strict: false,
+      });
+      return (await resolver.projectIdForRun(runId)) ?? undefined;
+    } catch {
+      return undefined;
+    }
   }
 
   /**

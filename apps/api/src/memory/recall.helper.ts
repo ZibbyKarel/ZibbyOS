@@ -64,14 +64,22 @@ export function extractSlackEntries(id: string, body: string, query: string): st
   return `${date}\n${fallback}`.trim();
 }
 
+/** DI token for the run → project lookup (memory must not depend on the runners). */
+export const RUN_PROJECT_RESOLVER = Symbol("RUN_PROJECT_RESOLVER");
+export interface RunProjectResolver {
+  projectIdForRun(runId: string): Promise<string | null>;
+}
+
 /** Which hits a recall may surface — absent means the operator's own, unscoped recall. */
 export interface RecallScope {
   /**
    * Run-facing recall (the `zibby-entities` MCP any run is granted): only global
    * work notes — no project-owned note (M7, project isolation) and no personal
-   * note (F8, domain isolation). The run's own project notes are already grounded.
+   * note (F8, domain isolation).
    */
   globalWorkOnly?: boolean;
+  /** With `globalWorkOnly`: also this project's own notes. */
+  projectId?: string;
 }
 
 /**
@@ -90,10 +98,10 @@ export async function recallMemory(
   query: string,
   scope: RecallScope = {},
 ): Promise<string> {
-  // ponytail: run-facing recall drops ALL project notes; resolve X-Zibby-Run-Id → project
-  // (KbScopeService.projectForRun) if runs need their own project's notes via recall.
   const hits: SearchHit[] = (await searchWithTermFallback(vault, query)).filter(
-    (h) => !scope.globalWorkOnly || (!h.project && h.domain !== "personal"),
+    (h) =>
+      !scope.globalWorkOnly ||
+      ((!h.project || h.project === scope.projectId) && h.domain !== "personal"),
   );
   if (hits.length === 0) {
     return `V paměti jsem nic k „${query}" nenašel.`;
