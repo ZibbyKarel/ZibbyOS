@@ -52,6 +52,7 @@
       },
       "dashboard": {
         "map": "Bridge",
+        "board": "Board",
         "overview": "Inbox"
       },
       "companies": {
@@ -3616,7 +3617,8 @@
         "inProgress": "In Progress",
         "done": "Done"
       },
-      "empty": "empty"
+      "empty": "empty",
+      "columnsAria": "Board columns"
     },
     "card": {
       "play": "Play",
@@ -3692,6 +3694,29 @@
       "automatic": "Automatic",
       "workflow": "Workflow: {name}",
       "agent": "Agent: {name}"
+    },
+    "boardPage": {
+      "title": "Board",
+      "project": "Project",
+      "allProjects": "All projects",
+      "empty": "Nothing on the board",
+      "emptyBody": "Tickets appear here once ZIBBY has something to do with them.",
+      "columns": {
+        "todo": "To do",
+        "in-progress": "In progress",
+        "review": "Review",
+        "testing": "Testing",
+        "awaiting-merge": "Awaiting merge",
+        "needs-you": "Needs you",
+        "done": "Done"
+      },
+      "needsYou": {
+        "triage": "Waiting for triage",
+        "close-request": "Asks to be closed",
+        "failed": "The run failed",
+        "routing": "Waiting for routing",
+        "run": "The run waits for you"
+      }
     }
   },
   "shell": {
@@ -4626,7 +4651,8 @@
       "why": "Why it is here",
       "notFoundTitle": "Item not found",
       "notFoundBody": "It is not in your scope, or the source no longer returns it.",
-      "context": "Context"
+      "context": "Context",
+      "resolution": "Resolution"
     }
   },
   "bridge": {

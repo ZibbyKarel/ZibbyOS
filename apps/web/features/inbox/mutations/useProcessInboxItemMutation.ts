@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "../../../state/api";
+import { invalidateRoadmapViews } from "../../roadmap/queries/invalidateRoadmapViews";
 import { getRoadmapItemsQueryKey } from "../../roadmap/queries/useRoadmapItemsQuery";
-import { getInboxItemsQueryKey } from "../queries/useInboxItemsQuery";
 
 /**
  * "Process" — hands a live issue to ZIBBY (`POST /api/inbox/items/process`): the API writes a
@@ -13,8 +13,8 @@ export function useProcessInboxItemMutation() {
   const qc = useQueryClient();
   return apiClient.inbox.processInboxItem.useMutation({
     onSuccess: (_data, variables) => {
-      void qc.invalidateQueries({ queryKey: getInboxItemsQueryKey() });
       void qc.invalidateQueries({ queryKey: getRoadmapItemsQueryKey(variables.body.projectId) });
+      invalidateRoadmapViews(qc);
     },
   });
 }

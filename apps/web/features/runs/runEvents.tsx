@@ -15,6 +15,7 @@ import { prependActivityEntry } from "../activity/queries/useActivityFeedInfinit
 import { getDayOverviewQueryKey } from "../briefing/queries/useDayOverviewQuery";
 import { getBriefingQueryKey } from "../briefing/queries/useBriefingQuery";
 import { getInboxItemsQueryKey } from "../inbox/queries/useInboxItemsQuery";
+import { getRoadmapBoardQueryKey } from "../roadmap/queries/useRoadmapBoardQuery";
 import { getInboxPrsQueryKey, getInboxRootKey } from "../inbox/queries/useInboxPrsQuery";
 import { getChannelItemsQueryKey } from "../integrations/queries/useChannelItemsQuery";
 import { getWorkflowRunQueryKey } from "../workflows/queries/keys";
@@ -289,6 +290,7 @@ export function RunEventsProvider({ children }: { children: ReactNode }) {
         ) {
           void qc.invalidateQueries({ queryKey: getInboxPrsQueryKey() });
           void qc.invalidateQueries({ queryKey: getInboxItemsQueryKey() });
+          void qc.invalidateQueries({ queryKey: getRoadmapBoardQueryKey() });
         }
       }
       // A new run may be a scheduled task firing (scheduled → dispatched); refresh

@@ -304,6 +304,7 @@ describe("AppShell", () => {
   it.each([
     ["/projects/cms4/integrations", "/projects"],
     ["/work/workflows", "/work/workflows"],
+    ["/dashboard/board", "/dashboard/board"],
   ])("marks the owning sub-nav tab current on %s", (path, href) => {
     mockPath = path;
     try {

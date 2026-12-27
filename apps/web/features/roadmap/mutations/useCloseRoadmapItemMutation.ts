@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "../../../state/api";
-import { getInboxItemsQueryKey } from "../../inbox/queries";
+import { invalidateRoadmapViews } from "../queries/invalidateRoadmapViews";
 import { getRoadmapItemsQueryKey } from "../queries/useRoadmapItemsQuery";
 
 /**
@@ -13,7 +13,7 @@ export function useCloseRoadmapItemMutation(projectId: string) {
   return apiClient.roadmap.closeRoadmapItem.useMutation({
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: getRoadmapItemsQueryKey(projectId) });
-      void qc.invalidateQueries({ queryKey: getInboxItemsQueryKey() });
+      invalidateRoadmapViews(qc);
     },
   });
 }

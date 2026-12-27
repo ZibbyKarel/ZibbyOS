@@ -1,6 +1,6 @@
 "use client";
 
-import type { RoadmapItem } from "@zibby/contracts";
+import type { RoadmapBoardCard, RoadmapItem } from "@zibby/contracts";
 import {
   Button,
   Card,
@@ -43,18 +43,22 @@ export interface RoadmapCardProps {
   item: RoadmapItem;
   /** This item's readiness column — drives the edge tone (a `failed` item still
    * carries a distinct error dot; see {@link stateToneFor}). */
-  column: BoardColumn;
+  column: BoardColumn | RoadmapBoardCard["column"];
+  /** The owning project, on the cross-project board. */
+  projectName?: string;
+  /** The run or needs-you line, already translated. */
+  status?: string;
   /**
    * This item's own epic, passed only in all-tasks mode (126c/D2) — renders the
    * epic-attribution line so two identically-named tasks from different epics
    * stay distinguishable. `undefined` in epic-filtered mode, where every card
    * already belongs to the same epic and the line would be redundant.
    */
-  epic?: RoadmapItem;
+  epic?: Pick<RoadmapItem, "id" | "name">;
   /** `dependsOn` targets still in the way, in order (see `blockersOf`, `isCleared`). */
-  blockers: RoadmapItem[];
+  blockers: Pick<RoadmapItem, "id" | "name" | "lifecycle">[];
   /** Every project item that depends on this one (see `dependentsOf`). */
-  dependents: RoadmapItem[];
+  dependents: Pick<RoadmapItem, "id" | "name" | "lifecycle">[];
   /** Hover-highlighted because it's a blocker/dependent of the currently hovered card. */
   highlighted?: boolean;
   onHoverChange: (hovering: boolean) => void;
@@ -70,14 +74,20 @@ export interface RoadmapCardProps {
  *
  * A blocked item deliberately gets NO dot colour of its own: the operator's call was
  * that blocking is carried by the badge alone. */
-function stateToneFor(column: BoardColumn, item: RoadmapItem): StateTone {
+function stateToneFor(column: RoadmapCardProps["column"], item: RoadmapItem): StateTone {
   if (item.lifecycle === "failed") return "error";
   switch (column) {
     case "in-progress":
+    case "review":
+    case "testing":
       return "working";
     case "done":
       return "done";
+    case "needs-you":
+      return "blocked";
     case "ready":
+    case "todo":
+    case "awaiting-merge":
       return "idle";
   }
 }
@@ -110,6 +120,8 @@ function hueDotStyle(hue: string): CSSProperties {
 export function RoadmapCard({
   item,
   column,
+  projectName,
+  status,
   epic,
   blockers,
   dependents,
@@ -256,6 +268,16 @@ export function RoadmapCard({
               <Typography truncate size="xs" type="note" variant="secondary">
                 {preview}
               </Typography>
+              {projectName && (
+                <Typography mono truncate size="2xs" type="note" variant="tertiary">
+                  {projectName}
+                </Typography>
+              )}
+              {status && (
+                <Typography size="xs" type="note" variant="secondary">
+                  {status}
+                </Typography>
+              )}
             </Stack>
           </Pressable>
 

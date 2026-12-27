@@ -91,6 +91,17 @@ linked repo (`issues?state=opened&scope=assigned_to_me`, first 100) map to items
 `source.kind: "gitlab"`, `externalId: "issue:<iid>"`, `externalKey: "#<iid>"`. A failed project is an
 `errors[]` entry with `source: "gitlab"`.
 
+## Detail page fallback
+
+`/dashboard/inbox/issues/:projectId/:itemId` is the ticket page of every item, also the one a
+board card opens (`/dashboard/board`, see [roadmap.md](roadmap.md)). The list above is scoped, so
+an item missing from it (manual, closed, out of scope), or a failed list, is read from the store
+(`GET /api/projects/:projectId/roadmap/items/:itemId`). Such a page has no Hide and no Process,
+and no "why it is here" panel. Only the store's 404 shows "not found".
+
+Every ticket page offers Close / Reopen, an assignee (tasks only) and Play (a `todo` task), and
+shows the resolution of a closed item with a link to the duplicated one.
+
 ## Process (`POST /api/inbox/items/process`)
 
 Body `{projectId, itemId}`. Finds the item in the live list (404 when absent), writes a minimal

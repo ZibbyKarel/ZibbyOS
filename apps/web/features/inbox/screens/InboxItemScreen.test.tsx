@@ -1,11 +1,19 @@
 import type { InboxItemsResponse, InboxRoadmapItem } from "@zibby/contracts";
 import { CopyableTextTestId } from "@zibby/design-system";
+import { LoadErrorTestId } from "../../../components/LoadError/LoadError";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, renderWithProviders, screen } from "../../../test/render";
+import { TicketActionsTestId } from "../../roadmap/components/TicketActions";
 import { InboxItemScreen, InboxItemScreenTestId } from "./InboxItemScreen";
 
-const { hooks, process, push, openNewTask } = vi.hoisted(() => ({
-  hooks: { data: undefined as unknown },
+const { hooks, process, push, openNewTask, play } = vi.hoisted(() => ({
+  hooks: {
+    data: undefined as unknown,
+    listError: false,
+    stored: undefined as unknown,
+    storedError: undefined as unknown,
+  },
+  play: vi.fn(),
   process: vi.fn(),
   push: vi.fn(),
   openNewTask: vi.fn(),
@@ -14,9 +22,9 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
 vi.mock("../../tasks", () => ({ useNewTask: () => ({ open: openNewTask }) }));
 vi.mock("../queries", () => ({
   useInboxItemsQuery: () => ({
-    data: hooks.data,
+    data: hooks.listError ? undefined : hooks.data,
     isPending: false,
-    isError: false,
+    isError: hooks.listError,
     refetch: vi.fn(),
   }),
   useInboxPrsQuery: () => ({
@@ -24,6 +32,32 @@ vi.mock("../queries", () => ({
     isPending: false,
     isError: false,
     refetch: vi.fn(),
+  }),
+}));
+vi.mock("../../roadmap/queries/useRoadmapItemQuery", () => ({
+  useRoadmapItemQuery: () => ({
+    data: hooks.stored,
+    error: hooks.storedError,
+    isPending: false,
+    isError: !!hooks.storedError,
+    refetch: vi.fn(),
+  }),
+}));
+vi.mock("../../roadmap/mutations/usePlayRoadmapItemMutation", () => ({
+  usePlayRoadmapItemMutation: () => ({ mutate: play, isPending: false }),
+}));
+vi.mock("../../roadmap/mutations/useReopenRoadmapItemMutation", () => ({
+  useReopenRoadmapItemMutation: () => ({ mutate: vi.fn(), isPending: false }),
+}));
+vi.mock("../../roadmap/mutations/useUpdateRoadmapItemMutation", () => ({
+  useUpdateRoadmapItemMutation: () => ({ mutate: vi.fn(), isPending: false }),
+}));
+vi.mock("../../agents/queries", () => ({ useAgentsQuery: () => ({ data: [] }) }));
+vi.mock("../../workflows/queries", () => ({ useWorkflowsQuery: () => ({ data: [] }) }));
+vi.mock("../../projects/queries", () => ({
+  useProjectsQuery: () => ({
+    data: [{ id: "api", name: "API platform", companyId: "acme" }],
+    isPending: false,
   }),
 }));
 vi.mock("../useInboxItemActions", () => ({
@@ -198,5 +232,83 @@ describe("InboxItemScreen process", () => {
     ]);
     renderWithProviders(<InboxItemScreen itemId="i1" projectId="api" />);
     expect(screen.queryByTestId(InboxItemScreenTestId.Process)).toBeNull();
+  });
+});
+
+describe("InboxItemScreen ticket fallback", () => {
+  afterEach(() => {
+    hooks.listError = false;
+    hooks.stored = undefined;
+    hooks.storedError = undefined;
+    play.mockClear();
+  });
+
+  // The screen overwrites `project` and `hidden`, so a list item doubles as a stored one.
+  const stored = item;
+  const show = () => renderWithProviders(<InboxItemScreen itemId="i1" projectId="api" />);
+
+  it("shows a stored item the list does not carry, with Play, without Hide and Process", () => {
+    setData([]);
+    hooks.stored = stored({});
+    show();
+
+    expect(screen.getByTestId(InboxItemScreenTestId.Title)).toHaveTextContent(
+      "Retry webhook deliveries",
+    );
+    expect(screen.getByTestId(InboxItemScreenTestId.MetaProject)).toHaveTextContent("API platform");
+    expect(screen.getByTestId(InboxItemScreenTestId.MetaCompany)).toHaveTextContent("Acme");
+    expect(screen.queryByTestId(InboxItemScreenTestId.Hide)).not.toBeInTheDocument();
+    expect(screen.queryByTestId(InboxItemScreenTestId.Process)).not.toBeInTheDocument();
+    expect(screen.getByTestId(TicketActionsTestId.Close)).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId(InboxItemScreenTestId.Play));
+    expect(play).toHaveBeenCalledWith({
+      params: { projectId: "api", itemId: "i1" },
+      body: {},
+    });
+  });
+
+  it("shows the resolution with a link to the duplicate and offers Reopen", () => {
+    setData([]);
+    hooks.stored = stored({ lifecycle: "archived", resolution: "duplicate", duplicateOf: "i9" });
+    show();
+
+    expect(screen.getByTestId(InboxItemScreenTestId.Resolution)).toHaveTextContent("Duplicit");
+    expect(screen.getByTestId(InboxItemScreenTestId.DuplicateOf)).toHaveAttribute(
+      "href",
+      "/dashboard/inbox/issues/api/i9",
+    );
+    expect(screen.getByTestId(TicketActionsTestId.Reopen)).toBeInTheDocument();
+    expect(screen.queryByTestId(InboxItemScreenTestId.Play)).not.toBeInTheDocument();
+  });
+
+  it("offers no assignee and no Play for an epic", () => {
+    setData([]);
+    hooks.stored = stored({ level: "epic" });
+    show();
+
+    expect(screen.queryByTestId(InboxItemScreenTestId.Assignee)).not.toBeInTheDocument();
+    expect(screen.queryByTestId(InboxItemScreenTestId.Play)).not.toBeInTheDocument();
+  });
+
+  it("is not found when the item is in neither", () => {
+    setData([]);
+    hooks.storedError = { status: 404 };
+    show();
+    expect(screen.getByTestId(InboxItemScreenTestId.NotFound)).toBeInTheDocument();
+  });
+
+  it("shows the stored item when the list failed", () => {
+    hooks.listError = true;
+    hooks.stored = stored({});
+    show();
+    expect(screen.getByTestId(InboxItemScreenTestId.Title)).toBeInTheDocument();
+  });
+
+  it("shows a load error, not 'not found', when the store cannot answer", () => {
+    setData([]);
+    hooks.storedError = { status: 500 };
+    show();
+    expect(screen.queryByTestId(InboxItemScreenTestId.NotFound)).not.toBeInTheDocument();
+    expect(screen.getByTestId(LoadErrorTestId.Root)).toBeInTheDocument();
   });
 });

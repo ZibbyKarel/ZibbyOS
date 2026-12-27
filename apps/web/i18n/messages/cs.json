@@ -52,6 +52,7 @@
       },
       "dashboard": {
         "map": "Můstek",
+        "board": "Nástěnka",
         "overview": "Inbox"
       },
       "companies": {
@@ -3616,7 +3617,8 @@
         "inProgress": "In Progress",
         "done": "Done"
       },
-      "empty": "prázdno"
+      "empty": "prázdno",
+      "columnsAria": "Sloupce nástěnky"
     },
     "card": {
       "play": "Spustit",
@@ -3692,6 +3694,29 @@
       "automatic": "Automaticky",
       "workflow": "Workflow: {name}",
       "agent": "Agent: {name}"
+    },
+    "boardPage": {
+      "title": "Nástěnka",
+      "project": "Projekt",
+      "allProjects": "Všechny projekty",
+      "empty": "Na nástěnce nic není",
+      "emptyBody": "Tickety se tu objeví, jakmile s nimi má ZIBBY co dělat.",
+      "columns": {
+        "todo": "K udělání",
+        "in-progress": "Rozpracované",
+        "review": "Review",
+        "testing": "Testování",
+        "awaiting-merge": "Čeká na merge",
+        "needs-you": "Čeká na tebe",
+        "done": "Hotovo"
+      },
+      "needsYou": {
+        "triage": "Čeká na roztřídění",
+        "close-request": "Žádá o uzavření",
+        "failed": "Běh selhal",
+        "routing": "Čeká na přiřazení",
+        "run": "Běh čeká na tebe"
+      }
     }
   },
   "shell": {
@@ -4626,7 +4651,8 @@
       "why": "Proč tu je",
       "notFoundTitle": "Položka nenalezena",
       "notFoundBody": "Není ve vašem rozsahu, nebo ji zdroj už nevrací.",
-      "context": "Kontext"
+      "context": "Kontext",
+      "resolution": "Vyřešení"
     }
   },
   "bridge": {
