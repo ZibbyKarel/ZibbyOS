@@ -5,6 +5,7 @@ import type {
   GoalInstance,
   RoadmapItem,
 } from "@zibby/contracts";
+import { RoadmapItemSchema } from "@zibby/contracts";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { GoalActionContext, GoalActionExecutor } from "./goal-action-executor";
 import type { GoalFactsContext } from "./goal-facts";
@@ -70,6 +71,7 @@ describe("GoalTicketTriage", () => {
       autonomy?: AutomationLevel;
       reportOnly?: boolean;
       budgetExhausted?: boolean;
+      reason?: string;
     } = {},
   ) => {
     const executor = new GoalActionExecutor();
@@ -94,7 +96,7 @@ describe("GoalTicketTriage", () => {
       type: "triage-ticket",
       itemId: "roadmap_1",
       decision,
-      reason: "Serves the goal",
+      reason: over.reason ?? "Serves the goal",
     };
     await executor.execute([action], ctx);
     return ctx.effects.flatMap((e) => (e.type === "timeline" ? [`${e.kind}: ${e.text}`] : []));
@@ -113,6 +115,14 @@ describe("GoalTicketTriage", () => {
     }
     expect(accept).not.toHaveBeenCalled();
     expect(close).not.toHaveBeenCalled();
+  });
+
+  it("stores a record the item schema accepts when the planner's reason is blank", async () => {
+    await run("accept", { autonomy: "semi", reason: "  " });
+    const triageRecommendation = recommend.mock.calls[0]?.[2];
+    expect(() =>
+      RoadmapItemSchema.parse(ticket("roadmap_1", { triageRecommendation })),
+    ).not.toThrow();
   });
 
   it.each(["auto"] as const)("accepts and rejects at %s", async (autonomy) => {

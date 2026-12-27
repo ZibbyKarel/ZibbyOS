@@ -102,7 +102,7 @@ export class GoalTicketTriage implements OnModuleInit {
       if (why) {
         await this.gate.recommend(projectId, a.itemId, {
           decision: a.decision,
-          reason: sanitizeInbound(a.reason, 500),
+          reason: sanitizeInbound(a.reason, 500) || "No reason given.",
           ...(heldBy ? { heldBy } : {}),
           goalId: ctx.goal.id,
           at: ctx.now.toISOString(),
