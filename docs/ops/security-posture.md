@@ -185,8 +185,9 @@ adds them to downloads in bulk. Design and routes: `docs/api/downloads.md` -> _L
   `downloadCollector` router is in the self-API `DENIED_ROUTERS` (a build-time failure if an allowlist names it) and no
   chat or run MCP tool touches it. The directory is in `storedSecretDirs()`: the macOS agent sandbox denies agents reading
   and writing it.
-- **Inert anyway:** a collected link starts nothing; "add to downloads" creates the usual proposal and approval.
-- **Download folder:** any absolute folder the API can write to is allowed (the operator approves every batch and sees the folder); only ZibbyOS data dirs, the vault and knowledge-base roots, and links swapped in after the check are refused (`docs/api/downloads.md`).
+- **Inert anyway:** a collected link starts nothing by itself. "Add to downloads" needs the operator token, is the
+  operator's own add and starts at once, with an approval stored as already approved.
+- **Download folder:** any absolute folder the API can write to is allowed (the operator adds or approves every batch and sees the folder); only ZibbyOS data dirs, the vault and knowledge-base roots, and links swapped in after the check are refused (`docs/api/downloads.md`).
 
 **Privacy:** text without a supported link never leaves the desktop process: the desktop forwards only `https` links on
 the hosts providers declare (`linkHosts`) and `magnet:` links with a v1 hash (`linkSchemes`), at most 50 per paste, keeps only a hash of the previous text, and does not read
@@ -195,6 +196,9 @@ the clipboard at all while the setting is off. The API answers with counts and l
 **Residual risk:** without the agent sandbox (non-macOS, `ZIBBY_AGENT_SANDBOX=0`) a process of the operator's OS user can
 read the collector file (it holds only links of supported services the operator copied) but still cannot write through the
 API; the operator's interactive chat session is the operator. Local desktop mode only; remote mode does not collect.
+The download queue's state and approval files are unprotected there as well, so nothing is started from them: after a
+restart unfinished downloads come back paused, a hand edit cannot set one running, and an approved but not yet started
+batch is closed (`docs/api/downloads.md`). Such a process can still read the operator token and call the API.
 
 ---
 

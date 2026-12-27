@@ -44,7 +44,12 @@ describe("Downloads API (e2e)", () => {
       .overrideProvider(DOWNLOADS_STATE_DIR)
       .useValue(path.join(root, "state"))
       .overrideProvider(DOWNLOADS_OPTIONS)
-      .useValue({ ...DEFAULT_DOWNLOADS_OPTIONS, home, freeBytes: async () => 1e12 })
+      .useValue({
+        ...DEFAULT_DOWNLOADS_OPTIONS,
+        home,
+        freeBytes: async () => 1e12,
+        sandboxed: () => true,
+      })
       .compile();
     app = moduleRef.createNestApplication();
     await app.listen(0, "127.0.0.1");

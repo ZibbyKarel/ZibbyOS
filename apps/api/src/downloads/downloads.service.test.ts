@@ -170,6 +170,7 @@ describe("DownloadsService", () => {
         ...DEFAULT_DOWNLOADS_OPTIONS,
         home,
         freeBytes: async () => 1e12,
+        sandboxed: () => true,
         retryBackoffMs: [],
         ...options,
       },
@@ -1252,6 +1253,101 @@ describe("DownloadsService", () => {
         }),
       ]);
       await service.retryItem(id, "1");
+    });
+  });
+
+  describe("without the agent sandbox", () => {
+    const off = { sandboxed: () => false };
+    const stateFile = (id: string) => path.join(root, "state", `${id}.json`);
+    const edit = async (id: string, change: (item: DownloadItem) => void) => {
+      await settle();
+      const batch = await onDisk(id);
+      for (const item of batch.items) change(item);
+      await writeFile(stateFile(id), JSON.stringify(batch, null, 2));
+    };
+
+    it("starts nothing from files at boot; the operator's resume downloads", async () => {
+      const first = await boot(1, off);
+      const id = await startAll(first.service, [
+        fake.add("a", { transfer: "hold" }),
+        fake.add("b"),
+      ]);
+      await untilStates(first.service, id, ["downloading", "queued"]);
+      await first.service.onModuleDestroy();
+      fake.log.length = 0;
+      const { service } = await boot(3, off);
+      await settle();
+      expect(await states(service, id)).toEqual(["paused", "paused"]);
+      expect((await service.get(id)).items.map((i) => i.acceptedAt !== null)).toEqual([true, true]);
+      expect(fake.log).toEqual([]);
+      await service.resumeItem(id, "2");
+      await untilStates(service, id, ["paused", "done"]);
+    });
+
+    it("pauses a waiting item too and leaves a finished one done", async () => {
+      const first = await boot(3, { ...off, retryBackoffMs: [60_000] });
+      const id = await startAll(first.service, [fake.add("a", { transfer: "cut" }), fake.add("b")]);
+      await untilStates(first.service, id, ["waiting", "done"]);
+      await first.service.onModuleDestroy();
+      fake.log.length = 0;
+      const { service } = await boot(3, off);
+      await settle();
+      expect(await states(service, id)).toEqual(["paused", "done"]);
+      expect((await service.get(id)).items[0]?.wait).toBeNull();
+      expect(fake.log).toEqual([]);
+    });
+
+    it("refuses a hand edit that sets a paused item running", async () => {
+      const { service } = await boot(3, off);
+      const id = await startAll(service, [fake.add("a", { transfer: "hold" })]);
+      await untilStates(service, id, ["downloading"]);
+      await service.pauseItem(id, "1");
+      await settle();
+      fake.log.length = 0;
+      await edit(id, (item) => (item.state = "queued"));
+      await service.reload();
+      await settle();
+      expect((await first(service, id)).error?.reason).toBe("start-failed");
+      expect(await states(service, id)).toEqual(["failed"]);
+      expect(fake.log).toEqual([]);
+    });
+
+    it("refuses an edit of a paused item even when the last saved file still says queued", async () => {
+      const before = await boot(1, off);
+      const id = await startAll(before.service, [
+        fake.add("a", { transfer: "hold" }),
+        fake.add("b"),
+      ]);
+      await untilStates(before.service, id, ["downloading", "queued"]);
+      await before.service.onModuleDestroy();
+      // The boot's own write is lost, as when an edit lands before it.
+      vi.spyOn(DownloadsStore.prototype, "write").mockResolvedValueOnce(true);
+      const { service } = await boot(3, off);
+      fake.log.length = 0;
+      const batch = await onDisk(id);
+      (batch.items[1] as DownloadItem).name = "other.bin";
+      await writeFile(stateFile(id), JSON.stringify(batch, null, 2));
+      await service.reload();
+      await settle();
+      expect((await states(service, id))[1]).toBe("failed");
+      expect(fake.log).toEqual([]);
+    });
+
+    it("lets a hand edit pause a queued item", async () => {
+      const { service } = await boot(1, off);
+      const id = await startAll(service, [fake.add("a", { transfer: "hold" }), fake.add("b")]);
+      await untilStates(service, id, ["downloading", "queued"]);
+      await edit(id, (item) => {
+        if (item.id === "2") item.state = "paused";
+      });
+      await service.reload();
+      expect(await states(service, id)).toEqual(["downloading", "paused"]);
+    });
+
+    it("downloads what the operator starts while it runs", async () => {
+      const { service } = await boot(3, off);
+      const id = await startAll(service, [fake.add("a")]);
+      await untilStates(service, id, ["done"]);
     });
   });
 

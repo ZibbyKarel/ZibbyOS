@@ -92,6 +92,13 @@ export function agentSandboxProfile(
   );
 }
 
+/** Whether agents run inside the macOS sandbox, so the files it protects can be trusted. */
+export function agentSandboxActive(env: Record<string, string | undefined> = process.env): boolean {
+  const flag = env[AGENT_SANDBOX_ENV];
+  const on = flag === "1" || (flag !== "0" && !env.VITEST);
+  return on && process.platform === "darwin" && existsSync(SANDBOX_EXEC);
+}
+
 /**
  * Wraps an agent command so the kernel refuses it (and every child it starts) the secret
  * directories, whatever tool or path trick it uses. macOS only; {@link AGENT_SANDBOX_ENV}=`0`
@@ -104,9 +111,7 @@ export function sandboxAgentCommand(
   env: Record<string, string | undefined> = process.env,
   readable: string[] = [],
 ): { command: string; args: string[] } {
-  const flag = env[AGENT_SANDBOX_ENV];
-  const on = flag === "1" || (flag !== "0" && !env.VITEST);
-  if (!on || process.platform !== "darwin" || !existsSync(SANDBOX_EXEC)) return { command, args };
+  if (!agentSandboxActive(env)) return { command, args };
   return {
     command: SANDBOX_EXEC,
     args: ["-p", agentSandboxProfile(agentSecretDirs(), readable), command, ...args],

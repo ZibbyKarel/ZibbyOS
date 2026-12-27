@@ -91,9 +91,19 @@ files") every batch is checked again
 approved `download-batch` approval whose id is the batch's `approvalId` and whose `runId` is the batch, and every item's
 name must survive `sanitizeFileName`, its link must belong to its provider and its `.part` and finished file must lie in
 the batch folder. What fails is stored as `failed` without `acceptedAt` and never runs. An approved approval that is not
-the one the batch parked closes the batch with `start-failed`. Not covered: without the sandbox (non-macOS or
-`ZIBBY_AGENT_SANDBOX=0`) a process that writes both a batch and a matching approval file still passes, because the
-approval files carry no signature.
+the one the batch parked closes the batch with `start-failed`.
+
+The approval files carry no signature, so **without the sandbox** (non-macOS or `ZIBBY_AGENT_SANDBOX=0`,
+`agentSandboxActive()`) no file starts anything:
+
+- At boot every accepted, unfinished item is stored as `paused` (`needs-operator` stays). The operator presses resume;
+  the partial file is kept where it can be continued.
+- An approved approval whose batch was not started yet (a crash in between) closes the batch with `start-failed`; add
+  the links again.
+- While it runs, a hand edit cannot set an accepted item running (`start-failed`); it can still pause or cancel one.
+
+Still open: such a process runs as the operator's OS user and can read the operator token too, so it could call the
+API itself.
 
 The size is checked again when an item runs: a file that changed since the proposal fails with `file-changed`.
 
@@ -330,6 +340,8 @@ restart. What an edit does:
   whose `acceptedAt` went from `null` to a time, or that was put back to `proposed` is stored as `failed` (`start-failed`, "started by hand without an approval"),
   and so is every accepted item of a new batch file (also one reusing the approval of a deleted batch). Every reloaded
   batch is revalidated like at boot as well. Nothing hand-made starts without an approval.
+- Without the agent sandbox an edit also cannot set an accepted item running (e.g. `paused` to `queued`): it is
+  stored as `failed` (`start-failed`). Pausing and cancelling by edit still work (see Approval).
 - A batch file restored by hand after it was deleted counts as new: its accepted items are refused; retry is not
   possible for them, add the links again.
 - Agents cannot write the directory (the sandbox keeps it read-only).
@@ -382,7 +394,8 @@ partial file). Play (`{ stopped: false }`) lets the held items go on; items paus
   limit.
 - Only the primary instance runs the queue and accepts changes (409 elsewhere); a secondary reads the files.
 - Shutdown aborts the transfers, stores them as `queued` and waits at most 3 s. After a restart interrupted items are
-  queued again; a provider without resume starts from byte 0.
+  queued again; a provider without resume starts from byte 0. Without the agent sandbox every unfinished accepted item
+  comes back `paused` instead and waits for the operator (see Approval).
 
 ## Transfer
 
