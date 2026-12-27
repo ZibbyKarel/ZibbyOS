@@ -229,6 +229,30 @@ describe("the wall around a run: one hostile vault", () => {
     }
   });
 
+  it("gives a run its department's shelf only when the shelf is marked as work", async () => {
+    const shelves = await fs.mkdtemp(path.join(os.tmpdir(), "run-wall-shelf-"));
+    try {
+      const file = path.join(shelves, "wiki/departments/department-dev-moc.md");
+      await fs.mkdir(path.dirname(file), { recursive: true });
+      for (const [fm, seen] of [
+        ["domain: work", true],
+        ["tags: [x]", false],
+        ["domain: Personal", false],
+        ["domain: work\nproject: beta", false],
+      ] as const) {
+        await fs.writeFile(file, `---\ntitle: ORDER-shelf\n${fm}\n---\nSHELF-BODY`);
+        const g = new GroundingService(new VaultService(shelves));
+        for (const projectId of ["acme", undefined]) {
+          const out = await g.compose({ task: "x", projectId, department: "dev" });
+          expect(out.includes("SHELF-BODY"), `${fm} / ${projectId}`).toBe(seen);
+          expect(bare(out)).not.toContain("ORDER-");
+        }
+      }
+    } finally {
+      await fs.rm(shelves, { recursive: true, force: true });
+    }
+  });
+
   it("gives the global rules file to every work run", async () => {
     const clean = await fs.mkdtemp(path.join(os.tmpdir(), "run-wall-rules-"));
     try {

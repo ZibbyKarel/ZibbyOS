@@ -217,7 +217,7 @@ Called at the start of every run (fail-open — a vault outage never blocks a ru
    the run, the at most two `## ` sections that share most words (5+ characters, at least two)
    with the task become one enveloped section titled "Earlier notes on this project"
 
-   Every note above comes from `notesForRun`; `compose` never looks one up in the vault itself.
+   Every note above comes from `notesForRun`; `compose` looks up none of them in the vault itself.
    Only the operator's fixed notes (review rules, project note, North Star, self-knowledge) stand
    bare, each under a fixed heading. Shelves, MOCs and topic pages enter inside a data envelope
    with their title inside ("Department shelf", "Index", "Topic page"; at most `DATA_NOTE_BUDGET`,
@@ -279,8 +279,8 @@ it. The default is no:
   file or owner.
 - A run is personal when its department is the Personal Office (`per`) and it names no project
   (`runDomainOf`). A run with a project is always project work.
-- Outside this rule, because they are not vault notes of a run's choosing: the knowledge base list
-  (filtered by the registry's `domain`), the team knowledge base (the project's own team) and the
+- Outside this rule: the knowledge base list (read from the `knowledge-bases` note by its id,
+  filtered by each row's `domain`, where a missing one means work; names and descriptions stand bare), the team knowledge base (the project's own team) and the
   Git host note.
 
 Known limits: a symlinked `.md` file is read even when it points outside the vault. A

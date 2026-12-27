@@ -36,6 +36,20 @@ describe("VaultSeedService", () => {
     expect(block).not.toBe("");
   });
 
+  it("seeds a shelf and an index that reach a project run, and keeps the personal shelf out", async () => {
+    dir = await fs.mkdtemp(path.join(os.tmpdir(), "vault-seed-"));
+    const vault = new VaultService(dir);
+    await vault.onModuleInit();
+    await new VaultSeedService(vault, departments).onModuleInit();
+    const grounding = new GroundingService(vault);
+    const run = { task: "zibby index", projectId: "acme" };
+    const work = await grounding.compose({ ...run, department: "dev" });
+    expect(work).toContain("### Department shelf");
+    expect(work).toContain("Title: ZIBBY Index");
+    const personal = await grounding.compose({ ...run, department: "per" });
+    expect(personal).not.toContain("### Department shelf");
+  });
+
   it("a non-empty vault is a strict no-op (fresh-install semantics only)", async () => {
     dir = await fs.mkdtemp(path.join(os.tmpdir(), "vault-seed-"));
     const vault = new VaultService(dir);

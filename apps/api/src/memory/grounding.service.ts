@@ -189,7 +189,8 @@ export class GroundingService {
       const terms = input.matchedTerms?.length ? input.matchedTerms : tokenize(input.task);
       const sections: Array<{ title: string; body: string; raw?: boolean }> = [];
       const seen = new Set<string>();
-      // The only way to a note in this method: nothing below looks one up in the vault.
+      // The only way to a note's text in this method. (The knowledge base list below reads its
+      // own registry note.)
       const notes = await notesForRun(this.vault, {
         projectId: input.projectId,
         domain: input.domain,
