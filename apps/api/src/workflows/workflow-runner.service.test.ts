@@ -4618,6 +4618,19 @@ describe("WorkflowRunnerService — active work (#19)", () => {
     expect(warn).toHaveBeenCalledWith("workflow stage overlaps other live work", expect.anything());
   });
 
+  it("a sub-run does not list the task of the run that started it, worktree or not", async () => {
+    const run = h.runs.get(WORKFLOW_RUN_ID)!;
+    run.parentRunId = "release_parent";
+    (h.service as unknown as { tasks: unknown }).tasks = {
+      list: async () => [task("parent", { runRef: "release_parent" })],
+    };
+    await (
+      h.service as unknown as { runStageUnlocked(...a: unknown[]): Promise<unknown> }
+    ).runStageUnlocked(run, phase, stageCwd, 1, project);
+
+    expect(existsSync(path.join(stageCwd, "active-work.md"))).toBe(false);
+  });
+
   it("removes a stale overview when nothing else runs", async () => {
     await fs.writeFile(path.join(stageCwd, "active-work.md"), "old", "utf8");
 

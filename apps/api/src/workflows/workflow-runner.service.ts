@@ -3076,7 +3076,7 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
           run,
           phaseIds,
           brief ? { failureTail: await this.pendingFailureText(brief) } : {},
-        );
+        ).catch(() => undefined);
       }
       const traceId = this.trace.getTraceId() ?? randomUUID();
       void this.trace.run({ traceId, runId: workflowRunId }, () =>
@@ -4492,18 +4492,25 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
       await fs.rm(file, { force: true });
       if (!this.tasks || !project) return [];
       const own = run.workspace?.path;
+      // A sub-run has no task of its own: the task that started it is this run too.
+      const selfRuns = new Set([run.workflowRunId]);
+      for (let id = run.parentRunId; id && !selfRuns.has(id); ) {
+        selfRuns.add(id);
+        id = (this.runs.get(id) ?? (await this.readAggregate(id)))?.parentRunId;
+      }
       const live = (await this.tasks.list()).filter(
         (t) =>
           t.projectId === project.id &&
           t.status === "dispatched" &&
           !t.outcome &&
-          t.id !== run.taskId,
+          t.id !== run.taskId &&
+          !(t.runRef && selfRuns.has(t.runRef)),
       );
       const others: ActiveWork[] = [];
       await Promise.all(
         live.map(async (t) => {
           const worktree = t.runRef ? path.join(resolveWorktreeRoot(), t.runRef) : null;
-          // A sub-run shares its parent's worktree: that task is this run.
+          // Never list whoever works in this very worktree.
           if (worktree && worktree === own) return;
           const changes =
             worktree && existsSync(worktree)
@@ -4665,7 +4672,9 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
       };
       // #19: written by `runStageUnlocked` when other work runs on the project.
       const activeFile = path.join(cwd, ACTIVE_WORK_FILE);
-      const activeText = existsSync(activeFile) ? await fs.readFile(activeFile, "utf8") : null;
+      const activeText = existsSync(activeFile)
+        ? await fs.readFile(activeFile, "utf8").catch(() => null)
+        : null;
       const activeWork =
         activeText === null
           ? null

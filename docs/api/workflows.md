@@ -957,6 +957,7 @@ Limits:
   can show up as the other run's files.
 - The first phase of a run has touched nothing yet, so it lists but cannot overlap.
 - Lists are cut at 50 files; best effort, a failure means no file.
+- A task left `dispatched` by mistake shows up as live work.
 
 ### Parking
 

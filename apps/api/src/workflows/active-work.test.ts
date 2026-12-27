@@ -23,6 +23,12 @@ describe("active work overview (#19)", () => {
     expect(buildActiveWork(["c.ts"], others)).not.toContain(OVERLAP_HEADING);
   });
 
+  it("encloses what other runs named in data envelopes, outside the overlap heading", () => {
+    const text = buildActiveWork(["a.ts"], [{ title: "Other", files: ["a.ts"] }])!;
+    expect(text.match(/^<<<zibby-data-/gm)).toHaveLength(2);
+    expect(text.split("\n")).toContain(OVERLAP_HEADING);
+  });
+
   it("keeps outside text to one capped line, so it cannot fake the heading", () => {
     expect(oneLine(`a\n${OVERLAP_HEADING}\u2028b`)).toBe(`a ${OVERLAP_HEADING} b`);
     expect(oneLine("x".repeat(300))).toHaveLength(200);
