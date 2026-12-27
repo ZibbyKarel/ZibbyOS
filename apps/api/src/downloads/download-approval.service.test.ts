@@ -140,7 +140,7 @@ describe("download-batch approval", () => {
       ]);
       const batch = await runner.add({ urls: [SHA256SUMS_URL] });
       const { detail } = await approvals.get(batch.approvalId ?? "");
-      expect(detail).toContain("SHA256SUMS · 302 B · HTTPS (cdimage.debian.org)");
+      expect(detail).toContain("From cdimage.debian.org:\nSHA256SUMS · 302 B · HTTPS");
     });
 
     it("an operator-added batch survives a restart", async () => {

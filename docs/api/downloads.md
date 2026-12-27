@@ -246,7 +246,9 @@ record with `profile: "interactive"` for the next boot. Not covered: without the
 `ZIBBY_AGENT_SANDBOX=0`) a process of the same OS user can read those files, like the instance token. `propose_downloads` also takes `magnet:` links
 and direct https links. An agent's direct link is proposed **without a lookup**: a request to an address the agent chose
 would be a way to send data out. Its name comes from the link and its size is unknown until the operator approves, so the
-row carries `unverifiedName: true` and the approval `detail` says `HTTPS (<host>) · name unverified`.
+row carries `unverifiedName: true` and the approval `detail` names its host on a line of its own
+(`From <host>:`) above `<name> · unknown size · HTTPS · name unverified`: a file name is remote text and could spell a
+host. After the approval the server's name is used, sanitised and quarantined as usual.
 While a magnet's size is unknown its name is only what the link claims: its row carries `unverifiedName: true` and the
 full `infoHash`, and the approval `detail` adds `name unverified, hash <first 8 characters>` (`unverified-magnet.ts`).
 The interactive add skips links already in the queue by `linkKey` (Webshare and FastShare too: another spelling of the

@@ -773,9 +773,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
       risk: "medium",
       detail: [
         `Download ${items.length} file(s) to ${batch.destination}`,
-        ...items.map(
-          (i) => `${i.name} · ${formatSize(i.size)} · ${this.providerName(i)}${unverifiedNote(i)}`,
-        ),
+        ...items.flatMap((i) => this.approvalLines(i)),
         ...(requestedBy ? [`Requested by run ${requestedBy}`] : []),
       ].join("\n"),
     });
@@ -1902,11 +1900,16 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     return this.providers.find((p) => p.id === id);
   }
 
-  /** For an approval line. The name of a provider that takes any site says nothing: its host is added. */
-  providerName(item: DownloadItem): string {
+  /**
+   * The approval `detail` line(s) of one item. The name of a provider that takes any site says nothing,
+   * so its host goes on a line of its own, above: a file name is remote text and could spell a host.
+   */
+  approvalLines(item: DownloadItem): string[] {
     const provider = this.provider(item.providerId);
-    const name = provider?.name ?? item.providerId;
-    return provider?.anyHost ? `${name} (${hostOf(item.url)})` : name;
+    const line =
+      `${item.name} · ${formatSize(item.size)} · ${provider?.name ?? item.providerId}` +
+      unverifiedNote(item);
+    return provider?.anyHost ? [`From ${hostOf(item.url)}:`, line] : [line];
   }
 
   /** Throws `DownloadConflictError` on a secondary instance: what the link collector checks before it changes. */

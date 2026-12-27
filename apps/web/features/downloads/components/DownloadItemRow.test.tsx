@@ -241,4 +241,29 @@ describe("DownloadItemRow", () => {
     await userEvent.click(screen.getByRole("checkbox", { name: "film.mkv" }));
     expect(onPick).toHaveBeenCalledWith(true);
   });
+
+  it.each(["prehrajto", "hellspy"])("says that %s delivers a re-encoded video", (providerId) => {
+    renderRow({ providerId });
+    expect(screen.getByTestId(Row.Reencoded)).toHaveTextContent("překódované");
+  });
+
+  it("says nothing about re-encoding elsewhere", () => {
+    renderRow({});
+    expect(screen.queryByTestId(Row.Reencoded)).not.toBeInTheDocument();
+  });
+
+  const broken = { reason: "network", message: "reset" } as const;
+
+  it.each([
+    ["failed", null],
+    ["waiting", { reason: "network", until: null }],
+  ] as const)("says that a broken Sdilej.cz download starts over (%s)", (state, wait) => {
+    renderRow({ providerId: "sdilej", state, wait, error: broken });
+    expect(screen.getByTestId(Row.Detail)).toHaveTextContent("neumí navázat");
+  });
+
+  it("does not say it for another provider or another reason", () => {
+    renderRow({ state: "failed", error: broken });
+    expect(screen.getByTestId(Row.Detail)).not.toHaveTextContent("neumí navázat");
+  });
 });

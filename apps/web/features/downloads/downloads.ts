@@ -6,6 +6,9 @@ import type {
 } from "@zibby/contracts";
 import { parseMagnet, shortHash } from "@zibby/contracts";
 
+/** Providers that deliver the site's own transcode of a video, not the uploaded file. */
+export const REENCODED_PROVIDERS: ReadonlySet<string> = new Set(["prehrajto", "hellspy"]);
+
 export interface DownloadEntry {
   batch: DownloadBatch;
   item: DownloadItem;

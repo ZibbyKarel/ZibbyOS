@@ -565,7 +565,7 @@ describe("DownloadsService", () => {
           { state: "proposed", name: "x.iso", size: null, error: null },
         ]);
         const { detail } = requestApproval.mock.calls[0]?.[0] as { detail: string };
-        expect(detail).toContain("x.iso · unknown size · HTTPS (a.example) · name unverified");
+        expect(detail).toContain("From a.example:\nx.iso · unknown size · HTTPS · name unverified");
         await service.start(batch.id, {});
         await untilStates(service, batch.id, ["done"]);
         expect(await first(service, batch.id)).toMatchObject({ name: "real.iso", size: 3_000 });

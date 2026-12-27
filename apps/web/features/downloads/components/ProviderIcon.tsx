@@ -9,7 +9,7 @@ export enum ProviderIconTestId {
  * simply shows the neutral glyph, so a new provider works without an icon. Icons are static assets:
  * nothing is ever fetched from the provider's site at runtime.
  */
-const BUNDLED = new Set(["webshare", "fastshare"]);
+const BUNDLED = new Set(["webshare", "fastshare", "sdilej", "prehrajto", "hellspy"]);
 
 export interface ProviderIconProps {
   providerId: string;
