@@ -234,6 +234,12 @@ export class RoadmapDecompositionService {
         return;
       }
 
+      // Re-read: the epic may have been closed while the run was going.
+      if ((await this.roadmap.get(projectId, epicId)).resolution) {
+        await this.markRunOutcome(projectId, epicId, last, "done");
+        return;
+      }
+
       const now = new Date().toISOString();
       const { items: children, droppedEdges } = ingestDecomposition(artifact, epic, now);
       for (const child of children) {

@@ -116,8 +116,8 @@ and deliberately excludes `todo`/`enqueued`/`archived`, which describe the
 There is no `blocked` field on the schema. `roadmap-readiness.ts` exports:
 
 - `isCleared(id, get)` — is a dependency out of the way: `done` yes;
-  `archived` yes, except a `duplicate`, which is only as cleared as the item its
-  `duplicateOf` points to (a loop is not cleared). A dependency `get()` can't
+  `archived` only with a `resolution`, and a `duplicate` only as cleared as the
+  item its `duplicateOf` points to (a loop is not cleared). A dependency `get()` can't
   resolve (a dangling id) is **not cleared**, so a missing dependency blocks.
 - `isBlocked(item, get)` — `!item.overrideBlocked && item.dependsOn.some(id
 => !isCleared(id, get))`.
@@ -129,10 +129,11 @@ There is no `blocked` field on the schema. `roadmap-readiness.ts` exports:
   never unblocks a dependent).
   `archived` is not a board column at all; the future board filters it out.
 
-**An archived blocker clears.** This includes old synced copies that carry no
-resolution, since nothing else could ever clear them. The cost: an item whose
-source issue merely vanished has not necessarily shipped, so its dependents can
-start too early.
+**Only an explicit close clears an `archived` blocker.** An item archived without
+a `resolution` (old synced copies, records the source stopped returning) keeps
+blocking: its tracker issue may still be open, and with `autoImplement` on the
+dependents would start unwatched. Reopen and close it (or set "pustit i tak")
+to unblock them.
 
 ## Jira/GitHub issues are not in the roadmap store
 
@@ -500,7 +501,11 @@ after the lock is free the project is drained, because dependents may now be
 unblocked. `reopen` works only from `archived` (a closed item, or an old synced
 copy) and returns the item to `todo` without the two fields. A closed item has to
 be reopened before it can be played; a closed childless epic is not decomposed
-either. ZIBBY does not write to the tracker: close the Jira/GitHub/GitLab issue
+either. Closing an epic leaves its children as they are, but nothing starts them
+unattended: `autoImplement` skips them, Play on the closed epic is refused (409),
+and a decomposition still running at the close adds no children. Play, restart
+and resume re-check the lifecycle when they write, so none can overwrite a close.
+ZIBBY does not write to the tracker: close the Jira/GitHub/GitLab issue
 there yourself.
 
 Two limits:

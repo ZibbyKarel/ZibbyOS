@@ -1,10 +1,12 @@
 import type { RoadmapItem } from "./roadmap-item.schema";
 
 /**
- * Is this dependency out of the way? `done` is; so is `archived` (closed, or a
- * copy the source stopped returning). A duplicate is only as cleared as the item
- * it points to, because the work still has to happen there. An id that does not
- * resolve, and a duplicate chain that loops, are not cleared (fail closed).
+ * Is this dependency out of the way? `done` is; so is a closed item (`archived`
+ * with a `resolution`). A plain `archived` one is only a copy the source stopped
+ * returning, not proof that the work is over, so it keeps blocking. A duplicate
+ * is only as cleared as the item it points to, because the work still has to
+ * happen there. An id that does not resolve, and a duplicate chain that loops,
+ * are not cleared (fail closed).
  */
 export function isCleared(id: string, get: (id: string) => RoadmapItem | undefined): boolean {
   const seen = new Set<string>();
@@ -13,8 +15,9 @@ export function isCleared(id: string, get: (id: string) => RoadmapItem | undefin
     seen.add(next);
     const dep = get(next);
     if (dep?.lifecycle === "done") return true;
-    if (dep?.lifecycle !== "archived") return false;
-    if (dep.resolution !== "duplicate" || !dep.duplicateOf) return true;
+    if (dep?.lifecycle !== "archived" || !dep.resolution) return false;
+    if (dep.resolution !== "duplicate") return true;
+    if (!dep.duplicateOf) return false;
     next = dep.duplicateOf;
   }
   return false;

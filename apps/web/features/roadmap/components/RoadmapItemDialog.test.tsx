@@ -1,3 +1,4 @@
+import { DialogTestId } from "@zibby/design-system";
 import type { RoadmapItem } from "@zibby/contracts";
 import { DropdownTestId, MarkdownTestId } from "@zibby/design-system";
 import userEvent from "@testing-library/user-event";
@@ -131,6 +132,21 @@ describe("RoadmapItemDialog", () => {
       params: { projectId: "proj-1", itemId: "t5" },
       body: { assignee: { kind: "workflow", id: "delivery", name: "Delivery" } },
     });
+  });
+
+  it("offers no assignee for an epic, and keeps the actions in the header", () => {
+    render(
+      <RoadmapItemDialog
+        itemId="e"
+        items={[item({ id: "e", level: "epic" })]}
+        onClose={vi.fn()}
+        onSelectItem={vi.fn()}
+      />,
+    );
+    expect(screen.queryByTestId(RoadmapItemDialogTestId.Assignee)).not.toBeInTheDocument();
+    expect(
+      within(screen.getByTestId(DialogTestId.HeaderActions)).getByTestId(TicketActionsTestId.Close),
+    ).toBeInTheDocument();
   });
 
   it("shows the failure reason for a failed item that has one", () => {

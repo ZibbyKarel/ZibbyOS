@@ -196,6 +196,30 @@ describe("RoadmapDecompositionService", () => {
       expect(after.runs[0]!.outcome).toBe("running");
     });
 
+    it("adds no children to an epic closed while the decomposition ran", async () => {
+      await store.put(
+        epic({
+          lifecycle: "archived",
+          resolution: "wont-do",
+          runs: [{ taskId: "task-1", startedAt: NOW, outcome: "running" }],
+        }),
+      );
+      scheduledTasks.get = vi.fn(async () =>
+        task({ runRef: "run-1", outcome: { status: "done", summary: "ok", finishedAt: NOW } }),
+      );
+      agentRunner.readLog = vi.fn(async () => ({
+        content: JSON.stringify([{ name: "Add schema", description: "x", dependsOn: [] }]),
+        nextOffset: 0,
+        done: true,
+      }));
+      const service = makeService();
+
+      await service.reconcile("acme");
+
+      expect(await store.list("acme")).toHaveLength(1);
+      expect((await store.get("acme", "epic-1")).runs[0]!.outcome).toBe("done");
+    });
+
     it("marks the run failed when the task outcome is an error", async () => {
       await store.put(epic({ runs: [{ taskId: "task-1", startedAt: NOW, outcome: "running" }] }));
       scheduledTasks.get = vi.fn(async () =>

@@ -85,8 +85,8 @@ describe("isBlocked — what clears a blocker", () => {
   const duplicate = (id: string, of: string) =>
     withLifecycle(id, "archived", { resolution: "duplicate", duplicateOf: of });
 
-  it("an archived blocker does not block, with or without a resolution", () => {
-    expect(blocked(withLifecycle("b", "archived"))).toBe(false);
+  it("only an archived blocker carrying a resolution stops blocking", () => {
+    expect(blocked(withLifecycle("b", "archived"))).toBe(true);
     expect(blocked(withLifecycle("b", "archived", { resolution: "wont-do" }))).toBe(false);
   });
 
@@ -103,6 +103,11 @@ describe("isBlocked — what clears a blocker", () => {
 
   it("a duplicate cycle blocks and terminates", () => {
     expect(blocked(duplicate("b", "c"), duplicate("c", "b"))).toBe(true);
+  });
+
+  it("a duplicate of a plain archived item, or of nothing named, still blocks", () => {
+    expect(blocked(duplicate("b", "c"), withLifecycle("c", "archived"))).toBe(true);
+    expect(blocked(withLifecycle("b", "archived", { resolution: "duplicate" }))).toBe(true);
   });
 
   it("a duplicate of a missing item blocks", () => {

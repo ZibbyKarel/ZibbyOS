@@ -1,4 +1,4 @@
-import { Injectable, Optional } from "@nestjs/common";
+import { Injectable, type OnModuleInit, Optional } from "@nestjs/common";
 import {
   type InboxEpic,
   type InboxItemsResponse,
@@ -143,7 +143,7 @@ function ownerOf(
  * is ZIBBY's own work record and overlays the remote fields. `fetchImpl` is injectable.
  */
 @Injectable()
-export class InboxIssuesService {
+export class InboxIssuesService implements OnModuleInit {
   private readonly fetchImpl: typeof fetch;
   private readonly gitlab: GitlabClient;
   private cache: { at: number; value: Promise<LiveList> } | null = null;
@@ -160,6 +160,11 @@ export class InboxIssuesService {
   ) {
     this.fetchImpl = fetchImpl ?? fetch;
     this.gitlab = gitlabClient ?? new GitlabClient();
+  }
+
+  /** Not in the constructor: Nest may hand over the gate before its own constructor has run. */
+  onModuleInit(): void {
+    this.gate.onClosedOrReopened(() => this.dropCache());
   }
 
   dropCache(): void {
@@ -205,6 +210,9 @@ export class InboxIssuesService {
     // refresh drops a stale override from an earlier attempt.
     const taskOverride =
       override?.title || override?.text || override?.target ? override : undefined;
+    // `archived` only ever comes from a record closed here. The caller's list may predate a
+    // reopen, so it is never written back.
+    const lifecycle = item.lifecycle === "archived" ? undefined : item.lifecycle;
     const snapshot = {
       name: item.name,
       description: item.description,
@@ -223,7 +231,7 @@ export class InboxIssuesService {
         attachments: [],
         dependsOn: [],
         dependsOnFromSource: [],
-        lifecycle: item.lifecycle,
+        lifecycle: lifecycle ?? "todo",
         runs: [],
         syncNotes: [],
         createdAt: now,
@@ -233,7 +241,9 @@ export class InboxIssuesService {
       if (!(error instanceof RoadmapItemConflictError)) throw error;
       await this.roadmap.update(item.projectId, item.id, (current) => {
         wrote = !isOwnState(current);
-        return wrote ? { ...current, ...snapshot, lifecycle: item.lifecycle } : current;
+        return wrote
+          ? { ...current, ...snapshot, lifecycle: lifecycle ?? current.lifecycle }
+          : current;
       });
     }
     try {

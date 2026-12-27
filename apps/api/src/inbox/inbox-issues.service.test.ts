@@ -146,7 +146,12 @@ function build(opts: Opts = {}) {
       },
     ),
   };
-  const gate = { play: vi.fn(async (projectId: string, id: string) => roadmap.get(projectId, id)) };
+  const listeners: (() => void)[] = [];
+  const gate = {
+    play: vi.fn(async (projectId: string, id: string) => roadmap.get(projectId, id)),
+    onClosedOrReopened: (listener: () => void) => listeners.push(listener),
+  };
+  const closedOrReopened = () => listeners.forEach((listener) => listener());
   const prs: InboxPrsResponse = { prs: opts.prs ?? [], errors: [] };
   const getPrs = vi.fn(async () => prs);
   const service = new InboxIssuesService(
@@ -167,7 +172,8 @@ function build(opts: Opts = {}) {
     fetchImpl,
     gitlab,
   );
-  return { service, calls, roadmap, gate, getPrs, glabPaths };
+  service.onModuleInit();
+  return { service, calls, roadmap, gate, getPrs, glabPaths, closedOrReopened };
 }
 
 describe("InboxIssuesService.list", () => {
@@ -346,6 +352,37 @@ describe("InboxIssuesService.list", () => {
       assignee,
     });
     expect(res.items[1]).toMatchObject({ lifecycle: "todo" });
+  });
+
+  it("close, list, reopen, process leaves the record open", async () => {
+    const { service, roadmap } = build({
+      jiraIssues: [issue("ACME-5")],
+      local: [localItem("j1-acme-5", { lifecycle: "archived", resolution: "wont-do" })],
+    });
+    const noPrs = async () => ({ prs: [], errors: [] });
+    const [closed] = (await service.list(false, noPrs)).items;
+    await roadmap.update("acme", "j1-acme-5", (current) => ({
+      ...current,
+      lifecycle: "todo",
+      resolution: undefined,
+    }));
+
+    // the caller still holds the list it got while the record was closed
+    await service.process(closed!);
+
+    expect((await roadmap.get("acme", "j1-acme-5")).lifecycle).toBe("todo");
+  });
+
+  it("refetches after a close or reopen", async () => {
+    const { service, calls, closedOrReopened } = build({ jiraIssues: [issue("ACME-5")] });
+    const noPrs = async () => ({ prs: [], errors: [] });
+    await service.list(false, noPrs);
+    const before = calls.length;
+
+    closedOrReopened();
+    await service.list(false, noPrs);
+
+    expect(calls.length).toBeGreaterThan(before);
   });
 
   it("flags a hidden item", async () => {

@@ -1109,6 +1109,95 @@ describe("RoadmapGateService", () => {
     });
   });
 
+  describe("close racing Play, and closed epics", () => {
+    const wontDo = { resolution: "wont-do" as const };
+    /** Close the item right after `get` next returns it: the gap between check and write. */
+    const closeAfterRead = (gate: RoadmapGateService, id: string) => {
+      const get = store.get.bind(store);
+      vi.spyOn(store, "get").mockImplementationOnce(async (projectId, itemId) => {
+        const read = await get(projectId, itemId);
+        await gate.close("acme", id, wontDo);
+        return read;
+      });
+    };
+
+    it.each([
+      ["play", "todo"],
+      ["restart", "failed"],
+    ] as const)("%s does not overwrite a close", async (method, lifecycle) => {
+      await store.put(item({ lifecycle }));
+      const gate = makeGate();
+      closeAfterRead(gate, "item-1");
+
+      await expect(gate[method]("acme", "item-1")).rejects.toBeInstanceOf(
+        RoadmapItemLifecycleError,
+      );
+      expect(await store.get("acme", "item-1")).toMatchObject({ lifecycle: "archived" });
+      expect(taskScheduler.createTask).not.toHaveBeenCalled();
+    });
+
+    it("bulk play skips an item closed under its feet", async () => {
+      await store.put(item());
+      const gate = makeGate();
+      closeAfterRead(gate, "item-1");
+
+      await expect(gate.playBulk("acme", ["item-1"])).resolves.toEqual([]);
+      expect((await store.get("acme", "item-1")).lifecycle).toBe("archived");
+    });
+
+    it("a close arriving during a resume waits for it and is refused", async () => {
+      await store.put(
+        item({
+          lifecycle: "failed",
+          runs: [{ taskId: "task-1", runRef: "run-1", startedAt: NOW, outcome: "failed" }],
+        }),
+      );
+      const gate = makeGate();
+      let finish = () => {};
+      taskRuns.resume.mockImplementationOnce(
+        () => new Promise((resolve) => (finish = () => resolve({ runId: "run-2" }))),
+      );
+      const resuming = gate.resume("acme", "item-1");
+      await vi.waitFor(() => expect(taskRuns.resume).toHaveBeenCalled());
+      // From outside the resume's own call stack, as a second request would be.
+      const closing = gate.close("acme", "item-1", wontDo).catch((e: unknown) => e);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      finish();
+      await resuming;
+
+      expect(await closing).toBeInstanceOf(RoadmapItemLifecycleError);
+      const after = await store.get("acme", "item-1");
+      expect(after.lifecycle).toBe("running");
+      expect(after).not.toHaveProperty("resolution");
+    });
+
+    const closedEpic = () => item({ id: "epic", level: "epic", lifecycle: "archived", ...wontDo });
+
+    it("never starts the children of a closed epic, by timer or by Play", async () => {
+      await store.put(closedEpic());
+      await store.put(item({ parentId: "epic" }));
+      const gate = makeGate();
+
+      await gate.autoPickup("acme");
+      await expect(gate.play("acme", "epic")).rejects.toBeInstanceOf(RoadmapItemLifecycleError);
+
+      expect(taskScheduler.createTask).not.toHaveBeenCalled();
+      expect((await store.get("acme", "item-1")).lifecycle).toBe("todo");
+    });
+
+    it("tells listeners after a close and after a reopen", async () => {
+      await store.put(item());
+      const gate = makeGate();
+      const listener = vi.fn();
+      gate.onClosedOrReopened(listener);
+
+      await gate.close("acme", "item-1", wontDo);
+      await gate.reopen("acme", "item-1");
+
+      expect(listener).toHaveBeenCalledTimes(2);
+    });
+  });
+
   describe("assignee", () => {
     const assignee = { kind: "workflow" as const, id: "delivery", name: "Delivery" };
     const other = { kind: "agent" as const, id: "writer", name: "Writer" };

@@ -75,6 +75,11 @@ describe("RoadmapItemFormDialog", () => {
     });
   });
 
+  it("offers no assignee for an epic: decomposition would ignore it", () => {
+    render(<RoadmapItemFormDialog level="epic" onClose={vi.fn()} projectId="proj-1" />);
+    expect(screen.queryByText("Assignee")).not.toBeInTheDocument();
+  });
+
   it("creates an epic — no parentId in the POST body", async () => {
     const onCreated = vi.fn();
     const onClose = vi.fn();

@@ -149,24 +149,25 @@ export function RoadmapItemDialog({
       }
       ariaLabel={item.name}
       closeLabel={tk("common.close")}
+      headerActions={<TicketActions item={item} />}
       onClose={onClose}
       title={item.name}
       width="lg"
     >
       <Stack data-testid={RoadmapItemDialogTestId.Root} gap="250">
-        <TicketActions item={item} />
-
-        <Stack data-testid={RoadmapItemDialogTestId.Assignee}>
-          <AssigneeSelect
-            onChange={(assignee) =>
-              updateMut.mutate({
-                params: { projectId: item.projectId, itemId: item.id },
-                body: { assignee: assignee ?? null },
-              })
-            }
-            value={item.assignee}
-          />
-        </Stack>
+        {item.level !== "epic" && (
+          <Stack data-testid={RoadmapItemDialogTestId.Assignee}>
+            <AssigneeSelect
+              onChange={(assignee) =>
+                updateMut.mutate({
+                  params: { projectId: item.projectId, itemId: item.id },
+                  body: { assignee: assignee ?? null },
+                })
+              }
+              value={item.assignee}
+            />
+          </Stack>
+        )}
 
         <Stack data-testid={RoadmapItemDialogTestId.Description} gap="75">
           <Typography type="label">{t("dialog.description")}</Typography>

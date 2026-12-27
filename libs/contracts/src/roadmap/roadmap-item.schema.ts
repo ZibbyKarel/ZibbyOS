@@ -90,7 +90,7 @@ export type RoadmapOrigin = z.infer<typeof RoadmapOriginSchema>;
  * `done` for a document artifact; `awaiting-merge` → `done` on merge;
  * anything that ends without an artifact → `failed`; an item the source stops
  * returning, or one that is closed (then with a `resolution`) → `archived`
- * (never deleted). An archived item no longer blocks, see `isCleared`.
+ * (never deleted). A closed item no longer blocks, see `isCleared`.
  *
  * `external` — the source says someone is already working on it outside
  * ZIBBY (Jira status category not To Do, or an open PR names its key).

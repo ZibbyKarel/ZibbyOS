@@ -162,7 +162,7 @@ export function RoadmapItemFormDialog({
           value={name}
         />
 
-        <AssigneeSelect onChange={setAssignee} value={assignee} />
+        {level !== "epic" && <AssigneeSelect onChange={setAssignee} value={assignee} />}
 
         <Stack data-testid={RoadmapItemFormDialogTestId.Description} gap="100">
           <MarkdownEditor
