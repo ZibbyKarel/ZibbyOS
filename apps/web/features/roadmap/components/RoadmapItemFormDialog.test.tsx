@@ -1,4 +1,4 @@
-import { DropZoneTestId, MarkdownEditorTestId } from "@zibby/design-system";
+import { DropZoneTestId, DropdownTestId, MarkdownEditorTestId } from "@zibby/design-system";
 import { fireEvent, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -48,12 +48,31 @@ vi.mock("../mutations", () => ({
   }),
 }));
 
+vi.mock("../../workflows/queries", () => ({ useWorkflowsQuery: () => ({ data: [] }) }));
+vi.mock("../../agents/queries", () => ({
+  useAgentsQuery: () => ({ data: [{ id: "writer", name: "Writer" }] }),
+}));
+
 describe("RoadmapItemFormDialog", () => {
   beforeEach(() => {
     createRoadmapItem.mockClear();
     hooks.isPending = false;
     hooks.isError = false;
     hooks.error = null;
+  });
+
+  it("sends the chosen assignee with the body", async () => {
+    render(<RoadmapItemFormDialog level="task" onClose={vi.fn()} projectId="proj-1" />);
+    await userEvent.type(screen.getByTestId(RoadmapItemFormDialogTestId.Name), "Assigned");
+    await userEvent.click(screen.getByTestId(DropdownTestId.Trigger));
+    await userEvent.click(screen.getAllByTestId(DropdownTestId.Option)[1]!);
+    await userEvent.click(screen.getByTestId(RoadmapItemFormDialogTestId.Save));
+
+    expect(createRoadmapItem.mock.calls[0]![0].body.assignee).toEqual({
+      kind: "agent",
+      id: "writer",
+      name: "Writer",
+    });
   });
 
   it("creates an epic — no parentId in the POST body", async () => {

@@ -1,6 +1,7 @@
 "use client";
 
 import type { RoadmapItem } from "@zibby/contracts";
+import { isCleared } from "@zibby/contracts";
 import { Card, Container, Grid, Panel, Pressable, Stack, Typography } from "@zibby/design-system";
 import { useTranslations } from "next-intl";
 import { type CSSProperties, useState } from "react";
@@ -168,7 +169,7 @@ export function RoadmapBoard({ epic, items, onSelectItem, onSelectEpic }: Roadma
                   ) : (
                     columnItems.map((item) => (
                       <RoadmapCard
-                        blockers={blockersOf(item, get)}
+                        blockers={blockersOf(item, get).filter((b) => !isCleared(b.id, get))}
                         column={column}
                         dependents={dependentsOf(item, items)}
                         // Only all-tasks mode needs the attribution line (D2) —

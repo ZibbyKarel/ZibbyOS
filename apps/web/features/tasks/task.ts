@@ -66,7 +66,7 @@ export function basename(path: string): string {
 export type TaskTargetKind = "agent" | "workflow" | "loop" | "department" | "orchestrator";
 
 /** A stable key for a target, used to pre-select and dedupe entries in the picker. */
-export function targetKey(target: TaskTarget): string {
+export function targetKey(target: { kind: TaskTargetKind; id?: string }): string {
   return target.kind === "orchestrator" ? "orchestrator" : `${target.kind}:${target.id}`;
 }
 

@@ -51,7 +51,7 @@ export interface RoadmapCardProps {
    * already belongs to the same epic and the line would be redundant.
    */
   epic?: RoadmapItem;
-  /** Resolved `dependsOn` targets, in order (see `blockersOf`). */
+  /** `dependsOn` targets still in the way, in order (see `blockersOf`, `isCleared`). */
   blockers: RoadmapItem[];
   /** Every project item that depends on this one (see `dependentsOf`). */
   dependents: RoadmapItem[];
@@ -293,10 +293,9 @@ export function RoadmapCard({
             <Stack wrap align="center" direction="row" gap="75">
               {/*
                * One badge, not one chip per blocker (126f) — a task blocked by five
-               * issues used to grow five chips and stop being scannable. Tone `bad`
-               * when ANY blocker is archived (mirrors `edgeToneFor`'s own rule: an
-               * archived blocker can never reach `done`, a dead end needing the
-               * Tier-3 override, not an ordinary wait), else `wait`. The label spends
+               * issues used to grow five chips and stop being scannable. The caller
+               * passes only blockers not yet cleared (`isCleared`), so every one is
+               * an ordinary wait. The label spends
                * the operator's two words on count instead of picking one arbitrarily
                * (D11): singular "čeká", plural "blokován (N)". Titles are data, so the
                * tooltip is composed here from `blockers`, not a translated blob (D12).
@@ -318,9 +317,7 @@ export function RoadmapCard({
                       </Typography>
                       {blockers.map((blocker) => (
                         <Typography as="span" key={blocker.id} size="xs" type="note">
-                          {blocker.lifecycle === "archived"
-                            ? t("card.blockedArchivedMarker", { name: blocker.name })
-                            : blocker.name}
+                          {blocker.name}
                         </Typography>
                       ))}
                     </Stack>
@@ -333,13 +330,7 @@ export function RoadmapCard({
                       onSelect();
                     }}
                   >
-                    <Chip
-                      tone={
-                        blockers.some((blocker) => blocker.lifecycle === "archived")
-                          ? "bad"
-                          : "wait"
-                      }
-                    >
+                    <Chip tone="wait">
                       <Icon aria-hidden name="pause" size="xs" />
                       {blockers.length === 1
                         ? t("card.blockedOne")

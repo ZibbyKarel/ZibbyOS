@@ -3630,7 +3630,6 @@
       "blockedOne": "čeká",
       "blockedMany": "blokován ({count})",
       "blockedTooltipTitle": "Čeká na:",
-      "blockedArchivedMarker": "{name} (archivováno)",
       "blocks": "blokuje {count}",
       "openDetail": "Zobrazit detail: {name}"
     },
@@ -3642,7 +3641,6 @@
       "noBlockers": "Na ničem nečeká",
       "dependents": "Blokuje",
       "noDependents": "Nic neblokuje",
-      "archivedNote": "zdroj ji už nevrací",
       "syncNotes": "Poznámky ze synchronizace",
       "failureReason": "Proč to selhalo",
       "runs": "Historie běhů",
@@ -3674,6 +3672,26 @@
       "dropRejected": "Podporovány jsou jen .md soubory",
       "dropError": "Soubor se nepodařilo načíst",
       "error": "Vytvoření se nepodařilo"
+    },
+    "ticket": {
+      "close": "Uzavřít",
+      "reopen": "Znovu otevřít"
+    },
+    "closeDialog": {
+      "title": "Uzavřít: {name}",
+      "reason": "Důvod",
+      "wontDo": "Nebude se dělat",
+      "duplicate": "Duplicita",
+      "duplicateOf": "Duplikuje ticket",
+      "duplicatePlaceholder": "Vyberte ticket…",
+      "confirm": "Uzavřít ticket",
+      "error": "Ticket se nepodařilo uzavřít"
+    },
+    "assignee": {
+      "label": "Řešitel",
+      "automatic": "Automaticky",
+      "workflow": "Workflow: {name}",
+      "agent": "Agent: {name}"
     }
   },
   "shell": {

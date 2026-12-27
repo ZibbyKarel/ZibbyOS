@@ -628,6 +628,10 @@ report it like the rest.
 
 ### Where the UI lives
 
+The item dialog has Close (reason, and the ticket it duplicates) and Reopen at the
+top and an assignee select (automatic, workflows, agents); the create dialog has
+the same select. Cards count only blockers that are not yet cleared.
+
 The two surfaces are split by what they _are_, not by what they touch:
 
 - **Roadmap tab** — `RoadmapPanel.tsx` renders a small header above the epic

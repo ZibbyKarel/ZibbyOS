@@ -54,6 +54,19 @@ describe("RoadmapBoard", () => {
     expect(screen.queryByText("Archived task")).not.toBeInTheDocument();
   });
 
+  it("does not count cleared blockers on a card", () => {
+    const items = [
+      epic,
+      item({ id: "t-closed", lifecycle: "archived", resolution: "wont-do" }),
+      item({ id: "t-done", lifecycle: "done" }),
+      item({ id: "t-free", name: "Free task", dependsOn: ["t-closed", "t-done"] }),
+    ];
+    render(
+      <RoadmapBoard epic={epic} items={items} onSelectEpic={vi.fn()} onSelectItem={vi.fn()} />,
+    );
+    expect(screen.queryByTestId(RoadmapCardTestId.Blocker)).not.toBeInTheDocument();
+  });
+
   it("renders three columns — BLOKOVANÉ is no longer one of them", () => {
     render(
       <RoadmapBoard epic={epic} items={[epic]} onSelectEpic={vi.fn()} onSelectItem={vi.fn()} />,

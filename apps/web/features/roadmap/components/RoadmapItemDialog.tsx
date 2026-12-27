@@ -21,9 +21,12 @@ import { useLocale, useTranslations } from "next-intl";
 import { useState } from "react";
 import { useUpdateRoadmapItemMutation } from "../mutations";
 import { blockersOf, buildRoadmapLookup, dependentsOf } from "../roadmap-board";
+import { AssigneeSelect } from "./AssigneeSelect";
+import { TicketActions } from "./TicketActions";
 
 export enum RoadmapItemDialogTestId {
   Root = "roadmap-item-dialog",
+  Assignee = "roadmap-item-dialog-assignee",
   Description = "roadmap-item-dialog-description",
   Attachments = "roadmap-item-dialog-attachments",
   Blockers = "roadmap-item-dialog-blockers",
@@ -151,6 +154,20 @@ export function RoadmapItemDialog({
       width="lg"
     >
       <Stack data-testid={RoadmapItemDialogTestId.Root} gap="250">
+        <TicketActions item={item} />
+
+        <Stack data-testid={RoadmapItemDialogTestId.Assignee}>
+          <AssigneeSelect
+            onChange={(assignee) =>
+              updateMut.mutate({
+                params: { projectId: item.projectId, itemId: item.id },
+                body: { assignee: assignee ?? null },
+              })
+            }
+            value={item.assignee}
+          />
+        </Stack>
+
         <Stack data-testid={RoadmapItemDialogTestId.Description} gap="75">
           <Typography type="label">{t("dialog.description")}</Typography>
           <Markdown escapeHtml source={item.description} />
@@ -195,7 +212,6 @@ export function RoadmapItemDialog({
                       <Chip tone="wait">
                         <Icon aria-hidden name="pause" size="xs" />
                         {blocker.name}
-                        {blocker.lifecycle === "archived" && ` — ${t("dialog.archivedNote")}`}
                       </Chip>
                     </Pressable>
                     {sourceOwned ? (

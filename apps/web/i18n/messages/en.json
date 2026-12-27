@@ -3630,7 +3630,6 @@
       "blockedOne": "waiting",
       "blockedMany": "blocked ({count})",
       "blockedTooltipTitle": "Waiting on:",
-      "blockedArchivedMarker": "{name} (archived)",
       "blocks": "blocks {count}",
       "openDetail": "Show detail: {name}"
     },
@@ -3642,7 +3641,6 @@
       "noBlockers": "Not waiting on anything",
       "dependents": "Blocks",
       "noDependents": "Doesn't block anything",
-      "archivedNote": "its source no longer returns it",
       "syncNotes": "Sync notes",
       "failureReason": "Why it failed",
       "runs": "Run history",
@@ -3674,6 +3672,26 @@
       "dropRejected": "Only .md files are supported",
       "dropError": "Couldn't read that file",
       "error": "Couldn't create the item"
+    },
+    "ticket": {
+      "close": "Close",
+      "reopen": "Reopen"
+    },
+    "closeDialog": {
+      "title": "Close: {name}",
+      "reason": "Reason",
+      "wontDo": "Won't do",
+      "duplicate": "Duplicate",
+      "duplicateOf": "Duplicate of",
+      "duplicatePlaceholder": "Pick a ticket…",
+      "confirm": "Close ticket",
+      "error": "Couldn't close the ticket"
+    },
+    "assignee": {
+      "label": "Assignee",
+      "automatic": "Automatic",
+      "workflow": "Workflow: {name}",
+      "agent": "Agent: {name}"
     }
   },
   "shell": {

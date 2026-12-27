@@ -122,28 +122,6 @@ describe("RoadmapCard", () => {
     expect(screen.getByText("čeká")).toBeInTheDocument();
   });
 
-  it("tones the blocked badge bad when any blocker is archived — a dead end, not an ordinary wait", () => {
-    const archived = item({ id: "blocker-arch", name: "PROJ-1", lifecycle: "archived" });
-    const live = item({ id: "blocker-live", name: "PROJ-2" });
-    render(
-      <RoadmapCard
-        blockers={[archived, live]}
-        column="ready"
-        dependents={[]}
-        item={item({
-          id: "t2c",
-          name: "Blocked mixed",
-          dependsOn: ["blocker-arch", "blocker-live"],
-        })}
-        onHoverChange={vi.fn()}
-        onSelect={vi.fn()}
-        onSelectDependency={vi.fn()}
-      />,
-    );
-    const chip = within(screen.getByTestId(RoadmapCardTestId.Blocker)).getByTestId(ChipTestId.Root);
-    expect(chip.className).toContain("text-bad");
-  });
-
   it("tones the blocked badge wait when every blocker is still live", () => {
     const live = item({ id: "blocker-live2", name: "PROJ-3" });
     render(
@@ -161,28 +139,27 @@ describe("RoadmapCard", () => {
     expect(chip.className).toContain("bg-warn/[0.12]");
   });
 
-  it("the tooltip lists every blocker's title, marking the archived one", async () => {
-    const archived = item({ id: "blocker-arch2", name: "Archived issue", lifecycle: "archived" });
+  it("never marks an archived blocker: it lists plain titles and tones the badge wait", async () => {
+    const archived = item({ id: "blocker-arch", name: "Archived issue", lifecycle: "archived" });
     const live = item({ id: "blocker-live3", name: "Live issue" });
     render(
       <RoadmapCard
         blockers={[archived, live]}
         column="ready"
         dependents={[]}
-        item={item({
-          id: "t2e",
-          name: "Blocked",
-          dependsOn: ["blocker-arch2", "blocker-live3"],
-        })}
+        item={item({ id: "t2e", name: "Blocked", dependsOn: [archived.id, live.id] })}
         onHoverChange={vi.fn()}
         onSelect={vi.fn()}
         onSelectDependency={vi.fn()}
       />,
     );
+    const chip = within(screen.getByTestId(RoadmapCardTestId.Blocker)).getByTestId(ChipTestId.Root);
+    expect(chip.className).toContain("bg-warn/[0.12]");
+
     await userEvent.hover(screen.getByTestId(RoadmapCardTestId.Blocker));
     const tooltip = screen.getByTestId(RoadmapCardTestId.BlockerTooltip);
-    expect(tooltip).toHaveTextContent("Archived issue (archivováno)");
-    expect(tooltip).toHaveTextContent("Live issue");
+    expect(tooltip).toHaveTextContent("Archived issue");
+    expect(tooltip).not.toHaveTextContent("archivováno");
   });
 
   it("shows no blocked badge at all when there are no blockers", () => {
