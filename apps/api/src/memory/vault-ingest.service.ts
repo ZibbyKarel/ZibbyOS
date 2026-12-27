@@ -6,21 +6,27 @@ import { z } from "zod";
 import { LoggerService, type ScopedLogger } from "../shared/logging/logger.service";
 import { spawnOneShot } from "../shared/spawn-one-shot";
 import { SystemConfigStore } from "../system/system-config.store";
-import { META_IDS } from "./vault-layout";
+import { META_IDS, placementFor } from "./vault-layout";
 import { appendVaultLogLine } from "./vault-log-line";
-import { VaultService, localDate } from "./vault.service";
+import { VaultService, isMocId, localDate } from "./vault.service";
 
 const TIMEOUT_MS = 10 * 60_000;
 /** Raw notes consumed per run; a backlog drains over the following nights. */
 export const INGEST_MAX_NOTES = 15;
 /** Per raw note body cap fed to the model. */
 const BODY_CAP = 6000;
-const TOPICS_PREFIX = `wiki${path.sep}topics${path.sep}`;
+const TOPICS_DIR = path.join("wiki", "topics");
+const TOPICS_PREFIX = `${TOPICS_DIR}${path.sep}`;
 const REPORTS_PREFIX = `raw${path.sep}reports${path.sep}`;
 const SOURCES_HEADING = /\n?^## Sources[ \t]*$/m;
 
 const PageSchema = z.object({
-  id: z.string().regex(/^[a-z0-9][a-z0-9-]{0,79}$/),
+  // The model picks the id, so it may only name a topic page: not an index, and nothing that
+  // `placementFor` files outside `wiki/topics/` (`self-knowledge`, `distilled-…`).
+  id: z
+    .string()
+    .regex(/^[a-z0-9][a-z0-9-]{0,79}$/)
+    .refine((id) => !isMocId(id) && placementFor("knowledge", id, {}) === TOPICS_DIR),
   title: z.string().min(1).max(200),
   summary: z.string().max(500).catch(""),
   body: z.string().min(1),
@@ -79,7 +85,7 @@ function buildPrompt(topics: Note[], raws: Note[]): string {
     "",
     "Reply with ONLY a JSON array (no prose, no code fence) of:",
     '{"id": "kebab-case-id", "title": "...", "summary": "one line", "body": "markdown body, no Sources section", "sources": [{"note": "<raw note id>", "url": "<optional external link copied verbatim from that note>"}]}',
-    "Every page needs at least one source. Only cite urls that literally appear in the cited note. Return [] if nothing is worth keeping.",
+    "An id must not end in -index or -moc. Every page needs at least one source. Only cite urls that literally appear in the cited note. Return [] if nothing is worth keeping.",
     "",
     "RAW NOTES:",
     rawText,

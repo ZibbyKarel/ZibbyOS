@@ -130,15 +130,18 @@ export function spliceLessons(raw: string, entries: string[]): Splice {
   };
 }
 
-/** The note body without the heading and entries, and the entries, oldest first. */
+/** An entry however it stands now: indented, quoted, a task, another bullet or none. */
+const LIFTED = /^[\s>]*(?:(?:[-*+]|\d+[.)])\s+)?(?:\[.\]\s+)?\d{4}-\d{2}-\d{2} · \S+ · /;
+
+/**
+ * The note body without the heading and entries, and the entries in file order. Entries are
+ * lifted from the whole body: the operator may rename, repeat or split the section, and
+ * model text must not turn bare because of it.
+ */
 export function splitLessons(body: string): { rest: string; entries: string[] } {
   const lines = body.split(/(?<=\n)/);
-  const section = findSection(lines, 0);
-  if (!section) return { rest: body, entries: [] };
-  const lifted = (l: string, i: number): boolean =>
-    i === section.head || (i > section.head && i < section.end && ENTRY.test(l));
   return {
-    rest: lines.filter((l, i) => !lifted(l, i)).join(""),
-    entries: lines.filter((l, i) => i !== section.head && lifted(l, i)).map((l) => l.trimEnd()),
+    rest: lines.filter((l) => !LIFTED.test(l) && l.trimEnd() !== LESSONS_HEADING).join(""),
+    entries: lines.filter((l) => LIFTED.test(l)).map((l) => l.trim()),
   };
 }
