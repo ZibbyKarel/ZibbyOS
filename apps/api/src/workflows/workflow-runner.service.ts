@@ -4306,7 +4306,8 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
    * Write the failed stage's handoff and return its path. An agent `target` (the phase
    * being retried) can follow paths, so it gets a brief (`.failure.txt`) with the log
    * beside it (`.failure.log`); any other target, and a `then: <phase>` jump (no
-   * target), gets the log text itself.
+   * target), gets the log text itself. So does a phase with no `consumes` in a run with
+   * no request: it may not be granted the brief's paths.
    */
   private async writeFailureContext(
     run: WorkflowRun,
@@ -4337,7 +4338,12 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
           err: error instanceof Error ? error.message : String(error),
         });
       });
-    if (target && (!target.type || readsStageContext(target)) && !target.openaiModel) {
+    if (
+      target &&
+      (!target.type || readsStageContext(target)) &&
+      !target.openaiModel &&
+      (target.consumes || this.requestFile(run))
+    ) {
       try {
         const brief = this.retryBrief(run, workflow, phase, stageRun, target, `${base}.log`);
         await write(`${base}.log`, body);
@@ -4362,15 +4368,15 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
     target: WorkflowPhase,
     log: string,
   ): string {
-    const request = path.join(run.cwd, "context", "input.md");
     const usual = this.recomputeHandoff(run, workflow, target.id);
-    const current = run.stageRuns.findIndex((s) => s.runId === stageRun.runId);
+    // The failed stage is the last record. Not looked up by run id: a system stage's repeats
+    // after a parked resume.
     const earlier = run.stageRuns
-      .slice(0, current < 0 ? run.stageRuns.length : current)
+      .slice(0, -1)
       .filter((s) => s.verdict === "gap" || s.verdict === "drift" || s.status === "error")
       .flatMap((s) => {
         const produces = workflow.phases.find((p) => p.id === s.phaseId)?.produces;
-        const output = produces && path.join(run.cwd, s.dir ?? s.phaseId, produces);
+        const output = produces && this.insideRun(run, s.dir ?? s.phaseId, produces);
         return output && existsSync(output) ? [output] : [];
       });
     return buildRetryBrief({
@@ -4379,8 +4385,8 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
       verdict: stageRun.verdict,
       artifact: this.stageArtifact(run, phase, stageRun),
       log,
-      usualInput: usual && existsSync(usual) ? usual : null,
-      originalRequest: existsSync(request) && readFileSync(request, "utf8").trim() ? request : null,
+      usualInput: usual && this.resolveInside(run.cwd, usual) && existsSync(usual) ? usual : null,
+      originalRequest: this.requestFile(run),
       earlier,
     });
   }
@@ -4388,8 +4394,19 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
   /** The stage's own `produces` file, when it wrote one. */
   private stageArtifact(run: WorkflowRun, phase: WorkflowPhase, stageRun: StageRun): string | null {
     if (!phase.produces) return null;
-    const file = path.join(run.cwd, stageRun.dir ?? phase.id, phase.produces);
-    return existsSync(file) ? file : null;
+    const file = this.insideRun(run, stageRun.dir ?? phase.id, phase.produces);
+    return file && existsSync(file) ? file : null;
+  }
+
+  /** A stage's file, or null when its `produces` points outside the run folder. */
+  private insideRun(run: WorkflowRun, stageDir: string, rel: string): string | null {
+    return this.resolveInside(run.cwd, path.join(stageDir, rel));
+  }
+
+  /** The run's `context/input.md`, unless missing or blank. */
+  private requestFile(run: WorkflowRun): string | null {
+    const file = path.join(run.cwd, "context", "input.md");
+    return existsSync(file) && readFileSync(file, "utf8").trim() ? file : null;
   }
 
   /**

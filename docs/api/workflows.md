@@ -284,7 +284,9 @@ also persisted as `runOutcome` on the aggregate. It differs from `status`: a `do
 run with a `pr` output and 0 commits ahead of base is `no-change-needed`. The body
 carries a stage table and the prose the last agent phase wrote to `run-summary.md` in
 its stage folder (capped). That phase is told how to write it by the shared `run-summary` recipe skill
-(`runSummaryInstruction`, the same text top-level agent runs get). Without that file the engine falls back to facts plus the
+(`runSummaryInstruction`, the same text top-level agent runs get, including the required
+Done / Decided / Open / How verified handoff block, see
+[runner.md](./runner.md#run-summary-run-summarymd)). Without that file the engine falls back to facts plus the
 last handoff, so there is never a gap. It is written once per terminal landing; a resume clears
 `runOutcome`, so the next landing rewrites it. `needs-decision` comes from a run that parked after exhausting its retries
 (`parked` + `parkedReason: "retries"`, which also gets a summary), or from a `pr`
@@ -848,7 +850,9 @@ error or when the stage left no output. The retry's resume context carries the b
 text when the stage left an output, otherwise the log tail.
 
 `tool`, `system`, `workflow`, `parallel` and `openaiModel` targets cannot follow paths,
-and a `then: <phase>` jump is not a retry: they get the log text itself.
+and a `then: <phase>` jump is not a retry: they get the log text itself. So does a retried
+phase with no `consumes` in a run with no non-blank `context/input.md`, which may not be
+granted the files a brief would name. A brief never names a file outside the run folder.
 
 A pause (usage limit, operator) or a crash of the retried phase keeps the brief: the
 resume hands it over again. Skipping the rejecting phase drops it.
