@@ -77,9 +77,10 @@ Scope: staged files only (typecheck is the one exception — see below).
   ~7-9s fully cold, low single-digit seconds once `.cache/` is warm — how much a
   given commit benefits depends on how central the changed file is (a shared
   package's public entry point invalidates more of the graph than a leaf component).
-- `pnpm check:self-knowledge` — unrelated to code linting; a drift check against a
-  small committed fixture, already fast and already part of this hook. Unchanged by
-  this policy.
+- `pnpm check:self-knowledge` — unrelated to code linting; a drift check of the
+  shared self-knowledge note in the vault (CI uses a small committed fixture
+  instead). Graph statistics are ignored, so it does not flap between worktrees.
+- `pnpm check:names` — the naming check; it can block a commit too.
 - `pnpm check:docs-sync` (`tools/docs-sync/`) — blocks a commit that touches an
   `apps/api/src/<module>` directory with no entry in `tools/docs-sync/manifest.mjs`,
   or whose mapped `docs/api/*.md` file doesn't exist on disk. Only catches "shipped a
