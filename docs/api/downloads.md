@@ -14,6 +14,7 @@ In the web: the `downloads` chat card, `/work/downloads` and the approval sheet 
 | Agent tools     | `apps/api/src/downloads/download-mcp-tools.ts`, `download-tools.service.ts`                                     |
 | Transfer engine | `apps/api/src/downloads/transfer.ts`                                                                            |
 | Network access  | `apps/api/src/downloads/download-http.ts`, `apps/api/src/shared/net/ssrf-guard.ts`                              |
+| Remote file     | `apps/api/src/downloads/remote-file.ts` (size, name and redirects of a file behind a link)                      |
 | Names, folders  | `apps/api/src/downloads/destination.ts`                                                                         |
 | Providers       | `apps/api/src/downloads/providers/` (`index.ts` lists the hosters; `downloads.module.ts` adds `torrent`)        |
 | Torrent engine  | `apps/api/src/downloads/torrent/torrent-engine.ts` (interface); its files are listed under Engine               |
@@ -381,8 +382,10 @@ partial file). Play (`{ stopped: false }`) lets the held items go on; items paus
 
 Hosters (`transfer.ts`). Torrent traffic is not HTTP and none of the host rules below apply to it (see Torrents).
 
-- HTTPS on the default port only, to hosts matching the provider's `transferHosts`; private and local addresses are
-  refused in the socket's DNS lookup. Redirects are never followed.
+- A hoster's transfer goes only to the hosts its provider lists (`transferHosts`); a direct link may go to any public
+  host. For both: HTTPS on the default port only, no credentials in the address, private and local addresses refused in
+  the socket's DNS lookup. The transfer follows no redirect. Direct links, Přehraj.to and Hellspy.to follow at most 5
+  while looking the link up, each checked the same way.
 - The reply must be a 200 (206 for a resumed part) whose `Content-Length` matches the size the provider announced. The
   size of the written file is checked again.
 - Data goes to `<name>.part`, then the file gets its final name. The folder's real path is checked again after the part
@@ -573,21 +576,55 @@ slot, every attempt starts at byte 0, and a captcha is never solved (`needs-oper
 
 ## Sdilej.cz
 
-`providers/sdilej.provider.ts` (`sdilej`): free downloads without an account, 1 at a time, no resume. The name comes
-from the file page, the size is known only when the transfer starts, the link is two redirects (sdilej.cz, then
-fastshare.cz) to a `dataN.sdilej.cz` host. Search works. A captcha ends as `needs-operator`; it is never solved.
+`providers/sdilej.provider.ts` (`sdilej`), observed live on 2026-12-27. Free downloads without an account, exactly one
+slot, and **no resume: a broken download cannot continue**, every attempt starts at byte 0 (the row says so after a
+network failure, and pause warns first). A captcha is never solved (`needs-operator`).
+
+- `https://sdilej.cz/<id>/<slug>` (also `www.`). The key of a file is the id.
+- A missing file answers **200** with a red `404` heading: `not-found`.
+- The file page gives the name. It shows only a rounded size, so `size` is `null` until the transfer starts.
+- The link is two redirects that are read, not followed blindly: `/free/index.php?id=` to `fastshare.cz/free/`, then to
+  the file on `dataN.sdilej.cz`, the only transfer hosts allowed.
+- A second download at the same time answers with a one-line script that leads to `/free-stahovani`: `slots`. A new
+  `resolve` 5 s after an aborted transfer was ready; the queue waits 5 s (`slotReleaseMs`).
+- A captcha page was **not seen live** (JDownloader's plugin expected one in 2024); a page that mentions one ends as
+  `needs-operator`.
+- Search reads `/<query>/s`. Sizes are rounded (`sizeApproximate`).
+- A 12 MB file downloaded completely (38 s). Two attempts on a 1.5 GB file went silent on a network that was also
+  losing packets, so **a large download is unproven**; with no resume, a stall on the site's side would fail it.
+- Any page that does not look like this fails with `provider-changed`.
 
 ## Přehraj.to
 
-`providers/prehrajto.provider.ts` (`prehrajto`): the highest of the player's MP4 streams, without an account. The name
-is `<title> [1080p].mp4` and the size is that of the stream, not of the uploaded original, so search hits show no size.
-2 at a time, resumable. Search works.
+`providers/prehrajto.provider.ts` (`prehrajto`), observed live on 2026-12-27. Without an account, 2 at a time,
+resumable.
+
+**The file is the site's MP4 transcode, not the uploaded original.** The name is `<title> [1080p].mp4` (the label of the
+chosen stream) and the size is that of the stream. If a better stream appears after the proposal, the size no longer
+matches and the item fails with `file-changed`.
+
+- `https://prehraj.to/<slug>/<id>` (also `www.` and `prehrajto.cz`); `/hledej/` and `/embed/` addresses are not files.
+  The key of a file is the id. A wrong slug is redirected (301) to the right one; a missing file answers 404.
+- The page lists the player's streams in the first `var sources = [...]` block, read as text and never evaluated. The
+  highest label wins.
+- The streams live on `*.premiumcdn.net` (one redirect from a storage host to another, then 206), the only transfer
+  hosts allowed. The size comes from there.
+- Search reads `/hledej/<query>`. Hits have no size, because the listed one is the original's.
+- A 6 MB clip downloaded completely; a 315 MB one stalled at 139 MB while the local network was failing.
 
 ## Hellspy.to
 
-`providers/hellspy.provider.ts` (`hellspy`): the highest MP4 rendition the site's JSON API lists, without an account.
-Name and size are those of the rendition (`<file name> [1080p].mp4`), so search hits show no size. 2 at a time,
-resumable. Search works.
+`providers/hellspy.provider.ts` (`hellspy`), observed live on 2026-12-27. Without an account, 2 at a time, resumable.
+
+**The file is the site's MP4 transcode, not the uploaded original.** Name and size are those of the highest rendition
+(`<file name> [1080p].mp4`). If a better one appears after the proposal the item fails with `file-changed`.
+
+- `https://hellspy.to/video/<hash>/<id>` (also `www.`). The key of a file is the id.
+- The site's JSON API (`api.hellspy.to/gw`) gives the video and its renditions (`conversions`); a missing one answers 404.
+- The renditions live on `*.onecdn*.net`, the only transfer hosts allowed. The size comes from there.
+- A video without renditions (still converting) is retried (`temporarily-unavailable`). **Not seen live.**
+- Search uses the same API. Hits have no size.
+- A 6 MB clip downloaded completely.
 
 ## Direct links
 
@@ -603,7 +640,11 @@ a known site its provider refuses, such as a Webshare folder). 3 parallel, no ac
   extension, of the last address.
 - Fails at once with `bad-response`: a web page (`text/html`, e.g. a login page or a Dropbox `?dl=0` link), no announced
   size, a compressed reply, too many redirects. 404/410 are `not-found`, 401/403 `not-public`; 429 and 5xx are retried.
+- No cookies and no login: what needs a signed-in browser is not reachable. No search.
 - Never collected from the clipboard, and an agent's link is not contacted before the approval (`anyHost`, see above).
+- A server without ranges starts over after a pause, and the web does **not** warn about it: the provider as a whole
+  counts as resumable.
+- A signed link (a token in its query) is stored whole in the batch file, which agents may read.
 
 Not covered:
 
@@ -626,7 +667,14 @@ values: `ready`, `wait`, `needs-operator` or `failed`. For accounts, add `login`
 ## Tests
 
 `apps/api/test/live/downloads-live.test.ts` asks the real sites, one public file per provider; it is skipped unless
-`ZIBBY_LIVE_DOWNLOADS=1` is set. `fake-direct.ts` replays headers captured from real servers.
+`ZIBBY_LIVE_DOWNLOADS=1` is set:
+
+```bash
+ZIBBY_LIVE_DOWNLOADS=1 pnpm exec vitest run apps/api/test/live/downloads-live.test.ts --project api
+```
+
+`fake-direct.ts`, `fake-sdilej.ts`, `fake-prehrajto.ts` and `fake-hellspy.ts` (all in `apps/api/test/`) replay pages and
+headers captured from the real sites.
 
 `apps/api/test/fake-webshare.ts` and `fake-fastshare.ts` are local fakes of the hosters. Tests inject its transport through the
 `DOWNLOAD_TRANSPORT` provider; no environment variable or setting can do that, and the URL checks run before the
