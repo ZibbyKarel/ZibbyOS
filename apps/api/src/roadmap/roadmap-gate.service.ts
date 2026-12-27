@@ -559,9 +559,9 @@ export class RoadmapGateService {
         });
       }
     }
-    // `done` only: `isBlocked` clears a dependency edge exactly when the blocker
-    // reaches `done`, so a move to `awaiting-merge` or `failed` unblocks nobody and
-    // a drain there would have nothing to release.
+    // `done` only: of the moves made here it is the one `isCleared` accepts, so a
+    // move to `awaiting-merge` or `failed` unblocks nobody and a drain there would
+    // have nothing to release. (`close` clears an edge too, and drains itself.)
     if (anyDone) await this.drain(projectId);
   }
 
