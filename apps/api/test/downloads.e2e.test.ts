@@ -144,6 +144,14 @@ describe("Downloads API (e2e)", () => {
         ],
       },
       {
+        id: "sdilej",
+        name: "Sdilej.cz",
+        canSearch: true,
+        maxParallel: 1,
+        resumable: false,
+        linkHosts: ["sdilej.cz", "www.sdilej.cz"],
+      },
+      {
         id: "direct",
         name: "HTTPS",
         canSearch: false,

@@ -21,6 +21,12 @@ const LIVE: LiveFile[] = [
     name: "gh_2.60.0_checksums.txt",
     minSize: 1000,
   },
+  {
+    id: "sdilej",
+    url: "https://sdilej.cz/10471809/ubuntu-18.04.1-desktop-amd64.iso",
+    name: "ubuntu-18.04.1-desktop-amd64.iso",
+    minSize: null,
+  },
 ];
 
 /**

@@ -2,7 +2,7 @@
 
 Downloads files from file hosters, direct https links and BitTorrent magnet links into any folder the API process can write to (home, a mounted volume such as a NAS share, a temp dir). The operator's own add
 (the downloads page, the collector, an interactive chat turn) goes straight to the end of the queue. What ZIBBY adds on
-its own (a run, a remote chat turn) is only **proposed**; nothing of it is transferred until the operator approves it. Providers: Webshare.cz, FastShare, torrents (magnet links, see Torrents) and any other https link to a file (see
+its own (a run, a remote chat turn) is only **proposed**; nothing of it is transferred until the operator approves it. Providers: Webshare.cz, FastShare, Sdilej.cz, torrents (magnet links, see Torrents) and any other https link to a file (see
 Direct links).
 In the web: the `downloads` chat card, `/work/downloads` and the approval sheet (`docs/web/overview.md`).
 
@@ -568,6 +568,12 @@ slot, every attempt starts at byte 0, and a captcha is never solved (`needs-oper
   the dot before the extension. `robots.txt` closes `/free/` and the search results to crawlers; ZIBBY requests them
   only for a download or a search somebody asked for, never in bulk.
 - Any page that does not look like this fails with `provider-changed`, without retries.
+
+## Sdilej.cz
+
+`providers/sdilej.provider.ts` (`sdilej`): free downloads without an account, 1 at a time, no resume. The name comes
+from the file page, the size is known only when the transfer starts, the link is two redirects (sdilej.cz, then
+fastshare.cz) to a `dataN.sdilej.cz` host. Search works. A captcha ends as `needs-operator`; it is never solved.
 
 ## Direct links
 
