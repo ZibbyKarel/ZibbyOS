@@ -4311,6 +4311,19 @@ describe("retry brief (#14)", () => {
     expect((await fs.readdir(run.cwd)).filter((f) => f.endsWith(".failure.log"))).toHaveLength(0);
   });
 
+  it("a target that consumes nothing gets a brief when the run has a request", async () => {
+    const run = runOf();
+    await writeRequest(run);
+    const file = await svc().writeFailureContext(
+      run,
+      workflow,
+      workflow.phases[2],
+      { phaseId: "review", runId: "r", attempt: 1, status: "error", dir: "03_review" },
+      phase("build"),
+    );
+    expect(await fs.readFile(file, "utf8")).toContain("This is a RETRY");
+  });
+
   it("never names a file outside the run folder", async () => {
     const run = runOf();
     await fs.writeFile(path.join(dir, "outside.md"), "x", "utf8");
@@ -4483,6 +4496,17 @@ describe("retry brief (#14)", () => {
 
       expect((await resume()).handoffSource).toBe(brief);
       expect((await resume()).resumeContext).toContain("THE BRIEF");
+    });
+
+    it("a pending log handoff (no brief) enters the resume context as its tail only", async () => {
+      const { brief, run, resume } = await seed(rejected());
+      await fs.writeFile(brief, `LOG-HEAD${"x".repeat(5000)}LOG-TAIL`, "utf8");
+      run.status = "paused-limit";
+
+      await h.service.resumeLimitPaused(WORKFLOW_RUN_ID);
+
+      expect((await resume()).resumeContext).toContain("LOG-TAIL");
+      expect((await resume()).resumeContext).not.toContain("LOG-HEAD");
     });
 
     it("skipParked drops it: a later limit pause does not hand it to the next phase", async () => {

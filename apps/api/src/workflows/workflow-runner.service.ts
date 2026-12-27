@@ -1089,7 +1089,7 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
       const resumeContext = await this.composeResumeContext(
         run,
         workflow.phases.map((p) => p.id),
-        brief ? { failureTail: await fs.readFile(brief, "utf8").catch(() => undefined) } : {},
+        brief ? { failureTail: await this.pendingFailureText(brief) } : {},
       );
       const traceId = this.trace.getTraceId() ?? randomUUID();
       void this.trace.run({ traceId, runId: workflowRunId }, () =>
@@ -4422,6 +4422,12 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
     const artifact = this.stageArtifact(run, phase, stageRun);
     if (!artifact || !existsSync(handoff.replace(/txt$/, "log"))) return null;
     return fs.readFile(handoff, "utf8").catch(() => null);
+  }
+
+  /** A pending handoff for the resume context: a brief whole, a plain log only its tail. */
+  private async pendingFailureText(handoff: string): Promise<string | undefined> {
+    const text = await fs.readFile(handoff, "utf8").catch(() => undefined);
+    return existsSync(handoff.replace(/txt$/, "log")) ? text : text?.slice(-2000);
   }
 
   /** Resolve a relative path strictly inside `base`, rejecting `..` escapes. */
