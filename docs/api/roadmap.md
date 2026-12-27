@@ -132,7 +132,7 @@ There is no `blocked` field on the schema. `roadmap-readiness.ts` exports:
   → `ready` (everything else, including `triage` and `failed` — a failed item is exactly
   what the operator can act on right now via Restart/Resume, and it still
   never unblocks a dependent).
-  `archived` is not a board column at all; the future board filters it out.
+  `archived` is not a board column: the cross-project board hides an old archived copy and shows a closed item under done (see "Cross-project board").
 
 **Only an explicit close clears an `archived` blocker.** An item archived without
 a `resolution` (old synced copies, records the source stopped returning) keeps
