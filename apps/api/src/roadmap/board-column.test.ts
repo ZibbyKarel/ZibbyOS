@@ -14,8 +14,15 @@ interface Row {
 
 const needsRun = { column: "needs-you", needsYou: "run" } as const;
 
-// The spec's table, in its order. Missing: row 4 (a requested won't-do / duplicate)
-// needs a field that does not exist yet.
+const requested = (change: "done" | "wont-do" | "duplicate") => ({
+  change,
+  reason: "r",
+  runId: "run-1",
+  taskId: "task-1",
+  at: "2026-07-28T00:00:00.000Z",
+});
+
+// The spec's table, in its order.
 const ROWS: Row[] = [
   {
     row: 1,
@@ -25,6 +32,21 @@ const ROWS: Row[] = [
   { row: 2, item: { lifecycle: "archived" }, expected: null },
   { row: 3, item: { lifecycle: "done" }, expected: { column: "done" } },
   { row: 3, item: { lifecycle: "archived", resolution: "wont-do" }, expected: { column: "done" } },
+  ...(["wont-do", "duplicate"] as const).map((change) => ({
+    row: 4,
+    item: { lifecycle: "failed" as const, requestedChange: requested(change) },
+    expected: { column: "needs-you", needsYou: "close-request" } as const,
+  })),
+  {
+    row: 5,
+    item: { lifecycle: "failed", requestedChange: requested("done") },
+    expected: { column: "needs-you", needsYou: "failed" },
+  },
+  {
+    row: 11,
+    item: { lifecycle: "running", requestedChange: requested("wont-do") },
+    expected: { column: "in-progress" },
+  },
   {
     row: 5,
     item: { lifecycle: "failed" },

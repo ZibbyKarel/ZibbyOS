@@ -57,7 +57,11 @@ describe("RoadmapGateService", () => {
     setRoadmapRef: ReturnType<typeof vi.fn>;
     setClassification: ReturnType<typeof vi.fn>;
   };
-  let taskRuns: { resume: ReturnType<typeof vi.fn>; getArtifact: ReturnType<typeof vi.fn> };
+  let taskRuns: {
+    resume: ReturnType<typeof vi.fn>;
+    getArtifact: ReturnType<typeof vi.fn>;
+    getTaskRun: ReturnType<typeof vi.fn>;
+  };
   let attachments: {
     list: ReturnType<typeof vi.fn>;
     dir: ReturnType<typeof vi.fn>;
@@ -134,6 +138,7 @@ describe("RoadmapGateService", () => {
     taskRuns = {
       resume: vi.fn(async () => ({ runId: "run-2" })),
       getArtifact: vi.fn(async () => null),
+      getTaskRun: vi.fn(async () => ({ runOutcome: "no-change-needed" })),
     };
     attachments = {
       list: vi.fn(async () => [{ name: "spec.txt", size: 4, mediaType: "text/plain" }]),
@@ -876,6 +881,91 @@ describe("RoadmapGateService", () => {
 
       expect(overridden.lifecycle).toBe("todo");
       expect(taskScheduler.createTask).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("requested changes", () => {
+    const requested = (
+      over: Partial<NonNullable<RoadmapItem["requestedChange"]>> = {},
+    ): NonNullable<RoadmapItem["requestedChange"]> => ({
+      change: "done",
+      reason: "Already fixed",
+      runId: "run-1",
+      taskId: "task-1",
+      phaseId: "review",
+      at: NOW,
+      ...over,
+    });
+    const settle = async (
+      requestedChange: RoadmapItem["requestedChange"],
+      outcome: Partial<NonNullable<ScheduledTask["outcome"]>> = {},
+    ) => {
+      await store.put(
+        item({
+          lifecycle: "running",
+          requestedChange,
+          runs: [{ taskId: "task-1", startedAt: NOW, outcome: "running" }],
+        }),
+      );
+      await store.put(item({ id: "dependent", lifecycle: "enqueued", dependsOn: ["item-1"] }));
+      scheduledTasks.get.mockResolvedValue(
+        task({
+          output: { type: "pr" },
+          outcome: { status: "done", summary: "s", finishedAt: NOW, ...outcome },
+        }),
+      );
+      await makeGate().reconcileRunning("acme");
+      return (await store.get("acme", "item-1")).lifecycle;
+    };
+
+    it("ends done without a PR when a gate confirmed it and the run changed nothing", async () => {
+      expect(await settle(requested())).toBe("done");
+      expect(taskRuns.getTaskRun).toHaveBeenCalledWith("task-1");
+      expect((await store.get("acme", "dependent")).lifecycle).toBe("running");
+    });
+
+    it.each([
+      ["no request", undefined],
+      ["another task's request", requested({ taskId: "task-0" })],
+      ["a won't-do request", requested({ change: "wont-do" })],
+    ])("fails as before with %s", async (_label, request) => {
+      expect(await settle(request)).toBe("failed");
+      expect((await store.get("acme", "dependent")).lifecycle).toBe("enqueued");
+    });
+
+    it.each(["failed", "needs-decision", undefined])(
+      "fails when the run's own outcome is %s",
+      async (runOutcome) => {
+        taskRuns.getTaskRun.mockResolvedValue({ runOutcome });
+        expect(await settle(requested())).toBe("failed");
+      },
+    );
+
+    it("fails when the run cannot be read", async () => {
+      taskRuns.getTaskRun.mockRejectedValue(new Error("gone"));
+      expect(await settle(requested())).toBe("failed");
+    });
+
+    it("an errored run fails whatever was requested", async () => {
+      expect(await settle(requested(), { status: "error" })).toBe("failed");
+    });
+
+    it("a PR still waits for its merge", async () => {
+      const pr = { url: "https://github.com/acme/app/pull/7", additions: 1, deletions: 0 };
+      expect(await settle(requested(), { pr })).toBe("awaiting-merge");
+    });
+
+    it("release, close and reopen clear the request", async () => {
+      const gate = makeGate();
+      await store.put(item({ requestedChange: requested() }));
+      expect(await gate.play("acme", "item-1")).not.toHaveProperty("requestedChange");
+      await store.put(item({ id: "b", lifecycle: "failed", requestedChange: requested() }));
+      expect(await gate.close("acme", "b", { resolution: "wont-do" })).not.toHaveProperty(
+        "requestedChange",
+      );
+      await store.put(item({ id: "c", lifecycle: "archived", requestedChange: requested() }));
+      await gate.reopen("acme", "c");
+      expect(await store.get("acme", "c")).not.toHaveProperty("requestedChange");
     });
   });
 

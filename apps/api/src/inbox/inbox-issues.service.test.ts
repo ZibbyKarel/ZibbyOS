@@ -354,6 +354,22 @@ describe("InboxIssuesService.list", () => {
     expect(res.items[1]).toMatchObject({ lifecycle: "todo" });
   });
 
+  it("shows what a run requested for the ticket", async () => {
+    const requestedChange = {
+      change: "wont-do" as const,
+      reason: "Works as designed",
+      runId: "run-1",
+      taskId: "task-1",
+      at: "2026-07-28T00:00:00.000Z",
+    };
+    const { service } = build({
+      jiraIssues: [issue("ACME-5")],
+      local: [localItem("j1-acme-5", { lifecycle: "failed", requestedChange })],
+    });
+    const { items } = await service.list(false, async () => ({ prs: [], errors: [] }));
+    expect(items[0]).toMatchObject({ requestedChange });
+  });
+
   it("close, list, reopen, process leaves the record open", async () => {
     const { service, roadmap } = build({
       jiraIssues: [issue("ACME-5")],

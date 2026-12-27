@@ -401,6 +401,7 @@ export class RoadmapGateService {
         ...input,
         lifecycle: "archived",
         taskOverride: undefined,
+        requestedChange: undefined,
         updatedAt: new Date().toISOString(),
       }));
     });
@@ -424,6 +425,7 @@ export class RoadmapGateService {
         ...current,
         resolution: undefined,
         duplicateOf: undefined,
+        requestedChange: undefined,
         lifecycle: "todo",
         updatedAt: new Date().toISOString(),
       }));
@@ -636,6 +638,10 @@ export class RoadmapGateService {
       return false;
     }
     if (task.output?.type === "file") {
+      await this.markDone(projectId, item.id, last);
+      return true;
+    }
+    if (await this.confirmedDone(projectId, item.id, last.taskId)) {
       await this.markDone(projectId, item.id, last);
       return true;
     }
@@ -852,6 +858,7 @@ export class RoadmapGateService {
     await this.roadmap.update(item.projectId, item.id, (current) => ({
       ...current,
       taskOverride: undefined,
+      requestedChange: undefined,
       lifecycle: "running",
       runs: [...current.runs, run],
       updatedAt: now,
@@ -1166,6 +1173,19 @@ export class RoadmapGateService {
       summary: "Roadmap item failed to dispatch",
       refs: { projectId, itemId, status: "failed" },
     });
+  }
+
+  /**
+   * A run without an artifact still finishes its ticket when a gate phase of THIS task confirmed
+   * it (`request_ticket_change`) and the run itself verifiably changed nothing. The agent's word
+   * alone is never enough: any other or unknown run outcome fails the item.
+   */
+  private async confirmedDone(projectId: string, itemId: string, taskId: string): Promise<boolean> {
+    // Read again: the request may be newer than the sweep's list.
+    const { requestedChange } = await this.roadmap.get(projectId, itemId);
+    if (requestedChange?.change !== "done" || requestedChange.taskId !== taskId) return false;
+    const run = await this.taskRuns.getTaskRun(taskId).catch(() => null);
+    return run?.runOutcome === "no-change-needed";
   }
 
   private async markFailed(

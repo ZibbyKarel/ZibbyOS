@@ -1,5 +1,10 @@
 import { Injectable } from "@nestjs/common";
-import type { RoadmapItem, ScheduledTask, WorkflowRun } from "@zibby/contracts";
+import {
+  type RoadmapItem,
+  RoadmapItemIdSchema,
+  type ScheduledTask,
+  type WorkflowRun,
+} from "@zibby/contracts";
 import { z } from "zod";
 import { ActivityLogService } from "../activity/activity-log.service";
 import { AgentRunnerService } from "../agents/agent-runner.service";
@@ -8,11 +13,15 @@ import { collisionResistantId, withPathLock } from "../shared/file-storage";
 import { sanitizeInbound } from "../shared/text/untrusted-envelope";
 import { ScheduledTasksStorageService } from "../tasks/scheduled-tasks.storage.service";
 import { WorkflowRunnerService } from "../workflows/workflow-runner.service";
+import { WorkflowsStorageService } from "../workflows/workflows.storage.service";
+import { phaseRole } from "./phase-role";
+import { assertDuplicateTarget } from "./roadmap-gate.service";
 import { RoadmapStore } from "./roadmap.store";
 
 const NAME_MIN = 3;
 const NAME_MAX = 200;
 const DESCRIPTION_MAX = 8000;
+const REASON_MAX = 1000;
 /** Every ticket a task ever filed counts, so a decided one does not free a slot. */
 const MAX_PER_TASK = 5;
 const MAX_IN_TRIAGE = 50;
@@ -23,6 +32,15 @@ export const ProposeTicketSchema = z
   .object({
     name: z.string().trim().min(NAME_MIN).max(NAME_MAX),
     description: z.string().trim().min(1).max(DESCRIPTION_MAX),
+  })
+  .strict();
+
+/** `duplicateOf` belongs to `duplicate` only; the service checks that pair. */
+export const RequestTicketChangeSchema = z
+  .object({
+    change: z.enum(["done", "wont-do", "duplicate"]),
+    duplicateOf: RoadmapItemIdSchema.optional(),
+    reason: z.string().trim().min(1).max(REASON_MAX),
   })
   .strict();
 
@@ -55,9 +73,14 @@ function normalizedName(name: string): string {
 }
 
 /**
- * The ticket tools of the `zibby-run` MCP server. An agent can only file a proposal: it
- * lands in `triage`, where nothing starts it, until someone else accepts it
- * (`RoadmapGateService.accept`). Everything it sends is untrusted text.
+ * The ticket tools of the `zibby-run` MCP server. An agent can only file a proposal (it lands
+ * in `triage`, where nothing starts it, until someone else accepts it) and request a change of
+ * the ticket its own run works on. Neither writes a lifecycle of an existing ticket, and
+ * everything the agent sends is untrusted text.
+ *
+ * Known limit: the MCP token identifies the RUN, not the phase. "Confirmed by a reviewer"
+ * therefore means "a gate phase was current when the call arrived"; a process an earlier phase
+ * left behind could still call then. Closing that needs the phase inside the signed run id.
  */
 @Injectable()
 export class TicketToolsService {
@@ -67,6 +90,7 @@ export class TicketToolsService {
     private readonly agentRuns: AgentRunnerService,
     private readonly tasks: ScheduledTasksStorageService,
     private readonly activity: ActivityLogService,
+    private readonly workflows: WorkflowsStorageService,
   ) {}
 
   async propose(runId: string, input: unknown): Promise<TicketToolResult> {
@@ -134,6 +158,84 @@ export class TicketToolsService {
     });
   }
 
+  /**
+   * Record what the run asks for its own ticket. The lifecycle never changes here: the operator
+   * closes a `wont-do` / `duplicate`, and the gate settles `done` when the run ends.
+   */
+  async requestChange(runId: string, input: unknown): Promise<TicketToolResult> {
+    const parsed = RequestTicketChangeSchema.safeParse(input);
+    if (!parsed.success) return invalid(parsed.error);
+    const { change, duplicateOf } = parsed.data;
+    const reason = sanitizeInbound(parsed.data.reason, REASON_MAX).trim();
+    if (!reason) return fail("Invalid input: the reason needs readable text.");
+    if ((change === "duplicate") !== (duplicateOf !== undefined)) {
+      return fail("Invalid input: duplicateOf is required for duplicate and only for it.");
+    }
+
+    const refuse = (why: string) => fail(`No change was requested: ${why}`);
+    const context = await this.runContext(runId);
+    if (typeof context === "string") return refuse(context);
+    const { projectId, task } = context;
+    const itemId = task.roadmapItemId;
+    if (!itemId) return refuse("the task of this run has no ticket.");
+    if (change === "done") {
+      const why = await this.notAGate(runId);
+      if (why) return refuse(why);
+    }
+
+    const items = await this.roadmap.list(projectId);
+    if (!items.some((i) => i.id === itemId)) return refuse("the ticket was not found.");
+    if (duplicateOf) {
+      try {
+        assertDuplicateTarget(itemId, duplicateOf, items);
+      } catch (error) {
+        return refuse(error instanceof Error ? error.message : "invalid duplicateOf.");
+      }
+    }
+    const phaseId = this.workflowRun(runId)?.currentStage;
+    const now = new Date().toISOString();
+    let stored = false;
+    await this.roadmap.update(projectId, itemId, (current) => {
+      // Checked on the record being written: a restart may have handed the ticket to a new run.
+      stored = current.lifecycle === "running" && current.runs.at(-1)?.taskId === task.id;
+      if (!stored) return current;
+      return {
+        ...current,
+        requestedChange: {
+          change,
+          ...(duplicateOf ? { duplicateOf } : {}),
+          reason,
+          runId: context.runId,
+          taskId: task.id,
+          ...(phaseId ? { phaseId } : {}),
+          at: now,
+        },
+        updatedAt: now,
+      };
+    });
+    if (!stored) return refuse("this run no longer works on the ticket.");
+    return {
+      text:
+        change === "done"
+          ? "Recorded. The ticket ends as done if this run finishes without changes."
+          : "Recorded. The operator decides about it.",
+    };
+  }
+
+  /**
+   * Why the calling run may not confirm `done`, or `null` when a review or testing gate phase is
+   * current. The calling run itself, never its root: a sub-run cannot confirm for its parent.
+   */
+  private async notAGate(runId: string): Promise<string | null> {
+    const only = "only a review or testing gate phase can confirm done.";
+    const run = this.workflowRun(runId);
+    if (!run || run.parentRunId || run.pendingChild || run.pendingBranches) return only;
+    if (run.status !== "running" || !run.currentStage) return only;
+    const workflow = await this.workflows.get(run.workflowId).catch(() => null);
+    const phase = workflow?.phases.find((p) => p.id === run.currentStage);
+    return phaseRole(phase) === "work" ? only : null;
+  }
+
   /** The task and project of a run, or the reason there is none. */
   private async runContext(runId: string): Promise<RunContext | string> {
     const run = this.workflowRun(runId);
@@ -158,7 +260,7 @@ export class TicketToolsService {
     const task = await this.tasks.get(taskId).catch(() => null);
     if (!task) return "the task of this run was not found.";
     // A loop's child carries the loop's task; repeated iterations would file again and again.
-    if (task.target?.kind === "loop") return "a loop's run cannot file tickets.";
+    if (task.target?.kind === "loop") return "a loop's run cannot use the ticket tools.";
     if (!task.projectId) return "the task of this run has no project.";
     return { runId: recordId, task, projectId: task.projectId };
   }

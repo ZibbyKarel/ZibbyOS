@@ -221,6 +221,7 @@ describe("RunMcpController without a phase advisor", () => {
 
 describe("RunMcpController ticket tools", () => {
   const propose = vi.fn<TicketToolsService["propose"]>();
+  const requestChange = vi.fn<TicketToolsService["requestChange"]>();
   let app: INestApplication;
   let url: URL;
   let auth: KbMcpAuthService;
@@ -230,7 +231,7 @@ describe("RunMcpController ticket tools", () => {
       controllers: [RunMcpController],
       providers: [
         { provide: ApprovalsService, useValue: { list } },
-        { provide: TicketToolsService, useValue: { propose } },
+        { provide: TicketToolsService, useValue: { propose, requestChange } },
         KbMcpAuthService,
         KbMcpAuthGuard,
       ],
@@ -245,6 +246,7 @@ describe("RunMcpController ticket tools", () => {
   afterAll(() => app.close());
   beforeEach(() => {
     propose.mockReset().mockResolvedValue({ text: "Filed." });
+    requestChange.mockReset().mockResolvedValue({ text: "Requested." });
   });
 
   async function withClient<T>(headers: Record<string, string>, call: (c: Client) => Promise<T>) {
@@ -266,6 +268,28 @@ describe("RunMcpController ticket tools", () => {
   });
   const names = async (headers: Record<string, string>) =>
     (await withClient(headers, (c) => c.listTools())).tools.map((t) => t.name);
+
+  it("offers no tool that decides about a ticket or starts it", async () => {
+    expect((await names(signed("wf_1"))).sort()).toEqual([
+      "ask_advisor",
+      "ask_operator",
+      "propose_ticket",
+      "request_ticket_change",
+    ]);
+    expect(await names({})).toEqual(["ask_operator", "ask_advisor"]);
+  });
+
+  it("requests a change for the verified run; an unknown argument is an error", async () => {
+    const input = { change: "wont-do", reason: "Works as designed" };
+    const call = (args: Record<string, unknown>) =>
+      withClient(signed("wf_1"), (c) =>
+        c.callTool({ name: "request_ticket_change", arguments: args }),
+      );
+    expect((await call({ ...input, itemId: "other" })).isError).toBe(true);
+    expect(requestChange).not.toHaveBeenCalled();
+    await call(input);
+    expect(requestChange).toHaveBeenCalledWith("wf_1", input);
+  });
 
   it("lists the tool for a verified run only", async () => {
     expect(await names(signed("wf_1"))).toContain("propose_ticket");

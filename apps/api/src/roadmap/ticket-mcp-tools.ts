@@ -1,6 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import {
   ProposeTicketSchema,
+  RequestTicketChangeSchema,
   type TicketToolResult,
   type TicketToolsService,
 } from "./ticket-tools.service";
@@ -30,5 +31,18 @@ export function registerTicketTools(
       inputSchema: ProposeTicketSchema,
     },
     async (input) => reply(await tools.propose(runId, input)),
+  );
+  server.registerTool(
+    "request_ticket_change",
+    {
+      description:
+        "Request a change of the ticket THIS run works on. It changes nothing by itself. " +
+        "wont-do and duplicate (with duplicateOf, a ticket id of this project) wait for the " +
+        "operator. done means the work already exists and no change is needed: only a review or " +
+        "testing gate phase may confirm it, never the phase that wrote the work, and it counts " +
+        "only if the run ends without changes. Say why, with evidence.",
+      inputSchema: RequestTicketChangeSchema,
+    },
+    async (input) => reply(await tools.requestChange(runId, input)),
   );
 }

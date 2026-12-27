@@ -28,13 +28,17 @@ export function boardColumn({
   role,
   routingPending,
 }: BoardColumnInput): { column: BoardColumn; needsYou?: NeedsYou } | null {
-  const { lifecycle, resolution } = item;
+  const { lifecycle, resolution, requestedChange } = item;
   // Row 1: an agent filed it and nobody has decided yet.
   if (lifecycle === "triage") return { column: "needs-you", needsYou: "triage" };
   // Row 2: an old synced copy.
   if (lifecycle === "archived" && !resolution) return null;
   // Row 3
   if (lifecycle === "done" || lifecycle === "archived") return { column: "done" };
+  // Row 4: the run asked to close it; only the operator can.
+  if (lifecycle === "failed" && requestedChange && requestedChange.change !== "done") {
+    return { column: "needs-you", needsYou: "close-request" };
+  }
   // Row 5
   if (lifecycle === "failed") return { column: "needs-you", needsYou: "failed" };
   // Row 6

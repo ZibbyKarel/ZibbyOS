@@ -816,6 +816,11 @@ outside the task as a `triage` ticket in the run's own project and starts nothin
 (`docs/api/roadmap.md`, Tickets filed by agents). The operating contract tells every run to use it
 instead of doing or only mentioning such work.
 
+`request_ticket_change` records what the run asks for the ticket it works on (`wont-do`,
+`duplicate`, or `done` from a review or testing gate phase only). It never changes the ticket's
+lifecycle (`docs/api/roadmap.md`, Requested changes). The verified run id names the run, not the
+phase, so the gate check reads the run's current phase when the call arrives.
+
 `zibby-run` also hosts the goal director's tools (`goal_get` … `finish_turn`, see
 `docs/api/goals.md` — Director tools). They appear only for a run whose `X-Zibby-Run-Id` the
 goal engine's `GoalDirectorRunRegistry` knows. `AgentRunnerService.startDirector(prompt, project,

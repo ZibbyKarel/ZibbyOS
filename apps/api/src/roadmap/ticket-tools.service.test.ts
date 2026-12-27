@@ -15,6 +15,7 @@ describe("TicketToolsService", () => {
   let workflowRuns: Record<string, Partial<WorkflowRun>>;
   let agentRuns: Partial<AgentRun>[];
   let tasks: Record<string, Partial<ScheduledTask>>;
+  let phases: { id: string; qualify?: boolean; skills?: string[] }[];
   let activity: { record: ReturnType<typeof vi.fn> };
   let tools: TicketToolsService;
 
@@ -45,6 +46,12 @@ describe("TicketToolsService", () => {
     store = new RoadmapStore(dir);
     await store.onModuleInit();
     workflowRuns = { delivery_1: { workflowRunId: "delivery_1", taskId: "task-1" } };
+    phases = [
+      { id: "koder", skills: ["builder"] },
+      { id: "review", qualify: true, skills: ["code-reviewer"] },
+      { id: "tester", qualify: true, skills: ["test-automator"] },
+      { id: "advice", skills: ["code-reviewer"] },
+    ];
     agentRuns = [];
     tasks = {
       "task-1": {
@@ -73,6 +80,12 @@ describe("TicketToolsService", () => {
         },
       } as never,
       activity as never,
+      {
+        get: async (id: string) => {
+          if (id !== "delivery") throw new Error("unknown workflow");
+          return { id, phases };
+        },
+      } as never,
     );
   });
 
@@ -234,6 +247,132 @@ describe("TicketToolsService", () => {
       agentRuns.push({ runId: "writer_1700_42", taskId: "task-1" });
       expect((await propose("Broken link", "writer_1700")).isError).toBeFalsy();
       expect((await store.list("acme"))[0]!.discoveredFrom?.runId).toBe("writer_1700_42");
+    });
+  });
+
+  describe("requestChange", () => {
+    const request = (input: Record<string, unknown>, runId = "delivery_1") =>
+      tools.requestChange(runId, { reason: "Already fixed on main.", ...input });
+    const at = (currentStage: string | null, over: Partial<WorkflowRun> = {}) => {
+      workflowRuns.delivery_1 = {
+        workflowRunId: "delivery_1",
+        workflowId: "delivery",
+        status: "running",
+        taskId: "task-1",
+        currentStage,
+        ...over,
+      };
+    };
+    const ticket = () => store.get("acme", "item-1");
+    /** The refusal must leave the ticket exactly as it was. */
+    const refused = async (input: Record<string, unknown>, runId?: string) => {
+      const before = await ticket();
+      expect((await request(input, runId)).isError).toBe(true);
+      expect(await ticket()).toEqual(before);
+    };
+
+    beforeEach(async () => {
+      at("review");
+      await seed("item-1", {
+        lifecycle: "running",
+        runs: [{ taskId: "task-1", startedAt: NOW, outcome: "running" }],
+      });
+    });
+
+    it.each(["review", "tester"])("a %s gate phase confirms done", async (phaseId) => {
+      at(phaseId);
+      const result = await request({ change: "done", reason: "Already\u0007 fixed." });
+      expect(result.isError).toBeFalsy();
+      expect(await ticket()).toMatchObject({
+        lifecycle: "running",
+        requestedChange: {
+          change: "done",
+          reason: "Already  fixed.",
+          runId: "delivery_1",
+          taskId: "task-1",
+          phaseId,
+        },
+      });
+    });
+
+    it.each([
+      ["the author's phase", "koder", {}],
+      ["a review phase that cannot reject", "advice", {}],
+      ["an unknown phase", "ghost", {}],
+      ["no current phase", null, {}],
+      ["an unknown workflow", "review", { workflowId: "ghost" }],
+      ["a run that is not running", "review", { status: "parked" as const }],
+      ["a run waiting for a sub-run", "review", { pendingChild: {} as never }],
+      ["a run waiting for branches", "review", { pendingBranches: {} as never }],
+    ])("refuses done from %s", async (_label, phaseId, over) => {
+      at(phaseId, over);
+      await refused({ change: "done" });
+    });
+
+    it("refuses done from a sub-run and from a plain agent run", async () => {
+      workflowRuns.child_2 = {
+        ...workflowRuns.delivery_1,
+        workflowRunId: "child_2",
+        parentRunId: "delivery_1",
+      };
+      await refused({ change: "done" }, "child_2");
+      agentRuns = [{ runId: "writer_1700_42", taskId: "task-1" }];
+      await refused({ change: "done" }, "writer_1700");
+    });
+
+    it("stores wont-do from any phase and from an agent run, without moving the ticket", async () => {
+      at("koder");
+      expect((await request({ change: "wont-do" })).isError).toBeFalsy();
+      expect(await ticket()).toMatchObject({
+        lifecycle: "running",
+        requestedChange: { change: "wont-do", phaseId: "koder" },
+      });
+      agentRuns = [{ runId: "writer_1700_42", taskId: "task-1" }];
+      expect((await request({ change: "wont-do" }, "writer_1700")).isError).toBeFalsy();
+      const after = await ticket();
+      expect(after.lifecycle).toBe("running");
+      expect(after).not.toHaveProperty("resolution");
+      expect(after.requestedChange).toMatchObject({ runId: "writer_1700_42" });
+      expect(after.requestedChange).not.toHaveProperty("phaseId");
+    });
+
+    it("checks duplicateOf against the change and the project", async () => {
+      await seed("other", {});
+      await refused({ change: "duplicate" });
+      await refused({ change: "wont-do", duplicateOf: "other" });
+      await refused({ change: "duplicate", duplicateOf: "nope" });
+      await refused({ change: "duplicate", duplicateOf: "item-1" });
+      expect((await request({ change: "duplicate", duplicateOf: "other" })).isError).toBeFalsy();
+      expect((await ticket()).requestedChange).toMatchObject({
+        change: "duplicate",
+        duplicateOf: "other",
+      });
+    });
+
+    it.each([
+      ["an extra key", { change: "wont-do", itemId: "other" }],
+      ["a lifecycle as the change", { change: "todo" }],
+      ["an empty reason", { change: "wont-do", reason: " " }],
+      ["a long reason", { change: "wont-do", reason: "r".repeat(1001) }],
+      ["a reason of control characters", { change: "wont-do", reason: "\u0001\u0002" }],
+    ])("refuses %s", async (_label, input) => {
+      await refused(input);
+    });
+
+    it("refuses a run without a ticket, one that is no longer the last, and a settled ticket", async () => {
+      delete tasks["task-1"]!.roadmapItemId;
+      await refused({ change: "wont-do" });
+      tasks["task-1"]!.roadmapItemId = "gone";
+      await refused({ change: "wont-do" });
+      tasks["task-1"]!.roadmapItemId = "item-1";
+      await store.update("acme", "item-1", (c) => ({ ...c, lifecycle: "failed" }));
+      await refused({ change: "wont-do" });
+      await store.update("acme", "item-1", (c) => ({
+        ...c,
+        lifecycle: "running",
+        runs: [...c.runs, { taskId: "task-2", startedAt: NOW, outcome: "running" }],
+      }));
+      await refused({ change: "done" });
     });
   });
 });

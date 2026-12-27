@@ -85,6 +85,8 @@ lifecycle           // "triage" | "todo" | "external" | "enqueued" | "running" |
 resolution?         // "wont-do" | "duplicate": why an `archived` item was closed; absent on an old synced copy
 duplicateOf?        // the item (same project) a "duplicate" points to
 discoveredFrom?     // { runId, taskId, itemId? }: the run that filed this ticket; server-set, no API body accepts it
+requestedChange?    // { change, duplicateOf?, reason, runId, taskId, phaseId?, at }: what the run asked for its own
+                    // ticket; server-set, cleared by the next release, close and reopen
 assignee?           // TaskTarget: who should do it; operator-owned, `null` in a PATCH clears it
 linkedPr?           // sync-owned: an open PR naming this item's key ({ number, url, title }); set/cleared by the sync while the item is sync-owned; gate-owned lifecycles keep it untouched
 sourceStatus?       // sync-owned: { name, done } — the source's own status ("In Progress", "open"); done = Jira status category
@@ -520,7 +522,8 @@ leave it alone, and it blocks its dependents. The operator decides:
   so with `autoImplement` on the next tick picks it up.
 - **close** (won't do / duplicate): rejects it.
 
-There is no tool to accept, play, move or edit a ticket.
+There is no tool to accept, play, move or edit a ticket. For its own ticket a run can only
+[request a change](#requested-changes).
 
 **Input.** `name` 3 to 200 characters, stored as one line; `description` 1 to 8000. Any other
 key is an error, so an agent cannot name a project, assignee, lifecycle or dependency. Both
@@ -539,6 +542,33 @@ count, `done` ones do not: a bug can come back. Names are compared, not meaning.
 50 in `triage` per project.
 
 Each new ticket adds an activity entry `roadmap-item-outcome` with `status: "triage"`.
+
+### Requested changes
+
+`mcp__zibby-run__request_ticket_change({ change, duplicateOf?, reason })` records on the ticket
+the calling run works on what that run thinks should happen to it (`requestedChange`). **A
+request is never an approval:** the lifecycle does not change, nothing is closed, and no
+approval or autonomy rule is read or written.
+
+| `change`              | Who may request it                                             | What then happens                                                                                                                                        |
+| --------------------- | -------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `wont-do`,`duplicate` | any run of the ticket's current task                           | when the run ends without an artifact, the board asks the operator to close it (row 4)                                                                   |
+| `done`                | only a run whose current phase is a review or testing **gate** | the ticket ends `done` without a PR if the run changed nothing (see [Lifecycle completion](#lifecycle-completion-running--awaiting-merge--done--failed)) |
+
+- **The ticket** is the one of the run's task (`roadmapItemId`), never an input. The ticket must
+  be `running` and the task must be its latest one, so a superseded run cannot write to it.
+- **`done`** looks at the calling workflow run itself: it must be `running`, have no parent run
+  and not wait for a sub-run or branches, and its current phase must have the role `review` or
+  `testing` (see [Phase role](#cross-project-board)). A plain agent run and the phase that wrote
+  the work are refused.
+- **Input:** `reason` 1 to 1000 characters through `sanitizeInbound`, untrusted wherever it is
+  shown. `duplicateOf` is required for `duplicate`, refused otherwise, and follows the same rules
+  as a close. Any other key is an error.
+
+**Known limit:** the MCP token identifies the run, not the phase. "Confirmed by a reviewer"
+means a gate phase was current when the call arrived. A process that an earlier phase left
+running could still call at that moment. The second condition (the run changed nothing) limits the
+damage; closing the gap needs the phase inside the signed run id.
 
 ### Closing a ticket
 
@@ -612,7 +642,10 @@ item whose task now carries an `outcome`:
   **document artifact** reaches `done` DIRECTLY, without ever passing through
   `awaiting-merge` — a document can never be merged and must not wait for a
   merge that will never come.
-- `outcome.status === "done"` with neither of the above (a `pr` output that
+- `outcome.status === "done"` with neither, but a `done` [request](#requested-changes) of this
+  same task, and the run's own `runOutcome` is `no-change-needed` → `done`. When the run cannot
+  be read, or has any other outcome, the next rule applies.
+- `outcome.status === "done"` with none of the above (a `pr` output that
   never produced one) → **no artifact**, `failed` — never silently `done`.
 
 A periodic call to `reconcileRunning` is **125h's job** (the roadmap tick);
@@ -910,21 +943,20 @@ last `runs[].taskId`.
 
 **Column** (`board-column.ts`, first match wins):
 
-| #   | Condition                                                                                       | Column         | `needsYou` |
-| --- | ----------------------------------------------------------------------------------------------- | -------------- | ---------- |
-| 1   | `triage`                                                                                        | needs-you      | triage     |
-| 2   | `archived` without `resolution`                                                                 | not shown      |            |
-| 3   | `done`, or `archived` with `resolution`                                                         | done           |            |
-| 5   | `failed`                                                                                        | needs-you      | failed     |
-| 6   | `awaiting-merge`                                                                                | awaiting-merge |            |
-| 7   | `enqueued` with an open routing question                                                        | needs-you      | routing    |
-| 8   | `running`, run status `awaiting-approval`, `parked`, `paused`, `held`, `error` or `interrupted` | needs-you      | run        |
-| 9   | `running`, current phase role `testing`                                                         | testing        |            |
-| 10  | `running`, current phase role `review`                                                          | review         |            |
-| 11  | `running`, `external`                                                                           | in-progress    |            |
-| 12  | `todo`, `enqueued`                                                                              | todo           |            |
-
-Row 4 (a requested won't-do / duplicate) is not implemented yet.
+| #   | Condition                                                                                       | Column         | `needsYou`    |
+| --- | ----------------------------------------------------------------------------------------------- | -------------- | ------------- |
+| 1   | `triage`                                                                                        | needs-you      | triage        |
+| 2   | `archived` without `resolution`                                                                 | not shown      |               |
+| 3   | `done`, or `archived` with `resolution`                                                         | done           |               |
+| 4   | `failed` with a requested `wont-do` or `duplicate`                                              | needs-you      | close-request |
+| 5   | `failed`                                                                                        | needs-you      | failed        |
+| 6   | `awaiting-merge`                                                                                | awaiting-merge |               |
+| 7   | `enqueued` with an open routing question                                                        | needs-you      | routing       |
+| 8   | `running`, run status `awaiting-approval`, `parked`, `paused`, `held`, `error` or `interrupted` | needs-you      | run           |
+| 9   | `running`, current phase role `testing`                                                         | testing        |               |
+| 10  | `running`, current phase role `review`                                                          | review         |               |
+| 11  | `running`, `external`                                                                           | in-progress    |               |
+| 12  | `todo`, `enqueued`                                                                              | todo           |               |
 
 **Phase role** (`phase-role.ts`): a phase counts only with `qualify: true` (a gate that can
 reject work). It is `testing` when one of its skills is `test-automator`, `qa-expert`,

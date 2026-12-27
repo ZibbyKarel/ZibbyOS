@@ -125,6 +125,23 @@ export const RoadmapResolutionSchema = z.enum(["wont-do", "duplicate"]);
 export type RoadmapResolution = z.infer<typeof RoadmapResolutionSchema>;
 
 /**
+ * What a run asked for its own ticket. A request, never a decision: `wont-do` and `duplicate`
+ * wait for the operator's close. `done` is accepted only from a review or testing gate phase,
+ * and counts only when the run then ends without a change (`RoadmapGateService`).
+ */
+export const RoadmapRequestedChangeSchema = z.object({
+  change: z.enum(["done", "wont-do", "duplicate"]),
+  duplicateOf: RoadmapItemIdSchema.optional(),
+  /** An agent's text: untrusted wherever it is shown or fed on. */
+  reason: z.string().min(1).max(1000),
+  runId: z.string().min(1),
+  taskId: z.string().min(1),
+  phaseId: z.string().optional(),
+  at: IsoDateTimeSchema,
+});
+export type RoadmapRequestedChange = z.infer<typeof RoadmapRequestedChangeSchema>;
+
+/**
  * One run's outcome as recorded on the item, distinct from `RunStatusSchema`
  * (which describes an agent/skill/workflow run in general). Kept intentionally
  * tight — only the four states a roadmap run can actually be in from the
@@ -256,6 +273,8 @@ export const RoadmapItemSchema = z.object({
       itemId: RoadmapItemIdSchema.optional(),
     })
     .optional(),
+  /** Server-set by `request_ticket_change`; cleared by the next release, close and reopen. */
+  requestedChange: RoadmapRequestedChangeSchema.optional(),
   /** Who should do it. Operator-owned; stays on the item, so a restart goes to the same target. */
   assignee: TaskTargetSchema.optional(),
   /**
