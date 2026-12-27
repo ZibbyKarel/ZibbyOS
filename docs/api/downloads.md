@@ -707,11 +707,11 @@ is a transfer link (`ready`) or a torrent (`torrent`). Report expected outcomes 
 values: `ready`, `wait`, `needs-operator` or `failed`. For accounts, add `login`
 (`ProviderLogin`) and an `account` mode to the capabilities.
 
-## Providers that are not enabled
+## Providers that are not available
 
-| Provider                                   | State                                                                              | Why                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| ------------------------------------------ | ---------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Datoid.cz (`providers/datoid.provider.ts`) | Not registered in `providers/index.ts`, so no link, search or clipboard reaches it | Never run against the site. Its download host `s01.dynet.cz` resolved to an ISP block page (160.218.169.101) on 2026-12-27, and no small legal test file is known. Its fixtures (`apps/api/test/fake-datoid.ts`) are built from JDownloader's plugin and the hosters research, not recorded. To enable it: an unblocked download host, one full live download of a small legal file, then the steps of "Adding a provider". |
+| Provider  | Why                                                                                                                                                                                                                                                                             |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Datoid.cz | Its download host `s01.dynet.cz` resolved to the ISP's DNS block page (160.218.169.101) on 2026-12-27, so no download could be checked live, and big files need an account. Research: `docs/superpowers/research/2026-12-26-hosters-research.md` (a local note, not committed). |
 
 ## Tests
 
