@@ -17,6 +17,7 @@ const GOAL: Goal = {
   outcome: "Done",
   scope: { kind: "projects", projectIds: ["web"] },
   ceiling: "tier2",
+  verbs: ["triage-ticket"],
   enabled: true,
   createdAt: NOW,
   updatedAt: NOW,
@@ -44,11 +45,13 @@ const ticket = (id: string, over: Partial<RoadmapItem> = {}): RoadmapItem => ({
 describe("GoalTicketTriage", () => {
   const accept = vi.fn();
   const close = vi.fn();
+  const recommend = vi.fn();
   let paused = false;
 
   beforeEach(() => {
     accept.mockReset().mockResolvedValue({});
     close.mockReset().mockResolvedValue({});
+    recommend.mockReset().mockResolvedValue({});
     paused = false;
   });
 
@@ -64,7 +67,7 @@ describe("GoalTicketTriage", () => {
     const executor = new GoalActionExecutor();
     new GoalTicketTriage(
       executor,
-      { accept, close } as never,
+      { accept, close, recommend } as never,
       { isPaused: () => paused } as never,
     ).onModuleInit();
     const instance: GoalInstance = { status: "planning", taskIds: [] };
@@ -87,7 +90,22 @@ describe("GoalTicketTriage", () => {
     return ctx.effects.flatMap((e) => (e.type === "timeline" ? [`${e.kind}: ${e.text}`] : []));
   };
 
-  it.each(["semi", "auto"] as const)("accepts and rejects at %s", async (autonomy) => {
+  it("only records a recommendation at semi: the ticket stays for the operator", async () => {
+    for (const decision of ["accept", "reject"] as const) {
+      const [line] = await run(decision, { autonomy: "semi" });
+      expect(line).toMatch(new RegExp(`^note: Ticket roadmap_1: recommended ${decision} `));
+      expect(recommend).toHaveBeenLastCalledWith("web", "roadmap_1", {
+        decision,
+        reason: "Serves the goal",
+        goalId: "g",
+        at: NOW,
+      });
+    }
+    expect(accept).not.toHaveBeenCalled();
+    expect(close).not.toHaveBeenCalled();
+  });
+
+  it.each(["auto"] as const)("accepts and rejects at %s", async (autonomy) => {
     expect(await run("accept", { autonomy })).toEqual([
       "note: Ticket roadmap_1 accepted: Serves the goal",
     ]);
@@ -106,6 +124,7 @@ describe("GoalTicketTriage", () => {
     ["a report-only pass", { reportOnly: true }],
     ["ceiling tier1", { goal: { ceiling: "tier1" } }],
     ["verbs without the action", { goal: { verbs: ["start-task"] } }],
+    ["no verbs list", { goal: { verbs: undefined } }],
     ["an expired mandate", { goal: { expiresAt: "2026-12-01T00:00:00.000Z" } }],
     ["an instance without a project", { key: "_" }],
   ] as const)("only reports with %s", async (_label, over) => {
@@ -116,19 +135,24 @@ describe("GoalTicketTriage", () => {
     }
     expect(accept).not.toHaveBeenCalled();
     expect(close).not.toHaveBeenCalled();
+    expect(recommend).not.toHaveBeenCalled();
   });
 
   it("only reports while Autonomy is paused", async () => {
     paused = true;
-    expect((await run("accept"))[0]).toMatch(/^report: Not done.*paused/);
+    expect((await run("accept", { autonomy: "auto" }))[0]).toMatch(/^report: Not done.*paused/);
     expect(accept).not.toHaveBeenCalled();
   });
 
   it("reports what the gate refuses: another project's item, or one not in triage", async () => {
     accept.mockRejectedValue(new Error("not found"));
     close.mockRejectedValue(new Error('lifecycle "todo"'));
-    expect(await run("accept")).toEqual(["report: Not done: triage-ticket — not found"]);
-    expect(await run("reject")).toEqual(['report: Not done: triage-ticket — lifecycle "todo"']);
+    expect(await run("accept", { autonomy: "auto" })).toEqual([
+      "report: Not done: triage-ticket — not found",
+    ]);
+    expect(await run("reject", { autonomy: "auto" })).toEqual([
+      'report: Not done: triage-ticket — lifecycle "todo"',
+    ]);
   });
 });
 
@@ -160,6 +184,15 @@ describe("TicketFactsSource", () => {
     expect(list).toHaveBeenCalledWith("web");
   });
 
+  it("leaves out a ticket that already has a recommendation: it waits for the operator", async () => {
+    list.mockResolvedValue([
+      ticket("a", {
+        triageRecommendation: { decision: "accept", reason: "r", goalId: "g", at: NOW },
+      }),
+    ]);
+    expect(await collect()).toBeUndefined();
+  });
+
   it("lists at most 20", async () => {
     list.mockResolvedValue(Array.from({ length: 25 }, (_, i) => ticket(`t${i}`)));
     expect(await collect()).toHaveLength(20);
@@ -172,6 +205,7 @@ describe("TicketFactsSource", () => {
     expect(await collect({}, "_")).toBeUndefined();
     expect(await collect({ ceiling: "tier1" })).toBeUndefined();
     expect(await collect({ verbs: ["start-task"] })).toBeUndefined();
+    expect(await collect({ verbs: undefined })).toBeUndefined();
     expect(await collect({ verbs: ["triage-ticket"] })).toHaveLength(1);
   });
 });

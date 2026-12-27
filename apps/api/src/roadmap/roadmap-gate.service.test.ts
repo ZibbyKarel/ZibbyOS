@@ -300,6 +300,37 @@ describe("RoadmapGateService", () => {
       },
     );
 
+    const recommendation = { decision: "accept", reason: "r", goalId: "g", at: NOW } as const;
+
+    it("recommend stores the advice and leaves the ticket in triage", async () => {
+      await store.put(filed());
+      await makeGate().recommend("acme", "item-1", recommendation);
+      expect(await store.get("acme", "item-1")).toMatchObject({
+        lifecycle: "triage",
+        triageRecommendation: recommendation,
+      });
+    });
+
+    it("recommend refuses a ticket that left triage", async () => {
+      await store.put(item({ lifecycle: "todo" }));
+      await expect(makeGate().recommend("acme", "item-1", recommendation)).rejects.toBeInstanceOf(
+        RoadmapItemLifecycleError,
+      );
+    });
+
+    it.each(["accept", "close", "reopen"] as const)("%s clears the recommendation", async (act) => {
+      await store.put(
+        filed({
+          lifecycle: act === "reopen" ? "archived" : "triage",
+          triageRecommendation: recommendation,
+        }),
+      );
+      const gate = makeGate();
+      if (act === "close") await gate.close("acme", "item-1", { resolution: "wont-do" });
+      else await gate[act]("acme", "item-1");
+      expect((await store.get("acme", "item-1")).triageRecommendation).toBeUndefined();
+    });
+
     it("close rejects a triage item", async () => {
       await store.put(filed());
       const closed = await makeGate().close("acme", "item-1", { resolution: "wont-do" });

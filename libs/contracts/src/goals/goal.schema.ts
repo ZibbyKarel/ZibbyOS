@@ -134,7 +134,8 @@ const GoalInputObject = z.object({
   ceiling: GoalCeilingSchema.default("tier2"),
   /**
    * The mandate's allowed verbs: absent = every action the ceiling allows; present = only the
-   * listed work kinds (still filtered by the ceiling — both must allow).
+   * listed work kinds (still filtered by the ceiling — both must allow). `triage-ticket` is the
+   * exception: it must always be listed.
    */
   verbs: z.array(GoalVerbSchema).min(1).optional(),
   /** The end of the mandate: after it the engine starts nothing for this goal. Absent = no end. */

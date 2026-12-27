@@ -410,6 +410,9 @@ export class InboxIssuesService implements OnModuleInit {
         ...(local?.resolution ? { resolution: local.resolution } : {}),
         ...(local?.duplicateOf ? { duplicateOf: local.duplicateOf } : {}),
         ...(local?.requestedChange ? { requestedChange: local.requestedChange } : {}),
+        ...(local?.triageRecommendation
+          ? { triageRecommendation: local.triageRecommendation }
+          : {}),
         ...(local?.assignee ? { assignee: local.assignee } : {}),
         createdAt: local?.createdAt ?? remote.updatedAt ?? now,
         updatedAt: remote.updatedAt ?? now,

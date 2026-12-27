@@ -515,8 +515,9 @@ A run that finds work outside its task files it with the MCP tool
 `mcp__zibby-run__propose_ticket({ name, description })` (`ticket-tools.service.ts`). The
 ticket gets level `task`, source `manual` and lifecycle **`triage`**. Nothing starts a
 `triage` item: play, bulk play, restart, resume, `autoImplement` and Play on its epic all
-leave it alone, and it blocks its dependents. The operator decides, or a goal of the project may
-(`triage-ticket`, [goals.md](./goals.md)):
+leave it alone, and it blocks its dependents. The operator decides. A goal of the project may too,
+only if its `verbs` list `triage-ticket` (opt-in, [goals.md](./goals.md)): at autonomy `auto` it
+decides, at `semi` it only stores a `triageRecommendation` for the operator.
 
 - **accept** (`POST …/accept`, `RoadmapGateService.accept`): `triage` → `todo`, 409 from any
   other lifecycle. It starts nothing itself, but from then on it is an ordinary `todo` item,

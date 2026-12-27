@@ -1,5 +1,6 @@
 import { Injectable, type OnModuleInit } from "@nestjs/common";
 import { ceilingAllows, verbsAllow } from "@zibby/contracts";
+import { sanitizeInbound } from "../shared/text/untrusted-envelope";
 import { AutonomyService } from "../autonomy/autonomy.service";
 import { RoadmapGateService } from "../roadmap/roadmap-gate.service";
 import { RoadmapStore } from "../roadmap/roadmap.store";
@@ -21,7 +22,8 @@ export class TicketFactsSource implements GoalFactsSource {
     if (instanceKey === "_" || !ceilingAllows(goal.ceiling, "triage-ticket")) return undefined;
     if (!verbsAllow(goal.verbs, "triage-ticket")) return undefined;
     const waiting = (await this.roadmap.list(instanceKey))
-      .filter((i) => i.lifecycle === "triage")
+      // A recommended ticket waits for the operator: re-offering it would pay for another plan.
+      .filter((i) => i.lifecycle === "triage" && !i.triageRecommendation)
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))
       .slice(0, FACTS_MAX);
     if (!waiting.length) return undefined;
@@ -35,7 +37,8 @@ export class TicketFactsSource implements GoalFactsSource {
 }
 
 /**
- * The `triage-ticket` action: a goal accepts or rejects a ticket an agent filed. Accepting starts
+ * The `triage-ticket` action on a ticket an agent filed: at `auto` the goal accepts or rejects it,
+ * at `semi` it only records a recommendation and the operator decides. Accepting starts
  * nothing itself. {@link GoalActionExecutor} has already applied the ceiling, the verbs and the
  * expiry; the autonomy check is here because `STARTING_ACTIONS` would allow it only at `auto`.
  * The project is the instance's own, and the gate refuses any ticket not in `triage` (the
@@ -59,6 +62,19 @@ export class GoalTicketTriage implements OnModuleInit {
         return notDone("Starting and deciding goals is Manual here");
       }
       if (this.autonomy.isPaused()) return notDone("Autonomy is paused");
+      if (ctx.autonomy !== "auto") {
+        await this.gate.recommend(projectId, a.itemId, {
+          decision: a.decision,
+          reason: sanitizeInbound(a.reason, 500),
+          goalId: ctx.goal.id,
+          at: ctx.now.toISOString(),
+        });
+        ctx.timeline(
+          "note",
+          `Ticket ${a.itemId}: recommended ${a.decision} (the operator decides) — ${a.reason}`,
+        );
+        return;
+      }
       if (a.decision === "accept") await this.gate.accept(projectId, a.itemId);
       else await this.gate.close(projectId, a.itemId, { resolution: "wont-do" }, "triage");
       ctx.timeline("note", `Ticket ${a.itemId} ${a.decision}ed: ${a.reason}`);

@@ -134,11 +134,18 @@ describe("agent-filed tickets", () => {
 
   it("neither create nor PATCH accepts discoveredFrom, requestedChange or a lifecycle", () => {
     const requestedChange = { change: "done", reason: "r", runId: "r", taskId: "t", at: "x" };
-    const smuggled = { name: "x", discoveredFrom, requestedChange, lifecycle: "todo" };
+    const smuggled = {
+      name: "x",
+      discoveredFrom,
+      requestedChange,
+      triageRecommendation: { decision: "accept", reason: "r", goalId: "g", at: "x" },
+      lifecycle: "todo",
+    };
     expect(UpdateRoadmapItemSchema.parse(smuggled)).toEqual({ name: "x" });
     const created = CreateRoadmapItemSchema.parse({ level: "task", ...smuggled });
     expect(created).not.toHaveProperty("discoveredFrom");
     expect(created).not.toHaveProperty("requestedChange");
+    expect(created).not.toHaveProperty("triageRecommendation");
     expect(created).not.toHaveProperty("lifecycle");
   });
 });

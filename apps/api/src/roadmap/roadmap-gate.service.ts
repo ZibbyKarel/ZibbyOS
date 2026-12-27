@@ -368,7 +368,32 @@ export class RoadmapGateService {
             `can only be accepted from "triage" (currently "${current.lifecycle}")`,
           );
         }
-        return { ...current, lifecycle: "todo", updatedAt: new Date().toISOString() };
+        return {
+          ...current,
+          lifecycle: "todo",
+          triageRecommendation: undefined,
+          updatedAt: new Date().toISOString(),
+        };
+      }),
+    );
+  }
+
+  /** A goal's advice on a `triage` ticket; the ticket stays there for the operator. */
+  async recommend(
+    projectId: string,
+    itemId: string,
+    triageRecommendation: NonNullable<RoadmapItem["triageRecommendation"]>,
+  ): Promise<RoadmapItem> {
+    return withPathLock(`roadmap-gate:${projectId}`, () =>
+      this.roadmap.update(projectId, itemId, (current) => {
+        if (current.lifecycle !== "triage") {
+          throw new RoadmapItemLifecycleError(
+            projectId,
+            itemId,
+            `is not waiting in triage (currently "${current.lifecycle}")`,
+          );
+        }
+        return { ...current, triageRecommendation, updatedAt: new Date().toISOString() };
       }),
     );
   }
@@ -408,6 +433,7 @@ export class RoadmapGateService {
         lifecycle: "archived",
         taskOverride: undefined,
         requestedChange: undefined,
+        triageRecommendation: undefined,
         updatedAt: new Date().toISOString(),
       }));
     });
@@ -432,6 +458,7 @@ export class RoadmapGateService {
         resolution: undefined,
         duplicateOf: undefined,
         requestedChange: undefined,
+        triageRecommendation: undefined,
         lifecycle: "todo",
         updatedAt: new Date().toISOString(),
       }));

@@ -19,7 +19,13 @@ as an internal way to execute work (`run-loop`).
 - **Mandate verbs** (`verbs?: GoalVerb[]`, non-empty). Absent = every action the ceiling allows.
   Present = the goal may use only the listed work kinds, still filtered by the ceiling (both must
   allow). Restrictable kinds (`GOAL_ACTION_RESTRICTABLE` / `GoalVerbSchema`): `start-task`,
-  `run-loop`, `pr-action`, `message`, `propose`, `merge`, `triage-ticket`. The bookkeeping kinds (`note`,
+  `run-loop`, `pr-action`, `message`, `propose`, `merge`, `triage-ticket`.
+  **`triage-ticket` is opt-in:** unlike the others it is allowed only when `verbs` lists it, so a
+  goal without `verbs` never triages tickets. The list is an allowlist, so to add triage and keep
+  everything else, list all seven:
+  `verbs: [start-task, run-loop, pr-action, message, propose, merge, triage-ticket]` (listing
+  `merge` grants nothing without a merge grant). There is no UI for `verbs`; set it through
+  `PATCH /goals/:id` with the operator token. The bookkeeping kinds (`note`,
   `report`, `wait`, `done`, `park`, `update-checklist`) are always allowed and cannot be listed
   (422). A `propose` whose winner starts work goes through `start-task`, so starting a decided
   candidate needs both verbs.
@@ -85,7 +91,8 @@ engine start decisions) or its `maxDecisionsPerMonth` raised, a
 `scope` other than `none` or a subset of the stored `projects` list, or any change to
 `engine`, `director`, `loop`, `plannerModel`, `plannerEffort`, `deadline`, `cadence` or
 `cycleHours` widens. So does adding a kind to `verbs` or clearing `verbs` on a goal that has
-them (setting `verbs` on a goal without them, or removing kinds, narrows), and moving
+them, or listing `triage-ticket` where it was not listed (otherwise setting `verbs` on a goal
+without them, or removing kinds, narrows), and moving
 `expiresAt` later or clearing it (adding one or moving it earlier narrows; against an
 unparseable stored value every change widens). Narrowing, pausing, renaming and text edits
 stay open.
@@ -331,16 +338,20 @@ Autonomy, error) records no id.
 **Ticket triage** (`goal-ticket-triage.ts`). Agents file work they find as `triage` tickets
 ([roadmap.md](./roadmap.md#tickets-filed-by-agents)). A goal can decide them:
 
-- **Facts** `triage`: up to 20 `triage` tickets of the instance's project, oldest first, as
-  `{ itemId, name, description (300 chars), fromTaskId }`. Left out for a `_` instance, with none
-  waiting, or when the goal's ceiling or verbs exclude `triage-ticket`. So a new ticket changes the
-  facts and **wakes every goal of that project that may triage it** (one planner run each). The
-  text is an agent's claim: it sits in the prompt's facts data section, and a rule says so.
-- **`triage-ticket`**: `accept` runs `RoadmapGateService.accept` (`triage` → `todo`), `reject`
-  closes the ticket as `wont-do`; the reason becomes a timeline note. It needs ceiling `tier2` and
-  autonomy `semi` or `auto`; in a `manual` or report-only pass and while Autonomy is paused it is a
-  report. It costs no budget and starts nothing itself, but with the project's `autoImplement` on
-  the next roadmap tick may start an accepted ticket.
+- **Opt-in:** only a goal whose `verbs` list `triage-ticket` (see Mandate verbs above).
+- **Facts** `triage`: up to 20 `triage` tickets of the instance's project that have no
+  recommendation yet, oldest first, as `{ itemId, name, description (300 chars), fromTaskId }`.
+  Left out for a `_` instance, with none waiting, or when the goal's ceiling or verbs exclude
+  `triage-ticket`. So a new ticket changes the facts and **wakes every goal of that project that
+  may triage it** (one planner run each). The text is an agent's claim: it sits in the prompt's
+  facts data section, and a rule says so.
+- **`triage-ticket`** needs ceiling `tier2`. At autonomy `auto`, `accept` runs
+  `RoadmapGateService.accept` (`triage` to `todo`) and `reject` closes the ticket as `wont-do`.
+  At `semi` neither happens: the ticket stays in `triage` with a `triageRecommendation`
+  (`decision`, `reason`) that the operator sees next to Accept and Reject. In a `manual` or
+  report-only pass and while Autonomy is paused it is a report. It costs no budget and starts
+  nothing itself, but with the project's `autoImplement` on the next roadmap tick may start an
+  accepted ticket.
 - **Scope:** the project is always the instance's own; a ticket of another project, or one no
   longer in `triage` (checked again under the gate lock), is a report and does not change.
 - **Not its own tickets:** planner runs have no tools, and a director run has no task, so

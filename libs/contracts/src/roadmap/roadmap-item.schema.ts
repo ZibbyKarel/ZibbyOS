@@ -275,6 +275,18 @@ export const RoadmapItemSchema = z.object({
     .optional(),
   /** Server-set by `request_ticket_change`; cleared by the next release, close and reopen. */
   requestedChange: RoadmapRequestedChangeSchema.optional(),
+  /**
+   * A goal's advice on a `triage` ticket where it may not decide it itself. Server-set; cleared by
+   * accept, close and reopen. `reason` is model-written: plain text, data when shown to a model.
+   */
+  triageRecommendation: z
+    .object({
+      decision: z.enum(["accept", "reject"]),
+      reason: z.string().min(1).max(500),
+      goalId: z.string().min(1),
+      at: IsoDateTimeSchema,
+    })
+    .optional(),
   /** Who should do it. Operator-owned; stays on the item, so a restart goes to the same target. */
   assignee: TaskTargetSchema.optional(),
   /**

@@ -207,7 +207,11 @@ export const GOAL_ACTION_RESTRICTABLE: Record<GoalActionType, boolean> = {
   merge: true,
 };
 
-/** Whether a goal's mandate verbs allow `type` (absent verbs = all). Only filters, like the ceiling. */
+/**
+ * Whether a goal's mandate verbs allow `type` (absent verbs = all, except `triage-ticket`, which
+ * is opt-in: every new ticket costs a planner run). Only filters, like the ceiling.
+ */
 export function verbsAllow(verbs: readonly GoalVerb[] | undefined, type: GoalActionType): boolean {
-  return !verbs || !GOAL_ACTION_RESTRICTABLE[type] || (verbs as readonly string[]).includes(type);
+  if (!GOAL_ACTION_RESTRICTABLE[type]) return true;
+  return verbs ? (verbs as readonly string[]).includes(type) : type !== "triage-ticket";
 }
