@@ -194,10 +194,9 @@ the path they were delivered to.
 
 Called at the start of every run (fail-open — a vault outage never blocks a run):
 
-1. Loads the North Star note (`NORTH_STAR_ID` — `NORTH-STAR`; absent is fine,
-   `add` skips any note it can't read)
-2. Loads the self-knowledge note (`SELF_KNOWLEDGE_ID` — `self-knowledge`)
-3. Loads the learned review-rules notes — never term-matched, and deliberately
+1. Opens with the global brief (`GLOBAL_BRIEF`, a constant of at most 700 characters):
+   what ZIBBY is, that gates decide approvals, and where to look for more. Every run gets it.
+2. Loads the learned review-rules notes — never term-matched, and deliberately
    ahead of the shelf/MOC/expansion sections so a char-budget truncation cuts
    speculative context first, never a learned rule: the cross-project note
    (`GLOBAL_REVIEW_RULES_ID`, skipped for a `domain: "personal"` run) and, when
@@ -206,8 +205,15 @@ Called at the start of every run (fail-open — a vault outage never blocks a ru
    (Review packs under `wiki/review-packs/` (legacy `knowledge/review-packs/`) are separate, hand-curated notes. They
    are left out of `index()`/`search()` and reach a run only through a `reviewPacks`
    workflow phase; see `docs/api/workflows.md`.)
-4. When the run carries a `projectId`, loads that project's own note, ahead of the shelf
-   and the MOCs; its `[[links]]` take part in the expansion below
+3. When the run carries a `projectId`, loads that project's own note, ahead of the shelf
+   and the MOCs; its `[[links]]` take part in the expansion below. Its
+   [decisions and lessons](#decisions-and-lessons) follow, enveloped
+4. For a work run of the project that owns it, loads the North Star (`NORTH_STAR_ID`) and
+   then self-knowledge (`SELF_KNOWLEDGE_ID`), which follows it because it describes ZIBBY
+   itself. The owner is the note's `project:` frontmatter, else the `projects/<folder>/` it
+   sits in, matched to the project id or the project note's title (`ownsNorthStar`). Other
+   projects, runs without a project and personal runs get neither (`recall_memory` is scoped
+   separately, see "Shared recall helper")
 5. Loads the owning department's knowledge shelf (F4a) when the agent's `departments` (first entry) or the workflow's `department` is
    set, plus the Personal shelf for a `domain: "personal"` run (F8)
 6. Loads up to `MOC_LIMIT` term-matched indexes, narrowed first by M7 project
@@ -231,7 +237,7 @@ Called at the start of every run (fail-open — a vault outage never blocks a ru
    checked is the file that is read.
    A `domain:` value other than `work` counts as `personal`; a personal MOC, shelf or
    project note never reaches a work run.
-   What can still reach a run unmarked: the fixed notes (North Star, self-knowledge,
+   What can still reach a run unmarked: the fixed notes (North Star and self-knowledge for their owner,
    review rules), the department shelf, term-matched unowned MOCs, and unowned MOCs linked
    from those.
    Known limits: a symlinked `.md` file is read even when it points outside the vault.
@@ -250,7 +256,7 @@ Called at the start of every run (fail-open — a vault outage never blocks a ru
    stages ground; chat turns and direct spawners (`phase-advisor`, orchestrator agent, slack
    digest, dictation) get no note. `resolveGitlabLink` yields no link for a repo/host of an
    unexpected shape
-9. Returns the combined markdown context → passed to the agent as `--append-system-prompt`
+9. Returns the combined markdown context (an unexpected error returns `""`) → passed to the agent as `--append-system-prompt`
 
 Budgets: each note's body is truncated at `NOTE_BUDGET` (2000 chars) and the whole
 block at `BLOCK_BUDGET` (8000) — both cut the tail, which is why the order above is

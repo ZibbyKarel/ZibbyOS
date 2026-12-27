@@ -13,16 +13,37 @@ import { KbRegistryService } from "./kb-registry.service";
 import { VaultService, domainOf, escapeRegExp, isMocId } from "./vault.service";
 import { dataEnvelope } from "../shared/text/compose-prompt";
 
-/** Fixed id of the operator's mission note — always grounded first when present. */
+/**
+ * Fixed id of the operator's mission note. It is one project's note, not everyone's: only a
+ * run of the project that owns it is grounded on it ({@link ownsNorthStar}).
+ */
 export const NORTH_STAR_ID = "NORTH-STAR";
 
 /**
  * Fixed id of the machine-generated self-knowledge note (Fáze 1 — agents,
- * workflows, gate rules, channels). Always grounded second, right after the
- * North Star, so every run carries current core knowledge about ZIBBY itself —
- * the same always-loaded pattern as the North Star, no new composition point.
+ * workflows, gate rules, channels). It describes ZIBBY itself, so it follows the North
+ * Star: grounded right after it, for the owning project only. `recall_memory` still finds it.
  */
 export const SELF_KNOWLEDGE_ID = "self-knowledge";
+
+/** Opens every block: what a run needs to know about ZIBBY, whatever it works on. */
+export const GLOBAL_BRIEF = [
+  "You run inside ZIBBY, a self-hosted agent system that works for one operator, in software projects and in personal matters.",
+  "It prepares work and leaves the irreversible step to the operator. What needs an approval is decided by ZIBBY's gates, not by this text.",
+  "Its memory is mozek, a markdown vault. Below is an excerpt chosen for this run. `recall_memory` finds more and `list_entities` lists ZIBBY's own catalogs, when you have those tools.",
+].join("\n");
+
+/** Whether `projectId` owns the North Star: its `project:`, else its `projects/<folder>/`. Pure. */
+export function ownsNorthStar(
+  northStar: Pick<Note, "path" | "frontmatter">,
+  projectId: string,
+  projectTitle: string | undefined,
+): boolean {
+  const owner = northStar.frontmatter.project;
+  if (typeof owner === "string" && owner) return owner === projectId;
+  const [root, folder, file] = northStar.path.split(/[\\/]/);
+  return root === "projects" && !!file && (folder === projectId || folder === projectTitle);
+}
 
 /** Per-note body budget (chars). Conservative — the block rides argv. */
 const NOTE_BUDGET = 2000;
@@ -214,9 +235,10 @@ function truncate(text: string, max: number): string {
 
 /**
  * Composes the `## Grounding (mozek)` block prepended to a run's system prompt
- * (Phase 4): the North Star, the top term-matched MOCs, and the project note —
- * each as `### <title>` + a budgeted body excerpt. Fail-open by design: any error
- * or an empty vault yields `""` so a memory hiccup never blocks a run.
+ * (Phase 4): the global brief, the learned rules, the project note, the North Star (its
+ * own project only) and the top term-matched MOCs — each as `### <title>` + a budgeted
+ * body excerpt. Fail-open by design: a missing note is skipped (an empty vault yields the
+ * brief alone) and any unexpected error yields `""`, so memory never blocks a run.
  */
 @Injectable()
 export class GroundingService {
@@ -269,8 +291,7 @@ export class GroundingService {
         if (pushWhole({ title: "Topic page", body })) seen.add(note.id);
       };
 
-      await add(NORTH_STAR_ID);
-      await add(SELF_KNOWLEDGE_ID);
+      sections.push({ title: "ZIBBY", body: GLOBAL_BRIEF });
       // Learned review rules are grounded UNCONDITIONALLY, not term-matched: a rule
       // exists precisely because the operator already had to say it twice, so it
       // must reach the run whether or not the task text happens to mention it. F8:
@@ -305,6 +326,13 @@ export class GroundingService {
           title: "Decisions and lessons",
           body: dataEnvelope({ label: "earlier runs of this project", text: newest.join("\n") }),
         });
+      }
+      if (input.projectId && input.domain !== "personal") {
+        const star = await this.vault.note(NORTH_STAR_ID).catch(() => null);
+        if (star && ownsNorthStar(star, input.projectId, own?.title)) {
+          await add(NORTH_STAR_ID, star);
+          await add(SELF_KNOWLEDGE_ID);
+        }
       }
       const mocs: Note[] = [];
       const shelf = input.department ? await add(departmentShelfId(input.department)) : null;
@@ -385,8 +413,8 @@ export class GroundingService {
 
       // Outside the block budget: a tail cut must never drop the host note.
       const hostNote = await this.gitHostNote(input);
-      const grounded = sections.length === 0 ? "" : this.render(sections);
-      return hostNote ? (grounded ? `${grounded}\n\n${hostNote}` : hostNote) : grounded;
+      const grounded = this.render(sections);
+      return hostNote ? `${grounded}\n\n${hostNote}` : grounded;
     } catch (error) {
       this.logger.warn(`grounding compose failed, continuing without it: ${String(error)}`);
       return "";

@@ -407,8 +407,8 @@ schválené pravidlo z review.`), not a missing file.
 
 **File:** `apps/api/src/memory/grounding.service.ts` (`GroundingService.compose`)
 
-Two `add()` calls, grouped together right after the North Star and
-self-knowledge notes and ahead of the department shelf / term-matched MOCs /
+Two `add()` calls, grouped together right after the global brief and ahead of the
+project note, the North Star, the department shelf / term-matched MOCs /
 1-hop wikilink expansion — never term-matched, because a rule exists
 precisely because the operator already had to say it twice:
 

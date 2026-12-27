@@ -4,8 +4,11 @@ import * as path from "node:path";
 import type { ModuleRef } from "@nestjs/core";
 import { afterEach, describe, expect, it } from "vitest";
 import {
+  GLOBAL_BRIEF,
   GroundingService,
+  NORTH_STAR_ID,
   SELF_KNOWLEDGE_ID,
+  ownsNorthStar,
   relevantSections,
   scoreEntry,
   selectIndexes,
@@ -197,6 +200,7 @@ describe("GroundingService.compose", () => {
   const seedFull = async (vault: VaultService): Promise<void> => {
     await vault.createNote({
       id: "NORTH-STAR",
+      frontmatter: { project: "acme" },
       tier: "memory",
       title: "North Star",
       body: "The mission.",
@@ -226,7 +230,10 @@ describe("GroundingService.compose", () => {
   it("always puts the North Star first", async () => {
     const made = await makeVault(seedFull);
     dir = made.dir;
-    const block = await made.grounding.compose({ task: "rohlik delivery question" });
+    const block = await made.grounding.compose({
+      task: "rohlik delivery question",
+      projectId: "acme",
+    });
     expect(block).toContain("## Grounding (mozek)");
     const nsAt = block.indexOf("North Star");
     const rohlikAt = block.indexOf("Rohlik Delivery");
@@ -261,7 +268,7 @@ describe("GroundingService.compose", () => {
       matchedTerms: ["moc", "rohlik", "billing"],
     });
     const headings = block.match(/^### /gm) ?? [];
-    // North Star + 2 MOCs = 3 sections.
+    // The brief + 2 MOCs = 3 sections.
     expect(headings.length).toBe(3);
   });
 
@@ -357,7 +364,7 @@ describe("GroundingService.compose", () => {
     expect(block).toContain("Deploy Runbook");
     expect(block).not.toContain("Foreign Deploy Notes");
     const headings = block.match(/^### /gm) ?? [];
-    // North Star + dev-moc + ops-moc + the one expanded note.
+    // The brief + dev-moc + ops-moc + the one expanded note.
     expect(headings.length).toBe(4);
   });
 
@@ -394,21 +401,16 @@ describe("GroundingService.compose", () => {
     const made = await makeVault(async (vault) => {
       await vault.createNote({
         id: "NORTH-STAR",
+        frontmatter: { project: "acme" },
         tier: "memory",
         title: "North Star",
         body: "x".repeat(5000),
       });
     });
     dir = made.dir;
-    const block = await made.grounding.compose({ task: "x" });
+    const block = await made.grounding.compose({ task: "x", projectId: "acme" });
     expect(block).toContain("…(truncated)");
     expect(block.length).toBeLessThanOrEqual(8000 + 100);
-  });
-
-  it("returns '' for an empty vault", async () => {
-    const made = await makeVault(async () => {});
-    dir = made.dir;
-    expect(await made.grounding.compose({ task: "x" })).toBe("");
   });
 
   it("composes from the rest when the North Star is missing", async () => {
@@ -430,6 +432,7 @@ describe("GroundingService.compose", () => {
     const made = await makeVault(async (vault) => {
       await vault.createNote({
         id: "NORTH-STAR",
+        frontmatter: { project: "acme" },
         tier: "memory",
         title: "North Star",
         body: "The mission.",
@@ -448,7 +451,11 @@ describe("GroundingService.compose", () => {
       });
     });
     dir = made.dir;
-    const block = await made.grounding.compose({ task: "x", matchedTerms: ["billing"] });
+    const block = await made.grounding.compose({
+      task: "x",
+      matchedTerms: ["billing"],
+      projectId: "acme",
+    });
     const nsAt = block.indexOf("North Star");
     const skAt = block.indexOf("Self-Knowledge");
     const billingAt = block.indexOf("Billing");
@@ -461,13 +468,14 @@ describe("GroundingService.compose", () => {
     const made = await makeVault(async (vault) => {
       await vault.createNote({
         id: "NORTH-STAR",
+        frontmatter: { project: "acme" },
         tier: "memory",
         title: "North Star",
         body: "The mission.",
       });
     });
     dir = made.dir;
-    const block = await made.grounding.compose({ task: "x" });
+    const block = await made.grounding.compose({ task: "x", projectId: "acme" });
     expect(block).toContain("North Star");
     expect(block).not.toContain("Self-Knowledge");
   });
@@ -476,6 +484,7 @@ describe("GroundingService.compose", () => {
     const made = await makeVault(async (vault) => {
       await vault.createNote({
         id: "NORTH-STAR",
+        frontmatter: { project: "acme" },
         tier: "memory",
         title: "North Star",
         body: "The mission.",
@@ -503,6 +512,7 @@ describe("GroundingService.compose", () => {
     dir = made.dir;
     const block = await made.grounding.compose({
       task: "x",
+      projectId: "acme",
       matchedTerms: ["billing"],
       department: "dev",
     });
@@ -544,7 +554,10 @@ describe("GroundingService.compose", () => {
   it("F4a: no department in the input → unchanged (regression)", async () => {
     const made = await makeVault(seedFull);
     dir = made.dir;
-    const block = await made.grounding.compose({ task: "rohlik delivery question" });
+    const block = await made.grounding.compose({
+      task: "rohlik delivery question",
+      projectId: "acme",
+    });
     expect(block).toContain("## Grounding (mozek)");
     expect(block).toContain("North Star");
     expect(block).not.toContain("polička");
@@ -639,11 +652,11 @@ describe("GroundingService.compose", () => {
     expect(block).not.toContain("Personal");
   });
 
-  it("never throws on an unreadable vault → ''", async () => {
+  it("never throws on an unreadable vault: the brief alone", async () => {
     // A vault whose dir was removed: note()/index() reject, compose must swallow it.
     const bad = new VaultService(path.join(os.tmpdir(), "does-not-exist-zibby", "vault"));
     const grounding = new GroundingService(bad);
-    expect(await grounding.compose({ task: "x" })).toBe("");
+    expect(await grounding.compose({ task: "x" })).toContain(GLOBAL_BRIEF);
   });
 });
 
@@ -799,7 +812,8 @@ describe("GroundingService — topic pages (fail closed)", () => {
     const big = "x".repeat(2500);
     const made = await makeVault(async (vault) => {
       for (const id of ["NORTH-STAR", SELF_KNOWLEDGE_ID, "review-rules"]) {
-        await vault.createNote({ id, tier: "memory", title: id, body: big });
+        const frontmatter = id === "NORTH-STAR" ? { project: "acme" } : {};
+        await vault.createNote({ id, tier: "memory", title: id, body: big, frontmatter });
       }
       await topic(vault, "acme-review-rules", "y".repeat(1500), { project: "acme" });
       await topic(vault, "dns", `TOPIC-OWN ${"z".repeat(1500)}`, { project: "acme" });
@@ -907,7 +921,8 @@ describe("GroundingService — the project note's links", () => {
     const big = "x".repeat(2500);
     const made = await makeVault(async (vault) => {
       for (const id of ["NORTH-STAR", SELF_KNOWLEDGE_ID, "review-rules"]) {
-        await vault.createNote({ id, tier: "memory", title: id, body: big });
+        const frontmatter = id === "NORTH-STAR" ? { project: "acme" } : {};
+        await vault.createNote({ id, tier: "memory", title: id, body: big, frontmatter });
       }
       await vault.createNote({
         id: "acme-review-rules",
@@ -1061,24 +1076,132 @@ describe("GroundingService — decisions and lessons", () => {
   });
 
   it("leaves them out whole when the envelope does not fit", async () => {
-    const big = "x".repeat(2500);
     const made = await makeVault(async (vault) => {
-      for (const id of ["NORTH-STAR", SELF_KNOWLEDGE_ID, "review-rules"]) {
-        await vault.createNote({ id, tier: "memory", title: id, body: big });
+      // The lessons come early, so only oversized headings can leave them no room.
+      for (const id of ["review-rules", "acme-review-rules"]) {
+        await vault.createNote({
+          id,
+          tier: "knowledge",
+          title: "T".repeat(1500),
+          body: "y".repeat(2500),
+          frontmatter: id.startsWith("acme") ? { project: "acme" } : {},
+        });
       }
-      await vault.createNote({
-        id: "acme-review-rules",
-        tier: "knowledge",
-        title: "Rules",
-        body: "y".repeat(1500),
-        frontmatter: { project: "acme" },
-      });
       await project(vault, `${"p".repeat(2500)}\n${lessons(6)}`);
     });
     dir = made.dir;
     const block = await made.grounding.compose(run);
     expect(block).not.toContain("LESSON-");
     expect(block).not.toMatch(BOUNDARY);
+  });
+});
+
+describe("ownsNorthStar", () => {
+  const star = (p: string, frontmatter: Record<string, unknown> = {}) => ({ path: p, frontmatter });
+
+  it("goes by project: when set, whatever the folder", () => {
+    const note = star(path.join("projects", "other", "NORTH-STAR.md"), { project: "acme" });
+    expect(ownsNorthStar(note, "acme", undefined)).toBe(true);
+    expect(ownsNorthStar(note, "other", "other")).toBe(false);
+  });
+
+  it("otherwise by the projects/<folder>/ it sits in, matched to the id or the title", () => {
+    const note = star(path.join("projects", "ZibbyOS", "NORTH-STAR.md"));
+    expect(ownsNorthStar(note, "ZibbyOS", undefined)).toBe(true);
+    expect(ownsNorthStar(note, "zibby-os", "ZibbyOS")).toBe(true);
+    expect(ownsNorthStar(note, "acme", "ACME")).toBe(false);
+  });
+
+  it("matches nobody outside projects/", () => {
+    expect(ownsNorthStar(star("NORTH-STAR.md"), "acme", "ACME")).toBe(false);
+    expect(ownsNorthStar(star(path.join("projects", "NORTH-STAR.md")), "acme", undefined)).toBe(
+      false,
+    );
+  });
+});
+
+describe("GroundingService — the global brief and the North Star", () => {
+  let dir: string | null = null;
+  afterEach(async () => {
+    if (dir) await fs.rm(dir, { recursive: true, force: true });
+    dir = null;
+  });
+  const BRIEF = `## Grounding (mozek)\n\n### ZIBBY\n${GLOBAL_BRIEF}`;
+
+  const seed = async (vault: VaultService, lessons = 1, extra = ""): Promise<void> => {
+    const note = (id: string, body: string, fm: Record<string, unknown> = {}) =>
+      vault.createNote({ id, tier: "memory", title: id, body, frontmatter: fm });
+    await note(NORTH_STAR_ID, `STAR-BODY ${extra}`, { project: "acme" });
+    await note(SELF_KNOWLEDGE_ID, `SELF-BODY ${extra}`);
+    await note("department-dev-moc", "SHELF-BODY");
+    await note(
+      "acme",
+      `PROJECT-BODY ${extra}\n\n## Decisions and lessons (ZIBBY)\n\n${Array.from(
+        { length: lessons },
+        (_, i) => `- 2026-12-27 · r${i} · LESSON-${i} ${"l".repeat(150)}`,
+      ).join("\n")}\n`,
+      { type: "project", id: "acme" },
+    );
+  };
+
+  it("keeps the brief short", () => {
+    expect(GLOBAL_BRIEF.length).toBeLessThanOrEqual(700);
+  });
+
+  it.each([
+    ["another project", { projectId: "beta" }],
+    ["no project", {}],
+    ["a personal run", { domain: "personal" as const }],
+  ])("gives %s the brief and neither note", async (_name, input) => {
+    const made = await makeVault((vault) => seed(vault));
+    dir = made.dir;
+    const block = await made.grounding.compose({ task: "x", ...input });
+    expect(block.startsWith(BRIEF)).toBe(true);
+    expect(block).not.toMatch(/STAR-BODY|SELF-BODY/);
+  });
+
+  it("gives the owner both, after its note and lessons and before the shelf", async () => {
+    const made = await makeVault((vault) => seed(vault));
+    dir = made.dir;
+    const block = await made.grounding.compose({ task: "x", projectId: "acme", department: "dev" });
+    expect(block.startsWith(BRIEF)).toBe(true);
+    const order = ["PROJECT-BODY", "LESSON-0", "STAR-BODY", "SELF-BODY", "SHELF-BODY"].map((m) =>
+      block.indexOf(m),
+    );
+    expect(order.every((at) => at > 0)).toBe(true);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+  });
+
+  it("gives an empty vault the brief alone, and an unexpected error nothing", async () => {
+    const made = await makeVault(async () => undefined);
+    dir = made.dir;
+    expect(await made.grounding.compose({ task: "x" })).toBe(BRIEF.trimEnd());
+    const broken = new GroundingService(new VaultService(made.dir), undefined, {
+      list: async () => Promise.reject(new Error("boom")),
+    } as never);
+    expect(await broken.compose({ task: "x" })).toBe("");
+  });
+
+  it("stays within the budget with every envelope closed", async () => {
+    const big = "z".repeat(3000);
+    const made = await makeVault(async (vault) => {
+      await seed(vault, 30, big);
+      for (const id of ["review-rules", "acme-review-rules"]) {
+        await vault.createNote({
+          id,
+          tier: "knowledge",
+          title: id,
+          body: big,
+          frontmatter: id.startsWith("acme") ? { project: "acme" } : {},
+        });
+      }
+    });
+    dir = made.dir;
+    const block = await made.grounding.compose({ task: "x", projectId: "acme" });
+    expect(block.length).toBeLessThanOrEqual(8000 + "\n…(truncated)".length);
+    const markers = block.match(/<<<zibby-data-[0-9a-f]+>>>/g) ?? [];
+    expect(markers).toHaveLength(2);
+    expect(markers[0]).toBe(markers[1]);
   });
 });
 
@@ -1142,6 +1265,7 @@ describe("review rules grounding", () => {
     const made = await makeVault(async (vault) => {
       await vault.createNote({
         id: "NORTH-STAR",
+        frontmatter: { project: "empty" },
         tier: "memory",
         title: "North Star",
         body: "The mission.",
@@ -1234,10 +1358,10 @@ describe("GroundingService — team knowledge base", () => {
       { "team-context.md": `# Team\nKB-MARKER ${big}`, "wiki/INDEX.md": `# Index\n${big}` },
       {
         vaultFiles: {
-          "NORTH-STAR.md": `---\ntitle: North Star\n---\n${big}`,
+          "NORTH-STAR.md": `---\ntitle: North Star\nproject: p1\n---\n${big}`,
           "knowledge/self-knowledge.md": `---\ntitle: Self\n---\n${big}`,
           "review-rules.md": `---\ntitle: Rules\n---\n${big}`,
-          "projects/p1.md": `---\ntitle: P1\ntype: project\n---\n${big}`,
+          "projects/p1.md": `---\ntitle: P1\ntype: project\nproject: p1\n---\n${big}`,
         },
       },
     );
