@@ -175,7 +175,7 @@ describe("SdilejProvider", () => {
   });
 
   it("waits when the page of a file offers only the paid download", async () => {
-    // Live on 2026-12-27 after a large download: name and size, only the /cenik button.
+    // Built from a description of the page seen on 2026-12-27, not captured: name, size, only /cenik.
     const paidOnly = filePage.replace(/<a href="\/free\/.*<\/a>\n/, "");
     expect(paidOnly).not.toContain("/free/");
     const { sdilej } = provider({ [FILE_URL]: { body: paidOnly } });
