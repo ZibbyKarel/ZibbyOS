@@ -392,6 +392,13 @@ Hosters (`transfer.ts`). Torrent traffic is not HTTP and none of the host rules 
   host. For both: HTTPS on the default port only, no credentials in the address, private and local addresses refused in
   the socket's DNS lookup. The transfer follows no redirect. Direct links, Přehraj.to and Hellspy.to follow at most 5
   while looking the link up, each checked the same way.
+- NAT64 addresses (`64:ff9b::/96`, what an IPv6-only network resolves IPv4 hosts to) are judged by the IPv4 inside:
+  public passes, private, loopback, link-local and CGNAT are refused, and so is an address the IPv4 cannot be read from.
+  `64:ff9b:1::/48` stays refused. The guard (`shared/net/ssrf-guard.ts`) is shared, so this also holds for torrent
+  trackers and peers and the canvas fetch proxy.
+- A direct link's strong `ETag` is stored with the unfinished part and sent as `If-Range` on resume; a 206 with another
+  tag drops the part. Hosters send none of this: their mirrors may tag one file differently.
+- A transfer that receives under 300 kB in 5 minutes (about 1 kB/s) ends as a `network` error and is retried.
 - The reply must be a 200 (206 for a resumed part) whose `Content-Length` matches the size the provider announced. The
   size of the written file is checked again.
 - Data goes to `<name>.part`, then the file gets its final name. The folder's real path is checked again after the part
@@ -668,8 +675,7 @@ a known site its provider refuses, such as a Webshare folder). 3 parallel, no ac
 
 Not covered:
 
-- A paused direct download resumes without a validator (no `ETag` / `If-Range`): a file replaced on the server by one
-  of equal size is spliced.
+- A server without a strong `ETag` is still resumed by size alone: a file replaced by one of equal size is spliced.
 - A server that gives a size for the ranged lookup but sends the body without `Content-Length`, or a single-use signed
   link, is retried up to the cap.
 

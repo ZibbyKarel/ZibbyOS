@@ -92,6 +92,13 @@ describe("downloads contract", () => {
   });
 
   describe("item restarts", () => {
+    it("keeps a strong etag and reads anything else as absent", () => {
+      const read = (etag: unknown) => DownloadItemSchema.parse({ ...item, etag }).etag;
+      expect(read('"abc"')).toBe('"abc"');
+      for (const bad of ['W/"abc"', '"a\r\nx: y"', '"abc"\n', `"${"a".repeat(199)}"`, 5, null])
+        expect(read(bad)).toBeUndefined();
+    });
+
     const item = {
       id: "1",
       providerId: "webshare",

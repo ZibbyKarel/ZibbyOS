@@ -10,6 +10,7 @@ import {
 } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { Readable } from "node:stream";
 import type { DownloadBatch, DownloadItem } from "@zibby/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type FakeFile, FakeWebshare } from "../../test/fake-webshare";
@@ -27,7 +28,7 @@ import type { DownloadApprovalService } from "./download-approval.service";
 import { DownloadEventsService } from "./download-events.service";
 import { DownloadToolsService } from "./download-tools.service";
 import { sanitizeFileName } from "./destination";
-import { DownloadHttp } from "./download-http";
+import { DownloadHttp, type DownloadTransport } from "./download-http";
 import {
   DEFAULT_DOWNLOADS_OPTIONS,
   type DownloadsOptions,
@@ -582,6 +583,34 @@ describe("DownloadsService", () => {
         const { service } = await boot(3, {}, { http, providers: [new DirectProvider(http)] });
         return { service, site };
       };
+
+      it.each([
+        [true, '"v1"'],
+        [false, undefined],
+      ])("any host %s: the stored etag of an unfinished file is %s", async (anyHost, stored) => {
+        const site = fakeSite(() => ({
+          status: 206,
+          headers: { "content-length": "1", "content-range": "bytes 0-0/3000" },
+          body: "x",
+        }));
+        const transport: DownloadTransport = async (url, req) => {
+          const range = req.headers.range;
+          if (range) return site.transport(url, req);
+          const stream = new Readable({ read: () => undefined });
+          stream.push("x");
+          return {
+            status: 200,
+            headers: { "content-length": "3000", etag: '"v1"' },
+            body: stream,
+          };
+        };
+        const http = new DownloadHttp(transport);
+        const provider = Object.assign(new DirectProvider(http), { anyHost });
+        const { service } = await boot(3, {}, { http, providers: [provider] });
+        const id = await startAll(service, [link]);
+        await until(async () => expect((await first(service, id)).partPath).not.toBeNull());
+        expect((await first(service, id)).etag).toBe(stored);
+      });
 
       it("an agent's link is proposed without contacting its address, which the approval names", async () => {
         const { service, site } = await bootDirect();

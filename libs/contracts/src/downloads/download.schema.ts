@@ -125,6 +125,13 @@ export const DownloadItemSchema = z.object({
   retries: z.number().int().nonnegative(),
   /** The unfinished `.part` file this item owns. */
   partPath: z.string().nullable(),
+  /** Strong ETag of the unfinished part (direct links): the resume asks for the same version. */
+  etag: z
+    .string()
+    .max(200)
+    .regex(/^"[\x21\x23-\x7e]*"$/)
+    .optional()
+    .catch(undefined),
   /** The finished file. */
   path: z.string().nullable(),
   createdAt: IsoDateTimeSchema,

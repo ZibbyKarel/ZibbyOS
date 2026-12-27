@@ -4,6 +4,7 @@ import path from "node:path";
 import { Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { Logger } from "@nestjs/common";
+import { DownloadItemSchema } from "@zibby/contracts";
 import { assertWritableFile, numberedName, prepareFolder } from "./destination";
 import { DownloadError } from "./download-error";
 import { type DownloadHttp, type TransportResponse, toNetworkError } from "./download-http";
@@ -26,6 +27,9 @@ export const FREE_SPACE_MARGIN = 256 * 1024 * 1024;
 export const MAX_NAME_TRIES = 1000;
 /** A torrent's staging folder; the only partial download that is a folder. */
 export const TORRENT_PART_SUFFIX = ".torrent.part";
+
+/** A transfer slower than this over the window is as good as dead: about 1 kB/s. */
+const MIN_SPEED = { bytes: 300_000, windowMs: 300_000 };
 
 /** Free bytes for a normal user on the volume of `dir`. */
 export type FreeBytes = (dir: string) => Promise<number>;
@@ -50,13 +54,17 @@ export interface TransferOptions {
   name: string;
   /** Partial file this item already owns. */
   partPath: string | null;
+  /** Strong ETag the part was started with; sent as `If-Range`. */
+  etag?: string;
+  /** Fewer bytes than this within one window ends the transfer. */
+  minSpeed?: { bytes: number; windowMs: number };
   freeBytes: FreeBytes;
   /** Marks the finished file as downloaded from the internet; failing to do so is only logged. */
   quarantine?: Quarantine;
   /** Bytes other running transfers still have to write. */
   reservedBytes: number;
   signal: AbortSignal;
-  onPart(partPath: string | null): void;
+  onPart(partPath: string | null, etag?: string): void;
   onBytes(received: number): void;
   /** The size the server announced, for a provider that did not know it before. */
   onSize(size: number): void;
@@ -108,6 +116,7 @@ export async function transfer(o: TransferOptions): Promise<{ path: string; size
       ...o.headers,
       "accept-encoding": "identity",
       ...(offset > 0 ? { range: `bytes=${offset}-` } : {}),
+      ...(offset > 0 && o.etag ? { "if-range": o.etag } : {}),
     },
     signal: o.signal,
   });
@@ -122,6 +131,9 @@ export async function transfer(o: TransferOptions): Promise<{ path: string; size
     }
     let length: number;
     try {
+      const { etag } = res.headers;
+      if (resumed && res.status === 206 && o.etag && etag !== undefined && etag !== o.etag)
+        throw new DownloadError("bad-response", "the file on the server changed", true);
       length = checkResponse(res, offset, o.size);
     } catch (error) {
       if (!resumed) throw error;
@@ -143,7 +155,7 @@ export async function transfer(o: TransferOptions): Promise<{ path: string; size
     } else {
       await dropPart();
       ({ handle, partPath } = await claimPart(o));
-      o.onPart(partPath);
+      o.onPart(partPath, strongEtag(res.headers.etag));
     }
     await receive(res, handle, offset, size, o);
     handle = null;
@@ -166,6 +178,11 @@ async function resumeOffset(o: TransferOptions): Promise<number> {
   if (path.dirname(o.partPath) !== o.folder) return 0;
   const part = await lstat(o.partPath).catch(() => null);
   return part?.isFile() && part.size < o.size ? part.size : 0;
+}
+
+/** The header if it is a strong ETag that may be stored and sent back, else nothing. */
+function strongEtag(value: string | undefined): string | undefined {
+  return DownloadItemSchema.shape.etag.parse(value);
 }
 
 export async function assertSpace(
@@ -255,8 +272,19 @@ async function receive(
       done(null, chunk);
     },
   });
-  // The write stream owns the handle from here and closes it, also on error.
-  await pipeline(res.body, counter, handle.createWriteStream(), { signal: o.signal });
+  const { bytes, windowMs } = o.minSpeed ?? MIN_SPEED;
+  let atLastTick = received;
+  const watch = setInterval(() => {
+    if (received - atLastTick < bytes)
+      counter.destroy(new DownloadError("network", "the transfer is too slow", true));
+    atLastTick = received;
+  }, windowMs);
+  try {
+    // The write stream owns the handle from here and closes it, also on error.
+    await pipeline(res.body, counter, handle.createWriteStream(), { signal: o.signal });
+  } finally {
+    clearInterval(watch);
+  }
 }
 
 /** Move the part to the first free final name; never replaces an existing file. */

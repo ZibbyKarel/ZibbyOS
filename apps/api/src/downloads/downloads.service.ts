@@ -1563,11 +1563,13 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
       denied: await this.deniedRoots(),
       name: item.name,
       partPath: item.partPath,
+      // Direct links only: a hoster may serve one file from mirrors with different tags.
+      etag: provider.anyHost ? item.etag : undefined,
       freeBytes: this.options.freeBytes,
       reservedBytes: this.outstandingBytes(item),
       signal,
-      onPart: (partPath) => {
-        this.set(item, { partPath });
+      onPart: (partPath, etag) => {
+        this.set(item, { partPath, etag: provider.anyHost ? etag : undefined });
         this.save(batch);
       },
       onBytes: this.meter(attempt),

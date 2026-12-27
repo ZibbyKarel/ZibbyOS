@@ -42,20 +42,37 @@ for (const [net, prefix] of [
   ["fc00::", 7],
   ["fe80::", 10],
   ["ff00::", 8],
-  ["64:ff9b::", 96], // NAT64 → embedded v4 may be private
   ["2002::", 16], // 6to4 → embedded v4 may be private
 ] as const)
   blocked.addSubnet(net, prefix, "ipv6");
+
+/** NAT64: an IPv6-only network reaches IPv4 through it, so the embedded v4 decides. */
+const nat64 = new BlockList();
+nat64.addSubnet("64:ff9b::", 96, "ipv6");
+
+/** The two last 16-bit groups of an address, as the v4 they stand for. */
+function hexV4(high: string, low: string): string {
+  const hi = Number.parseInt(high, 16);
+  const lo = Number.parseInt(low, 16);
+  return `${hi >> 8}.${hi & 255}.${lo >> 8}.${lo & 255}`;
+}
+
+/** The IPv4 inside a NAT64 address, whatever its spelling; `null` = cannot be read. */
+function nat64V4(ip: string): string | null {
+  const url = `http://[${ip}]`;
+  if (!URL.canParse(url)) return null;
+  // `URL` writes every spelling the same way; a zero group would be compressed away (0.0.0.0/8 or
+  // x.x.0.0, which is written `:0`).
+  const m = /^\[64:ff9b::([0-9a-f]{1,4}):([0-9a-f]{1,4})\]$/.exec(new URL(url).hostname);
+  return m?.[1] && m[2] ? hexV4(m[1], m[2]) : null;
+}
 
 /** `::ffff:a.b.c.d` / `::ffff:xxxx:xxxx` → the embedded v4, else `null`. */
 function mappedV4(ip: string): string | null {
   const dotted = /^(?:0{0,4}:){0,5}:?ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(ip);
   if (dotted?.[1]) return dotted[1];
   const hex = /^(?:0{0,4}:){0,5}:?ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/i.exec(ip);
-  if (!hex?.[1] || !hex[2]) return null;
-  const hi = Number.parseInt(hex[1], 16);
-  const lo = Number.parseInt(hex[2], 16);
-  return `${hi >> 8}.${hi & 255}.${lo >> 8}.${lo & 255}`;
+  return hex?.[1] && hex[2] ? hexV4(hex[1], hex[2]) : null;
 }
 
 /** Whether an IP literal is loopback / private / link-local / reserved. Unparseable → blocked. */
@@ -63,6 +80,10 @@ export function isBlockedIp(ip: string): boolean {
   const v = isIP(ip);
   if (v === 0) return true;
   if (v === 4) return blocked.check(ip, "ipv4");
+  if (nat64.check(ip, "ipv6")) {
+    const inner = nat64V4(ip);
+    return inner === null || blocked.check(inner, "ipv4");
+  }
   const v4 = mappedV4(ip);
   return v4 ? blocked.check(v4, "ipv4") : blocked.check(ip, "ipv6");
 }
