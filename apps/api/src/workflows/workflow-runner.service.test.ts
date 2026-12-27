@@ -3932,7 +3932,8 @@ describe("system phases (in-process actions)", () => {
       ["a", "error"],
       ["b", "done"],
     ]);
-    expect(await fs.readFile(path.join(run.cwd, "a.failure.txt"), "utf8")).toContain("nope");
+    const failed = `${run.stageRuns[0]?.dir}.failure.txt`;
+    expect(await fs.readFile(path.join(run.cwd, failed), "utf8")).toContain("nope");
     expect(run.status).toBe("done");
   });
 
@@ -4109,5 +4110,282 @@ describe("withProducesWrite", () => {
     expect(withProducesWrite(["Read"], undefined)).toEqual(["Read"]);
     expect(withProducesWrite(undefined, "plan.md")).toBeUndefined();
     expect(withProducesWrite(["Read", "Write"], "plan.md")).toEqual(["Read", "Write"]);
+  });
+});
+
+describe("retry brief (#14)", () => {
+  let dir: string;
+  let h: Harness;
+
+  const phase = (id: string, extra: Record<string, unknown> = {}) => ({
+    id,
+    type: "agent",
+    agent: "writer",
+    produces: `${id}.md`,
+    model: "sonnet",
+    thinking: "medium",
+    ...extra,
+  });
+  const loop = (extra: Record<string, unknown> = {}) => ({
+    to: "build",
+    maxRetries: 2,
+    escalate: false,
+    then: "fail",
+    ...extra,
+  });
+  const workflow = {
+    id: "release",
+    phases: [
+      phase("architekt", { produces: "plan.md" }),
+      phase("build", { consumes: "plan.md" }),
+      phase("review", { consumes: "build.md", qualify: true, loop: loop() }),
+      phase("ship"),
+    ],
+    instructions: "ship",
+  };
+
+  beforeEach(async () => {
+    dir = await fs.mkdtemp(path.join(os.tmpdir(), "pipe-runner-brief-"));
+    h = await makeHarness(dir);
+  });
+  afterEach(async () => {
+    await fs.rm(dir, { recursive: true, force: true });
+  });
+
+  const svc = () =>
+    h.service as unknown as {
+      runStage: unknown;
+      drive: unknown;
+      workflows: { get: ReturnType<typeof vi.fn> };
+      writeFailureContext(...a: unknown[]): Promise<string>;
+      recomputeHandoff: unknown;
+    };
+  const runOf = (): WorkflowRun => {
+    const run = h.runs.get(WORKFLOW_RUN_ID);
+    if (!run) throw new Error("missing run");
+    return run;
+  };
+
+  interface Dispatch {
+    phaseId: string;
+    consumed: string;
+    resumeContext: string;
+  }
+
+  /** runStage double: `review` answers with the next of `reviews` ("crash" = no artifact). */
+  function script(reviews: string[]): Dispatch[] {
+    const dispatched: Dispatch[] = [];
+    svc().runStage = vi.fn(
+      async (
+        _r: unknown,
+        p: WorkflowPhase,
+        cwd: string,
+        attempt: number,
+        _project: unknown,
+        resumeContext?: string,
+      ) => {
+        const consumed = p.consumes
+          ? await fs.readFile(path.join(cwd, p.consumes), "utf8").catch(() => "")
+          : "";
+        dispatched.push({ phaseId: p.id, consumed, resumeContext: resumeContext ?? "" });
+        const verdict = p.id === "review" ? (reviews.shift() ?? "pass") : null;
+        if (p.produces && verdict !== "crash")
+          await fs.writeFile(
+            path.join(cwd, p.produces),
+            verdict ? `<verdict>${verdict}</verdict>` : "out",
+          );
+        return {
+          phaseId: p.id,
+          runId: `${WORKFLOW_RUN_ID}.${p.id}_${dispatched.length}`,
+          attempt,
+          dir: path.basename(cwd),
+          status: verdict === "crash" ? "error" : "done",
+        };
+      },
+    );
+    return dispatched;
+  }
+
+  const drive = (run: WorkflowRun, w: unknown) =>
+    (h.service as unknown as { drive(r: WorkflowRun, w: unknown): Promise<void> }).drive(run, w);
+
+  async function writeRequest(run: WorkflowRun): Promise<string> {
+    const file = path.join(run.cwd, "context", "input.md");
+    await fs.mkdir(path.dirname(file), { recursive: true });
+    await fs.writeFile(file, "the request", "utf8");
+    return file;
+  }
+
+  it("two rejections leave two briefs and two logs, and the retry gets the brief, not the log", async () => {
+    const run = runOf();
+    const request = await writeRequest(run);
+    const dispatched = script(["gap", "gap"]);
+
+    await drive(run, workflow);
+
+    expect(run.status).toBe("done");
+    const files = await fs.readdir(run.cwd);
+    const briefs = files.filter((f) => f.endsWith(".failure.txt")).sort();
+    expect(briefs).toHaveLength(2);
+    expect(files.filter((f) => f.endsWith(".failure.log"))).toHaveLength(2);
+
+    const second = await fs.readFile(path.join(run.cwd, briefs[1] ?? ""), "utf8");
+    const reviews = run.stageRuns
+      .filter((s) => s.phaseId === "review" && s.verdict === "gap")
+      .map((s) => `"${path.join(run.cwd, s.dir ?? "", "review.md")}"`);
+    expect(reviews).toHaveLength(2);
+    for (const file of reviews) expect(second).toContain(file);
+    expect(second).toContain("plan.md");
+    expect(second).toContain(`"${request}"`);
+
+    const retried = dispatched.filter((d) => d.phaseId === "build")[2];
+    expect(retried?.consumed).toBe(second);
+    expect(retried?.resumeContext).toContain("This is a RETRY");
+    expect(retried?.resumeContext).toContain("verdict=gap");
+    expect(retried?.resumeContext).not.toContain("tail of the failure");
+
+    const log = await fs.readFile(
+      path.join(run.cwd, (briefs[0] ?? "").replace(/txt$/, "log")),
+      "utf8",
+    );
+    expect(log).toContain("tail of the failure");
+  });
+
+  it("a crash without an artifact keeps the log tail in the retry's resume context", async () => {
+    const run = runOf();
+    const dispatched = script(["crash"]);
+
+    await drive(run, workflow);
+
+    const retried = dispatched.filter((d) => d.phaseId === "build")[1];
+    expect(retried?.consumed).toContain("The log of the failed phase");
+    expect(retried?.resumeContext).toContain("tail of the failure");
+  });
+
+  it("a tool target still gets the log text", async () => {
+    const run = runOf();
+    const review = phase("review", { loop: loop() });
+    const file = await svc().writeFailureContext(
+      run,
+      workflow,
+      review,
+      { phaseId: "review", runId: "r", attempt: 1, status: "error", dir: "03_review" },
+      { id: "build", type: "tool" },
+    );
+    expect(file).toBe(path.join(run.cwd, "03_review.failure.txt"));
+    expect(await fs.readFile(file, "utf8")).toContain("tail of the failure");
+    expect(await fs.readdir(run.cwd)).not.toContain("03_review.failure.log");
+  });
+
+  it("falls back to the log text when the brief cannot be assembled", async () => {
+    const run = runOf();
+    svc().recomputeHandoff = () => {
+      throw new Error("boom");
+    };
+    const file = await svc().writeFailureContext(
+      run,
+      workflow,
+      workflow.phases[2],
+      { phaseId: "review", runId: "r", attempt: 1, status: "error", dir: "03_review" },
+      workflow.phases[1],
+    );
+    expect(await fs.readFile(file, "utf8")).toContain("tail of the failure");
+  });
+
+  describe("a brief still pending after a pause or crash", () => {
+    const stage = (
+      phaseId: string,
+      n: number,
+      status: string,
+      extra: Record<string, unknown> = {},
+    ) => ({
+      phaseId,
+      runId: `s${n}`,
+      attempt: 1,
+      dir: `0${n}_${phaseId}`,
+      status,
+      ...extra,
+    });
+    const rejected = () =>
+      [
+        stage("architekt", 1, "done"),
+        stage("build", 2, "done"),
+        stage("review", 3, "done", { verdict: "gap" }),
+      ] as WorkflowRun["stageRuns"];
+
+    async function seed(stageRuns: WorkflowRun["stageRuns"]) {
+      const run = runOf();
+      run.stageRuns = stageRuns;
+      run.currentStage = "build";
+      const brief = path.join(run.cwd, "03_review.failure.txt");
+      await fs.writeFile(brief, "THE BRIEF", "utf8");
+      svc().workflows.get.mockResolvedValue(workflow);
+      (h.core as unknown as { discardPausedLimit: unknown }).discardPausedLimit = vi.fn(
+        async () => {},
+      );
+      const driven = vi.fn(async () => {});
+      svc().drive = driven;
+      const resume = async (call = 0) => {
+        await vi.waitFor(() => expect(driven.mock.calls.length).toBeGreaterThan(call));
+        return (driven.mock.calls[call] as unknown as unknown[])[3] as {
+          handoffSource: string | null;
+          resumeContext: string;
+        };
+      };
+      return { run, brief, resume };
+    }
+
+    it.each([
+      ["at a boundary", rejected()],
+      ["mid-stage", [...rejected(), stage("build", 4, "paused-limit")] as WorkflowRun["stageRuns"]],
+    ])("limit auto-resume, paused %s", async (_label, stageRuns) => {
+      const { run, brief, resume } = await seed(stageRuns);
+      run.status = "paused-limit";
+
+      await h.service.resumeLimitPaused(WORKFLOW_RUN_ID);
+
+      expect((await resume()).handoffSource).toBe(brief);
+      expect((await resume()).resumeContext).toContain("THE BRIEF");
+    });
+
+    it.each(["limit", "paused"] as const)("resume of a run parked on %s", async (reason) => {
+      const { run, brief, resume } = await seed(rejected());
+      run.status = "parked";
+      run.parkedReason = reason;
+      if (reason === "limit")
+        run.parked = { phaseId: "build", attempts: 1, failureFile: path.join(run.cwd, "x.txt") };
+
+      await h.service.resumeParked(WORKFLOW_RUN_ID);
+
+      expect((await resume()).handoffSource).toBe(brief);
+    });
+
+    it("continueFailed after the retried phase itself crashed", async () => {
+      const { run, brief, resume } = await seed([
+        ...rejected(),
+        stage("build", 4, "error"),
+      ] as WorkflowRun["stageRuns"]);
+      run.status = "failed";
+
+      await h.service.continueFailed(WORKFLOW_RUN_ID);
+
+      expect((await resume()).handoffSource).toBe(brief);
+    });
+
+    it("skipParked drops it: a later limit pause does not hand it to the next phase", async () => {
+      const { run, brief, resume } = await seed(rejected());
+      run.status = "parked";
+      run.parkedReason = "retries";
+      run.parked = { phaseId: "review", attempts: 3, failureFile: brief };
+      await h.service.skipParked(WORKFLOW_RUN_ID);
+      await resume(0);
+      run.status = "paused-limit";
+
+      await h.service.resumeLimitPaused(WORKFLOW_RUN_ID);
+
+      expect(run.currentStage).toBe("ship");
+      expect((await resume(1)).handoffSource).not.toBe(brief);
+      expect((await resume(1)).resumeContext).not.toContain("THE BRIEF");
+    });
   });
 });

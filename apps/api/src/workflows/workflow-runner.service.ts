@@ -1,8 +1,9 @@
 import { dataEnvelope } from "../shared/text/compose-prompt";
+import { buildRetryBrief } from "./retry-brief";
 import { randomUUID } from "node:crypto";
 import { intentApprovalDetail } from "../gates/intent-approval-detail";
 import { EventEmitter } from "node:events";
-import { existsSync, promises as fs } from "node:fs";
+import { existsSync, promises as fs, readFileSync } from "node:fs";
 import * as path from "node:path";
 import matter from "gray-matter";
 import {
@@ -871,7 +872,8 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
     // Limit: the failure file is just a flap note — feed the real upstream handoff;
     // retries: the failure context IS the handoff the retried phase consumes.
     const handoffSource = isLimit
-      ? this.recomputeHandoff(run, workflow, cursor)
+      ? (this.pendingRetryBrief(run, workflow, cursor) ??
+        this.recomputeHandoff(run, workflow, cursor))
       : parked.failureFile;
 
     run.status = "running";
@@ -1007,7 +1009,10 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
     const gate = run.pendingGate;
     const cursor = gate?.cursor ?? run.currentStage ?? workflow.phases[0]?.id;
     if (!cursor) throw new RunNotRetriesParkedError(run.workflowRunId);
-    const handoffSource = gate ? gate.handoffSource : this.recomputeHandoff(run, workflow, cursor);
+    const handoffSource = gate
+      ? gate.handoffSource
+      : (this.pendingRetryBrief(run, workflow, cursor) ??
+        this.recomputeHandoff(run, workflow, cursor));
     const reason = run.parkedReason;
     // A paused run's note is a message like any other: queued, delivered into the next agent stage.
     const trimmed = note?.trim();
@@ -1077,13 +1082,14 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
       cycle: run.limitResumeCycles,
     });
     if (cursor) {
-      const handoffSource = this.recomputeHandoff(run, workflow, cursor);
+      const brief = this.pendingRetryBrief(run, workflow, cursor);
+      const handoffSource = brief ?? this.recomputeHandoff(run, workflow, cursor);
       // Phase 9.3: the resumed phase is a continuation — prefix it with what's already
       // done + committed so it doesn't re-implement completed work.
       const resumeContext = await this.composeResumeContext(
         run,
         workflow.phases.map((p) => p.id),
-        {},
+        brief ? { failureTail: await fs.readFile(brief, "utf8").catch(() => undefined) } : {},
       );
       const traceId = this.trace.getTraceId() ?? randomUUID();
       void this.trace.run({ traceId, runId: workflowRunId }, () =>
@@ -1137,7 +1143,8 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
         ...(passed ? {} : { failureTail: await this.tailLog(last.runId) }),
       },
     );
-    const handoffSource = this.recomputeHandoff(run, workflow, cursor);
+    const handoffSource =
+      this.pendingRetryBrief(run, workflow, cursor) ?? this.recomputeHandoff(run, workflow, cursor);
     const traceId = this.trace.getTraceId() ?? randomUUID();
     void this.trace.run({ traceId, runId: workflowRunId }, () =>
       this.drive(run, workflow, project, {
@@ -1331,6 +1338,20 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
     if (last === null && existsSync(input)) last = input;
     const next = order[idx];
     return next ? this.consumedHandoff(run, order, next, last) : last;
+  }
+
+  /** The retry brief `cursor` was (about to be) re-dispatched with, when a pause or crash cut the retry short. */
+  private pendingRetryBrief(run: WorkflowRun, workflow: Workflow, cursor: string): string | null {
+    for (const s of [...run.stageRuns].reverse()) {
+      if (s.status === "paused-limit") continue;
+      const loop = workflow.phases.find((p) => p.id === s.phaseId)?.loop;
+      const brief = path.join(run.cwd, `${s.dir ?? s.phaseId}.failure.txt`);
+      if (loop && (loop.to === cursor || loop.driftTo === cursor) && existsSync(brief))
+        return brief;
+      if (s.phaseId === cursor && s.status !== "done") continue; // the retry itself crashed
+      return null;
+    }
+    return null;
   }
 
   /** Uncapped count of runs with status `running`. */
@@ -2305,15 +2326,22 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
           attempt,
           retryTo: retryTarget,
         });
-        handoffSource = await this.writeFailureContext(run, phase, stageRun);
+        handoffSource = await this.writeFailureContext(
+          run,
+          workflow,
+          phase,
+          stageRun,
+          byId.get(retryTarget!),
+        );
+        // A brief that names the stage's own output replaces the log tail.
+        const brief = await this.briefText(run, phase, stageRun, handoffSource);
+        const failure = brief ?? (await this.tailLog(stageRun.runId));
         // Phase 9.3: the retried phase is a continuation — prefix it with the
         // resume-context (what's committed so far + this attempt's failure tail).
         // Phase 45: a qualify verdict carries WHY into that handoff so Kodér/Architekt
         // learn what the gate found, not just that they were re-dispatched.
         pendingResumeContext = await this.composeResumeContext(run, phaseIds, {
-          failureTail: qualifyFail
-            ? `verdict=${qualifyFail.verdict}\n${await this.tailLog(stageRun.runId)}`
-            : await this.tailLog(stageRun.runId),
+          failureTail: qualifyFail ? `verdict=${qualifyFail.verdict}\n${failure}` : failure,
         });
         cursor = retryTarget!;
         await this.writeProgress(run, phaseIds);
@@ -2324,7 +2352,13 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
       // error marker (the parked detail is the surface), no failed status. The
       // driver exits; {@link resumeParked} re-enters this machine with a note.
       if (loop?.then === "park") {
-        const failureFile = await this.writeFailureContext(run, phase, stageRun);
+        const failureFile = await this.writeFailureContext(
+          run,
+          workflow,
+          phase,
+          stageRun,
+          byId.get(loop.to),
+        );
         run.status = "parked";
         run.parkedReason = "retries";
         run.parked = { phaseId: phase.id, attempts: attempt, failureFile };
@@ -2365,7 +2399,7 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
         ({ cursor, handoffSource } = this.continuePast(run, order, phase, handoffSource, stageCwd));
         await this.writeProgress(run, phaseIds);
       } else {
-        handoffSource = await this.writeFailureContext(run, phase, stageRun);
+        handoffSource = await this.writeFailureContext(run, workflow, phase, stageRun);
         cursor = loop.then;
       }
     }
@@ -4268,13 +4302,22 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  /** Write the failed stage's log tail as the handoff context for the retry. */
+  /**
+   * Write the failed stage's handoff and return its path. An agent `target` (the phase
+   * being retried) can follow paths, so it gets a brief (`.failure.txt`) with the log
+   * beside it (`.failure.log`); any other target, and a `then: <phase>` jump (no
+   * target), gets the log text itself.
+   */
   private async writeFailureContext(
     run: WorkflowRun,
+    workflow: Workflow,
     phase: WorkflowPhase,
     stageRun: StageRun,
+    target?: WorkflowPhase,
   ): Promise<string> {
-    const file = path.join(run.cwd, `${phase.id}.failure.txt`);
+    // Named by stage folder: the attempt counter restarts on a resume.
+    const base = path.join(run.cwd, `${stageRun.dir ?? phase.id}.failure`);
+    const file = `${base}.txt`;
     const sysErr = this.systemErrors.get(stageRun.runId);
     const log =
       sysErr !== undefined
@@ -4287,8 +4330,81 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
       text: logText,
       maxChars: Math.max(1, logText.length),
     })}`;
-    await fs.writeFile(file, body, "utf8").catch(() => {});
+    const write = (to: string, text: string) =>
+      fs.writeFile(to, text, "utf8").catch((error: unknown) => {
+        this.log.warn("failure context not written", {
+          file: to,
+          err: error instanceof Error ? error.message : String(error),
+        });
+      });
+    if (target && (!target.type || readsStageContext(target)) && !target.openaiModel) {
+      try {
+        const brief = this.retryBrief(run, workflow, phase, stageRun, target, `${base}.log`);
+        await write(`${base}.log`, body);
+        await write(file, brief);
+        return file;
+      } catch (error) {
+        this.log.warn("retry brief not built; handing over the log", {
+          phase: phase.id,
+          err: error instanceof Error ? error.message : String(error),
+        });
+      }
+    }
+    await write(file, body);
     return file;
+  }
+
+  private retryBrief(
+    run: WorkflowRun,
+    workflow: Workflow,
+    phase: WorkflowPhase,
+    stageRun: StageRun,
+    target: WorkflowPhase,
+    log: string,
+  ): string {
+    const request = path.join(run.cwd, "context", "input.md");
+    const usual = this.recomputeHandoff(run, workflow, target.id);
+    const current = run.stageRuns.findIndex((s) => s.runId === stageRun.runId);
+    const earlier = run.stageRuns
+      .slice(0, current < 0 ? run.stageRuns.length : current)
+      .filter((s) => s.verdict === "gap" || s.verdict === "drift" || s.status === "error")
+      .flatMap((s) => {
+        const produces = workflow.phases.find((p) => p.id === s.phaseId)?.produces;
+        const output = produces && path.join(run.cwd, s.dir ?? s.phaseId, produces);
+        return output && existsSync(output) ? [output] : [];
+      });
+    return buildRetryBrief({
+      phaseId: phase.id,
+      attempt: stageRun.attempt,
+      verdict: stageRun.verdict,
+      artifact: this.stageArtifact(run, phase, stageRun),
+      log,
+      usualInput: usual && existsSync(usual) ? usual : null,
+      originalRequest: existsSync(request) && readFileSync(request, "utf8").trim() ? request : null,
+      earlier,
+    });
+  }
+
+  /** The stage's own `produces` file, when it wrote one. */
+  private stageArtifact(run: WorkflowRun, phase: WorkflowPhase, stageRun: StageRun): string | null {
+    if (!phase.produces) return null;
+    const file = path.join(run.cwd, stageRun.dir ?? phase.id, phase.produces);
+    return existsSync(file) ? file : null;
+  }
+
+  /**
+   * The text of `handoff` when it is a brief naming the failed stage's own output;
+   * null when the retry's resume context should carry the log tail instead.
+   */
+  private async briefText(
+    run: WorkflowRun,
+    phase: WorkflowPhase,
+    stageRun: StageRun,
+    handoff: string,
+  ): Promise<string | null> {
+    const artifact = this.stageArtifact(run, phase, stageRun);
+    if (!artifact || !existsSync(handoff.replace(/txt$/, "log"))) return null;
+    return fs.readFile(handoff, "utf8").catch(() => null);
   }
 
   /** Resolve a relative path strictly inside `base`, rejecting `..` escapes. */

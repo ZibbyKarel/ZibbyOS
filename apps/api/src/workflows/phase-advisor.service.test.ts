@@ -260,6 +260,7 @@ describe("handoffProducer", () => {
     } as unknown as WorkflowRun;
     expect(handoffProducer(run, "/r/01-architekt/plan.md")).toBe("architekt");
     expect(handoffProducer(run, "/r/review.failure.txt")).toBe("review");
+    expect(handoffProducer(run, "/r/05_review.failure.txt")).toBe("review");
     expect(handoffProducer(run, "/elsewhere/x.md")).toBeUndefined();
   });
 });

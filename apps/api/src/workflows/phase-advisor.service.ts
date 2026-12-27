@@ -18,12 +18,12 @@ const NO_ADVISOR = `No advisor is configured for this phase. ${ASK_OPERATOR}`;
 
 /**
  * The phase that produced the handoff file `target` (an absolute, resolved path): a
- * `<run>/<phase>.failure.txt` loop context names its phase; a file inside a stage
+ * `<run>/<NN_phase>.failure.txt` loop context (or `<phase>.failure.txt`) names its phase; a file inside a stage
  * folder maps to the stage run recorded with that `dir`.
  */
 export function handoffProducer(run: WorkflowRun, target: string): string | undefined {
   const parent = path.dirname(target);
-  if (parent === run.cwd) return /^(.+)\.failure\.txt$/.exec(path.basename(target))?.[1];
+  if (parent === run.cwd) return /^(?:\d+_)?(.+)\.failure\.txt$/.exec(path.basename(target))?.[1];
   if (path.dirname(parent) !== run.cwd) return undefined;
   const dir = path.basename(parent);
   return run.stageRuns.find((s) => s.dir === dir)?.phaseId;

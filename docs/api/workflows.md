@@ -568,7 +568,7 @@ checks, the stage dir is prepared like a tool phase's (so `consumes` is readable
 action runs, and a `StageRun` is recorded (`runId` `<run>.<phase>.system.<attempt>`, `done` / `error`,
 `startedAt` / `finishedAt`). `{ ok: false }`, a throw, or an unknown action id (`unknown system action "x"`)
 make the stage `error`: the message is saved to `<stageDir>/system.error.txt` and is what
-`<phase>.failure.txt` / the resume-context carry, so `loop` (`to`, `maxRetries`, `then`, `park`) behaves
+the failure handoff (`<NN_phaseId>.failure.txt`) / the resume-context carry, so `loop` (`to`, `maxRetries`, `then`, `park`) behaves
 exactly as for a failed tool or agent stage. A system stage has no core log, so the run detail's log
 view for it is empty; its report is the `produces` file.
 
@@ -699,7 +699,8 @@ When advancing forward (after a green phase or a skip) — and in `recomputeHand
 limit/park resume — the next phase's handoff is the latest output of the nearest earlier
 phase whose `produces` equals the next phase's `consumes` and that has a `done` stage;
 without such a phase it falls back to the last produced output. Back-edges still pass
-the failure context.
+the failure handoff (a retry brief or the log, see "Loop and escalation"), and a resume
+that cuts a retry short passes its brief again.
 
 ### Budget (`budget`)
 
@@ -747,7 +748,7 @@ phases:
   It is **not** gated by the approval hook (no `operator.question` floor).
 - **Source session:** `from`, else the phase that produced the handoff this phase
   consumes, read from the `consumes` symlink (`<NN>-<phase>/<produces>` → that stage;
-  `<phase>.failure.txt` on a loop retry → the failing phase, e.g. the review). Only a
+  `<NN_phase>.failure.txt` on a loop retry → the failing phase, e.g. the review). Only a
   settled stage of that phase is used, never a running one. The advisor runs
   `claude -p --resume <sessionId> --fork-session`, so the original session is untouched.
   On an opencode stage (A32) it runs `opencode run --session <id> --fork` through
@@ -838,6 +839,20 @@ Phase failed (or qualify: gap/drift/missing) and has loop.to
       No  → PARKED, or then.fail if it exists
 ```
 
+**Retry brief.** When the retried phase is an agent phase (not `openaiModel`), its
+handoff is a brief of file paths, not the log (`retry-brief.ts`): what was rejected (the
+failed stage's `produces` file), the retried phase's usual input, `context/input.md`
+(when non-blank), the outputs of earlier rejections in the run, and the failed stage's
+full log. The log is "only if needed" after a qualify verdict; it is must-read after an
+error or when the stage left no output. The retry's resume context carries the brief's
+text when the stage left an output, otherwise the log tail.
+
+`tool`, `system`, `workflow`, `parallel` and `openaiModel` targets cannot follow paths,
+and a `then: <phase>` jump is not a retry: they get the log text itself.
+
+A pause (usage limit, operator) or a crash of the retried phase keeps the brief: the
+resume hands it over again. Skipping the rejecting phase drops it.
+
 **Escalation ladder** — successive "rungs":
 
 - rung 1 after the first failure: e.g. `sonnet` + `medium`
@@ -858,6 +873,9 @@ Files shared between a workflow run's phases:
   (`developer/`) stay readable (the lookup falls back to the bare `phaseId`).
 - `produces: spec.md` → this phase writes `spec.md`.
 - `consumes: spec.md` → this phase reads `spec.md` as input.
+- A failed dispatch that is handed on leaves `<NN_phaseId>.failure.txt` in the run root
+  (the handoff: a retry brief, or the enveloped log) and, beside a brief,
+  `<NN_phaseId>.failure.log` (the enveloped full log).
 - **P1-T2:** a `consumes` handoff is a RELATIVE symlink to the source
   `produces` file of the previous phase (`placeHandoff()`), not a copy — so
   the agent reads the real artifact, not an independent duplicate that could
