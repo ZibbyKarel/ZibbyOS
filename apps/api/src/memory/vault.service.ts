@@ -10,7 +10,6 @@ import {
   type MemoryTier,
   type Note,
   type NoteDomain,
-  NoteDomainSchema,
   type NoteType,
   NoteTypeSchema,
   type SearchHit,
@@ -177,14 +176,15 @@ export function ownerDepartmentOf(frontmatter: Record<string, unknown>): Departm
 }
 
 /**
- * The life-domain a note belongs to (NS2 F8), or undefined (work — the
- * default) if it carries no (valid) `domain:` frontmatter. Mirrors
- * {@link ownerProjectOf}/{@link ownerDepartmentOf}'s derivation shape — pure,
- * exported for unit testing.
+ * The life-domain a note belongs to (NS2 F8): undefined is work (no `domain:`, or
+ * `work`). Any other value is `personal` — fail closed, so a `Personal` or `private`
+ * mark never leaks into a work run. Pure — exported for unit testing.
  */
 export function domainOf(frontmatter: Record<string, unknown>): NoteDomain | undefined {
-  const parsed = NoteDomainSchema.safeParse(frontmatter.domain);
-  return parsed.success ? parsed.data : undefined;
+  const value = frontmatter.domain;
+  if (value === undefined || value === null || value === "") return undefined;
+  if (typeof value === "string" && value.trim().toLowerCase() === "work") return undefined;
+  return "personal";
 }
 
 /**
@@ -287,9 +287,21 @@ export class VaultService implements OnModuleInit {
     return (entryPoints.length > 0 ? entryPoints : notes).map((n) => this.toEntry(n));
   }
 
-  /** Grounding's candidates: `direct` may match by term, `all` only resolves links. */
-  async groundingEntries(): Promise<{ direct: IndexEntry[]; all: IndexEntry[] }> {
-    const notes = (await this.scan()).filter((n) => !isReviewPack(n.frontmatter));
+  /**
+   * Grounding's candidates: `direct` may match by term, `all` only resolves links.
+   * `read` returns the very file an entry was filtered on. An id held by more than one
+   * file is left out: `note(id)` would answer with whichever comes first.
+   */
+  async groundingEntries(): Promise<{
+    direct: IndexEntry[];
+    all: IndexEntry[];
+    read: (id: string) => Note | undefined;
+  }> {
+    const scanned = await this.scan();
+    const files = new Map<string, number>();
+    for (const n of scanned) files.set(n.id, (files.get(n.id) ?? 0) + 1);
+    const notes = scanned.filter((n) => files.get(n.id) === 1 && !isReviewPack(n.frontmatter));
+    const byId = new Map(notes.map((n) => [n.id, n]));
     const topics = path.join("wiki", "topics") + path.sep;
     const direct = notes.filter((n) => isMocId(n.id) || n.path.startsWith(topics));
     // Imports and Slack digests under raw/ must not become reachable by a link.
@@ -298,7 +310,24 @@ export class VaultService implements OnModuleInit {
         n.tier !== "daily" &&
         (n.id.startsWith("distilled-") || !/^_?raw$/.test(n.path.split(path.sep)[0] ?? "")),
     );
-    return { direct: direct.map((n) => this.toEntry(n)), all: all.map((n) => this.toEntry(n)) };
+    return {
+      direct: direct.map((n) => this.toEntry(n)),
+      all: all.map((n) => this.toEntry(n)),
+      read: (id) => {
+        const found = byId.get(id);
+        return found && this.toNote(found, scanned);
+      },
+    };
+  }
+
+  /** The note `projectId` itself owns under its own id (the project vault's folder first). */
+  async projectNote(projectId: string): Promise<Note | null> {
+    const notes = await this.scan();
+    const own = notes.filter(
+      (n) => n.id === projectId && ownerProjectOf(n.frontmatter) === projectId,
+    );
+    const found = own.find((n) => n.path.split(path.sep)[0] === "projects") ?? own[0];
+    return found ? this.toNote(found, notes) : null;
   }
 
   private toEntry(n: RawNote): IndexEntry {
@@ -323,7 +352,11 @@ export class VaultService implements OnModuleInit {
     const notes = await this.scan();
     const found = notes.find((n) => n.id === id);
     if (!found) throw new NoteNotFoundError(id);
-    const backlinks = notes.filter((n) => n.links.includes(id)).map((n) => n.id);
+    return this.toNote(found, notes);
+  }
+
+  private toNote(found: RawNote, notes: RawNote[]): Note {
+    const backlinks = notes.filter((n) => n.links.includes(found.id)).map((n) => n.id);
     return {
       id: found.id,
       path: found.path,

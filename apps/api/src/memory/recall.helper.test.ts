@@ -85,20 +85,12 @@ describe("recallMemory — run-scope isolation", () => {
     expect(titles(out)).toEqual(["Spending audit 2024", "acme diary"]);
   });
 
-  it("a run with a project gets only MOCs and notes that name it", async () => {
+  it("a run with a project gets only that project's own notes", async () => {
     const out = await recallMemory(fakeVault(hits), "q", {
       globalWorkOnly: true,
       projectId: "acme",
     });
-    expect(titles(out)).toEqual(["Work MOC", "Acme Corp", "Deploying acme"]);
-  });
-
-  it("keeps the project's own note even without an owner tag", async () => {
-    const out = await recallMemory(fakeVault([hit("acme", "Client profile")]), "q", {
-      globalWorkOnly: true,
-      projectId: "acme",
-    });
-    expect(titles(out)).toEqual(["Client profile"]);
+    expect(titles(out)).toEqual(["Acme Corp"]);
   });
 
   it("a run without a project gets no unowned pages, only MOCs", async () => {

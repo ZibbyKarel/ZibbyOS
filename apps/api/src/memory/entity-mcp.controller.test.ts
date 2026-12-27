@@ -213,7 +213,9 @@ describe("POST /api/memory/mcp", () => {
 
     it("adds the verified run's own project notes", async () => {
       projectIdForRun.mockResolvedValue("acme");
-      expect(await recall(signed())).toContain("acme note");
+      const out = await recall(signed());
+      expect(out).toContain("acme note");
+      expect(out).not.toContain("global note");
       expect(projectIdForRun).toHaveBeenCalledWith("coder_1");
     });
 

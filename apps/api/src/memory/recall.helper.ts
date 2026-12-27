@@ -1,6 +1,5 @@
 import type { SearchHit } from "@zibby/contracts";
 import { envelopeInbound } from "../shared/text/untrusted-envelope";
-import { namesProject } from "./grounding.service";
 import { type VaultService, isMocId } from "./vault.service";
 
 /** Cap on how many memory hits a recall surfaces — signal, not the whole vault. */
@@ -75,8 +74,8 @@ export interface RunProjectResolver {
 export interface RecallScope {
   /**
    * Run-facing recall (the `zibby-entities` MCP any run is granted), fail closed like
-   * grounding: never a personal note (F8); otherwise only unowned MOCs and, with
-   * `projectId`, this project's own notes and unowned notes titled with it (M7).
+   * grounding: never a personal note (F8). With `projectId` only notes that project
+   * owns; without one only unowned MOCs (M7).
    */
   globalWorkOnly?: boolean;
   /** With `globalWorkOnly`: the run's project. */
@@ -85,8 +84,7 @@ export interface RecallScope {
 
 function visibleToRun(hit: SearchHit, projectId: string | undefined): boolean {
   if (hit.domain === "personal") return false;
-  if (hit.project && hit.project !== projectId) return false;
-  return isMocId(hit.id) || hit.id === projectId || namesProject(hit, projectId);
+  return projectId ? hit.project === projectId : !hit.project && isMocId(hit.id);
 }
 
 /**

@@ -215,7 +215,15 @@ describe("VaultService write paths", () => {
       frontmatter: { raw: true },
     });
 
-    const { direct, all } = await vault.groundingEntries();
+    // Two files, one id: which one `note(id)` returns is not what a filter would have checked.
+    await fs.mkdir(path.join(dir, "areas"), { recursive: true });
+    await fs.writeFile(path.join(dir, "areas", "twin.md"), "a");
+    await fs.writeFile(path.join(dir, "wiki", "topics", "twin.md"), "b");
+    vault.invalidate();
+
+    const { direct, all, read } = await vault.groundingEntries();
+    expect(read("twin")).toBeUndefined();
+    expect(read("dns")?.body).toBe("x");
     expect(direct.map((e) => e.id).sort()).toEqual(["INDEX", "dns"]);
     // vault-log is the vault's own note: reachable by a link, never term-matched.
     expect(all.map((e) => e.id).sort()).toEqual([
@@ -247,6 +255,13 @@ describe("VaultService write paths", () => {
     expect(domainOf({ domain: "personal" })).toBe("personal");
     expect(domainOf({ domain: "work" })).toBeUndefined();
     expect(domainOf({})).toBeUndefined();
+    expect(domainOf({ domain: null })).toBeUndefined();
+  });
+
+  it("treats a domain value it does not know as personal", () => {
+    for (const domain of ["Personal", "private", "home", ["personal"]]) {
+      expect(domainOf({ domain })).toBe("personal");
+    }
   });
 
   it("F8: index()/graph() carry domain: personal from a fixture note, absent otherwise", async () => {

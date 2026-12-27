@@ -216,16 +216,26 @@ Called at the start of every run (fail-open — a vault outage never blocks a ru
    (`goal-<goalId>-<instance>-plan`, model output shaped by untrusted facts) are never
    candidates (`withoutGoalPlans`, Law 4; see `docs/api/goals.md`)
    Topic pages (and every other note that is not a MOC) are model-written, so each
-   enters inside a data envelope (at most `DATA_NOTE_BUDGET`, 1500 chars) and only when
-   the whole envelope still fits the block. They fail closed: such a note reaches a
-   run only when it explicitly names the run's project, by its `project:` owner or, when
-   unowned, by the project id as a whole word in its title. Unmarked and
-   `domain: personal` pages never reach a work run; a run without a project gets MOCs only.
+   enters inside a data envelope under the fixed heading "Topic page", its title inside
+   (at most `DATA_NOTE_BUDGET`, 1500 chars), and only when the whole envelope still fits
+   the block. They fail closed: such a note reaches a run only when its frontmatter says
+   the run's project owns it. A title or body mention does not count. A MOC linked from
+   the project note passes the same owner check.
    `distilled-*` notes are never term-matched or expanded. They are reached only from the
    run's own project note: of its newest `DISTILLED_DAYS` (3) linked days, the at most two
    `## ` sections that share most words (5+ characters, at least two) with the task **and**
-   name the project's id as a whole word become one enveloped section titled "Earlier notes on this project". The limit is by words and project ids: a section that does not name the
-   project is left out, and one that names it may also mention another project.
+   name the project's id as a whole word in the heading line become one enveloped section
+   titled "Earlier notes on this project".
+   The project note itself must be owned by the project. An id held by more than one file
+   is left out of the term-matched, linked and distilled notes, so the file that was
+   checked is the file that is read.
+   A `domain:` value other than `work` counts as `personal`; a personal MOC, shelf or
+   project note never reaches a work run.
+   What can still reach a run unmarked: the fixed notes (North Star, self-knowledge,
+   review rules), the department shelf, term-matched unowned MOCs, and unowned MOCs linked
+   from those.
+   Known limits: a symlinked `.md` file is read even when it points outside the vault.
+   A re-registered project name or path can resolve a run to a different project.
 7. Team knowledge base (work runs only): when the project's team has a
    `knowledgeBase`, its `team-context.md` and `wiki/INDEX.md` (each capped at 1500
    chars, enveloped — Law 4, read in place, symlinks/escapes refused; template-only
@@ -406,12 +416,11 @@ content.
 
 Scope: the chat `recall_memory` is unscoped (the operator is the principal, F8). The
 entity-directory `recall_memory`, which any run is granted, passes
-`{ globalWorkOnly: true, projectId }` and fails closed like grounding. Before capping it
-keeps only unowned MOCs, the run's own project note, notes owned by the run's project,
-and unowned notes whose title names that project. Never a `domain: personal` note, never
-another project's note, and never any other unowned page (topic pages, daily notes, Slack
-digests included), so an unmarked personal page cannot reach a run. A run without a
-project gets unowned MOCs only. `projectId` is the run's own project, looked up through
+`{ globalWorkOnly: true, projectId }` and fails closed like grounding. Never a personal
+note. A run with a project gets only notes that project owns (`project:` frontmatter or its
+profile note). A run without a project gets only unowned MOCs. No other unowned page (topic
+pages, daily notes, Slack digests) reaches a run. `projectId` is the run's own project,
+looked up through
 `RUN_PROJECT_RESOLVER` for the run id that `KbMcpAuthGuard` verified
 (`X-Zibby-Run-Id` with its `X-Zibby-Run-Sig`). No verified id, no resolver, an unknown
 run or a failed lookup all count as "no project".

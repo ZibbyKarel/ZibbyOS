@@ -9,7 +9,7 @@ import { isGoalPlanNoteId } from "../goals/goal-planner";
 import { GLOBAL_REVIEW_RULES_ID, reviewRulesIdFor } from "./review-rules-note";
 import { departmentShelfId } from "./department-shelf";
 import { KbRegistryService } from "./kb-registry.service";
-import { VaultService, escapeRegExp, isMocId } from "./vault.service";
+import { VaultService, domainOf, escapeRegExp, isMocId } from "./vault.service";
 import { dataEnvelope } from "../shared/text/compose-prompt";
 
 /** Fixed id of the operator's mission note — always grounded first when present. */
@@ -100,13 +100,12 @@ export function mentionsProject(text: string, projectId: string): boolean {
 }
 
 /**
- * Fail closed: a note that is not a MOC reaches a project's run only when it explicitly
- * names that project — by its owner, or (unowned) by its title. An unmarked page never
- * grounds: nobody has marked the personal ones. Pure — exported for tests.
+ * Fail closed: a page reaches a project's run only when its frontmatter says it belongs
+ * to that project. A title or body mention does not count (an id like `web` admits
+ * anything), so an unmarked page never grounds. Pure — exported for tests.
  */
 export function namesProject(entry: IndexEntry, projectId: string | undefined): boolean {
-  if (!projectId) return false;
-  return entry.project ? entry.project === projectId : mentionsProject(entry.title, projectId);
+  return !!projectId && entry.project === projectId;
 }
 
 /**
@@ -148,8 +147,8 @@ export function selectIndexes(terms: string[], entries: IndexEntry[]): IndexEntr
 
 /**
  * The at most two `## ` sections that share most words with the task and name `projectId`
- * (fail closed: distilled notes mix projects and carry no owner, so an unnamed section
- * never passes). Text before the first heading is dropped; ties keep the given order.
+ * in their heading line (fail closed: distilled notes mix projects and carry no owner,
+ * and a mention in the body proves nothing). Text before the first heading is dropped; ties keep the given order.
  * Pure — exported for tests.
  */
 export function relevantSections(bodies: string[], terms: string[], projectId: string): string {
@@ -160,7 +159,7 @@ export function relevantSections(bodies: string[], terms: string[], projectId: s
   const need = Math.min(2, used.length);
   return bodies
     .flatMap((body) => body.split(/^## /m).slice(1))
-    .filter((section) => mentionsProject(section, projectId))
+    .filter((section) => mentionsProject(section.split("\n", 1)[0] ?? "", projectId))
     .map((section) => {
       const words = new Set(tokenize(section));
       return { section, score: used.filter((t) => words.has(t)).length };
@@ -236,17 +235,17 @@ export class GroundingService {
       const sections: Array<{ title: string; body: string; raw?: boolean }> = [];
       const seen = new Set<string>();
 
-      const add = async (id: string): Promise<Note | null> => {
+      /** `from` is the already filtered file; without it the note is looked up by id. */
+      const add = async (id: string, from?: Note): Promise<Note | null> => {
         if (seen.has(id)) return null;
-        try {
-          const note = await this.vault.note(id);
-          seen.add(id);
-          sections.push({ title: note.title, body: note.body ?? "" });
-          return note;
-        } catch {
-          // Missing note (e.g. no NORTH-STAR note) — skip, never throw.
-          return null;
-        }
+        // Missing note (e.g. no NORTH-STAR note) — skip, never throw.
+        const note = from ?? (await this.vault.note(id).catch(() => null));
+        if (!note) return null;
+        // F8: a personal MOC or shelf is never grounded for a work run, on any path.
+        if (isMocId(id) && input.domain !== "personal" && domainOf(note.frontmatter)) return null;
+        seen.add(id);
+        sections.push({ title: note.title, body: note.body ?? "" });
+        return note;
       };
 
       /** Push a section that must not be cut (an envelope): only when the whole block still fits. */
@@ -256,14 +255,15 @@ export class GroundingService {
         sections.push(next);
         return true;
       };
-      /** A model-written note: enveloped. */
-      const addData = async (id: string): Promise<void> => {
-        if (seen.has(id)) return;
-        const note = await this.vault.note(id).catch(() => null);
-        if (!note?.body?.trim()) return;
-        const title = note.title.replace(/\s+/g, " ");
-        const body = dataEnvelope({ label: title, text: note.body, maxChars: DATA_NOTE_BUDGET });
-        if (pushWhole({ title, body })) seen.add(id);
+      /** A model-written note: enveloped, its title too. */
+      const addData = (note: Note): void => {
+        if (seen.has(note.id) || !note.body?.trim()) return;
+        const body = dataEnvelope({
+          label: "topic page",
+          text: `Title: ${note.title.replace(/\s+/g, " ")}\n\n${note.body}`,
+          maxChars: DATA_NOTE_BUDGET,
+        });
+        if (pushWhole({ title: "Topic page", body })) seen.add(note.id);
       };
 
       await add(NORTH_STAR_ID);
@@ -285,7 +285,11 @@ export class GroundingService {
       // as the project note itself. A deliberate choice, not an oversight.
       if (input.projectId) await add(reviewRulesIdFor(input.projectId));
       // Before the shelf and the MOCs: its links are followed, and it outranks them.
-      const projectNote = input.projectId ? await add(input.projectId) : null;
+      const own = input.projectId
+        ? await this.vault.projectNote(input.projectId).catch(() => null)
+        : null;
+      const usable = own && (input.domain === "personal" || !domainOf(own.frontmatter));
+      const projectNote = usable ? await add(own.id, own) : null;
       const mocs: Note[] = [];
       const shelf = input.department ? await add(departmentShelfId(input.department)) : null;
       if (shelf) mocs.push(shelf);
@@ -295,9 +299,11 @@ export class GroundingService {
         const personalShelf = await add(departmentShelfId("per"));
         if (personalShelf) mocs.push(personalShelf);
       }
-      const entries = await this.vault
-        .groundingEntries()
-        .catch(() => ({ direct: [] as IndexEntry[], all: [] as IndexEntry[] }));
+      const entries = await this.vault.groundingEntries().catch(() => ({
+        direct: [] as IndexEntry[],
+        all: [] as IndexEntry[],
+        read: (): Note | undefined => undefined,
+      }));
       // M7 isolation: restrict the candidate set to this run's project before
       // term-matching, so a run can never ground on another project's notes.
       // F8: then domain isolation — a work run never sees a personal note.
@@ -311,19 +317,28 @@ export class GroundingService {
       );
       const reachable = visible(entries.all);
       for (const entry of selectIndexes(terms, direct)) {
+        const note = entries.read(entry.id);
+        if (!note) continue;
         if (!isMocId(entry.id)) {
-          await addData(entry.id);
+          addData(note);
           continue;
         }
-        const moc = await add(entry.id);
+        const moc = await add(entry.id, note);
         if (moc) mocs.push(moc);
       }
       // F4b: 1-hop wikilink expansion over the notes just grounded and the project
       // note (index-first — no vectors, reuses the same scan cache).
       const linkedFrom = projectNote ? [...mocs, projectNote] : mocs;
-      for (const id of selectLinkedNotes(terms, linkedFrom, candidates(reachable), seen)) {
-        if (isMocId(id)) await add(id);
-        else await addData(id);
+      // A MOC the project note links to is owner-checked like any page.
+      const linkable = reachable.filter(
+        (e) =>
+          namesProject(e, input.projectId) || (isMocId(e.id) && !projectNote?.links.includes(e.id)),
+      );
+      for (const id of selectLinkedNotes(terms, linkedFrom, linkable, seen)) {
+        const note = entries.read(id);
+        if (!note) continue;
+        if (isMocId(id)) await add(id, note);
+        else addData(note);
       }
       // Distilled notes are reached from the run's own project note and nowhere else.
       if (input.projectId && projectNote) {
@@ -334,7 +349,7 @@ export class GroundingService {
           .slice(0, DISTILLED_DAYS);
         const bodies: string[] = [];
         for (const id of days) {
-          const note = await this.vault.note(id).catch(() => null);
+          const note = entries.read(id);
           if (note?.body) bodies.push(note.body);
         }
         const text = relevantSections(bodies, terms, input.projectId);
