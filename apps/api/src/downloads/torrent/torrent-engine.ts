@@ -1,0 +1,53 @@
+/**
+ * The torrent engine as the download queue sees it. The API uses `child-torrent-engine.ts`, which
+ * runs `webtorrent-engine.ts` in a child process.
+ */
+
+export interface TorrentSource {
+  infoHash: string; // lowercase hex
+  trackers: readonly string[];
+}
+
+export interface TorrentFileEntry {
+  path: readonly string[];
+  length: number;
+  padding: boolean;
+}
+
+export interface TorrentMeta {
+  infoHash: string;
+  name: string; // raw remote text
+  files: readonly TorrentFileEntry[]; // path excludes the torrent's root folder; [name] for a single-file torrent
+  torrentFile: Uint8Array; // the .torrent bytes, to resume without the swarm
+}
+
+export interface TorrentProgress {
+  verified: number;
+  peers: number;
+}
+
+export interface TorrentDownloadOptions {
+  torrentFile: Uint8Array;
+  dir: string;
+  /**
+   * Relative to `dir`, one per meta.files entry, same order. Every segment must already be
+   * sanitised: fs-chunk-store strips reserved characters from basenames, the loop that creates
+   * zero-length files does not.
+   */
+  paths: readonly string[];
+  signal: AbortSignal;
+  onProgress(p: TorrentProgress): void;
+}
+
+export interface TorrentEngine {
+  parse(torrentFile: Uint8Array): Promise<TorrentMeta>;
+  metadata(source: TorrentSource, signal: AbortSignal): Promise<TorrentMeta>;
+  download(source: TorrentSource, o: TorrentDownloadOptions): Promise<void>;
+}
+
+export class InvalidTorrentError extends Error {}
+
+/** The engine's process died, broke off or talked nonsense: not an abort, a stall or a network error. */
+export class TorrentEngineCrashedError extends Error {}
+
+export const TORRENT_ENGINE = Symbol("TORRENT_ENGINE");

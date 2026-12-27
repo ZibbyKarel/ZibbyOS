@@ -335,7 +335,7 @@ features/
 ├── companies/      Company portfolio (client/company records)
 ├── departments/    `/org/departments/[id]/[tab]` — department detail; "Chat with"
 │                   opens the COO dock with an explicit department target
-├── downloads/      File-hoster downloads — `/work/downloads`, proposal form and item row
+├── downloads/      File-hoster and torrent downloads — `/work/downloads`, proposal form and item row
 ├── gates/          `/governance/gates` — read-only overview of the gate rules as a deny / ask /
 │                   notify / allow matrix (one global row + collapsible project rows; badge =
 │                   name + glyph; no editing, set in `/governance/autonomy`)
@@ -490,6 +490,12 @@ service sign-in in system Chrome and the list re-polls. See `docs/api/connected-
   its own activity entry (`/activity/log?runRef=<batch>&itemId=<item>`, highlighted or opened there), icon
   controls (pause / play / skip, open page, show in folder), and on line 2 the progress and "received of size ·
   speed · remaining" or a short state note. No queue rank.
+- **Magnet links.** The add dialog splits its text on whitespace and accepts `http(s)` links and magnets that
+  `parseMagnet` accepts (a v1 `btih` hash); anything else blocks the submit with a message. A collected magnet shows as
+  plain text, its `dn` name or `torrent-<short hash>` (`linkLabel`). A proposal row of a magnet with no size yet warns
+  that the name is unverified and shows the short hash. A queue row shows a magnet's name as plain text, says "looking for peers" while the magnet is
+  `resolving`, adds the peer count next to the speed while downloading, and shows the number of files of a multi-file
+  torrent; such a finished row has no "open file", only "show in folder".
 - **Pieces** (`features/downloads`): `DownloadProposalForm` (files, folder, approve / reject) and
   `DownloadItemRow` are shared by the page and the chat card (`DownloadsWidgetCard`). The approval sheet and the approvals chat card show the same proposal
   form, so a `download-batch` is never decided with a bare yes. Provider names and limits come from

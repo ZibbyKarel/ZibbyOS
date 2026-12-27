@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import type { DownloadItem, DownloadProviderInfo } from "@zibby/contracts";
+import { type DownloadItem, type DownloadProviderInfo, parseMagnet } from "@zibby/contracts";
 import {
   Button,
   Checkbox,
@@ -131,23 +131,29 @@ export function DownloadItemRow({
     style: "percent",
     maximumFractionDigits: 0,
   }).format(Math.min(100, Math.floor(pct)) / 100);
-  // Line 1 aside: a short state note (not while downloading) and the amount.
+  // More than one file means `path` is a folder: there is no file to open.
+  const fileCount = item.fileCount ?? 1;
+  // Line 1 aside: a short state note (not while downloading), the files of a folder and the amount.
   const meta = [
     ...(state === "downloading" ? [] : [t(`state.${state}`)]),
+    ...(fileCount > 1 ? [t("row.files", { count: fileCount })] : []),
     showProgress && item.size !== null ? t("row.progressOf", { percent, size }) : size,
   ];
+  // Only a torrent has peers; it shows them (and its speed) even while nothing flows.
+  const { bytesPerSec, peers } = item;
   const eta =
-    state === "downloading" && item.bytesPerSec
+    state === "downloading"
       ? [
-          `${formatBytes(item.bytesPerSec, locale)}/s`,
-          ...(item.size
-            ? [
-                t("row.remaining", {
-                  time: formatDuration((item.size - item.receivedBytes) / item.bytesPerSec),
-                }),
-              ]
-            : []),
-        ].join(" · ")
+          bytesPerSec || peers !== undefined ? `${formatBytes(bytesPerSec ?? 0, locale)}/s` : null,
+          peers === undefined ? null : t("row.peers", { count: peers }),
+          bytesPerSec && item.size
+            ? t("row.remaining", {
+                time: formatDuration((item.size - item.receivedBytes) / bytesPerSec),
+              })
+            : null,
+        ]
+          .filter(Boolean)
+          .join(" · ")
       : null;
   const path = state === "done" && item.path ? item.path : showBatch ? batch.destination : null;
   const lastRestart = item.restarts?.at(-1);
@@ -187,9 +193,11 @@ export function DownloadItemRow({
     detail = item.error ? t(`reason.${item.error.reason}`) : null;
   } else if (state === "cancelled") {
     detail = t(`reason.${item.error?.reason ?? "operator"}`);
+  } else if (state === "resolving" && parseMagnet(item.url)) {
+    detail = t("row.findingPeers");
   }
 
-  const openPath = state === "done" && item.path ? getDesktopOpenPath() : null;
+  const openPath = state === "done" && item.path && fileCount === 1 ? getDesktopOpenPath() : null;
   const showInFolder = state === "done" && item.path ? getDesktopShowInFolder() : null;
   const filePath = item.path ?? "";
   // The desktop resolves to an error text ("" on success); a rejected call has no reason to give.

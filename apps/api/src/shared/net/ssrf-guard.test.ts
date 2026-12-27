@@ -26,9 +26,18 @@ describe("ssrf-guard", () => {
   });
 
   it("isBlockedHost refuses local names and private IP literals", () => {
-    for (const h of ["localhost", "a.localhost", "nas.local", "127.0.0.1", "[::1]", "10.0.0.1"])
+    for (const h of [
+      "localhost",
+      "a.localhost",
+      "nas.local",
+      "127.0.0.1",
+      "[::1]",
+      "10.0.0.1",
+      "localhost.",
+      "foo.local.",
+    ])
       expect(isBlockedHost(h), h).toBe(true);
-    expect(isBlockedHost("example.com")).toBe(false);
+    for (const h of ["example.com", "example.com."]) expect(isBlockedHost(h), h).toBe(false);
   });
 
   it("guardedLookup refuses a host when any of its addresses is blocked", async () => {

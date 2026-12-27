@@ -87,4 +87,38 @@ describe("download collector contract", () => {
     });
     expect(info.linkHosts).toEqual(["webshare.cz"]);
   });
+
+  it("collects a magnet of at most 8192 characters", () => {
+    const magnet = (length: number) => "magnet:?dn=".padEnd(length, "a");
+    const entry = (url: string) => ({
+      id: "lk_1",
+      url,
+      providerId: "torrent",
+      capturedAt: "2026-12-17T10:00:00.000Z",
+      source: "manual",
+    });
+    const { body } = downloadCollectorContract.addClipboardLinks;
+    const full = `magnet:?xt=urn:btih:${"a".repeat(40)}&dn=Big+Film&tr=udp%3A%2F%2Ft.example%3A1`;
+    expect(CollectorEntrySchema.parse(entry(full)).url).toBe(full);
+    expect(CollectorEntrySchema.safeParse(entry(magnet(8192))).success).toBe(true);
+    expect(CollectorEntrySchema.safeParse(entry(magnet(8193))).success).toBe(false);
+    expect(body.safeParse({ urls: [magnet(8192)] }).success).toBe(true);
+    expect(body.safeParse({ urls: [magnet(8193)] }).success).toBe(false);
+  });
+
+  it("a provider may be addressed by link scheme instead of hosts", () => {
+    const info = {
+      id: "torrent",
+      name: "Torrent",
+      canSearch: false,
+      maxParallel: 2,
+      resumable: true,
+      linkHosts: [],
+      linkSchemes: ["magnet"],
+    };
+    expect(DownloadProviderInfoSchema.parse(info)).toEqual(info);
+    expect(DownloadProviderInfoSchema.safeParse({ ...info, linkSchemes: ["ftp"] }).success).toBe(
+      false,
+    );
+  });
 });

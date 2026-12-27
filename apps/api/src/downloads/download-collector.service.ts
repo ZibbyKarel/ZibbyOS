@@ -7,10 +7,11 @@ import {
   type CollectorToBatch,
   type DownloadBatch,
   MAX_COLLECTOR_ENTRIES,
+  MAX_LINK_LENGTH,
 } from "@zibby/contracts";
 import { collisionResistantId } from "../shared/file-storage";
 import { SystemConfigStore } from "../system/system-config.store";
-import { normalizeLinkUrl } from "./collector-url";
+import { linkKey, normalizeLinkUrl } from "./collector-url";
 import { DownloadApprovalService } from "./download-approval.service";
 import { DownloadCollectorStore } from "./download-collector.store";
 import { DownloadEventsService } from "./download-events.service";
@@ -18,7 +19,6 @@ import { DownloadConflictError, DownloadNotFoundError } from "./downloads.errors
 import { DownloadsService } from "./downloads.service";
 import { DOWNLOAD_PROVIDERS, type DownloadProvider } from "./providers/provider";
 
-const MAX_URL_LENGTH = 2048;
 /** Availability probes in flight at once. */
 const PROBE_CONCURRENCY = 3;
 
@@ -167,7 +167,8 @@ export class DownloadCollectorService {
         }),
       ]);
       if (result === null) return null;
-      if (result.kind === "file") return true;
+      // Unverified = nothing confirmed the file exists (a magnet): unknown, not available.
+      if (result.kind === "file") return result.unverified ? null : true;
       // Only "not found" is a verdict: password-protected / non-public files exist, we just cannot see them.
       return !result.retryable && result.reason === "not-found" ? false : null;
     } catch {
@@ -444,16 +445,18 @@ export class DownloadCollectorService {
     return run;
   }
 
-  /** The link and its provider, or `null`: not an https link without credentials that a provider supports. */
+  /** The link and its provider, or `null`: not an https or magnet link without credentials that a provider supports. */
   private supported(raw: string): { url: string; provider: DownloadProvider } | null {
-    if (raw.length > MAX_URL_LENGTH) return null;
     let url: URL;
     try {
       url = new URL(raw);
     } catch {
       return null;
     }
-    if (url.protocol !== "https:" || url.username || url.password) return null;
+    if (url.protocol !== "https:" && url.protocol !== "magnet:") return null;
+    if (url.username || url.password) return null;
+    // The stored form is what the store validates, and percent-encoding can make it longer than `raw`.
+    if (url.href.length > MAX_LINK_LENGTH) return null;
     const provider = this.providers.find((p) => p.matches(url));
     return provider ? { url: url.href, provider } : null;
   }
@@ -464,10 +467,7 @@ export class DownloadCollectorService {
    */
   private keyOf(raw: string): string[] {
     try {
-      const url = new URL(raw);
-      const provider = this.providers.find((p) => p.matches(url));
-      const key = provider?.canonicalKey?.(url);
-      return [provider && key ? `${provider.id}:${key}` : normalizeLinkUrl(raw)];
+      return [linkKey(this.providers, raw, normalizeLinkUrl)];
     } catch {
       return [];
     }

@@ -23,7 +23,9 @@ export class ResumeRejectedError extends DownloadError {
 
 /** Never fill the disk to the last byte. */
 export const FREE_SPACE_MARGIN = 256 * 1024 * 1024;
-const MAX_NAME_TRIES = 1000;
+export const MAX_NAME_TRIES = 1000;
+/** A torrent's staging folder; the only partial download that is a folder. */
+export const TORRENT_PART_SUFFIX = ".torrent.part";
 
 /** Free bytes for a normal user on the volume of `dir`. */
 export type FreeBytes = (dir: string) => Promise<number>;
@@ -68,9 +70,19 @@ export interface TransferOptions {
   onRestart(reason: "range-ignored" | "resume-unavailable", resumeAttempted: boolean): void;
 }
 
-/** Delete a partial file. Only ever called with a path this module created and recorded. */
-export async function removePart(partPath: string): Promise<void> {
-  if (partPath.endsWith(".part")) await rm(partPath, { force: true });
+/**
+ * Delete a partial download. A folder goes only when the caller says it owns one (a torrent's
+ * staging) and it is named like one: the path comes from a file a human can edit, and a file's
+ * old part name may belong to a torrent by now. A link is removed, never followed.
+ */
+export async function removePart(
+  partPath: string,
+  { folder = false }: { folder?: boolean } = {},
+): Promise<void> {
+  if (!partPath.endsWith(".part")) return;
+  const isFolder = (await lstat(partPath).catch(() => null))?.isDirectory() ?? false;
+  if (isFolder && !(folder && partPath.endsWith(TORRENT_PART_SUFFIX))) return;
+  await rm(partPath, { force: true, recursive: isFolder });
 }
 
 /** Download into `<name>.part`, verify the size, then give the file its final name. */
@@ -156,7 +168,10 @@ async function resumeOffset(o: TransferOptions): Promise<number> {
   return part?.isFile() && part.size < o.size ? part.size : 0;
 }
 
-async function assertSpace(o: TransferOptions, needed: number): Promise<void> {
+export async function assertSpace(
+  o: Pick<TransferOptions, "folder" | "freeBytes" | "reservedBytes">,
+  needed: number,
+): Promise<void> {
   if ((await o.freeBytes(o.folder)) < needed + o.reservedBytes + FREE_SPACE_MARGIN)
     throw new DownloadError("no-space", "not enough free disk space", false);
 }
@@ -192,7 +207,7 @@ function checkResponse(res: TransportResponse, offset: number, size: number | nu
   return length;
 }
 
-async function exists(file: string): Promise<boolean> {
+export async function exists(file: string): Promise<boolean> {
   return (await lstat(file).catch(() => null)) !== null;
 }
 
@@ -245,7 +260,10 @@ async function receive(
 }
 
 /** Move the part to the first free final name; never replaces an existing file. */
-async function publish(partPath: string, o: TransferOptions): Promise<string> {
+export async function publish(
+  partPath: string,
+  o: Pick<TransferOptions, "folder" | "home" | "denied" | "name" | "quarantine">,
+): Promise<string> {
   await prepareFolder(o.folder, o.home, o.denied);
   for (let n = 0; n < MAX_NAME_TRIES; n++) {
     const target = path.join(o.folder, numberedName(o.name, n));
@@ -277,9 +295,19 @@ async function publish(partPath: string, o: TransferOptions): Promise<string> {
   throw new DownloadError("write-failed", "no free file name found", false);
 }
 
-const DISK_CODES = new Set(["EACCES", "EPERM", "EROFS", "EIO", "ENOENT", "ENOTDIR", "ELOOP"]);
+const DISK_CODES = new Set([
+  "EACCES",
+  "EPERM",
+  "EROFS",
+  "EIO",
+  "ENOENT",
+  "ENOTDIR",
+  "EISDIR",
+  "ELOOP",
+  "ENAMETOOLONG",
+]);
 
-function toWriteError(error: unknown): DownloadError {
+export function toWriteError(error: unknown): DownloadError {
   const code = (error as { code?: unknown } | null)?.code;
   if (code === "ENOSPC" || code === "EDQUOT")
     return new DownloadError("no-space", "the disk is full", false);

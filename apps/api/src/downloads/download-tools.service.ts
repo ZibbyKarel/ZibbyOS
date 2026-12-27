@@ -1,5 +1,10 @@
 import { Injectable } from "@nestjs/common";
-import type { CreateDownloadBatch, DownloadBatch } from "@zibby/contracts";
+import {
+  type CreateDownloadBatch,
+  type DownloadBatch,
+  parseMagnet,
+  shortHash,
+} from "@zibby/contracts";
 import { envelopeInbound } from "../shared/text/untrusted-envelope";
 import { DownloadApprovalService } from "./download-approval.service";
 import { DownloadError } from "./download-error";
@@ -9,6 +14,7 @@ import {
   DownloadNotFoundError,
 } from "./downloads.errors";
 import { DownloadsService } from "./downloads.service";
+import { unverifiedInfoHash } from "./unverified-magnet";
 
 export interface DownloadToolResult {
   text: string;
@@ -35,17 +41,27 @@ function listing(label: string, rows: object[]): string {
 
 const shorten = (name: string) => name.slice(0, MAX_NAME_CHARS);
 
+/** A skipped link as named outside the envelope: a magnet's `dn` is a stranger's text. */
+function shownLink(url: string): string {
+  const magnet = parseMagnet(url);
+  return magnet ? `magnet ${shortHash(magnet.infoHash)}` : url;
+}
+
 function itemRows(batch: DownloadBatch): object[] {
-  return batch.items.map((i) => ({
-    id: i.id,
-    state: i.state,
-    name: shorten(i.name),
-    size: i.size,
-    provider: i.providerId,
-    ...(i.state === "downloading" ? { receivedBytes: i.receivedBytes } : {}),
-    ...(i.wait ? { waitsFor: i.wait.reason, until: i.wait.until } : {}),
-    ...(i.error ? { reason: i.error.reason } : {}),
-  }));
+  return batch.items.map((i) => {
+    const infoHash = unverifiedInfoHash(i);
+    return {
+      id: i.id,
+      state: i.state,
+      name: shorten(i.name),
+      ...(infoHash ? { unverifiedName: true, infoHash } : {}),
+      size: i.size,
+      provider: i.providerId,
+      ...(i.state === "downloading" ? { receivedBytes: i.receivedBytes } : {}),
+      ...(i.wait ? { waitsFor: i.wait.reason, until: i.wait.until } : {}),
+      ...(i.error ? { reason: i.error.reason } : {}),
+    };
+  });
 }
 
 /**
@@ -67,9 +83,10 @@ export class DownloadToolsService {
    */
   async add(input: CreateDownloadBatch): Promise<DownloadToolResult> {
     return this.guarded(async () => {
-      const open = new Set(this.downloads.openUrls());
-      const skipped = input.urls.filter((u) => open.has(u));
-      const urls = input.urls.filter((u) => !open.has(u));
+      const key = (u: string) => this.downloads.linkKey(u);
+      const open = new Set(this.downloads.openUrls().map(key));
+      const skipped = input.urls.filter((u) => open.has(key(u))).map(shownLink);
+      const urls = input.urls.filter((u) => !open.has(key(u)));
       if (urls.length === 0)
         return { isError: true, text: `Every link is already in the queue: ${skipped.join(", ")}` };
       const batch = await this.approval.add({ ...input, urls });

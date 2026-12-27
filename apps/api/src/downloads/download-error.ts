@@ -1,11 +1,15 @@
 import type { DownloadReason } from "@zibby/contracts";
 
-/** A failed attempt. `retryable` = trying again by itself can help. */
+/**
+ * A failed attempt. `retryable` = trying again by itself can help; `keepPart` = the partial data
+ * stays even when the item fails for good, for the operator's own retry.
+ */
 export class DownloadError extends Error {
   constructor(
     readonly reason: DownloadReason,
     message: string,
     readonly retryable: boolean,
+    readonly keepPart = false,
   ) {
     super(message);
   }

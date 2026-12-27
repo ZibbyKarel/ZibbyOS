@@ -21,3 +21,9 @@ export const quarantineFile: Quarantine = async (file) => {
   if (process.platform !== "darwin") return;
   await run(XATTR, ["-w", QUARANTINE_ATTRIBUTE, quarantineValue(), file]);
 };
+
+/** The same for a folder and everything in it. */
+export const quarantineTree: Quarantine = async (dir) => {
+  if (process.platform !== "darwin") return;
+  await run(XATTR, ["-r", "-w", QUARANTINE_ATTRIBUTE, quarantineValue(), dir]);
+};

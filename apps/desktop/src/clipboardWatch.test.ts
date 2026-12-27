@@ -15,6 +15,14 @@ import {
 const HOSTS = ["webshare.cz", "www.webshare.cz", "fastshare.cloud"];
 const WS = (id: string) => `https://webshare.cz/file/${id}/x.mkv`;
 
+const HEX = "08ada5a7a6183aae1e09d831df6748d566095a10";
+const BASE32 = "BCW2LJ5GDA5K4HQJ3AY56Z2I2VTASWQQ";
+const BTIH = `xt=urn:btih:${HEX}`;
+const MAGNET = `magnet:?${BTIH}&dn=Film&tr=udp%3A%2F%2Ft.example%3A1337`;
+const magnets = (text: string) => extractSupportedLinks(text, [], ["magnet"]);
+/** A valid magnet of exactly `length` characters. */
+const sized = (length: number) => `magnet:?${BTIH}&dn=`.padEnd(length, "a");
+
 describe("extractSupportedLinks", () => {
   it("takes every https link on a provider host, one per line or whitespace separated", () => {
     const text = `${WS("a")}\n  ${WS("b")} https://fastshare.cloud/35/a.tgz\tand ${WS("c")}.`;
@@ -82,11 +90,77 @@ describe("extractSupportedLinks", () => {
     const many = Array.from({ length: 80 }, (_, i) => WS(`f${i}`)).join("\n");
     expect(extractSupportedLinks(many, HOSTS)).toHaveLength(MAX_LINKS_PER_PASTE);
     expect(extractSupportedLinks(`${WS("a")} ${"x".repeat(500_000)}`, HOSTS)).toEqual([]);
-    expect(extractSupportedLinks(`${WS("a".repeat(3000))}`, HOSTS)).toEqual([]);
+    expect(extractSupportedLinks(`${WS("a".repeat(9000))}`, HOSTS)).toEqual([]);
+  });
+
+  it("drops a link that percent-encoding makes too long, and keeps the rest", () => {
+    const encoded = WS("\u0159".repeat(2000));
+    expect(extractSupportedLinks(`${encoded} ${WS("a")}`, HOSTS)).toEqual([WS("a")]);
+  });
+
+  it("trims thousands of unmatched closing brackets fast", () => {
+    const text = `https://x.example/${")".repeat(8200)} `.repeat(12);
+    const started = performance.now();
+    expect(extractSupportedLinks(text, HOSTS)).toEqual([]);
+    expect(performance.now() - started).toBeLessThan(200);
   });
 
   it("matches nothing while no provider host is known", () => {
     expect(extractSupportedLinks(WS("a"), [])).toEqual([]);
+  });
+});
+
+describe("extractSupportedLinks: magnet links", () => {
+  it("finds a magnet in plain text, Markdown and HTML", () => {
+    for (const text of [
+      MAGNET,
+      `see ${MAGNET}.`,
+      `[film](${MAGNET})`,
+      `<a href="${MAGNET.replaceAll("&", "&amp;")}">x</a>`,
+    ])
+      expect(magnets(text), text).toEqual([MAGNET]);
+    // The hash stands after the `&amp;`: found only once it is decoded.
+    expect(magnets(`magnet:?dn=Film&amp;${BTIH}`)).toEqual([`magnet:?dn=Film&${BTIH}`]);
+  });
+
+  it("finds upper-case, base32 and hybrid magnets", () => {
+    const v2 = `urn:btmh:1220${"ab".repeat(32)}`;
+    const v1 = `urn:btih:${HEX}`;
+    for (const link of [
+      `MAGNET:?XT=URN:BTIH:${HEX.toUpperCase()}&DN=Film`,
+      `magnet:?xt=urn:btih:${BASE32}`,
+      `magnet:?xt=urn:btih:${BASE32.toLowerCase()}`,
+      `magnet:?xt=${v2}&xt=${v1}`,
+      `magnet:?xt=${v1}&xt=${v2}`,
+      `magnet:?xt.1=${v2}&xt.2=${v1}`,
+    ])
+      expect(magnets(link), link).toEqual([link]);
+  });
+
+  it("forwards a magnet although no host is supported", () => {
+    expect(extractSupportedLinks(`${WS("a")} ${MAGNET}`, [], ["magnet"])).toEqual([MAGNET]);
+    expect(extractSupportedLinks(`${WS("a")} ${MAGNET}`, HOSTS, ["magnet"])).toEqual([
+      WS("a"),
+      MAGNET,
+    ]);
+  });
+
+  it("drops magnets when no provider takes them", () => {
+    expect(extractSupportedLinks(MAGNET, [], [])).toEqual([]);
+    expect(extractSupportedLinks(MAGNET, HOSTS)).toEqual([]);
+  });
+
+  it.each([
+    ["no xt", "magnet:?dn=secret"],
+    ["btmh only", `magnet:?xt=urn:btmh:1220${"ab".repeat(32)}`],
+    ["39 hex", `magnet:?xt=urn:btih:${HEX.slice(1)}`],
+    ["41 hex", `magnet:?xt=urn:btih:${HEX}0`],
+    ["over 8192 characters", sized(8193)],
+    ["a magnet inside another link", `https://evil.example/?u=${MAGNET}`],
+  ])("drops %s", (_case, text) => expect(magnets(text)).toEqual([]));
+
+  it("keeps a magnet of exactly 8192 characters", () => {
+    expect(magnets(sized(8192))).toEqual([sized(8192)]);
   });
 });
 
@@ -97,7 +171,11 @@ describe("createClipboardWatcher", () => {
     const state = { text: "", enabled: opts.enabled ?? true, now: 0 };
     const read = vi.fn(() => state.text);
     const send = vi.fn(opts.send ?? (async () => undefined));
-    const settings = vi.fn(async () => ({ enabled: state.enabled, hosts: HOSTS }));
+    const settings = vi.fn(async () => ({
+      enabled: state.enabled,
+      hosts: HOSTS,
+      schemes: ["magnet"],
+    }));
     const watcher = createClipboardWatcher({
       readText: read,
       settings,
@@ -168,6 +246,15 @@ describe("createClipboardWatcher", () => {
     await watcher.poll();
     expect(send).toHaveBeenCalledTimes(1);
     expect(JSON.stringify(send.mock.calls)).not.toMatch(/hunter2|example\.com|note/);
+  });
+
+  it("sends only the links, nothing around them", async () => {
+    const { state, send, watcher } = setup();
+    await watcher.poll();
+    state.text = `secret ${MAGNET} secret magnet:?dn=secret`;
+    await watcher.poll();
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send).toHaveBeenCalledWith([MAGNET]);
   });
 
   it("retries a failed send on the next poll, then gives up on that text", async () => {
@@ -399,6 +486,7 @@ describe("the desktop's calls to the API", () => {
     expect(await fetchWatchSettings("http://x", "inst")).toEqual({
       enabled: true,
       hosts: ["webshare.cz", "fastshare.cloud"],
+      schemes: [],
     });
     expect(f.mock.calls.map((c) => c[0])).toEqual([
       "http://x/api/system/config",
@@ -407,6 +495,25 @@ describe("the desktop's calls to the API", () => {
     const off = stubFetch(() => ({ downloadClipboardWatch: false }));
     expect(await fetchWatchSettings("http://x", "inst")).toEqual({ enabled: false, hosts: [] });
     expect(off).toHaveBeenCalledTimes(1);
+  });
+
+  it("reads linkSchemes from the providers, and survives an API without them", async () => {
+    const answer = (providers: unknown) =>
+      stubFetch((url) =>
+        url.endsWith("/api/system/config") ? { downloadClipboardWatch: true } : providers,
+      );
+    answer([{ linkHosts: [], linkSchemes: ["magnet"] }, { linkSchemes: ["magnet", 1] }]);
+    expect(await fetchWatchSettings("http://x", "inst")).toEqual({
+      enabled: true,
+      hosts: [],
+      schemes: ["magnet"],
+    });
+    answer([{ linkHosts: ["webshare.cz"] }, null]);
+    expect(await fetchWatchSettings("http://x", "inst")).toEqual({
+      enabled: true,
+      hosts: ["webshare.cz"],
+      schemes: [],
+    });
   });
 
   it("an unsupported clipboard text never reaches the network: a full pass through the real calls", async () => {

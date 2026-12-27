@@ -10,6 +10,7 @@ import {
   DownloadItemSchema,
   DownloadReasonSchema,
   MAX_BATCH_ITEMS,
+  MAX_LINK_LENGTH,
 } from "./download.schema";
 import { downloadsContract } from "./downloads.contract";
 
@@ -83,6 +84,13 @@ describe("downloads contract", () => {
     expect(config.defaultDownloadDir).toBe("~/Downloads");
     expect(SystemConfigSchema.safeParse({ maxConcurrentDownloads: 0 }).success).toBe(false);
   });
+  it("takes a link of at most 8192 characters", () => {
+    const magnet = (length: number) => "magnet:?dn=".padEnd(length, "a");
+    expect(MAX_LINK_LENGTH).toBe(8192);
+    expect(CreateDownloadBatchSchema.safeParse({ urls: [magnet(8192)] }).success).toBe(true);
+    expect(CreateDownloadBatchSchema.safeParse({ urls: [magnet(8193)] }).success).toBe(false);
+  });
+
   describe("item restarts", () => {
     const item = {
       id: "1",
@@ -109,6 +117,20 @@ describe("downloads contract", () => {
       bytesBefore: 5,
       logRef: "act_1",
     };
+
+    it("accepts a torrent item: a magnet url, a file count and peers", () => {
+      const url = `magnet:?xt=urn:btih:${"a".repeat(40)}&dn=Big+Film&tr=udp%3A%2F%2Ft.example%3A1`;
+      expect(DownloadItemSchema.parse({ ...item, url, fileCount: 3, peers: 0 })).toMatchObject({
+        url,
+        fileCount: 3,
+        peers: 0,
+      });
+      expect(DownloadItemSchema.safeParse({ ...item, fileCount: 0 }).success).toBe(false);
+      expect(DownloadItemSchema.safeParse({ ...item, peers: -1 }).success).toBe(false);
+      expect(DownloadReasonSchema.options).toEqual(
+        expect.arrayContaining(["no-peers", "invalid-torrent"]),
+      );
+    });
 
     it("round-trips an item without restarts and without the key", () => {
       expect(DownloadItemSchema.parse(item)).not.toHaveProperty("restarts");

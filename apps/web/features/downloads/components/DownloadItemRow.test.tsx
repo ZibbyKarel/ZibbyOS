@@ -1,7 +1,7 @@
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithProviders as render, screen, within } from "../../../test/render";
-import { PROVIDERS, batch, item } from "../testing/fixtures";
+import { PROVIDERS, batch, item, magnetItem } from "../testing/fixtures";
 import { DownloadItemRow, DownloadItemRowTestId as Row } from "./DownloadItemRow";
 
 const desktop = vi.hoisted(() => ({
@@ -25,6 +25,7 @@ const renderRow = (patch: Parameters<typeof item>[0]) => {
   const i = item(patch);
   return render(<DownloadItemRow batch={batch({ items: [i] })} item={i} providers={PROVIDERS} />);
 };
+const renderMagnet = (patch: Parameters<typeof item>[0]) => renderRow(magnetItem(patch));
 const DONE = {
   state: "done",
   path: "/home/op/Downloads/film.mkv",
@@ -167,6 +168,58 @@ describe("DownloadItemRow", () => {
     renderRow(DONE);
     expect(screen.queryByTestId(Row.OpenFile)).not.toBeInTheDocument();
     expect(screen.queryByTestId(Row.ShowInFolder)).not.toBeInTheDocument();
+  });
+
+  it("a resolving magnet says it looks for peers", () => {
+    const { unmount } = renderMagnet({ state: "resolving" });
+    expect(screen.getByTestId(Row.Detail)).toHaveTextContent("hledám, kdo soubor sdílí");
+    unmount();
+    renderRow({ state: "resolving" });
+    expect(screen.queryByTestId(Row.Detail)).not.toBeInTheDocument();
+  });
+
+  it("shows peers beside the speed, also at zero speed", () => {
+    const downloading = { state: "downloading", size: 2_000_000, receivedBytes: 1_000 } as const;
+    const { unmount } = renderMagnet({ ...downloading, bytesPerSec: 1_000, peers: 3 });
+    expect(screen.getByTestId(Row.Speed)).toHaveTextContent("/s · 3 zdroje · zbývá");
+    unmount();
+    renderMagnet({ ...downloading, bytesPerSec: 0, peers: 0 });
+    const speed = screen.getByTestId(Row.Speed);
+    expect(speed).toHaveTextContent("0 B/s · 0 zdrojů");
+    expect(speed).not.toHaveTextContent("zbývá");
+  });
+
+  it("a finished folder shows its file count and offers only Show in folder", () => {
+    desktop.openPath = vi.fn().mockResolvedValue("");
+    desktop.showInFolder = vi.fn().mockResolvedValue("");
+    renderMagnet({ ...DONE, fileCount: 3 });
+    expect(screen.getByTestId(Row.Status)).toHaveTextContent("3 soubory");
+    expect(screen.queryByTestId(Row.OpenFile)).not.toBeInTheDocument();
+    expect(screen.getByTestId(Row.ShowInFolder)).toBeInTheDocument();
+  });
+
+  it("a finished single file can be opened", () => {
+    desktop.openPath = vi.fn().mockResolvedValue("");
+    renderMagnet({ ...DONE, fileCount: 1 });
+    expect(screen.getByTestId(Row.OpenFile)).toBeInTheDocument();
+    expect(screen.getByTestId(Row.Status)).not.toHaveTextContent("soubor");
+  });
+
+  it.each(["queued", "needs-operator"] as const)(
+    "a %s magnet's name is plain text, never a magnet: link",
+    (state) => {
+      const { container } = renderMagnet({ state });
+      expect(screen.getByText("Sintel")).toBeInTheDocument();
+      expect(screen.queryByRole("link", { name: /Sintel/ })).not.toBeInTheDocument();
+      expect(container.querySelector('[href^="magnet:"]')).toBeNull();
+      expect(screen.queryByTestId(Row.OpenPage)).not.toBeInTheDocument();
+    },
+  );
+
+  it("pausing a torrent asks nothing", async () => {
+    renderMagnet({ state: "downloading", receivedBytes: 5_000 });
+    await userEvent.click(screen.getByTestId(Row.Pause));
+    expect(screen.queryByTestId(Row.PauseWarning)).not.toBeInTheDocument();
   });
 
   it("offers a checkbox only when the list can select", async () => {

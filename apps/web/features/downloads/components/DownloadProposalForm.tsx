@@ -3,7 +3,12 @@
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useLocale, useTranslations } from "next-intl";
-import type { DownloadBatch, DownloadProviderInfo } from "@zibby/contracts";
+import {
+  type DownloadBatch,
+  type DownloadProviderInfo,
+  parseMagnet,
+  shortHash,
+} from "@zibby/contracts";
 import { Button, Checkbox, Container, Stack, Typography } from "@zibby/design-system";
 import { DirectoryPickerField } from "../../web/components/DirectoryPickerField";
 import { apiErrorStatus } from "../../../state/apiErrorStatus";
@@ -17,6 +22,7 @@ import { ProviderIcon } from "./ProviderIcon";
 export enum DownloadProposalFormTestId {
   Root = "download-proposal",
   Item = "download-proposal-item",
+  Unverified = "download-proposal-unverified",
   Destination = "download-proposal-destination",
   Total = "download-proposal-total",
   Expiry = "download-proposal-expiry",
@@ -106,6 +112,8 @@ export function DownloadProposalForm({
           {batch.items.map((item) => {
             const open = item.state === "proposed";
             const provider = providers.find((p) => p.id === item.providerId);
+            // Until the metadata gives a size, a magnet's name is only what its link claims.
+            const magnet = item.size === null ? parseMagnet(item.url) : null;
             const meta = [
               item.size === null ? t("sizePending") : formatBytes(item.size, locale),
               provider?.name ?? item.providerId,
@@ -150,6 +158,17 @@ export function DownloadProposalForm({
                         {meta.join(" · ")}
                       </Typography>
                     </Stack>
+                    {magnet ? (
+                      <Typography
+                        wrapAnywhere
+                        data-testid={DownloadProposalFormTestId.Unverified}
+                        size="xs"
+                        tone="warn"
+                        type="note"
+                      >
+                        {t("proposal.torrentUnverified", { hash: shortHash(magnet.infoHash) })}
+                      </Typography>
+                    ) : null}
                   </Stack>
                 </Container>
               </Stack>

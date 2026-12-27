@@ -21,15 +21,18 @@
     "@ts-rest/nest": "3.53.0-rc.1",
     "@ts-rest/open-api": "3.53.0-rc.1",
     "@zibby/contracts": "workspace:*",
+    "fs-chunk-store": "5.0.1",
     "gray-matter": "^4.0.3",
     "imapflow": "^1.4.6",
     "multer": "^2.2.0",
     "nodemailer": "^9.0.1",
+    "parse-torrent": "11.0.24",
     "prettier": "^3.8.4",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2",
     "swagger-ui-express": "^5.0.1",
     "web-push": "^3.6.7",
+    "webtorrent": "3.0.21",
     "zod": "^4.0.0"
   },
   "devDependencies": {

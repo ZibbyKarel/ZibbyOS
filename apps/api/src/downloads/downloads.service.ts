@@ -38,6 +38,7 @@ import { KbRegistryService } from "../memory/kb-registry.service";
 import { SystemConfigStore } from "../system/system-config.store";
 import { assertWritableFile, prepareFolder, resolveFolder, sanitizeFileName } from "./destination";
 import { DownloadAccountsService } from "./accounts/download-accounts.service";
+import { linkKey } from "./collector-url";
 import { DownloadError } from "./download-error";
 import { DownloadEventsService } from "./download-events.service";
 import { DownloadHttp, toNetworkError } from "./download-http";
@@ -47,7 +48,23 @@ import {
   DownloadNotFoundError,
 } from "./downloads.errors";
 import { DownloadsStore } from "./downloads.store";
-import { DOWNLOAD_PROVIDERS, type DownloadProvider } from "./providers/provider";
+import {
+  DOWNLOAD_PROVIDERS,
+  type DownloadProvider,
+  type ResolveResult,
+} from "./providers/provider";
+import {
+  InvalidTorrentError,
+  TorrentEngineCrashedError,
+  type TorrentMeta,
+} from "./torrent/torrent-engine";
+import { planLayout } from "./torrent/torrent-layout";
+import {
+  TorrentStalledError,
+  savedMeta,
+  stableFileName,
+  transferTorrent,
+} from "./torrent/torrent-transfer";
 import {
   type FreeBytes,
   ResumeRejectedError,
@@ -55,6 +72,7 @@ import {
   removePart,
   transfer,
 } from "./transfer";
+import { unverifiedNote } from "./unverified-magnet";
 
 export interface DownloadsOptions {
   /** The home folder every destination must lie in. */
@@ -70,6 +88,12 @@ export interface DownloadsOptions {
   shutdownGraceMs: number;
   /** The longest an item keeps waiting for its link (busy provider, no free slot) before it fails. */
   maxWaitMs: number;
+  /** How long one attempt looks for a torrent's metadata; it holds a download slot meanwhile. */
+  torrentMetadataMs: number;
+  /** A torrent without a new verified byte for this long gives its slot back. */
+  torrentStallMs: number;
+  /** The first wait before peers of a torrent are looked for again; it doubles with every miss. */
+  torrentRetryMs: number;
 }
 export const DOWNLOADS_OPTIONS = Symbol("DOWNLOADS_OPTIONS");
 export const DEFAULT_DOWNLOADS_OPTIONS: DownloadsOptions = {
@@ -81,12 +105,19 @@ export const DEFAULT_DOWNLOADS_OPTIONS: DownloadsOptions = {
   retryBackoffMs: [10_000, 30_000, 60_000, ...Array<number>(12).fill(300_000)],
   shutdownGraceMs: 3_000,
   maxWaitMs: 24 * 60 * 60_000,
+  torrentMetadataMs: 90_000,
+  torrentStallMs: 300_000,
+  torrentRetryMs: 300_000,
 };
 
 /** Wait for a provider that asked for one without saying how long. */
 const UNSPECIFIED_WAIT_MS = 5 * 60_000;
 const PROBE_PARALLEL = 4;
 const SPEED_SAMPLE_MS = 1_000;
+/** The longest wait for peers, in `torrentRetryMs` (an hour by default). */
+const MAX_PEER_WAIT_FACTOR = 12;
+/** So many crashes of the torrent engine without new data in between fail the item. */
+const MAX_ENGINE_CRASHES = 3;
 /** `setTimeout` cannot hold arbitrarily long waits; the queue just looks again. */
 const MAX_TIMER_MS = 60 * 60_000;
 
@@ -194,8 +225,18 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
   /** Provider id -> times at which slots of ended transfers become free again. */
   private readonly cooling = new Map<string, number[]>();
   private readonly holds = new Map<string, SlotHold>();
-  /** When an item began waiting for its link; the wait is capped from there ({@link DownloadsOptions.maxWaitMs}). */
-  private readonly waitingSince = new Map<DownloadItem, number>();
+  /**
+   * When an item began waiting for its link (the wait is capped from there,
+   * {@link DownloadsOptions.maxWaitMs}) and how many times in a row it was sent to wait. From
+   * `idleFrom` on nobody asks for it (held, or queued behind others): {@link run} moves `since` on
+   * by that time, so it does not count.
+   */
+  private readonly waitingSince = new Map<
+    DownloadItem,
+    { since: number; misses: number; idleFrom: number }
+  >();
+  /** Crashes of the torrent engine since an item's last new data; in memory only. */
+  private readonly engineCrashes = new WeakMap<DownloadItem, number>();
   private readonly writes = new Set<Promise<void>>();
   /** Agent proposals being looked up right now (not stored yet), per requester. */
   private readonly proposing = new Map<string, string[]>();
@@ -464,6 +505,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     this.store.forget(batch.id);
     for (const item of batch.items)
       if (!FINISHED.has(item.state) || this.active.has(item)) await this.halt(item, "cancelled");
+      else await this.deleteKept(item);
     // Not awaited: the approval's cancel handler calls back into this service.
     void this.approvals
       .cancelPendingForRun(batch.id)
@@ -560,6 +602,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
           Object.assign(item, { partPath: null, receivedBytes: 0 });
         replaceContent(current, item);
         this.waitingSince.delete(current);
+        this.engineCrashes.delete(current); // an edit can be a retry by hand
         if (current.state === "cancelled" || current.state === "failed")
           await this.dropPart(current);
       }
@@ -656,6 +699,11 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     );
   }
 
+  /** Equal for two links to the same file, however they are spelled ({@link linkKey}). */
+  linkKey(url: string): string {
+    return linkKey(this.providers, url);
+  }
+
   /** The earliest deadline of an undecided proposal, in ms; `null` = none. */
   nextExpiry(): number | null {
     const times = [...this.batches.values()]
@@ -670,6 +718,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
       name: p.name,
       canSearch: p.search !== undefined,
       linkHosts: [...p.linkHosts],
+      ...(p.linkSchemes ? { linkSchemes: [...p.linkSchemes] } : {}),
       ...p.capabilities.anonymous,
     }));
   }
@@ -723,7 +772,9 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
       risk: "medium",
       detail: [
         `Download ${items.length} file(s) to ${batch.destination}`,
-        ...items.map((i) => `${i.name} · ${formatSize(i.size)} · ${this.providerName(i)}`),
+        ...items.map(
+          (i) => `${i.name} · ${formatSize(i.size)} · ${this.providerName(i)}${unverifiedNote(i)}`,
+        ),
         ...(requestedBy ? [`Requested by run ${requestedBy}`] : []),
       ].join("\n"),
     });
@@ -743,15 +794,15 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
    * returned function ends the reservation once the batch is stored (or failed).
    */
   private reserveProposal(urls: readonly string[], agent: string): () => void {
-    const key = [...new Set(urls)].sort().join("\n");
+    const keyOf = (links: readonly string[]) =>
+      [...new Set(links.map((url) => this.linkKey(url)))].sort().join("\n");
+    const key = keyOf(urls);
     const open = [...this.batches.values()].filter(
       (b) => b.requestedBy !== undefined && b.startedAt === null && b.items.some(isProposed),
     );
     const ours = open.filter((b) => b.requestedBy === agent);
     const inFlight = this.proposing.get(agent) ?? [];
-    const same = open.find(
-      (b) => [...new Set(b.items.map((i) => i.url))].sort().join("\n") === key,
-    );
+    const same = open.find((b) => keyOf(b.items.map((i) => i.url)) === key);
     if (same || inFlight.includes(key))
       throw new DownloadConflictError(
         same
@@ -796,9 +847,20 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     opts: { approve?: (batch: DownloadBatch) => Promise<string> } = {},
   ): Promise<DownloadBatch> {
     this.assertOwner();
-    const urls = [...new Set(input.urls)].map((url) => {
+    const links = new Map<string, string>();
+    for (const url of input.urls) {
+      const key = this.linkKey(url);
+      if (!links.has(key)) links.set(key, url);
+    }
+    const urls = [...links.values()].map((url) => {
       const provider = this.providers.find((p) => p.matches(new URL(url)));
-      if (!provider) throw new DownloadInvalidError(`No download provider supports ${url}`);
+      if (!provider)
+        throw new DownloadInvalidError(
+          // A magnet's `dn` is a stranger's text and this message reaches agents outside the envelope.
+          new URL(url).protocol === "magnet:"
+            ? "No download provider supports this magnet link (it needs a BitTorrent v1 hash)"
+            : `No download provider supports ${url}`,
+        );
       return { url, provider };
     });
     const destination = await this.folder(
@@ -958,7 +1020,10 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
   /** Only for items that were started before: a retry must not be a way around the start. */
   async retryItem(id: string, itemId: string): Promise<DownloadItem> {
     const allowed = (item: DownloadItem) => item.acceptedAt !== null && RETRYABLE.has(item.state);
-    return this.changeItem(id, itemId, allowed, (item) => this.enqueue(item));
+    return this.changeItem(id, itemId, allowed, (item) => {
+      this.engineCrashes.delete(item);
+      this.enqueue(item);
+    });
   }
 
   /**
@@ -1004,6 +1069,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
         b.items.every((i) => FINISHED.has(i.state) && !this.active.has(i)),
       );
       for (const batch of finished) {
+        for (const item of batch.items) await this.deleteKept(item);
         this.batches.delete(batch.id);
         await this.store.remove(batch.id);
         this.events.changed(batch.id);
@@ -1033,6 +1099,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
 
   private set(item: DownloadItem, patch: Partial<DownloadItem>): void {
     Object.assign(item, patch, { updatedAt: iso(Date.now()) });
+    if (item.state !== "downloading") delete item.peers;
   }
 
   private enqueue(item: DownloadItem): void {
@@ -1068,11 +1135,24 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
       this.accounts?.canResume(item.providerId);
     const keep = resumable && item.state !== "cancelled" && item.state !== "failed";
     if (keep && item.partPath !== null) return;
+    await this.deletePart(item);
+  }
+
+  /**
+   * Delete what a failed item kept ({@link engineCrashed}) when its batch goes. Only for an
+   * accepted one: in a batch file that was refused, `partPath` is a stranger's claim.
+   */
+  private async deleteKept(item: DownloadItem): Promise<void> {
+    if (item.acceptedAt !== null && item.partPath !== null) await this.deletePart(item);
+  }
+
+  private async deletePart(item: DownloadItem): Promise<void> {
     const { partPath } = item;
     this.set(item, { receivedBytes: 0, partPath: null });
     if (partPath !== null)
-      await removePart(partPath).catch((error: unknown) =>
-        this.logger.warn(`Could not remove a partial download: ${String(error)}`),
+      await removePart(partPath, { folder: item.providerId === "torrent" }).catch(
+        (error: unknown) =>
+          this.logger.warn(`Could not remove a partial download: ${String(error)}`),
       );
   }
 
@@ -1246,8 +1326,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
       throw new DownloadError(found.reason, found.message, found.retryable);
     if (item.size !== null && found.size !== null && found.size !== item.size)
       throw new DownloadError("file-changed", "the file changed since it was proposed", false);
-    if (item.size === null)
-      this.set(item, { name: sanitizeFileName(found.name), size: found.size });
+    if (item.size === null) this.set(item, { name: stableFileName(found.name), size: found.size });
     await assertWritableFile(
       path.join(destination, item.name),
       this.options.home,
@@ -1351,6 +1430,11 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     };
     const abortSignal = attempt.abort.signal;
     this.active.set(item, attempt);
+    const waiting = this.waitingSince.get(item);
+    if (waiting) {
+      waiting.since += Math.max(0, Date.now() - waiting.idleFrom);
+      waiting.idleFrom = Infinity;
+    }
     this.set(item, { state: "resolving", bytesPerSec: null });
     this.announce(batch);
     // Outside any mutation's async context: the attempt outlives the change that started it.
@@ -1368,8 +1452,12 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
               why = { reason: "resume-rejected", message: error.message };
               resumeAttempted = true;
             } else {
-              const failure = toNetworkError(error);
+              const failure =
+                error instanceof TorrentEngineCrashedError
+                  ? this.engineCrashed(item)
+                  : toNetworkError(error);
               this.fail(batch, item, failure);
+              if (failure.keepPart) return;
               why = { reason: failure.reason, message: failure.message };
             }
           }
@@ -1417,22 +1505,8 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
       this.set(item, { state: "needs-operator", error: { reason, message } });
       return this.recordProblem(batch, item);
     }
-    if (link.kind === "wait") {
-      const until =
-        link.until?.getTime() ??
-        (link.reason === "slots"
-          ? this.holdSlots(provider, item)
-          : Date.now() + UNSPECIFIED_WAIT_MS);
-      const since = this.waitingSince.get(item) ?? Date.now();
-      this.waitingSince.set(item, since);
-      if (until - since > this.options.maxWaitMs)
-        throw new DownloadError(
-          link.reason,
-          `still not available after waiting ${Math.round(this.options.maxWaitMs / 3_600_000)} h`,
-          false,
-        );
-      return this.waitUntil(item, until, link.reason);
-    }
+    if (link.kind === "wait") return this.waitForLink(item, provider, link);
+    if (link.kind === "torrent") return this.attemptTorrent(attempt, provider, link);
     this.waitingSince.delete(item);
     this.holds.delete(provider.id);
     // Paused or stopped while the link was looked up: the next attempt gets a fresh one.
@@ -1484,6 +1558,128 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
             );
       },
     });
+    this.finish(item, result);
+  }
+
+  /** The torrent half of {@link attempt}: metadata (stored or from the swarm), then the transfer. */
+  private async attemptTorrent(
+    attempt: Attempt,
+    provider: DownloadProvider,
+    { engine, source }: Extract<ResolveResult, { kind: "torrent" }>,
+  ): Promise<void> {
+    const { batch, item, abort } = attempt;
+    const { signal } = abort;
+    // `waitingSince` stays: only new data ends the wait for peers, not mere metadata.
+    // It grows, or a few dead magnets would keep every slot from newer items.
+    const waitForPeers = () => {
+      const misses = this.waitingSince.get(item)?.misses ?? 0;
+      const factor = Math.min(2 ** misses, MAX_PEER_WAIT_FACTOR);
+      this.waitForLink(item, provider, {
+        until: new Date(Date.now() + factor * this.options.torrentRetryMs),
+        reason: "no-peers",
+      });
+    };
+    const lostData = (message: string) => {
+      attempt.logging = this.recordRestart(batch, item, {
+        reason: "resume-unavailable",
+        resumeAttempted: false,
+        message,
+      });
+    };
+    let meta = await savedMeta(engine, source, item.partPath);
+    signal.throwIfAborted();
+    if (!meta) {
+      const timeout = AbortSignal.timeout(this.options.torrentMetadataMs);
+      const found = await engine
+        .metadata(source, AbortSignal.any([signal, timeout]))
+        .catch((error: unknown): TorrentMeta | null => {
+          if (error instanceof InvalidTorrentError)
+            throw new DownloadError("invalid-torrent", error.message, false);
+          if (timeout.aborted) return null;
+          throw error;
+        });
+      signal.throwIfAborted();
+      if (!found) return waitForPeers();
+      meta = found;
+    }
+    const hold = this.held();
+    if (hold) return this.waitUntil(item, null, hold);
+    const layout = planLayout(meta);
+    if (item.size === null)
+      this.set(item, {
+        name: stableFileName(layout.name),
+        size: layout.size,
+        fileCount: layout.fileCount,
+      });
+    else if (item.size !== layout.size)
+      throw new DownloadError("file-changed", "the size is not the torrent's", false);
+    attempt.transferring = true;
+    attempt.host = "torrent";
+    this.set(item, { state: "downloading" });
+    this.announce(batch);
+    let onBytes: ((received: number) => void) | null = null;
+    try {
+      const result = await transferTorrent({
+        engine,
+        source,
+        meta,
+        layout,
+        folder: batch.destination,
+        home: this.options.home,
+        denied: await this.deniedRoots(),
+        partPath: item.partPath,
+        freeBytes: this.options.freeBytes,
+        reservedBytes: this.outstandingBytes(item),
+        stallMs: this.options.torrentStallMs,
+        signal,
+        onPart: (partPath) => {
+          // A new staging folder (often at the same path) while the item had one: that one is gone.
+          // Aborted: the path is still stored (a cancel removes the folder), the next run logs it.
+          if (partPath !== null && item.partPath !== null && !signal.aborted)
+            lostData("the staging folder is gone");
+          this.set(item, { partPath });
+          this.save(batch);
+        },
+        onProgress: ({ verified, peers, isNew }) => {
+          if (signal.aborted) return;
+          item.peers = peers;
+          if (isNew) {
+            this.waitingSince.delete(item);
+            this.engineCrashes.delete(item);
+          }
+          if (onBytes) return onBytes(verified);
+          // The first report counts what is on disk: the speed is measured from there.
+          if (verified === 0 && item.receivedBytes > 0) lostData("no saved data passed the check");
+          item.receivedBytes = verified;
+          onBytes = this.meter(attempt);
+        },
+      });
+      this.finish(item, result);
+    } catch (error) {
+      // Aborted: someone else already set the item's next state.
+      if (signal.aborted || !(error instanceof TorrentStalledError)) throw error;
+      waitForPeers();
+    }
+  }
+
+  /**
+   * A peer can crash the engine at will, so this is not retried like a bad connection: the swarm
+   * may do it every time. The data stays, whether the item is tried again or failed.
+   */
+  private engineCrashed(item: DownloadItem): DownloadError {
+    const crashes = (this.engineCrashes.get(item) ?? 0) + 1;
+    this.engineCrashes.set(item, crashes);
+    return crashes < MAX_ENGINE_CRASHES
+      ? new DownloadError("network", "the torrent engine crashed", true, true)
+      : new DownloadError(
+          "invalid-torrent",
+          `the torrent engine crashed ${crashes} times in a row`,
+          false,
+          true,
+        );
+  }
+
+  private finish(item: DownloadItem, result: { path: string; size: number }): void {
     this.set(item, {
       state: "done",
       path: result.path,
@@ -1494,6 +1690,26 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
       error: null,
       finishedAt: iso(Date.now()),
     });
+  }
+
+  /** The link is not available yet: ask again later, up to {@link DownloadsOptions.maxWaitMs} in total. */
+  private waitForLink(
+    item: DownloadItem,
+    provider: DownloadProvider,
+    link: { until: Date | null; reason: DownloadReason },
+  ): void {
+    const until =
+      link.until?.getTime() ??
+      (link.reason === "slots" ? this.holdSlots(provider, item) : Date.now() + UNSPECIFIED_WAIT_MS);
+    const { since, misses } = this.waitingSince.get(item) ?? { since: Date.now(), misses: 0 };
+    this.waitingSince.set(item, { since, misses: misses + 1, idleFrom: Infinity });
+    if (until - since > this.options.maxWaitMs)
+      throw new DownloadError(
+        link.reason,
+        `still not available after waiting ${Math.round(this.options.maxWaitMs / 3_600_000)} h`,
+        false,
+      );
+    this.waitUntil(item, until, link.reason);
   }
 
   /** Live progress: bytes on every chunk, speed and the (throttled) signal once a second. */
@@ -1563,6 +1779,9 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
   }
 
   private waitUntil(item: DownloadItem, until: number | null, reason: DownloadReason): void {
+    const waiting = this.waitingSince.get(item);
+    // Idle once a timed wait ends; a hold (no end) is idle at once, or already was.
+    if (waiting) waiting.idleFrom = until ?? Math.min(waiting.idleFrom, Date.now());
     this.set(item, {
       state: "waiting",
       wait: { until: until === null ? null : iso(until), reason },

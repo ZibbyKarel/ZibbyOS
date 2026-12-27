@@ -1,8 +1,8 @@
 # Downloads
 
-Downloads files from file hosters into any folder the API process can write to (home, a mounted volume such as a NAS share, a temp dir). The operator's own add
+Downloads files from file hosters and BitTorrent magnet links into any folder the API process can write to (home, a mounted volume such as a NAS share, a temp dir). The operator's own add
 (the downloads page, the collector, an interactive chat turn) goes straight to the end of the queue. What ZIBBY adds on
-its own (a run, a remote chat turn) is only **proposed**; nothing of it is transferred until the operator approves it. Providers: Webshare.cz and FastShare.
+its own (a run, a remote chat turn) is only **proposed**; nothing of it is transferred until the operator approves it. Providers: Webshare.cz, FastShare and torrents (magnet links, see Torrents).
 In the web: the `downloads` chat card, `/work/downloads` and the approval sheet (`docs/web/overview.md`).
 
 | Piece           | File                                                                                                            |
@@ -14,7 +14,12 @@ In the web: the `downloads` chat card, `/work/downloads` and the approval sheet 
 | Transfer engine | `apps/api/src/downloads/transfer.ts`                                                                            |
 | Network access  | `apps/api/src/downloads/download-http.ts`, `apps/api/src/shared/net/ssrf-guard.ts`                              |
 | Names, folders  | `apps/api/src/downloads/destination.ts`                                                                         |
-| Providers       | `apps/api/src/downloads/providers/` (`index.ts` is the list)                                                    |
+| Providers       | `apps/api/src/downloads/providers/` (`index.ts` lists the hosters; `downloads.module.ts` adds `torrent`)        |
+| Torrent engine  | `apps/api/src/downloads/torrent/torrent-engine.ts` (interface); its files are listed under Engine               |
+| Torrent files   | `apps/api/src/downloads/torrent/torrent-layout.ts` (paths), `torrent-transfer.ts` (staging, publishing)         |
+| Trackers        | `apps/api/src/downloads/torrent/trackers.ts`                                                                    |
+| Magnet parsing  | `libs/contracts/src/downloads/magnet.ts`; the desktop keeps a small duplicate in `clipboardWatch.ts`            |
+| Same-link key   | `linkKey` in `apps/api/src/downloads/collector-url.ts` (queue, collector, agent tools)                          |
 | State           | `apps/api/src/downloads/downloads.store.ts`: `<data>/downloads/<batchId>.json`, hand-editable (see State files) |
 | Accounts        | `apps/api/src/downloads/accounts/`; secrets in `<data>/download-credentials/`                                   |
 | Link collector  | `apps/api/src/downloads/download-collector.*.ts`; links in `<data>/download-collector/collector.json`           |
@@ -22,18 +27,22 @@ In the web: the `downloads` chat card, `/work/downloads` and the approval sheet 
 
 ## Endpoints
 
-- `GET /api/downloads/providers` (id, name, limits and `linkHosts`), `GET /api/downloads/search?provider=&q=` (404 unknown provider, 502 provider error).
+- `GET /api/downloads/providers` (id, name, limits, `linkHosts` and, for `torrent`, `linkSchemes: ["magnet"]`),
+  `GET /api/downloads/search?provider=&q=` (404 unknown provider, 502 provider error; torrents have no search).
 - `GET /api/downloads/active` -> `{ active }`: files being resolved or transferred right now. The desktop app reads it
   (`apps/desktop/src/sleepBlocker.ts`, `updater/activeRuns.ts`): it keeps the Mac from suspending the app while
   `active > 0`, and the updater counts these files as busy runs, so an update never installs mid-transfer.
 - `GET /api/downloads/batches?finished=` (newest first): every open batch (an undecided proposal, or one with a file
   queued, running, waiting, paused or needing the operator) plus the newest `finished` finished ones (default 20, at most
   200), so the live views do not carry the whole history; `GET /api/downloads/batches/:id`.
-- `POST /api/downloads/batches` `{ urls, title?, destination? }` -> 201 (at most 50 links): the operator's add
+- `POST /api/downloads/batches` `{ urls, title?, destination? }` -> 201 (at most 50 links, each at most 8192
+  characters, `MAX_LINK_LENGTH`): the operator's add
   (`DownloadApprovalService.add`). The batch is started at once: every item is `queued` behind what was added before
   (or `failed` when the link is dead, protected or its name is refused), and one `download-batch` approval that is
   `approved` from the start is its start proof (see "Operator add"). 422 for an unsupported link, a refused folder, or
   when none of the links can be downloaded.
+  Links that name the same file (`linkKey`) count once. An unsupported `magnet:` link is refused with a fixed message
+  that does not repeat the link.
 - `POST /api/downloads/batches/:id/cancel`, and per item
   `POST /api/downloads/batches/:id/items/:itemId/{pause,resume,cancel,retry}`.
 - `GET /api/downloads/control` -> `{ stopped }` (also on a secondary instance, from the file) and
@@ -150,19 +159,19 @@ collector** and waits there until the operator adds the collected links to downl
   applies only to links without an effective destination.
   Availability: the first time a link is listed or collected, its provider's `probe` runs in the background (8 s
   limit, never blocking the list): found = `true`, only "not found" = `false`, anything else (password-protected, non-public, errors, timeout) = `null`; asked once
-  per link, at most 3 probes in flight.
+  per link, at most 3 probes in flight. A magnet is always `null`: its probe only reads the link, nothing is contacted.
 - `GET /api/events` carries `{ scope: "downloads", collector: true }` when the collector changes (a signal without
   content; the web refetches the list). It does reveal the **timing** of a copied supported link to every holder of the
   instance token (no link, no count of content), which is the same audience that can already read the other
   `downloads` events.
 
-**What is collected.** Each link must be `https`, carry no user name or password, be at most 2048 characters and be
-matched by some provider's `matches()`: the provider registry decides, never a list of sites, so a new provider is picked
-up by adding it to `providers/index.ts` (it must also declare `linkHosts`, see below). Entries are
+**What is collected.** Each link must be `https` or a `magnet:` with a v1 hash, carry no user name or password, be at
+most 8192 characters in its stored (percent-encoded) form (`MAX_LINK_LENGTH`) and be matched by some provider's
+`matches()`: the provider registry decides, never a list of sites (see "Adding a provider"). Entries are
 `{ id, url, providerId, capturedAt, source: "clipboard" | "manual" }`. A link is a duplicate when it names the same file as one already collected or as an item that is not finished
 (proposed, queued, running, waiting, paused, needs-operator): compared as `providerId:key` with the provider's optional
 `canonicalKey(url)` (Webshare: the file ident, from `/file/<ident>` or `#/file/<ident>`, any slug, `www.`; FastShare: the
-numeric or hex file id on `.cloud`, `.live` or `.cz`), else by the normalized URL (host without `www.`, no trailing slash,
+numeric or hex file id on `.cloud`, `.live` or `.cz`; torrent: the info hash), else by the normalized URL (host without `www.`, no trailing slash,
 query and fragment kept). At 500 entries new links are **refused** (`full`), nothing collected is dropped: the desktop
 does not mark that clipboard text as handled but asks again after 30 s, doubling up to 10 min, until the text changes or
 room appears, and the page shows `n / max` with a warning. `collector.json` is read entry by entry (an invalid entry is
@@ -181,10 +190,14 @@ no API of its own to hand links to, and nothing is sent to a remote instance.
 - Only when the text changed, compared by SHA-256: the previous text is never kept. What was on the clipboard when the
   watch came on is not collected.
 - **Privacy: text that is not a supported link never leaves the desktop process.** The desktop gets each provider's
-  `linkHosts` from `GET /api/downloads/providers` and finds every `https://` link in the text (plain, Markdown `[x](link)`, `<a href>`, after a label such as `text:link`;
+  `linkHosts` and `linkSchemes` from `GET /api/downloads/providers` and finds every `https://` and `magnet:?` link in the text (plain, Markdown `[x](link)`, `<a href>`, after a label such as `text:link`;
   trailing punctuation, quotes, `*` and an unbalanced closing bracket are trimmed, a balanced pair like `Film_(2020).mkv`
-  stays) and keeps only those whose host is one of them (at most 50 per paste, text over 100 000 characters is not
-  looked at). The API receives a list, it does no extraction of its own; everything else is dropped on the spot and is not stored,
+  stays) and keeps only the `https` links whose host is one of them and, when a provider lists the `magnet` scheme, the
+  magnets with a valid `btih` hash (`&amp;` is read as `&`; the check duplicates `parseMagnet`). At most 50 per paste,
+  text over 100 000 characters is not looked at. A link over 8192 characters is dropped, also an `https` one that only
+  exceeds it once percent-encoded. A link ends at whitespace, `<`, `>`, a double quote or a backtick, so a magnet with a
+  raw space in its name is cut there. A magnet inside an `https` link stays part of that link; one inside other text
+  (an `http:` link, say) is taken. The API receives a list, it does no extraction of its own; everything else is dropped on the spot and is not stored,
   sent or logged. The API's providers still decide what is really supported. A failed send is tried again on the next
   poll, three times at most per clipboard text (the count restarts with every new text). A clipboard that cannot be read is
   skipped silently at that poll (no error text is logged, it may quote the clipboard).
@@ -228,7 +241,11 @@ handoff) and an unknown or revoked token propose as before; the run server never
 turn record and the turn's `--mcp-config` file, both under the chat dir (`storedSecretDirs()`: the sandbox denies
 agents reading and writing it), so a remote turn or a run can neither read a live interactive token nor plant a turn
 record with `profile: "interactive"` for the next boot. Not covered: without the sandbox (non-macOS or
-`ZIBBY_AGENT_SANDBOX=0`) a process of the same OS user can read those files, like the instance token. File names are remote text, so they come back as one JSON row
+`ZIBBY_AGENT_SANDBOX=0`) a process of the same OS user can read those files, like the instance token. `propose_downloads` also takes `magnet:` links.
+While a magnet's size is unknown its name is only what the link claims: its row carries `unverifiedName: true` and the
+full `infoHash`, and the approval `detail` adds `name unverified, hash <first 8 characters>` (`unverified-magnet.ts`).
+The interactive add skips links already in the queue by `linkKey` (Webshare and FastShare too: another spelling of the
+same file is skipped) and names a skipped magnet by its short hash. File names are remote text, so they come back as one JSON row
 per file inside the untrusted-data envelope. In the chat, `propose_downloads` also drops a `downloads` card
 (`{ kind: "downloads", batchId }`). The `downloads` router is on the self-API's deny list.
 
@@ -236,7 +253,7 @@ per file inside the untrusted-data envelope. In the chat, `propose_downloads` al
 exempt). A
 proposal costs up to 50 provider look-ups and an approval, so `DownloadsService.propose(…, agent)` refuses with a clear
 message: more than 5 undecided proposals per requester (a run id, or `chat`; `batch.requestedBy`), more than 20 over all
-requesters, the same set of links as one that is still pending, or more than 10 proposals per requester in 10 minutes.
+requesters, the same set of files (compared by `linkKey`) as one that is still pending, or more than 10 proposals per requester in 10 minutes.
 Look-ups still running count, so parallel calls cannot slip past. The numbers are constants in
 `libs/contracts/src/downloads/download.schema.ts`; no config or self-API route changes them.
 
@@ -316,6 +333,9 @@ paused); clear queue cancels all unfinished items; clear history deletes the fil
 `proposed` -> `queued` -> `resolving` -> `downloading` -> `done`, plus `waiting` (retries by itself at `wait.until`,
 with `wait.reason`), `paused`, `needs-operator`, `failed` and `cancelled`.
 
+Torrent items also carry `fileCount` (set with the metadata; above 1, `path` is a folder) and `peers` (only while
+`downloading`). Their own reasons are `no-peers` (a wait) and `invalid-torrent` (a final failure).
+
 `acceptedAt` is set by the start (an approved proposal, or the operator's add) and by nothing else. The queue only takes items that have it, retry and
 resume refuse items without it, and a state file that claims otherwise is read back as a proposal.
 
@@ -325,7 +345,7 @@ running transfers finish, and the queue continues after the resume.
 While the operator has stopped the queue (`POST /api/downloads/control` `{ stopped: true }`) no transfer starts
 either: accepted `queued` and `waiting` items, and items approved while stopped, wait with
 `wait: { until: null, reason: "downloads-stopped" }`. Timed waits (an automatic retry, no free slot, a provider wait)
-are held at once too; their next attempt runs on play, and the time stopped does not count toward the 24 h wait cap.
+are held at once too; their next attempt runs on play, and the 24 h wait count (see Queue) starts again.
 Unlike the ZIBBY pause, a stop also aborts running transfers back to the queue (a provider without resume loses the
 partial file). Play (`{ stopped: false }`) lets the held items go on; items paused one by one stay `paused` and
 `failed` ones stay failed.
@@ -339,9 +359,11 @@ partial file). Play (`{ stopped: false }`) lets the held items go on; items paus
 - "No free slot" holds back the whole provider. If one of our transfers is running, the next try comes when one ends
   (at the latest after 300 s); otherwise another program on the same IP holds the slots and the waits are 30, 60, 120,
   then 300 s.
-- An item that keeps waiting for its link (busy provider, evening peak, no free slot) fails after 24 h in total
-  (`DownloadsOptions.maxWaitMs`, counted from its first wait since the last start, retry or restart), with
-  `still not available after waiting 24 h`.
+- An item that keeps waiting for its link (busy provider, evening peak, no free slot, no peers) fails with
+  `still not available after waiting 24 h` when its next wait would end more than 24 h (`DownloadsOptions.maxWaitMs`)
+  after its first one. Time a ZIBBY pause holds it (beyond a timed wait still running) and time it then spends queued
+  do not count. The count starts again after a global stop, a resume, a retry, a skip, a hand edit of the item and a
+  restart of the API; for a torrent also with the first new verified byte.
 - A retryable failure is retried after 10, 30 and 60 s, then every 5 min up to 12 more times, each time with a fresh
   link and a fresh availability probe; then the item fails.
 - Only the primary instance runs the queue and accepts changes (409 elsewhere); a secondary reads the files.
@@ -349,6 +371,8 @@ partial file). Play (`{ stopped: false }`) lets the held items go on; items paus
   queued again; a provider without resume starts from byte 0.
 
 ## Transfer
+
+Hosters (`transfer.ts`). Torrent traffic is not HTTP and none of the host rules below apply to it (see Torrents).
 
 - HTTPS on the default port only, to hosts matching the provider's `transferHosts`; private and local addresses are
   refused in the socket's DNS lookup. Redirects are never followed.
@@ -371,6 +395,121 @@ partial file). Play (`{ stopped: false }`) lets the held items go on; items paus
   "not a folder". Hidden folders, `~/Library` and paths outside home are fine. The file name must stay one path segment and
   key files (`*.pem`, `*.key`, `*.p12`, `*.pfx`, `id_*`) are refused. "Open" / "Show in folder" and the file panel use the browse-root policy (`fileDenial`, mirrored in the desktop's `openPath.ts`): home, `/Volumes/**` and temp / worktree folders work; other destinations get the `path is outside the home directory, mounted volumes and temp/worktree folders` error.
   A folder the OS will not create or write to fails with "the folder cannot be created (EACCES)".
+
+## Torrents (magnet links)
+
+A `magnet:` link with a v1 `btih` hash (40 hex or 32 base32 characters) is one more provider (`torrent`,
+`providers/torrent.provider.ts`), and one magnet is one item with all its files. A link with only a v2 hash is refused; a
+hybrid one is taken by its v1 hash. The same hash in any spelling is the same file. The provider allows 2 torrents at
+once.
+
+Until the metadata arrives after the start, the name is the link's `dn` (else `torrent-<first 8 hash characters>`),
+which anybody can write, and the size is unknown. The approval shows this (see Agent tools). Nothing contacts the swarm,
+the DHT, a tracker or DNS before the item is accepted: the probe only reads the link.
+
+### Engine
+
+`webtorrent@3.0.21` (with `parse-torrent` and `fs-chunk-store`) runs in a child process behind `TorrentEngine`
+(`torrent/torrent-engine.ts`), because any peer can crash it: the library throws, or exhausts the heap, on bad peer
+messages, and nothing in the same process can catch that. `ChildTorrentEngine` starts one process per metadata lookup and
+per download, and the call succeeds only after the process is gone (waited for at most 2 s, then it is a crash):
+
+- `child-torrent-engine.ts` starts and checks the process; `torrent-child.ts` is its entry and runs the WebTorrent adapter
+  (`webtorrent-engine.ts`) with the API's own Node (`process.execPath`; in the desktop app that is Electron with
+  `ELECTRON_RUN_AS_NODE=1`, in development `ts-node` is preloaded). The heap is capped at 384 MB. The working directory
+  is the staging folder (the temp folder for a metadata lookup), and no variable of the API's environment is passed on.
+- They talk over a pipe of their own (file descriptor 3), one JSON message per line. Node's IPC is not used: it would
+  buffer a message of any size. The API checks the shape of every message, takes at most 16 MB per message, and parses
+  the metadata again itself. Paths, staging checks, publishing and quarantine stay in the API.
+- Abort is a `SIGKILL`: the files on disk are the state. The process also exits when the pipe closes, so
+  normally it ends with the API. One stuck in a synchronous loop does not notice, and can outlive an API that died
+  before it could kill it.
+- A process that ends without a result, closes the pipe, sends a malformed or oversized message, or reports the
+  end before every byte is verified is a `TorrentEngineCrashedError` (see In the queue). The start of its stderr goes to
+  the API log, and so does the text of an error it reports: the item gets a fixed message instead.
+
+The packages are ESM, so `webtorrent-engine.ts` loads them with a real `import()` that `tsc` does not turn into
+`require()`, and only on first use. The API process itself loads only `parse-torrent`. Two overrides make the native
+dependencies load under the desktop's Node 20.19.1, in `pnpm-workspace.yaml` and again in the workspace file
+`apps/api/scripts/stage-prod.mjs` writes for the staged install (which runs with `--ignore-scripts`):
+
+- `node-datachannel: 0.33.7`: ships prebuilt binaries; 0.32.3 needs an install script.
+- `fs-native-extensions: 1.4.5`: 1.6.0 segfaults on import under Node 20.19.1.
+
+uTP, UPnP, NAT-PMP, local peer discovery and web seeds are off; the DHT and peer exchange are on. There is no upload and no
+seeding: every wire's `unchoke` does nothing, so no peer can request a block, and the client is destroyed once all files
+are complete. The adapter also silences the torrent's `_debug`, which otherwise throws an uncaught error when a
+torrent is aborted during metadata or re-hash; check that before upgrading the library.
+
+### Staging and publishing
+
+Data goes to `<name>.torrent.part/` in the destination (`meta.torrent`, `content/`, `pad/` for padding files), with a
+number in the name if `<name>` or the staging folder already exists. `torrent-layout.ts` turns the remote file list into
+paths:
+
+- Every segment goes through `sanitizeFileName`. Names that macOS treats as one (case, Unicode form) are numbered.
+- Limits: 5,000 files (padding not counted), 10,000 entries with padding, 16 levels, 800 bytes of relative path. A
+  torrent over a limit, with no file, no data, or inconsistent piece and file sizes fails with `invalid-torrent`.
+- A torrent with exactly one real file is published as a plain file, even when it declares a folder.
+
+Every final path passes the destination policy before anything is written, so one key file (`*.pem`, `*.key`, `*.p12`,
+`*.pfx`, `id_*`) fails the whole torrent with `destination-denied`. After the metadata, the free space must cover the
+size minus what staging already occupies, plus the other running transfers and 256 MB.
+
+When the engine is done, files in `content/` that are not planned are removed, and every planned file must have its
+exact length (`size-mismatch`, retried; a longer file is deleted). A link, a hard link or a special file in staging fails
+the item. `content/` is quarantined first; then it (for a single-file torrent, the file in it) is renamed to the final name.
+Nothing existing is replaced (`name (1)`).
+The staging folder is removed afterwards. `removePart` (`transfer.ts`) deletes only a file unless the caller asks for a
+folder and its name ends in `.torrent.part`, so a hoster item cannot delete a torrent's staging.
+
+Pause, stop, shutdown and waits keep the staging folder; cancel and a final failure delete it, except a failure by engine
+crashes (see In the queue). The next attempt reads the saved `meta.torrent` (same info hash), so it needs no swarm for metadata, and the engine hashes the data on disk again.
+Those bytes do not count as speed. A restart entry (`resume-unavailable`) is written when the item's staging folder is
+gone or nothing in it verifies.
+
+### In the queue
+
+- An attempt looks for metadata for at most 90 s, holding a download slot, then the item waits with `no-peers`.
+- 5 minutes without a new verified byte is a stall: the item waits with `no-peers`, keeps its staging and uses up no
+  retry. The clock starts after the data on disk was hashed.
+- An engine crash is retried like a network error and keeps the staging folder. The third crash without a new verified
+  byte in between fails the item with `invalid-torrent` and "the torrent engine crashed"; its staging folder still
+  stays, so a retry by the operator continues from it. It is deleted with the item's batch (clear history, or the batch
+  file removed). The count is kept in memory: a new verified byte, the operator's retry and an API restart set it to
+  zero.
+- The wait grows with every consecutive miss: 5, 10, 20, 40, then 60 minutes. The first new verified byte resets it (so
+  does whatever restarts the 24 h count, see Queue). At the 24 h cap the item fails with reason `no-peers` and its
+  staging folder is deleted.
+- A ZIBBY pause lets a running transfer finish; an item still looking for metadata is held once it arrives. The global
+  stop and a shutdown abort the torrent and keep the files (a shutdown waits at most 3 s).
+
+### Trackers and peers
+
+Only `udp` trackers of the link are passed to the engine, and none from inside the torrent. `http`, `https`, `ws` and
+`wss` are dropped: the engine's HTTP tracker follows redirects (it could be sent to localhost or the LAN), and peers
+from WebSocket trackers skip the peer block. A torrent whose trackers are all dropped relies on the DHT. At most 20
+trackers are looked at; port 0, private and local hosts (`localhost.` with a trailing dot too) and names that resolve to
+a private address or not within 5 s are dropped (`torrent/trackers.ts`). Peers on private addresses are not dialled
+(`client.blocked`). The interval a tracker asks for is clamped to 60 s to 1 h: a huge one would overflow the timer to
+1 ms and open a socket on every tick.
+
+### Not covered
+
+- The machine's IP is visible to the swarm, the DHT and the trackers.
+- The "HTTPS to pinned hosts" guarantee of the hosters does not apply to torrent traffic.
+- A tracker name is checked once per attempt; the engine resolves it again and may get another address (DNS rebinding).
+- The DHT talks to arbitrary addresses.
+- While a metadata lookup or a download runs, the engine listens on a TCP port (and the DHT on a UDP port) on all
+  interfaces. The private-address block covers peers the engine dials, not incoming connections.
+- A hostile peer can still crash the engine, and with it fail a torrent: after 3 crashes without new data the item is
+  `failed`. Since an API restart starts the count again, restarts allow more tries.
+- Piece hashes are checked only inside the engine's process, not by the API, which trusts its count of verified bytes.
+- The engine's process is no sandbox. It runs as the same user, so code execution through a bug in the engine would reach
+  the user's files and the network. It is given only the staging folder and the network, and no secret of the API.
+- The approver sees only the name the link claims.
+- No `.torrent` files or URLs, no choice of files.
+- Queue tests use a fake engine; the real one is covered by the smoke script only (see Tests).
 
 ## Accounts
 
@@ -427,9 +566,11 @@ slot, every attempt starts at byte 0, and a captcha is never solved (`needs-oper
 
 ## Adding a provider
 
-Implement `DownloadProvider` (`providers/provider.ts`) and add it to `providers/index.ts`. List the hosts its links live
-on in `linkHosts` (also returned by `GET /api/downloads/providers`): the desktop's clipboard watch forwards only links on
-those hosts, and `matches()` should accept nothing outside them. Report expected outcomes as
+Implement `DownloadProvider` (`providers/provider.ts`) and add it to `providers/index.ts` (`torrent` needs the engine,
+so `downloads.module.ts` adds it). List the hosts its links live on in `linkHosts`, and a scheme other than `https` in
+`linkSchemes` (only `magnet` exists; both are returned by `GET /api/downloads/providers`): the desktop's clipboard watch
+forwards only links on those hosts and schemes, and `matches()` should accept nothing outside them. A `resolve()` result
+is a transfer link (`ready`) or a torrent (`torrent`). Report expected outcomes as
 values: `ready`, `wait`, `needs-operator` or `failed`. For accounts, add `login`
 (`ProviderLogin`) and an `account` mode to the capabilities.
 
@@ -438,3 +579,19 @@ values: `ready`, `wait`, `needs-operator` or `failed`. For accounts, add `login`
 `apps/api/test/fake-webshare.ts` and `fake-fastshare.ts` are local fakes of the hosters. Tests inject its transport through the
 `DOWNLOAD_TRANSPORT` provider; no environment variable or setting can do that, and the URL checks run before the
 transport either way.
+
+`apps/api/test/fake-torrent.ts` is a swarm in memory behind `TorrentEngine` (it writes real files); the queue and
+transfer tests use it. `torrent/webtorrent-engine.test.ts` covers only the checks on `.torrent` metadata, and
+`torrent/child-torrent-engine.test.ts` the process around the engine, with fake children. The real engine is driven,
+through its child process, by a smoke script against a staged API build (it calls the engine directly, not the queue or
+`torrent-transfer.ts`):
+
+```bash
+pnpm api:stage
+node apps/api/scripts/smoke-torrent.cjs apps/api/.stage/prod local
+node apps/api/scripts/smoke-torrent.cjs apps/api/.stage/prod real "<magnet>" <out dir>
+```
+
+`local` uses a seeder and an HTTP tracker on loopback and switches the peer block off (one check keeps it on). It
+also plays the peers known to crash the engine and a tracker with an absurd interval. `real` downloads
+from the public swarm, kills the process part way and resumes.

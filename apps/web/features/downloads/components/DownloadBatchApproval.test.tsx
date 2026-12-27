@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import userEvent from "@testing-library/user-event";
-import { renderWithProviders as render, screen } from "../../../test/render";
-import { batch, proposal } from "../testing/fixtures";
+import { renderWithProviders as render, screen, within } from "../../../test/render";
+import { batch, item, magnetItem, proposal } from "../testing/fixtures";
 import { DownloadBatchApproval, DownloadBatchApprovalTestId } from "./DownloadBatchApproval";
 import { DownloadProposalFormTestId } from "./DownloadProposalForm";
 
@@ -36,6 +36,19 @@ describe("DownloadBatchApproval", () => {
     api.data = proposal();
     render(<DownloadBatchApproval batchId="b1" />);
     expect(screen.getByTestId(DownloadProposalFormTestId.Root)).toHaveTextContent("one.mkv");
+  });
+
+  it("the proposal warns about a magnet's name and shows the short hash", () => {
+    api.data = proposal({
+      items: [magnetItem({ id: "m", state: "proposed" }), item({ id: "w", state: "proposed" })],
+    });
+    render(<DownloadBatchApproval batchId="b1" />);
+    const row = (id: string) =>
+      within(screen.getByTestId(`${DownloadProposalFormTestId.Item}-${id}`));
+    expect(row("m").getByTestId(DownloadProposalFormTestId.Unverified)).toHaveTextContent(
+      "08ada5a7",
+    );
+    expect(row("w").queryByTestId(DownloadProposalFormTestId.Unverified)).not.toBeInTheDocument();
   });
 
   it("says when the proposal is already decided", () => {

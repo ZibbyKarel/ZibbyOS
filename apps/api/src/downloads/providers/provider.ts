@@ -1,4 +1,5 @@
 import type { DownloadReason, DownloadSearchHit } from "@zibby/contracts";
+import type { TorrentEngine, TorrentSource } from "../torrent/torrent-engine";
 
 /** What a provider allows in one mode (anonymous, or with an account). */
 export interface ProviderMode {
@@ -45,10 +46,13 @@ export interface ProviderFailure {
 }
 
 /** `name` is raw remote text: sanitise before use. */
-export type ProbeResult = { kind: "file"; name: string; size: number | null } | ProviderFailure;
+export type ProbeResult =
+  /** `unverified`: the name comes from the link itself, nothing confirmed it. */
+  { kind: "file"; name: string; size: number | null; unverified?: true } | ProviderFailure;
 
 export type ResolveResult =
   | { kind: "ready"; url: string; headers: Record<string, string>; resumable: boolean }
+  | { kind: "torrent"; engine: TorrentEngine; source: TorrentSource }
   /** `until: null` = the provider cannot say; the queue picks (its slot rules for `slots`). */
   | { kind: "wait"; until: Date | null; reason: DownloadReason; message: string }
   | { kind: "needs-operator"; reason: DownloadReason; message: string }
@@ -67,6 +71,8 @@ export interface DownloadProvider {
    * watch reads this, to forward no link of another site; `matches` stays the authority.
    */
   readonly linkHosts: readonly string[];
+  /** Schemes besides `https:` the provider's links use, for the same clipboard watch. */
+  readonly linkSchemes?: readonly "magnet"[];
   matches(url: URL): boolean;
   /**
    * What identifies the file a matching link points to, whatever the host variant, slug or spelling

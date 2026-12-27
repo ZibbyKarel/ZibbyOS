@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useTranslations } from "next-intl";
-import { MAX_CLIPBOARD_LINKS_PER_PASTE } from "@zibby/contracts";
+import { MAX_CLIPBOARD_LINKS_PER_PASTE, parseMagnet } from "@zibby/contracts";
 import { Button, Dialog, Stack, TextAreaField, Typography } from "@zibby/design-system";
 import { apiErrorStatus } from "../../../state/apiErrorStatus";
 import { isOperatorTokenError } from "../../../state/operatorToken";
@@ -37,7 +37,7 @@ export function AddLinksDialog({ open, onClose, onAdded }: AddLinksDialogProps) 
 
   const urls = parseLinks(text);
   const tooMany = urls.length > MAX_CLIPBOARD_LINKS_PER_PASTE;
-  const notLinks = urls.some((url) => !/^https?:\/\/\S+$/i.test(url));
+  const notLinks = urls.some((url) => !/^https?:\/\/\S+$/i.test(url) && !parseMagnet(url));
   const problem = tooMany
     ? t("tooMany", { max: MAX_CLIPBOARD_LINKS_PER_PASTE })
     : notLinks

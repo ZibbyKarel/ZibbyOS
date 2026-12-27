@@ -64,7 +64,11 @@ export function isBlockedIp(ip: string): boolean {
 
 /** A host name or IP literal that must never be fetched (`localhost`, `*.local`, private IPs). */
 export function isBlockedHost(host: string): boolean {
-  const h = host.toLowerCase().replace(/^\[|\]$/g, "");
+  // A trailing dot names the same host (`localhost.`).
+  const h = host
+    .toLowerCase()
+    .replace(/^\[|\]$/g, "")
+    .replace(/\.$/, "");
   if (isIP(h)) return isBlockedIp(h);
   return h === "localhost" || h.endsWith(".localhost") || h.endsWith(".local");
 }

@@ -80,11 +80,18 @@ writeFileSync(
   ),
 );
 
-// --ignore-scripts: apps/api has zero native dependencies (verified), so no
-// install/postinstall step here does anything the runtime needs — this just
-// skips telemetry postinstalls (e.g. @scarf/scarf, already blocked in the
-// monorepo's own pnpm-workspace.yaml) that would otherwise gate a fresh
-// standalone install with no allowBuilds config to inherit.
+// The scratch dir is outside the workspace, so the root's overrides must be
+// repeated here (keep in step with pnpm-workspace.yaml).
+writeFileSync(
+  path.join(deployDir, "pnpm-workspace.yaml"),
+  "packages: []\noverrides:\n  node-datachannel: 0.33.7\n  fs-native-extensions: 1.4.5\n",
+);
+
+// --ignore-scripts: the API has native dependencies (under webtorrent), all of
+// them shipped prebuilt, so none needs an install script. It also skips
+// telemetry postinstalls (e.g. @scarf/scarf, already blocked in the monorepo's
+// own pnpm-workspace.yaml) that would otherwise gate a fresh standalone install
+// with no allowBuilds config to inherit.
 run("pnpm", ["install", "--prod", "--ignore-scripts", "--config.node-linker=hoisted"], deployDir);
 
 cpSync(path.join(apiRoot, "dist"), path.join(deployDir, "dist"), { recursive: true });

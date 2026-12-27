@@ -4,6 +4,7 @@ import type {
   DownloadItemState,
   DownloadProviderInfo,
 } from "@zibby/contracts";
+import { parseMagnet, shortHash } from "@zibby/contracts";
 
 export interface DownloadEntry {
   batch: DownloadBatch;
@@ -101,6 +102,19 @@ export function historyEntries(batches: readonly DownloadBatch[]): DownloadEntry
   return entriesOf(batches)
     .filter(({ item }) => isFinished(item))
     .sort((a, b) => at(b).localeCompare(at(a)));
+}
+
+/** Control, zero-width and bidi characters, as the server strips them: they can fake an extension. */
+const INVISIBLE = /[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/gu;
+
+/**
+ * What a collected link is called: a magnet by its (remote, unverified) name, else its short hash;
+ * any other link is its own label. Render as text only.
+ */
+export function linkLabel(url: string): string {
+  const magnet = parseMagnet(url);
+  if (!magnet) return url;
+  return magnet.name?.replace(INVISIBLE, "").trim() || `torrent-${shortHash(magnet.infoHash)}`;
 }
 
 const UNITS = ["B", "kB", "MB", "GB", "TB"] as const;
