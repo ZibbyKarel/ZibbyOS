@@ -30,7 +30,7 @@ async function place(root: string): Promise<void> {
   const files = await fs.readdir(root, { recursive: true });
   for (const from of files.filter((f) => f.endsWith(".md"))) {
     const name = path.basename(from);
-    const to = /-review-rules\.md$/.test(name)
+    const to = /^acme\.md$|-review-rules\.md$/.test(name)
       ? `projects/${name}`
       : name === "review-rules.md"
         ? name

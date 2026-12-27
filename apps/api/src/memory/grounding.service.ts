@@ -13,10 +13,12 @@ import {
   GLOBAL_RULES_FILE,
   NORTH_STAR_ID,
   SELF_KNOWLEDGE_FILES,
+  hasTrustedId,
   isDistilled,
   isFile,
   isMoc,
   isTopic,
+  isUnmarkedMoc,
   notesForRun,
   projectRulesFile,
 } from "./run-wall";
@@ -191,15 +193,15 @@ export class GroundingService {
       const seen = new Set<string>();
       // The only way to a note's text in this method. (The knowledge base list below reads its
       // own registry note.)
-      const scope = { projectId: input.projectId, domain: input.domain };
-      const notes = await notesForRun(this.vault, { ...scope, unmarkedMocs: true }).catch(
-        (): Note[] => [],
-      );
-      // What a link in the project note may reach: there an index needs its `domain: work`.
-      const marked = new Set(
-        (await notesForRun(this.vault, scope).catch((): Note[] => [])).map((n) => n.path),
-      );
+      const notes = await notesForRun(this.vault, {
+        projectId: input.projectId,
+        domain: input.domain,
+        unmarkedMocs: true,
+      }).catch((): Note[] => []);
       const byId = (id: string): Note | undefined => notes.find((n) => n.id === id);
+      /** A note that stands bare for its id: never one from a folder where ids prove nothing. */
+      const fixedById = (id: string): Note | undefined =>
+        notes.find((n) => n.id === id && hasTrustedId(n));
       const byFile = (file: string): Note | undefined => notes.find((n) => isFile(n, file));
 
       /** A fixed note of the operator's (or one he approved): bare, under a heading of ours. */
@@ -240,7 +242,7 @@ export class GroundingService {
         addBare("Review rules of this project", byFile(projectRulesFile(input.projectId)));
       }
       // Before the shelf and the MOCs: its links are followed, and it outranks them.
-      const projectNote = input.projectId ? byId(input.projectId) : undefined;
+      const projectNote = input.projectId ? fixedById(input.projectId) : undefined;
       if (projectNote) {
         // The lessons are model output: lifted out of the note and grounded enveloped.
         const { rest, entries: lessons } = splitLessons(projectNote.body ?? "");
@@ -258,7 +260,7 @@ export class GroundingService {
         }
       }
       if (input.projectId) {
-        addBare("North Star", byId(NORTH_STAR_ID));
+        addBare("North Star", fixedById(NORTH_STAR_ID));
         addBare("Self-Knowledge", SELF_KNOWLEDGE_FILES.map(byFile).find(Boolean));
       }
       const mocs: Note[] = [];
@@ -283,9 +285,10 @@ export class GroundingService {
       }
       // F4b: 1-hop wikilink expansion over the notes just grounded and the project
       // note (index-first — no vectors). Imports and digests under raw/ stay out.
+      // A link in the project note reaches an index only when that is marked `domain: work`.
       const linkable = notes
         .filter((n) => n.tier !== "daily" && !/^_?raw[\\/]/.test(n.path))
-        .filter((n) => marked.has(n.path) || mocs.some((m) => m.links.includes(n.id)));
+        .filter((n) => !isUnmarkedMoc(n) || mocs.some((m) => m.links.includes(n.id)));
       const linkedFrom = projectNote ? [...mocs, projectNote] : mocs;
       for (const id of selectLinkedNotes(terms, linkedFrom, linkable.map(entry), seen)) {
         addMatch(byId(id));

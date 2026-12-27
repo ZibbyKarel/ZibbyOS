@@ -61,11 +61,16 @@ export function isFile(note: Pick<Note, "path">, file: string): boolean {
 }
 
 /**
- * An index note, judged by its file and not by its id alone: a model names the pages in
- * `wiki/topics/`, and captures and imports in `raw/` bring their own names.
+ * False in `wiki/topics/`, where a model names the pages, and in `raw/`, where captures and
+ * imports bring their own names: an id proves nothing there.
  */
+export function hasTrustedId(note: Pick<Note, "path">): boolean {
+  return !/^(wiki\/topics|raw|_raw)\//.test(posix(note.path));
+}
+
+/** An index note, judged by its file and not by its id alone. */
 export function isMoc(note: Pick<Note, "id" | "path">): boolean {
-  return isMocId(note.id) && !/^(wiki\/topics|raw|_raw)\//.test(posix(note.path));
+  return isMocId(note.id) && hasTrustedId(note);
 }
 
 /** A page under `wiki/topics/`. */
@@ -82,6 +87,11 @@ export function isDistilled(note: Pick<Note, "id" | "path">): boolean {
 function markedWork(frontmatter: Record<string, unknown>): boolean {
   const { domain } = frontmatter;
   return typeof domain === "string" && domain.trim().toLowerCase() === "work";
+}
+
+/** An index or shelf that says neither whose it is nor `domain: work`; see `unmarkedMocs`. */
+export function isUnmarkedMoc(note: Checked): boolean {
+  return isMoc(note) && !ownerProjectOf(note.frontmatter) && !markedWork(note.frontmatter);
 }
 
 /** Whether `projectId` owns the North Star: its `project:`, else its `projects/<folder>/`. */
@@ -138,8 +148,7 @@ export function mayReachRun(note: Checked, run: RunFacts, heading?: string): boo
 /** A note known by its place or its owner, so another file with the same id cannot replace it. */
 function isPinned(note: Checked, run: RunFacts): boolean {
   return (
-    note.id === NORTH_STAR_ID ||
-    note.id === run.projectId ||
+    (hasTrustedId(note) && (note.id === NORTH_STAR_ID || note.id === run.projectId)) ||
     SELF_KNOWLEDGE_FILES.some((f) => isFile(note, f)) ||
     isFile(note, GLOBAL_RULES_FILE) ||
     (!!run.projectId && isFile(note, projectRulesFile(run.projectId)))
@@ -152,14 +161,14 @@ function isPinned(note: Checked, run: RunFacts): boolean {
  * it could mean either), except the pinned notes. `projects/` comes first, so it wins an id.
  */
 export async function notesForRun(vault: VaultService, scope: RunScope): Promise<Note[]> {
-  const all = await vault.allNotes();
+  const all = await vault.allNotes({ backlinks: false });
   const inProjects = (n: Note): number => (posix(n.path).startsWith("projects/") ? 0 : 1);
   all.sort((a, b) => inProjects(a) - inProjects(b));
   const run: RunFacts = { ...scope };
   if (run.projectId) {
-    const own = all.find((n) => n.id === run.projectId && mayReachRun(n, run));
-    run.projectTitle = own?.title;
-    run.ownsNorthStar = all.some((n) => n.id === NORTH_STAR_ID && mayReachRun(n, run));
+    const fixed = all.filter(hasTrustedId);
+    run.projectTitle = fixed.find((n) => n.id === run.projectId && mayReachRun(n, run))?.title;
+    run.ownsNorthStar = fixed.some((n) => n.id === NORTH_STAR_ID && mayReachRun(n, run));
   }
   const files = new Map<string, number>();
   for (const n of all) files.set(n.id, (files.get(n.id) ?? 0) + 1);

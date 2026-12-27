@@ -279,8 +279,13 @@ it. The default is no:
   a MOC has to be moved (for example to `wiki/meta/`) or owned by the project.
 - An id held by more than one file is left out, except the fixed notes, which are known by their
   file or owner.
+- The project note and the North Star are fixed notes only outside `wiki/topics/`, `raw/` and
+  `_raw/`. A file there with the same id and the project's `project:` is an ordinary note of the
+  project: it never stands bare, and never proves that the project owns the North Star.
 - A run is personal when its department is the Personal Office (`per`) and it names no project
-  (`runDomainOf`). A run with a project is always project work.
+  (`runDomainOf`). A run that names a project is always project work, even when the project did not
+  resolve. For a workflow stage the workflow's own project, the run's task and the runs that
+  started it count too, and a task or parent run that cannot be read counts as naming one.
 - Outside this rule: the knowledge base list (see below), the team knowledge base (the project's
   own team) and the Git host note.
 

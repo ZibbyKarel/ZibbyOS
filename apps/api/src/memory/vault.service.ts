@@ -729,8 +729,11 @@ export class VaultService implements OnModuleInit {
     return this.logFile;
   }
 
-  /** Every note in the vault (backlinks computed), for read-only analysis such as lint. */
-  async allNotes(): Promise<Note[]> {
+  /**
+   * Every note in the vault, for read-only analysis such as lint. Backlinks cost a pass over
+   * the vault per note: `backlinks: false` leaves them empty.
+   */
+  async allNotes({ backlinks = true }: { backlinks?: boolean } = {}): Promise<Note[]> {
     const notes = await this.scan();
     return notes.map((found) => ({
       id: found.id,
@@ -739,7 +742,7 @@ export class VaultService implements OnModuleInit {
       title: found.title,
       frontmatter: found.frontmatter,
       links: found.links,
-      backlinks: notes.filter((n) => n.links.includes(found.id)).map((n) => n.id),
+      backlinks: backlinks ? notes.filter((n) => n.links.includes(found.id)).map((n) => n.id) : [],
       body: found.body,
       ...typedFieldsOf(found.frontmatter),
     }));

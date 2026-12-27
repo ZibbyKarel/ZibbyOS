@@ -3550,6 +3550,25 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
     return agent && this.mcpLocks ? this.mcpLocks.exclusiveServersFor(agent.tools ?? []) : [];
   }
 
+  /**
+   * Whether the run, its task or a run that started it names a project, even one that did not
+   * resolve. A task or parent that cannot be read counts as yes: such a run is not personal.
+   */
+  private async namesProject(run: WorkflowRun): Promise<boolean> {
+    const seen = new Set<string>();
+    for (let at: WorkflowRun | null = run; at && !seen.has(at.workflowRunId); ) {
+      seen.add(at.workflowRunId);
+      if (at.projectPath || at.unresolvedProject) return true;
+      if (at.taskId && this.tasks) {
+        const task = await this.tasks.get(at.taskId).catch(() => null);
+        if (!task || task.projectId) return true;
+      }
+      if (!at.parentRunId) return false;
+      at = this.runs.get(at.parentRunId) ?? (await this.readAggregate(at.parentRunId));
+    }
+    return true;
+  }
+
   private async runStageUnlocked(
     run: WorkflowRun,
     phase: WorkflowPhase,
@@ -3599,6 +3618,7 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
         stageWorkflow?.phases.at(-1)?.id === phase.id
           ? path.join(stageCwd, SUMMARY_PROSE_FILE)
           : undefined,
+        !!project || !!stageWorkflow?.project || (await this.namesProject(run)),
       );
     } catch (error) {
       // A stage that can't even be built (unknown /skill, missing agent): nothing
@@ -4592,6 +4612,8 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
     webUrl?: string,
     /** Final phase only: absolute path the agent writes `run-summary.md` to. */
     summaryAbs?: string,
+    /** The run names a project, resolved or not: its grounding is never personal. */
+    namesProject = !!project,
   ): Promise<{
     command: string;
     args: string[];
@@ -4703,7 +4725,7 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
         projectId: project?.id,
         matchedTerms,
         department,
-        domain: runDomainOf(department, !!project),
+        domain: runDomainOf(department, namesProject),
       });
       // P1-T2: `cwd` is THIS stage's own sandbox folder, a subdirectory of the run
       // root (`path.dirname(cwd)`). The handoff into `consumes` is now a relative

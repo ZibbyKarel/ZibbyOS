@@ -4694,6 +4694,47 @@ describe("WorkflowRunnerService — active work (#19)", () => {
     expect(compose.mock.calls[0]?.[0].task).not.toContain("active-work.md");
   });
 
+  it.each<[string, Partial<WorkflowRun>, (() => Promise<unknown>) | undefined, string | undefined]>(
+    [
+      ["no project anywhere", { taskId: "own" }, async () => ({}), "personal"],
+      ["no task", {}, undefined, "personal"],
+      ["a project that did not resolve", { unresolvedProject: "gone" }, undefined, undefined],
+      ["the task's project", { taskId: "own" }, async () => ({ projectId: "acme" }), undefined],
+      ["an unreadable task", { taskId: "own" }, () => Promise.reject(new Error("gone")), undefined],
+      ["a parent run that names one", { parentRunId: "parent" }, undefined, undefined],
+      ["an unreadable parent run", { parentRunId: "lost" }, undefined, undefined],
+    ],
+  )("claude: a Personal Office stage with %s", async (_name, fields, get, domain) => {
+    const run = Object.assign(h.runs.get(WORKFLOW_RUN_ID)!, fields);
+    h.runs.set("parent", { ...run, workflowRunId: "parent", unresolvedProject: "gone" });
+    delete h.runs.get("parent")!.parentRunId;
+    const build = vi.fn(async () => ({ command: "true", args: [] }));
+    const compose = vi.fn<(opts: { domain?: string }) => Promise<string>>();
+    compose.mockResolvedValue("");
+    Object.assign(h.service as unknown as object, {
+      tasks: { list: async () => [], get },
+      workflows: {
+        get: async () => ({ id: "w", department: "per", phases: [phase, { id: "end" }] }),
+      },
+      commandMaterializer: { materialize: async () => null },
+      claude: withRunEngine({
+        buildClaudeCommand: build,
+        resolveEngine: () => ({ engine: "claude" }),
+      }),
+      grounding: { compose },
+    });
+    process.env.AGENT_RUNNER_MODE = "claude";
+    try {
+      await (
+        h.service as unknown as { runStageUnlocked(...a: unknown[]): Promise<unknown> }
+      ).runStageUnlocked(run, phase, stageCwd, 1, null);
+    } finally {
+      delete process.env.AGENT_RUNNER_MODE;
+    }
+    expect(compose).toHaveBeenCalledOnce();
+    expect(compose.mock.calls[0]?.[0].domain).toBe(domain);
+  });
+
   it("claude: grounding is personal only for the Personal Office without a project", async () => {
     process.env.AGENT_RUNNER_MODE = "claude";
     const compose = vi.fn<(opts: { domain?: string }) => Promise<string>>();

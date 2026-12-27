@@ -1,8 +1,8 @@
 import { promises as fs } from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import type { NoteDomain } from "@zibby/contracts";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { Note, NoteDomain } from "@zibby/contracts";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { GroundingService } from "./grounding.service";
 import { recallMemory } from "./recall.helper";
 import { mayReachRun } from "./run-wall";
@@ -276,6 +276,78 @@ describe("the wall around a run: one hostile vault", () => {
     } finally {
       await fs.rm(linked, { recursive: true, force: true });
     }
+  });
+
+  it("grounds the fixed notes bare only from outside raw/ and wiki/topics/", async () => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), "run-wall-fixed-"));
+    const put = async (file: string, text: string): Promise<void> => {
+      await fs.mkdir(path.dirname(path.join(root, file)), { recursive: true });
+      await fs.writeFile(path.join(root, file), `---\nproject: acme\n---\n${text}`);
+    };
+    const compose = () =>
+      new GroundingService(new VaultService(root)).compose({ task: "acme", projectId: "acme" });
+    try {
+      await put("wiki/meta/self-knowledge.md", "SELF");
+      for (const folder of ["raw/inbox", "_raw", "wiki/topics"]) {
+        await put(`${folder}/NORTH-STAR.md`, "PLANTED-STAR");
+        await put(`${folder}/acme.md`, "PLANTED-NOTE [[linked]]");
+        const out = bare(await compose());
+        expect(out, folder).not.toContain("PLANTED");
+        expect(out, folder).not.toContain("### Project note");
+        await fs.rm(path.join(root, folder), { recursive: true });
+      }
+      // Beside the real ones, which stay.
+      await put("raw/inbox/NORTH-STAR.md", "PLANTED-STAR");
+      await put("wiki/topics/acme.md", "PLANTED-NOTE");
+      await put("wiki/meta/NORTH-STAR.md", "REAL-STAR");
+      await put("projects/acme/acme.md", "REAL-NOTE");
+      const out = await compose();
+      expect(bare(out)).toContain("REAL-STAR");
+      expect(bare(out)).toContain("REAL-NOTE");
+      expect(out).not.toContain("PLANTED");
+      // Recall too: the planted file loses its id to the real one.
+      for (const [q, real] of [
+        ["north-star", "REAL-STAR"],
+        ["acme", "REAL-NOTE"],
+      ] as const) {
+        const hits = await recallMemory(new VaultService(root), q, { projectId: "acme" });
+        expect(hits).toContain(real);
+        expect(hits).not.toContain("PLANTED");
+      }
+    } finally {
+      await fs.rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it("does not take a planted North Star for proof that the project owns the real one", async () => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), "run-wall-star-"));
+    try {
+      for (const [file, raw] of [
+        ["raw/inbox/NORTH-STAR.md", "---\nproject: acme\n---\nPLANTED"],
+        ["wiki/meta/self-knowledge.md", "SELF-BODY"],
+      ] as const) {
+        await fs.mkdir(path.dirname(path.join(root, file)), { recursive: true });
+        await fs.writeFile(path.join(root, file), raw);
+      }
+      const g = new GroundingService(new VaultService(root));
+      expect(await g.compose({ task: "x", projectId: "acme" })).not.toContain("SELF-BODY");
+    } finally {
+      await fs.rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it("reads the vault once per compose and never asks for backlinks", async () => {
+    const spy = vi.spyOn(vault, "allNotes");
+    try {
+      await grounding.compose({ task: "sharedhub", projectId: "acme" });
+      expect(spy.mock.calls).toEqual([[{ backlinks: false }]]);
+      const [scanned] = await Promise.all(spy.mock.results.map((r) => r.value));
+      expect(scanned.every((n: Note) => n.backlinks?.length === 0)).toBe(true);
+    } finally {
+      spy.mockRestore();
+    }
+    // Lint and the others still get them.
+    expect((await vault.allNotes()).some((n) => !!n.backlinks?.length)).toBe(true);
   });
 
   it("gives the global rules file to every work run", async () => {
