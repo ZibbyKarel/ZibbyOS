@@ -15,7 +15,7 @@ In the web: the `downloads` chat card, `/work/downloads` and the approval sheet 
 | Network access  | `apps/api/src/downloads/download-http.ts`, `apps/api/src/shared/net/ssrf-guard.ts`                              |
 | Names, folders  | `apps/api/src/downloads/destination.ts`                                                                         |
 | Providers       | `apps/api/src/downloads/providers/` (`index.ts` lists the hosters; `downloads.module.ts` adds `torrent`)        |
-| Torrent engine  | `apps/api/src/downloads/torrent/torrent-engine.ts` (interface), `webtorrent-engine.ts` (adapter)                |
+| Torrent engine  | `apps/api/src/downloads/torrent/torrent-engine.ts` (interface); its files are listed under Engine               |
 | Torrent files   | `apps/api/src/downloads/torrent/torrent-layout.ts` (paths), `torrent-transfer.ts` (staging, publishing)         |
 | Trackers        | `apps/api/src/downloads/torrent/trackers.ts`                                                                    |
 | Magnet parsing  | `libs/contracts/src/downloads/magnet.ts`; the desktop keeps a small duplicate in `clipboardWatch.ts`            |
@@ -409,18 +409,32 @@ the DHT, a tracker or DNS before the item is accepted: the probe only reads the 
 
 ### Engine
 
-`webtorrent@3.0.21` (with `parse-torrent` and `fs-chunk-store`) runs inside the API process behind `TorrentEngine`
-(`torrent/torrent-engine.ts`). The packages are ESM, so `webtorrent-engine.ts` loads them with a real `import()` that
-`tsc` does not turn into `require()`, and only on first use: a segfault in a native module cannot be caught, so it must
-not happen at API start. Two overrides make the native dependencies load under the desktop's Node 20.19.1, in
-`pnpm-workspace.yaml` and again in the workspace file `apps/api/scripts/stage-prod.mjs` writes for the staged install
-(which runs with `--ignore-scripts`):
+`webtorrent@3.0.21` (with `parse-torrent` and `fs-chunk-store`) runs in a child process behind `TorrentEngine`
+(`torrent/torrent-engine.ts`), because any peer can crash it: the library throws, or exhausts the heap, on bad peer
+messages, and nothing in the same process can catch that. `ChildTorrentEngine` starts one process per metadata lookup and
+per download, and the call returns only after the process is gone (waited for at most 2 s):
+
+- `child-torrent-engine.ts` starts and checks the process; `torrent-child.ts` is its entry and runs the WebTorrent adapter
+  (`webtorrent-engine.ts`) with the API's own Node (`process.execPath`; in the desktop app that is Electron with
+  `ELECTRON_RUN_AS_NODE=1`, in development `ts-node` is preloaded). The heap is capped at 384 MB. The working directory
+  is the staging folder (the temp folder for a metadata lookup), and no variable of the API's environment is passed on.
+- They talk over a pipe of their own (file descriptor 3), one JSON message per line. Node's IPC is not used: it would
+  buffer a message of any size. The API checks the shape of every message, takes at most 16 MB per message, and parses
+  the metadata again itself. Paths, staging checks, publishing and quarantine stay in the API.
+- Abort is a `SIGKILL`: the files on disk are the state. The process also exits when the pipe closes, so none outlives
+  the API.
+- A process that ends without a result, closes the pipe, or sends a malformed or oversized message is a
+  `TorrentEngineCrashedError` (see In the queue). The start of its stderr goes to the API log.
+
+The packages are ESM, so `webtorrent-engine.ts` loads them with a real `import()` that `tsc` does not turn into
+`require()`, and only on first use. The API process itself loads only `parse-torrent`. Two overrides make the native
+dependencies load under the desktop's Node 20.19.1, in `pnpm-workspace.yaml` and again in the workspace file
+`apps/api/scripts/stage-prod.mjs` writes for the staged install (which runs with `--ignore-scripts`):
 
 - `node-datachannel: 0.33.7`: ships prebuilt binaries; 0.32.3 needs an install script.
 - `fs-native-extensions: 1.4.5`: 1.6.0 segfaults on import under Node 20.19.1.
 
-Each metadata lookup and each download gets its own client, closed (at most 2 s) before the call returns. uTP, UPnP,
-NAT-PMP, local peer discovery and web seeds are off; the DHT and peer exchange are on. There is no upload and no
+uTP, UPnP, NAT-PMP, local peer discovery and web seeds are off; the DHT and peer exchange are on. There is no upload and no
 seeding: every wire's `unchoke` does nothing, so no peer can request a block, and the client is destroyed once all files
 are complete. The adapter also silences the torrent's `_debug`, which otherwise throws an uncaught error when a
 torrent is aborted during metadata or re-hash; check that before upgrading the library.
@@ -447,8 +461,8 @@ Nothing existing is replaced (`name (1)`).
 The staging folder is removed afterwards. `removePart` (`transfer.ts`) deletes only a file unless the caller asks for a
 folder and its name ends in `.torrent.part`, so a hoster item cannot delete a torrent's staging.
 
-Pause, stop, shutdown and waits keep the staging folder; cancel and a final failure delete it. The next attempt reads the
-saved `meta.torrent` (same info hash), so it needs no swarm for metadata, and the engine hashes the data on disk again.
+Pause, stop, shutdown and waits keep the staging folder; cancel and a final failure delete it, except a failure by engine
+crashes (see In the queue). The next attempt reads the saved `meta.torrent` (same info hash), so it needs no swarm for metadata, and the engine hashes the data on disk again.
 Those bytes do not count as speed. A restart entry (`resume-unavailable`) is written when the item's staging folder is
 gone or nothing in it verifies.
 
@@ -457,6 +471,11 @@ gone or nothing in it verifies.
 - An attempt looks for metadata for at most 90 s, holding a download slot, then the item waits with `no-peers`.
 - 5 minutes without a new verified byte is a stall: the item waits with `no-peers`, keeps its staging and uses up no
   retry. The clock starts after the data on disk was hashed.
+- An engine crash is retried like a network error and keeps the staging folder. The third crash without a new verified
+  byte in between fails the item with `invalid-torrent` and "the torrent engine crashed"; its staging folder still
+  stays, so a retry by the operator continues from it. It is deleted with the item's batch (clear history, or the batch
+  file removed). The count is kept in memory: a new verified byte, the operator's retry and an API restart set it to
+  zero.
 - The wait grows with every consecutive miss: 5, 10, 20, 40, then 60 minutes. The first new verified byte resets it (so
   does whatever restarts the 24 h count, see Queue). At the 24 h cap the item fails with reason `no-peers` and its
   staging folder is deleted.
@@ -470,7 +489,8 @@ Only `udp` trackers of the link are passed to the engine, and none from inside t
 from WebSocket trackers skip the peer block. A torrent whose trackers are all dropped relies on the DHT. At most 20
 trackers are looked at; port 0, private and local hosts (`localhost.` with a trailing dot too) and names that resolve to
 a private address or not within 5 s are dropped (`torrent/trackers.ts`). Peers on private addresses are not dialled
-(`client.blocked`).
+(`client.blocked`). The interval a tracker asks for is clamped to 60 s to 1 h: a huge one would overflow the timer to
+1 ms and open a socket on every tick.
 
 ### Not covered
 
@@ -480,7 +500,10 @@ a private address or not within 5 s are dropped (`torrent/trackers.ts`). Peers o
 - The DHT talks to arbitrary addresses.
 - While a metadata lookup or a download runs, the engine listens on a TCP port (and the DHT on a UDP port) on all
   interfaces. The private-address block covers peers the engine dials, not incoming connections.
-- A parser bug in the engine runs inside the API process.
+- A hostile peer can still crash the engine, and with it fail a torrent: after 3 crashes without new data the item is
+  `failed`. Since an API restart starts the count again, restarts allow more tries.
+- The engine's process is no sandbox. It runs as the same user, so code execution through a bug in the engine would reach
+  the user's files and the network. It is given only the staging folder and the network, and no secret of the API.
 - The approver sees only the name the link claims.
 - No `.torrent` files or URLs, no choice of files.
 - Queue tests use a fake engine; the real one is covered by the smoke script only (see Tests).
@@ -555,8 +578,9 @@ values: `ready`, `wait`, `needs-operator` or `failed`. For accounts, add `login`
 transport either way.
 
 `apps/api/test/fake-torrent.ts` is a swarm in memory behind `TorrentEngine` (it writes real files); the queue and
-transfer tests use it. `torrent/webtorrent-engine.test.ts` covers only the checks on `.torrent` metadata. The real
-adapter is driven by a smoke script against a staged API build (it calls the adapter directly, not the queue or
+transfer tests use it. `torrent/webtorrent-engine.test.ts` covers only the checks on `.torrent` metadata, and
+`torrent/child-torrent-engine.test.ts` the process around the engine, with fake children. The real engine is driven,
+through its child process, by a smoke script against a staged API build (it calls the engine directly, not the queue or
 `torrent-transfer.ts`):
 
 ```bash
@@ -565,5 +589,6 @@ node apps/api/scripts/smoke-torrent.cjs apps/api/.stage/prod local
 node apps/api/scripts/smoke-torrent.cjs apps/api/.stage/prod real "<magnet>" <out dir>
 ```
 
-`local` uses a seeder and an HTTP tracker on loopback and switches the peer block off (one check keeps it on); `real`
-downloads from the public swarm, kills the process part way and resumes.
+`local` uses a seeder and an HTTP tracker on loopback and switches the peer block off (one check keeps it on). It
+also plays the peers known to crash the engine and a tracker with an absurd interval. `real` downloads
+from the public swarm, kills the process part way and resumes.

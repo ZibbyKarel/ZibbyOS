@@ -53,7 +53,11 @@ import {
   type DownloadProvider,
   type ResolveResult,
 } from "./providers/provider";
-import { InvalidTorrentError, type TorrentMeta } from "./torrent/torrent-engine";
+import {
+  InvalidTorrentError,
+  TorrentEngineCrashedError,
+  type TorrentMeta,
+} from "./torrent/torrent-engine";
 import { planLayout } from "./torrent/torrent-layout";
 import {
   TorrentStalledError,
@@ -112,6 +116,8 @@ const PROBE_PARALLEL = 4;
 const SPEED_SAMPLE_MS = 1_000;
 /** The longest wait for peers, in `torrentRetryMs` (an hour by default). */
 const MAX_PEER_WAIT_FACTOR = 12;
+/** So many crashes of the torrent engine without new data in between fail the item. */
+const MAX_ENGINE_CRASHES = 3;
 /** `setTimeout` cannot hold arbitrarily long waits; the queue just looks again. */
 const MAX_TIMER_MS = 60 * 60_000;
 
@@ -229,6 +235,8 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     DownloadItem,
     { since: number; misses: number; idleFrom: number }
   >();
+  /** Crashes of the torrent engine since an item's last new data; in memory only. */
+  private readonly engineCrashes = new WeakMap<DownloadItem, number>();
   private readonly writes = new Set<Promise<void>>();
   /** Agent proposals being looked up right now (not stored yet), per requester. */
   private readonly proposing = new Map<string, string[]>();
@@ -497,6 +505,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     this.store.forget(batch.id);
     for (const item of batch.items)
       if (!FINISHED.has(item.state) || this.active.has(item)) await this.halt(item, "cancelled");
+      else await this.deleteKept(item);
     // Not awaited: the approval's cancel handler calls back into this service.
     void this.approvals
       .cancelPendingForRun(batch.id)
@@ -593,6 +602,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
           Object.assign(item, { partPath: null, receivedBytes: 0 });
         replaceContent(current, item);
         this.waitingSince.delete(current);
+        this.engineCrashes.delete(current); // an edit can be a retry by hand
         if (current.state === "cancelled" || current.state === "failed")
           await this.dropPart(current);
       }
@@ -1010,7 +1020,10 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
   /** Only for items that were started before: a retry must not be a way around the start. */
   async retryItem(id: string, itemId: string): Promise<DownloadItem> {
     const allowed = (item: DownloadItem) => item.acceptedAt !== null && RETRYABLE.has(item.state);
-    return this.changeItem(id, itemId, allowed, (item) => this.enqueue(item));
+    return this.changeItem(id, itemId, allowed, (item) => {
+      this.engineCrashes.delete(item);
+      this.enqueue(item);
+    });
   }
 
   /**
@@ -1056,6 +1069,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
         b.items.every((i) => FINISHED.has(i.state) && !this.active.has(i)),
       );
       for (const batch of finished) {
+        for (const item of batch.items) await this.deleteKept(item);
         this.batches.delete(batch.id);
         await this.store.remove(batch.id);
         this.events.changed(batch.id);
@@ -1121,6 +1135,18 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
       this.accounts?.canResume(item.providerId);
     const keep = resumable && item.state !== "cancelled" && item.state !== "failed";
     if (keep && item.partPath !== null) return;
+    await this.deletePart(item);
+  }
+
+  /**
+   * Delete what a failed item kept ({@link engineCrashed}) when its batch goes. Only for an
+   * accepted one: in a batch file that was refused, `partPath` is a stranger's claim.
+   */
+  private async deleteKept(item: DownloadItem): Promise<void> {
+    if (item.acceptedAt !== null && item.partPath !== null) await this.deletePart(item);
+  }
+
+  private async deletePart(item: DownloadItem): Promise<void> {
     const { partPath } = item;
     this.set(item, { receivedBytes: 0, partPath: null });
     if (partPath !== null)
@@ -1426,8 +1452,12 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
               why = { reason: "resume-rejected", message: error.message };
               resumeAttempted = true;
             } else {
-              const failure = toNetworkError(error);
+              const failure =
+                error instanceof TorrentEngineCrashedError
+                  ? this.engineCrashed(item)
+                  : toNetworkError(error);
               this.fail(batch, item, failure);
+              if (failure.keepPart) return;
               why = { reason: failure.reason, message: failure.message };
             }
           }
@@ -1613,7 +1643,10 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
         onProgress: ({ verified, peers, isNew }) => {
           if (signal.aborted) return;
           item.peers = peers;
-          if (isNew) this.waitingSince.delete(item);
+          if (isNew) {
+            this.waitingSince.delete(item);
+            this.engineCrashes.delete(item);
+          }
           if (onBytes) return onBytes(verified);
           // The first report counts what is on disk: the speed is measured from there.
           if (verified === 0 && item.receivedBytes > 0) lostData("no saved data passed the check");
@@ -1627,6 +1660,23 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
       if (signal.aborted || !(error instanceof TorrentStalledError)) throw error;
       waitForPeers();
     }
+  }
+
+  /**
+   * A peer can crash the engine at will, so this is not retried like a bad connection: the swarm
+   * may do it every time. The data stays, whether the item is tried again or failed.
+   */
+  private engineCrashed(item: DownloadItem): DownloadError {
+    const crashes = (this.engineCrashes.get(item) ?? 0) + 1;
+    this.engineCrashes.set(item, crashes);
+    return crashes < MAX_ENGINE_CRASHES
+      ? new DownloadError("network", "the torrent engine crashed", true, true)
+      : new DownloadError(
+          "invalid-torrent",
+          `the torrent engine crashed ${crashes} times in a row`,
+          false,
+          true,
+        );
   }
 
   private finish(item: DownloadItem, result: { path: string; size: number }): void {

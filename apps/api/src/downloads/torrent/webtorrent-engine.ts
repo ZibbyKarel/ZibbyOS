@@ -29,8 +29,16 @@ const CLIENT_OPTIONS = {
 
 const CLOSE_TIMEOUT_MS = 2000;
 const POLL_MS = 500;
+const MIN_ANNOUNCE_MS = 60_000;
+const MAX_ANNOUNCE_MS = 60 * 60_000;
 
 // The slices of the untyped packages this adapter touches.
+interface Tracker {
+  /** A Node timer; `_repeat` is the interval it really runs with. */
+  interval: { _repeat?: number } | null;
+  setInterval(ms: number): void;
+}
+
 interface Torrent {
   _debug: () => void;
   destroyed: boolean;
@@ -41,7 +49,9 @@ interface Torrent {
   lastPieceLength: number;
   bitfield: { get(i: number): boolean };
   numPeers: number;
+  discovery: { tracker: { _trackers: Tracker[] } | null } | null;
   on(event: "wire", cb: (wire: { unchoke: () => void }) => void): void;
+  on(event: "trackerAnnounce", cb: () => void): void;
   once(event: "metadata" | "ready", cb: () => void): void;
 }
 
@@ -93,6 +103,7 @@ class NullStore {
   }
 }
 
+/** Runs WebTorrent in this process, where a hostile peer can crash it: only `torrent-child.ts` does so. */
 export class WebTorrentEngine implements TorrentEngine {
   constructor(private readonly isBlockedPeer: (ip: string) => boolean = isBlockedIp) {}
 
@@ -101,6 +112,7 @@ export class WebTorrentEngine implements TorrentEngine {
   }
 
   async metadata(source: TorrentSource, signal: AbortSignal): Promise<TorrentMeta> {
+    await load("webtorrent"); // here, so that a broken install is not blamed on the torrent
     const bytes = await this.withClient(signal, (client) => {
       return new Promise<Uint8Array>((resolve) => {
         const torrent = this.add(client, `magnet:?xt=urn:btih:${source.infoHash}`, {
@@ -110,6 +122,10 @@ export class WebTorrentEngine implements TorrentEngine {
         });
         torrent.once("metadata", () => resolve(new Uint8Array(torrent.torrentFile)));
       });
+    }).catch((error: unknown) => {
+      if (signal.aborted) throw error;
+      // Malformed metadata reaches the client's "error" event as whatever the library tripped over.
+      throw new InvalidTorrentError("the torrent's metadata is invalid", { cause: error });
     });
     return this.parse(bytes);
   }
@@ -234,6 +250,15 @@ export class WebTorrentEngine implements TorrentEngine {
     // No seeding: never unchoke, so no peer can request a block.
     torrent.on("wire", (wire) => {
       wire.unchoke = () => {};
+    });
+    // The library trusts the interval a tracker asks for, and a huge one overflows the timer to
+    // 1 ms, with a new socket on every tick. Emitted right after the timer was set.
+    torrent.on("trackerAnnounce", () => {
+      for (const tracker of torrent.discovery?.tracker?._trackers ?? []) {
+        const asked = tracker.interval?._repeat ?? 0;
+        const interval = Math.min(Math.max(asked, MIN_ANNOUNCE_MS), MAX_ANNOUNCE_MS);
+        if (interval !== asked) tracker.setInterval(interval);
+      }
     });
     return torrent;
   }

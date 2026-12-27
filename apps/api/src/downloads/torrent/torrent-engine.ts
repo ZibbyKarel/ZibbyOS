@@ -1,4 +1,7 @@
-/** The torrent engine as the download queue sees it. Implemented by `webtorrent-engine.ts`. */
+/**
+ * The torrent engine as the download queue sees it. The API uses `child-torrent-engine.ts`, which
+ * runs `webtorrent-engine.ts` in a child process.
+ */
 
 export interface TorrentSource {
   infoHash: string; // lowercase hex
@@ -43,5 +46,8 @@ export interface TorrentEngine {
 }
 
 export class InvalidTorrentError extends Error {}
+
+/** The engine's process died, broke off or talked nonsense: not an abort, a stall or a network error. */
+export class TorrentEngineCrashedError extends Error {}
 
 export const TORRENT_ENGINE = Symbol("TORRENT_ENGINE");

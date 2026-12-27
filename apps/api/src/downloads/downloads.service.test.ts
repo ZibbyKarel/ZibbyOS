@@ -36,6 +36,7 @@ import { DownloadsStore } from "./downloads.store";
 import type { DownloadProvider } from "./providers/provider";
 import { FastshareProvider } from "./providers/fastshare.provider";
 import { TorrentProvider } from "./providers/torrent.provider";
+import { TorrentEngineCrashedError } from "./torrent/torrent-engine";
 import { WebshareProvider } from "./providers/webshare.provider";
 
 class FastWebshare extends WebshareProvider {
@@ -1798,6 +1799,99 @@ describe("DownloadsService", () => {
     /** How long a waiting item was told to wait. */
     const waitMs = (item: DownloadItem) =>
       Date.parse(item.wait?.until ?? "") - Date.parse(item.updatedAt);
+
+    describe("when the engine crashes", () => {
+      const QUICK = { retryBackoffMs: Array<number>(10).fill(5) };
+      const staged = async () => (await readdir(path.join(dir, PART))).sort();
+
+      it("the third crash in a row fails the item and keeps its data", async () => {
+        engine.add(HASH, { ...film, crashes: ["after-data", "cold", "cold", "cold"] });
+        const { service } = await bootTorrents(3, QUICK);
+        const id = await startAll(service, [magnet]);
+        await untilStates(service, id, ["failed"]);
+        expect(await first(service, id)).toMatchObject({
+          error: { reason: "invalid-torrent", message: expect.stringContaining("engine crashed") },
+          retries: 2,
+          receivedBytes: 1_000,
+          partPath: path.join(dir, PART),
+        });
+        expect(engine.calls.filter((c) => c.startsWith("download"))).toHaveLength(3);
+        expect(await staged()).toContain("meta.torrent");
+        expect(restarts()).toEqual([]);
+
+        // The count starts again: two more crashes are survived, and the data is continued.
+        engine.add(HASH, { ...film, crashes: ["cold", "cold"] });
+        await service.retryItem(id, (await first(service, id)).id);
+        await untilStates(service, id, ["done"]);
+        expect(metadataCalls()).toHaveLength(1);
+        expect(await readdir(dir)).toEqual(["Real Film"]);
+      });
+
+      it("new data starts the count again", async () => {
+        const crashes: FakeTorrent["crashes"] = [
+          "cold",
+          "cold",
+          "after-data",
+          "cold",
+          "after-data",
+        ];
+        engine.add(HASH, { ...film, crashes });
+        const { service } = await bootTorrents(3, QUICK);
+        const id = await startAll(service, [magnet]);
+        await untilStates(service, id, ["done"]);
+        expect(await first(service, id)).toMatchObject({ retries: 5, error: null });
+      });
+
+      it("counts crashes during the metadata lookup too", async () => {
+        engine.add(HASH, { ...film, metadata: "crash" });
+        const { service } = await bootTorrents(3, QUICK);
+        const id = await startAll(service, [magnet]);
+        await untilStates(service, id, ["failed"]);
+        expect(await first(service, id)).toMatchObject({
+          error: { reason: "invalid-torrent" },
+          partPath: null,
+        });
+        expect(metadataCalls()).toHaveLength(3);
+      });
+
+      it("keeps the data when a crash uses up the last retry", async () => {
+        engine.add(HASH, { ...film, crashes: ["after-data"] });
+        const { service } = await bootTorrents(3, { retryBackoffMs: [] });
+        const id = await startAll(service, [magnet]);
+        await untilStates(service, id, ["failed"]);
+        expect(await staged()).toContain("content");
+      });
+
+      it("a pause wins over a crash at the same moment, which does not count", async () => {
+        engine.add(HASH, { ...film, download: "hold" });
+        const run = engine.download.bind(engine);
+        vi.spyOn(engine, "download").mockImplementation((source, o) =>
+          run(source, o).catch(() => {
+            throw new TorrentEngineCrashedError("the torrent engine crashed");
+          }),
+        );
+        const { service } = await bootTorrents(3, QUICK);
+        const id = await startAll(service, [magnet]);
+        for (let i = 0; i < 4; i++) {
+          await until(async () => expect((await first(service, id)).peers).toBe(1));
+          const paused = await service.pauseItem(id, (await first(service, id)).id);
+          expect(paused).toMatchObject({ state: "paused", error: null, retries: 0 });
+          expect(await staged()).toContain("content");
+          await service.resumeItem(id, paused.id);
+        }
+        engine.release(HASH);
+        await untilStates(service, id, ["done"]);
+      });
+
+      it("clearing the history deletes the kept data", async () => {
+        engine.add(HASH, { ...film, crashes: ["after-data", "cold", "cold"] });
+        const { service } = await bootTorrents(3, QUICK);
+        const id = await startAll(service, [magnet]);
+        await untilStates(service, id, ["failed"]);
+        await until(async () => expect(await service.clearHistory()).toBe(1));
+        expect(await readdir(dir)).toEqual([]);
+      });
+    });
 
     it("a stall waits with no-peers, keeps the data and uses no retry", async () => {
       engine.add(HASH, { ...film, download: "stall" });

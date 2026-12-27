@@ -6,10 +6,12 @@
 "use strict";
 
 const assert = require("node:assert/strict");
-const { fork } = require("node:child_process");
+const { execFileSync, fork } = require("node:child_process");
 const crypto = require("node:crypto");
+const dgram = require("node:dgram");
 const fs = require("node:fs");
 const http = require("node:http");
+const net = require("node:net");
 const os = require("node:os");
 const path = require("node:path");
 const { monitorEventLoopDelay } = require("node:perf_hooks");
@@ -18,8 +20,10 @@ const { pathToFileURL } = require("node:url");
 
 const [stageArg, mode, ...rest] = process.argv.slice(2);
 const stage = path.resolve(stageArg);
-const { WebTorrentEngine } = require(
-  path.join(stage, "dist/downloads/torrent/webtorrent-engine.js"),
+const built = path.join(stage, "dist/downloads/torrent");
+const { ChildTorrentEngine } = require(path.join(built, "child-torrent-engine.js"));
+const { InvalidTorrentError, TorrentEngineCrashedError } = require(
+  path.join(built, "torrent-engine.js"),
 );
 
 function fail(error) {
@@ -47,6 +51,15 @@ const sha256 = (file) =>
       .on("data", (chunk) => hash.update(chunk))
       .on("end", () => resolve(hash.digest("hex")));
   });
+
+/** Running engine processes of this stage (never those of an installed app). */
+const engineProcesses = (entry = path.join(built, "torrent-child.js")) => {
+  try {
+    return execFileSync("pgrep", ["-f", entry], { encoding: "utf8" }).trim().split("\n");
+  } catch {
+    return []; // pgrep exits with 1 when nothing matches
+  }
+};
 
 const listFiles = (dir) =>
   fs
@@ -80,6 +93,15 @@ async function local() {
     seedOutgoingConnections: false,
     utPex: false,
   };
+  // The real entry, only with the peer block off: every honest peer here is on loopback.
+  const loopbackEntry = path.join(tmp, "loopback-child.cjs");
+  fs.writeFileSync(
+    loopbackEntry,
+    `const built = ${JSON.stringify(built)};
+const { WebTorrentEngine } = require(built + "/webtorrent-engine.js");
+require(built + "/torrent-child.js").serve(new WebTorrentEngine(() => false));
+`,
+  );
   const seeder = new WebTorrent({ ...off, uploadLimit: 1e6 });
   const seeded = await new Promise((resolve) => seeder.seed(pack, { announce: [] }, resolve));
 
@@ -100,11 +122,12 @@ async function local() {
     trackers: [`http://127.0.0.1:${tracker.address().port}/announce`],
   };
 
-  const engine = new WebTorrentEngine(() => false);
+  const engine = new ChildTorrentEngine(loopbackEntry);
   let meta;
   let paths;
-  const download = (dir, o = {}, using = engine) =>
-    using.download(source, {
+  const download = async (dir, o = {}, using = engine) => {
+    fs.mkdirSync(path.join(tmp, dir), { recursive: true });
+    await using.download(source, {
       torrentFile: meta.torrentFile,
       dir: path.join(tmp, dir),
       paths,
@@ -112,6 +135,7 @@ async function local() {
       onProgress: () => {},
       ...o,
     });
+  };
   const assertIdentical = async (dir) => {
     for (const [i, file] of meta.files.entries()) {
       assert.equal(
@@ -199,7 +223,7 @@ async function local() {
     const running = download(
       "blocked",
       { signal: stop.signal, onProgress: (p) => peers.push(p.peers) },
-      new WebTorrentEngine(),
+      new ChildTorrentEngine(),
     );
     const rejected = assert.rejects(running, (error) => error === stop.signal.reason);
     await wait(5000);
@@ -231,9 +255,191 @@ async function local() {
     return `slowest close ${Math.round(slowest)} ms`;
   });
 
+  await hostile(loopbackEntry, tmp);
+
+  await check("no engine process left", 5000, async () => {
+    assert.deepEqual([...engineProcesses(), ...engineProcesses(loopbackEntry)], []);
+  });
+
   tracker.closeAllConnections();
   tracker.close();
   await new Promise((resolve) => seeder.destroy(resolve));
+}
+
+function bencode(v) {
+  if (Buffer.isBuffer(v)) return Buffer.concat([Buffer.from(`${v.length}:`), v]);
+  if (typeof v === "string") return bencode(Buffer.from(v));
+  if (typeof v === "number") return Buffer.from(`i${v}e`);
+  const parts = Array.isArray(v)
+    ? ["l", ...v.map(bencode)]
+    : [
+        "d",
+        ...Object.keys(v)
+          .sort()
+          .flatMap((k) => [bencode(k), bencode(v[k])]),
+      ];
+  return Buffer.concat([...parts, "e"].map((part) => Buffer.from(part)));
+}
+
+/** Peers and trackers that send what stops the engine; this process must only see an error. */
+async function hostile(loopbackEntry, tmp) {
+  const uint32 = (n) => {
+    const b = Buffer.alloc(4);
+    b.writeUInt32BE(n);
+    return b;
+  };
+  const message = (id, payload = Buffer.alloc(0)) =>
+    Buffer.concat([uint32(payload.length + 1), Buffer.from([id]), payload]);
+  const extended = (id, payload) => message(20, Buffer.concat([Buffer.from([id]), payload]));
+  const pack = { name: "x", length: 100, "piece length": 16384, pieces: Buffer.alloc(20) };
+  const metadataSize = (info) =>
+    extended(0, bencode({ m: { ut_metadata: 3 }, metadata_size: info.length }));
+
+  /** One engine call against a peer that sends `messages(info)`, 300 ms apart. */
+  async function attack({ info = pack, messages, download = false, dialled = false }) {
+    const bytes = bencode(info);
+    const infoHash = crypto.createHash("sha1").update(bytes).digest();
+    const strike = async (socket) => {
+      socket.on("error", () => {});
+      const reserved = Buffer.from([0, 0, 0, 0, 0, 0x10, 0, 0x04]); // extensions, fast
+      socket.write(
+        Buffer.concat([
+          Buffer.from("\x13BitTorrent protocol"),
+          reserved,
+          infoHash,
+          crypto.randomBytes(20),
+        ]),
+      );
+      for (const part of messages(bytes)) {
+        await wait(300);
+        socket.write(part);
+      }
+    };
+    const peer = net.createServer(strike);
+    await new Promise((resolve) => peer.listen(0, "127.0.0.1", resolve));
+    let struck = false;
+    const tracker = http.createServer((req, res) => {
+      const { port } = peer.address();
+      const peers = dialled ? Buffer.from([127, 0, 0, 1, port >> 8, port & 255]) : Buffer.alloc(0);
+      res.end(bencode({ interval: 60, peers }));
+      if (dialled || struck) return;
+      struck = true;
+      const enginePort = Number(new URL(req.url, "http://x").searchParams.get("port"));
+      const socket = net.connect(enginePort, "127.0.0.1", () => strike(socket));
+    });
+    await new Promise((resolve) => tracker.listen(0, "127.0.0.1", resolve));
+    const source = {
+      infoHash: infoHash.toString("hex"),
+      trackers: [`http://127.0.0.1:${tracker.address().port}/announce`],
+    };
+    const engine = new ChildTorrentEngine(dialled ? loopbackEntry : undefined);
+    const signal = AbortSignal.timeout(30_000);
+    const started = performance.now();
+    try {
+      const error = await (
+        download
+          ? engine.download(source, {
+              torrentFile: new Uint8Array(bencode({ info })),
+              dir: fs.mkdtempSync(path.join(tmp, "hostile-")),
+              paths: ["x"],
+              signal,
+              onProgress: () => {},
+            })
+          : engine.metadata(source, signal)
+      ).then(
+        () => assert.fail("the engine survived"),
+        (e) => e,
+      );
+      return { error, ms: Math.round(performance.now() - started) };
+    } finally {
+      peer.close();
+      tracker.closeAllConnections();
+      tracker.close();
+    }
+  }
+
+  const haveThenBitfield = (index) => () => [
+    message(4, uint32(index)),
+    message(5, Buffer.from([0x80])),
+  ];
+  const crashes = {
+    "empty ut_metadata": { messages: () => [extended(1, Buffer.alloc(0))] },
+    "empty ut_metadata from a dialled peer": {
+      messages: () => [extended(1, Buffer.alloc(0))],
+      dialled: true,
+    },
+    "metadata piece 99999": {
+      messages: (info) => [
+        metadataSize(info),
+        extended(1, bencode({ msg_type: 1, piece: 99999, total_size: info.length })),
+      ],
+    },
+    "have-all, then allowed-fast 9": {
+      messages: () => [message(14), message(17, uint32(9))],
+      download: true,
+    },
+    "have 100,000,000, then a bitfield": { messages: haveThenBitfield(1e8), download: true },
+    "have 1,000,000,000, then a bitfield (heap)": {
+      messages: haveThenBitfield(1e9),
+      download: true,
+    },
+  };
+  for (const [name, o] of Object.entries(crashes)) {
+    await check(`survives: ${name}`, 40_000, async () => {
+      const { error, ms } = await attack(o);
+      assert.ok(error instanceof TorrentEngineCrashedError, `got ${error}`);
+      return `${error.message}, ${ms} ms`;
+    });
+  }
+
+  const invalid = {
+    "files as a dictionary": { ...pack, files: { a: 1 }, length: undefined },
+    "no files": { ...pack, files: [], length: undefined },
+  };
+  for (const [name, broken] of Object.entries(invalid)) {
+    await check(`invalid torrent: ${name}`, 40_000, async () => {
+      const info = Object.fromEntries(Object.entries(broken).filter(([, v]) => v !== undefined));
+      const { error } = await attack({
+        info,
+        messages: (bytes) => [
+          metadataSize(bytes),
+          extended(
+            1,
+            Buffer.concat([bencode({ msg_type: 1, piece: 0, total_size: bytes.length }), bytes]),
+          ),
+        ],
+      });
+      assert.ok(error instanceof InvalidTorrentError, `got ${error}`);
+      return error.message;
+    });
+  }
+
+  await check("a tracker cannot ask for a flood", 20_000, async () => {
+    let packets = 0;
+    const socket = dgram.createSocket("udp4");
+    socket.on("message", (request, from) => {
+      packets++;
+      const connect = request.readUInt32BE(8) === 0;
+      // Announce: peers none, the interval as long as the field can say.
+      const reply = Buffer.alloc(connect ? 16 : 20);
+      reply.writeUInt32BE(connect ? 0 : 1, 0);
+      request.copy(reply, 4, 12, 16);
+      if (!connect) reply.writeUInt32BE(0xffffffff, 8);
+      socket.send(reply, from.port, from.address);
+    });
+    await new Promise((resolve) => socket.bind(0, "127.0.0.1", resolve));
+    const signal = AbortSignal.timeout(8000);
+    await assert.rejects(
+      new ChildTorrentEngine().metadata(
+        { infoHash: "a".repeat(40), trackers: [`udp://127.0.0.1:${socket.address().port}/a`] },
+        signal,
+      ),
+      (error) => error === signal.reason,
+    );
+    socket.close();
+    assert.ok(packets >= 2 && packets < 10, `${packets} packets`);
+    return `${packets} packets in 8 s`;
+  });
 }
 
 const sourceOf = (magnet) => {
@@ -244,9 +450,9 @@ const sourceOf = (magnet) => {
   };
 };
 
-/** One download process for `real`: reports to the parent, which kills the first one. */
+/** Stands in for the API in `real`: reports to the parent, which kills the first one. */
 async function child(magnet, outDir) {
-  const engine = new WebTorrentEngine();
+  const engine = new ChildTorrentEngine();
   const meta = await engine.parse(fs.readFileSync(path.join(outDir, "meta.torrent")));
   const delay = monitorEventLoopDelay();
   delay.enable();
@@ -266,18 +472,17 @@ async function child(magnet, outDir) {
     },
   });
   const closeMs = performance.now() - last;
-  await wait(100); // let the closed handles leave the list
-  const handles = process.getActiveResourcesInfo().filter((r) => /TCP|UDP/.test(r));
+  const left = engineProcesses();
   delay.disable();
-  process.send({ done: { closeMs, handles, p99: delay.percentile(99) / 1e6 } });
+  process.send({ done: { closeMs, left, p99: delay.percentile(99) / 1e6 } });
   process.disconnect();
 }
 
 async function real(magnet, outDir) {
-  fs.mkdirSync(outDir, { recursive: true });
+  fs.mkdirSync(path.join(outDir, "content"), { recursive: true });
   let meta;
   await check("metadata from the swarm", 95_000, async () => {
-    meta = await new WebTorrentEngine().metadata(sourceOf(magnet), AbortSignal.timeout(90_000));
+    meta = await new ChildTorrentEngine().metadata(sourceOf(magnet), AbortSignal.timeout(90_000));
     fs.writeFileSync(path.join(outDir, "meta.torrent"), meta.torrentFile);
     return `${meta.name}, ${meta.files.length} files`;
   });
@@ -299,6 +504,8 @@ async function real(magnet, outDir) {
       proc.kill("SIGKILL");
     });
     assert.equal(first.signal, "SIGKILL", `first process exit ${first.code}`);
+    await wait(1000); // the engine must notice that the API is gone
+    assert.deepEqual(engineProcesses(), [], "orphaned engine");
     await new Promise((resolve) => {
       run((m) => {
         if (m.done) done = m.done;
@@ -323,8 +530,8 @@ async function real(magnet, outDir) {
   });
   await check("close", 5000, async () => {
     assert.ok(done.closeMs < 2000, `close ${done.closeMs} ms`);
-    assert.deepEqual(done.handles, []);
-    return `${Math.round(done.closeMs)} ms, no TCP or UDP handle`;
+    assert.deepEqual(done.left, []);
+    return `${Math.round(done.closeMs)} ms, no engine process left`;
   });
   await check("event loop delay", 5000, async () => {
     assert.ok(done.p99 <= 200, `p99 ${done.p99} ms`);

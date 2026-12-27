@@ -4,6 +4,7 @@ import {
   InvalidTorrentError,
   type TorrentDownloadOptions,
   type TorrentEngine,
+  TorrentEngineCrashedError,
   type TorrentMeta,
   type TorrentSource,
 } from "../src/downloads/torrent/torrent-engine";
@@ -11,8 +12,10 @@ import {
 export interface FakeTorrent {
   name: string;
   files: { path: string[]; body: Buffer; padding?: boolean }[];
-  metadata?: "ok" | "never" | "invalid";
+  metadata?: "ok" | "never" | "invalid" | "crash";
   download?: "ok" | "hold" | "stall" | "error" | "wrong-size";
+  /** The next downloads crash the engine, each before or after new data arrived; used up in order. */
+  crashes?: ("cold" | "after-data")[];
   /** How long the engine hashes the data on disk before its first `onProgress`. */
   hashMs?: number;
 }
@@ -68,6 +71,7 @@ export class FakeTorrentEngine implements TorrentEngine {
     this.calls.push(`metadata ${infoHash}`);
     signal.throwIfAborted();
     const t = this.torrents.get(infoHash);
+    if (t?.metadata === "crash") throw new TorrentEngineCrashedError("the torrent engine crashed");
     if (t?.metadata === "invalid") throw new InvalidTorrentError("invalid torrent file");
     // Nobody in the swarm knows the hash.
     if (!t || t.metadata === "never") return orAbort(signal, new Promise<never>(() => {}));
@@ -125,6 +129,9 @@ export class FakeTorrentEngine implements TorrentEngine {
     };
     const size = t.files.reduce((sum, { body }) => sum + body.length, 0);
 
+    const crash = t.crashes?.shift();
+    if (crash === "after-data") await receive(Math.min(verified + 1_000, size), 1);
+    if (crash) throw new TorrentEngineCrashedError("the torrent engine crashed");
     if (t.download === "error") throw new Error("the fake swarm broke");
     if (t.download === "hold" || t.download === "stall") {
       const half = Math.floor(size / 2);

@@ -28,6 +28,7 @@ import {
 import {
   InvalidTorrentError,
   type TorrentEngine,
+  TorrentEngineCrashedError,
   type TorrentMeta,
   type TorrentProgress,
   type TorrentSource,
@@ -127,7 +128,8 @@ export async function transferTorrent(
   try {
     return await run(o);
   } catch (error) {
-    if (error instanceof TorrentStalledError) throw error;
+    if (error instanceof TorrentStalledError || error instanceof TorrentEngineCrashedError)
+      throw error;
     if (error instanceof InvalidTorrentError)
       throw new DownloadError("invalid-torrent", error.message, false);
     throw toWriteError(error);
