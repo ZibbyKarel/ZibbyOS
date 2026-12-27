@@ -516,7 +516,8 @@ async function onApiGivenUp(retry: () => void): Promise<void> {
     defaultId: 0,
     cancelId: 1,
   });
-  // Both are no-ops when the app already started quitting while the dialog was open.
+  // The app may have started quitting while the dialog was open; a second quit would cut it short.
+  if (quitting) return;
   if (response === 0) retry();
   else app.quit();
 }

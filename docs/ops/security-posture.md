@@ -197,8 +197,8 @@ the clipboard at all while the setting is off. The API answers with counts and l
 read the collector file (it holds only links of supported services the operator copied) but still cannot write through the
 API; the operator's interactive chat session is the operator. Local desktop mode only; remote mode does not collect.
 The download queue's state and approval files are unprotected there as well, so nothing is started from them: after a
-restart unfinished downloads come back paused, a hand edit cannot set one running, and an approved but not yet started
-batch is closed (`docs/api/downloads.md`). Such a process can still read the operator token and call the API.
+restart unfinished downloads come back paused, a hand edit cannot set an accepted item running (ended ones included) nor
+lift the operator's stop, and an approved but not yet started batch is closed (`docs/api/downloads.md`). Such a process can still read the operator token and call the API.
 
 ---
 
