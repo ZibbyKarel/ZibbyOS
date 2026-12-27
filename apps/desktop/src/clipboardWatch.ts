@@ -71,6 +71,21 @@ function hasInfoHash(magnet: string): boolean {
 }
 
 /**
+ * A magnet copied with raw spaces in its name would be cut at the first one and lose its trackers.
+ * Repaired only when it is the whole text and a parameter follows the last space: prose after a
+ * magnet must not be sent.
+ */
+function encodeMagnetSpaces(text: string): string {
+  const line = text.trim();
+  if (!/^magnet:\?/i.test(line) || line.length > MAX_LINK_LENGTH) return text;
+  if (/[\r\n\t<>"`]/.test(line) || / (?:https?:|magnet:)/i.test(line)) return text;
+  const last = line.slice(line.lastIndexOf(" ") + 1);
+  return /&(?:tr|ws|xl|xs|as|kt|so|xt|dn|x\.pe)(?:\.\d+)?=/i.test(last)
+    ? line.replaceAll(" ", "%20")
+    : text;
+}
+
+/**
  * The https links in `text` whose host is one of `hosts` (the hosts of the supported download services),
  * and the magnet links with a v1 hash if `schemes` has `magnet`,
  * wherever they stand in the text (plain, Markdown, HTML, after a label), at most {@link MAX_LINKS_PER_PASTE}. Everything else in the text is
@@ -84,7 +99,7 @@ export function extractSupportedLinks(
   if (text.length > MAX_TEXT_LENGTH || (hosts.length === 0 && schemes.length === 0)) return [];
   const allowed = new Set(hosts.map((h) => h.toLowerCase()));
   const links = new Set<string>();
-  for (const match of text.matchAll(LINK_CANDIDATE)) {
+  for (const match of encodeMagnetSpaces(text).matchAll(LINK_CANDIDATE)) {
     // Trimming is linear per character: never start on a candidate that cannot be a link anyway.
     if (match[0].length > MAX_LINK_LENGTH + 64) continue;
     const token = trimLink(match[0]);

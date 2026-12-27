@@ -209,7 +209,8 @@ no API of its own to hand links to, and nothing is sent to a remote instance.
   magnets with a valid `btih` hash (`&amp;` is read as `&`; the check duplicates `parseMagnet`). At most 50 per paste,
   text over 100 000 characters is not looked at. A link over 8192 characters is dropped, also an `https` one that only
   exceeds it once percent-encoded. A link ends at whitespace, `<`, `>`, a double quote or a backtick, so a magnet with a
-  raw space in its name is cut there. A magnet inside an `https` link stays part of that link; one inside other text
+  raw space in its name is cut there, unless it is the whole text (one line, no other `https:`/`magnet:` link after a
+  space) and a magnet parameter (`&tr=`, `&dn=`, …) follows the last space: then the spaces are sent as `%20`. A magnet inside an `https` link stays part of that link; one inside other text
   (an `http:` link, say) is taken. The API receives a list, it does no extraction of its own; everything else is dropped on the spot and is not stored,
   sent or logged. The API's providers still decide what is really supported. A failed send is tried again on the next
   poll, three times at most per clipboard text (the count restarts with every new text). A clipboard that cannot be read is
@@ -264,7 +265,8 @@ host. After the approval the server's name is used, sanitised and quarantined as
 While a magnet's size is unknown its name is only what the link claims: its row carries `unverifiedName: true` and the
 full `infoHash`, and the approval `detail` adds `name unverified, hash <first 8 characters>` (`unverified-magnet.ts`).
 The interactive add skips links already in the queue by `linkKey` (Webshare and FastShare too: another spelling of the
-same file is skipped) and names a skipped magnet by its short hash. File names are remote text, so they come back as one JSON row
+same file is skipped) and names a skipped magnet by its short hash and any
+other skipped link by its number in the request (`link 2`): a URL is a stranger's text outside the envelope. File names are remote text, so they come back as one JSON row
 per file inside the untrusted-data envelope. In the chat, `propose_downloads` also drops a `downloads` card
 (`{ kind: "downloads", batchId }`). The `downloads` router is on the self-API's deny list.
 

@@ -162,6 +162,8 @@ export function DownloadItemRow({
           .filter(Boolean)
           .join(" · ")
       : null;
+  // The file may have been saved under a numbered name, `item.name` keeps the asked one.
+  const shownName = (item.state === "done" && item.path?.split("/").pop()) || item.name;
   const path = state === "done" && item.path ? item.path : showBatch ? batch.destination : null;
   const lastRestart = item.restarts?.at(-1);
   const restartLabel = lastRestart
@@ -229,7 +231,7 @@ export function DownloadItemRow({
 
   const params = { id: batch.id, itemId: item.id };
   const variables = { params, body: {} };
-  const named = (action: string) => t("row.actionAria", { action, name: item.name });
+  const named = (action: string) => t("row.actionAria", { action, name: shownName });
   const control = (label: string, icon: IconName, testId: string, onClick: () => void) => (
     <Button
       aria-label={named(label)}
@@ -249,8 +251,8 @@ export function DownloadItemRow({
 
   const availability = problem ?? "available";
   const name = (
-    <Typography truncate size="sm" title={item.name} type="note">
-      {item.name}
+    <Typography truncate size="sm" title={shownName} type="note">
+      {shownName}
     </Typography>
   );
 
@@ -298,11 +300,11 @@ export function DownloadItemRow({
                 reveal(openPath);
               }}
             >
-              {item.name}
+              {shownName}
             </TextLink>
           ) : WEB_LINK.test(item.url) ? (
             <TextLink truncate href={item.url} rel="noreferrer" target="_blank">
-              {item.name}
+              {shownName}
             </TextLink>
           ) : (
             name
@@ -311,7 +313,7 @@ export function DownloadItemRow({
         providerId={item.providerId}
         select={
           onPick ? (
-            <Checkbox checked={picked} label={item.name} onChange={onPick} size="sm" />
+            <Checkbox checked={picked} label={shownName} onChange={onPick} size="sm" />
           ) : undefined
         }
         status={
@@ -368,7 +370,7 @@ export function DownloadItemRow({
         {showProgress ? (
           <Progress
             height="50"
-            label={t("row.progressAria", { name: item.name })}
+            label={t("row.progressAria", { name: shownName })}
             pulse={state === "downloading"}
             tone={state === "downloading" ? "ink" : "idle"}
             value={pct}

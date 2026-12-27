@@ -149,7 +149,8 @@ describe("DownloadToolsService", () => {
       urls: ["https://a.example/1", "https://a.example/2"],
     });
     expect(add).toHaveBeenCalledWith({ urls: ["https://a.example/2"] });
-    expect(result.text).toContain("Skipped 1 link(s) already in the queue: https://a.example/1");
+    expect(result.text).toContain("Skipped 1 link(s) already in the queue: link 1");
+    expect(result.text).not.toContain("a.example/1");
   });
 
   it("adds nothing when every link is already open", async () => {

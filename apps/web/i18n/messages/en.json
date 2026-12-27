@@ -6573,7 +6573,7 @@
       "submit": "Add to the collector",
       "cancel": "Cancel",
       "tooMany": "At most {max} links at once.",
-      "notLinks": "One of the lines is not a supported link. It must start with http:// or https://, or be a magnet link with a v1 (btih) hash.",
+      "notLinks": "One of the lines is not a supported link. It must start with https://, or be a magnet link with a v1 (btih) hash.",
       "full": "The collector is full: add some links to downloads or remove them first.",
       "nothingAdded": "Nothing was added: no link can be downloaded (it must start with https:// or be a magnet link), or all of them are already collected or downloading.",
       "failed": "The links could not be added.",

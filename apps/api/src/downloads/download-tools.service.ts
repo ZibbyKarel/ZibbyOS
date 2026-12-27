@@ -45,10 +45,13 @@ function listing(label: string, rows: object[]): string {
 
 const shorten = (name: string) => name.slice(0, MAX_NAME_CHARS);
 
-/** A skipped link as named outside the envelope: a magnet's `dn` is a stranger's text. */
-function shownLink(url: string): string {
+/**
+ * A skipped link as named outside the envelope: a magnet's `dn` and a link's host and path are a
+ * stranger's text, so a link is named by its number in the request.
+ */
+function shownLink(url: string, index: number): string {
   const magnet = parseMagnet(url);
-  return magnet ? `magnet ${shortHash(magnet.infoHash)}` : url;
+  return magnet ? `magnet ${shortHash(magnet.infoHash)}` : `link ${index + 1}`;
 }
 
 function itemRows(batch: DownloadBatch): object[] {
@@ -93,7 +96,7 @@ export class DownloadToolsService {
     return this.guarded(async () => {
       const key = (u: string) => this.downloads.linkKey(u);
       const open = new Set(this.downloads.openUrls().map(key));
-      const skipped = input.urls.filter((u) => open.has(key(u))).map(shownLink);
+      const skipped = input.urls.flatMap((u, i) => (open.has(key(u)) ? [shownLink(u, i)] : []));
       const urls = input.urls.filter((u) => !open.has(key(u)));
       if (urls.length === 0)
         return { isError: true, text: `Every link is already in the queue: ${skipped.join(", ")}` };
