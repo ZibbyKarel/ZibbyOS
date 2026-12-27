@@ -5029,6 +5029,9 @@
           "time": "time"
         },
         "gone": "This goal no longer exists."
+      },
+      "board": {
+        "open": "Open the board"
       }
     },
     "you": "{n} for you",
@@ -5111,6 +5114,10 @@
         "desc": "Automations you can switch on or off.",
         "pick": "Which automations to show (empty = all)",
         "empty": "No automations"
+      },
+      "board": {
+        "label": "Board",
+        "desc": "Tickets of every project by stage."
       }
     },
     "sheet": {

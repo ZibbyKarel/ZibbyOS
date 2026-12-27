@@ -5029,6 +5029,9 @@
           "time": "čas"
         },
         "gone": "Tento cíl už neexistuje."
+      },
+      "board": {
+        "open": "Otevřít nástěnku"
       }
     },
     "you": "{n} na tebe",
@@ -5111,6 +5114,10 @@
         "desc": "Automatizace s možností je zapnout nebo vypnout.",
         "pick": "Které automatizace zobrazit (prázdné = všechny)",
         "empty": "Žádné automatizace"
+      },
+      "board": {
+        "label": "Nástěnka",
+        "desc": "Tickety všech projektů podle fáze."
       }
     },
     "sheet": {

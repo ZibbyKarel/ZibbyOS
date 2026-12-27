@@ -5,6 +5,7 @@ import type { BridgeWidget, WidgetType } from "../grid/layout";
 import { AutomationRunsWidget } from "./AutomationRunsWidget";
 import { AutomationsWidget, AutomationsWidgetSettings } from "./AutomationsWidget";
 import { BriefingWidget } from "./BriefingWidget";
+import { BoardWidget } from "./BoardWidget";
 import { BudgetsWidget } from "./BudgetsWidget";
 import { ConnectedServicesWidget } from "./ConnectedServicesWidget";
 import { DownloadsWidget } from "./DownloadsWidget";
@@ -306,6 +307,14 @@ export const WIDGETS: Record<WidgetType, WidgetDefinition> = {
     species: "meters",
     skeleton: "num",
     Component: DownloadsWidget,
+  },
+  board: {
+    labelKey: "bridge.widget.board.label",
+    descKey: "bridge.widget.board.desc",
+    icon: "tasks",
+    species: "meters",
+    skeleton: "num",
+    Component: BoardWidget,
   },
 };
 

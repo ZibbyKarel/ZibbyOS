@@ -87,6 +87,7 @@ export const BridgeWidgetSchema = z.preprocess(
       "goals",
       "automations",
       "downloads",
+      "board",
     ]),
     x: z.number().int().min(0).max(11),
     y: z.number().int().min(0),
