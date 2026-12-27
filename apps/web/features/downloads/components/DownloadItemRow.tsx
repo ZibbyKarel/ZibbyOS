@@ -20,7 +20,13 @@ import { getDesktopOpenPath, getDesktopShowInFolder } from "../../web/desktopWeb
 import { useNow } from "../../../hooks/useNow";
 import { apiErrorStatus } from "../../../state/apiErrorStatus";
 import { isOperatorTokenError } from "../../../state/operatorToken";
-import { type DownloadEntry, formatBytes, formatDuration, isFinished } from "../downloads";
+import {
+  type DownloadEntry,
+  REENCODED_PROVIDERS,
+  formatBytes,
+  formatDuration,
+  isFinished,
+} from "../downloads";
 import {
   useCancelDownloadMutation,
   usePauseDownloadMutation,
@@ -38,6 +44,7 @@ export enum DownloadItemRowTestId {
   Speed = "download-item-speed",
   Restarts = "download-item-restarts",
   Availability = "download-item-availability",
+  Reencoded = "download-item-reencoded",
   ErrorLabel = "download-item-error-label",
   Pause = "download-item-pause",
   PauseWarning = "download-item-pause-warning",
@@ -197,6 +204,19 @@ export function DownloadItemRow({
     detail = t("row.findingPeers");
   }
 
+  // Without resume a broken transfer costs everything received: say so where it shows.
+  if (
+    detail &&
+    provider &&
+    !resumes &&
+    (state === "waiting" || state === "failed") &&
+    (item.error?.reason === "network" || item.error?.reason === "size-mismatch") &&
+    // Only when bytes really were lost: a logged restart, or the queue giving up on them.
+    (item.restarts?.length || item.error.message.endsWith("cannot resume a broken download"))
+  )
+    detail = `${detail} · ${t("row.noResume", { name: provider.name })}`;
+  const reencoded = REENCODED_PROVIDERS.has(item.providerId);
+
   const openPath = state === "done" && item.path && fileCount === 1 ? getDesktopOpenPath() : null;
   const showInFolder = state === "done" && item.path ? getDesktopShowInFolder() : null;
   const filePath = item.path ?? "";
@@ -353,6 +373,16 @@ export function DownloadItemRow({
             tone={state === "downloading" ? "ink" : "idle"}
             value={pct}
           />
+        ) : null}
+        {reencoded ? (
+          <Typography
+            data-testid={DownloadItemRowTestId.Reencoded}
+            size="xs"
+            type="note"
+            variant="tertiary"
+          >
+            {t("reencoded")}
+          </Typography>
         ) : null}
         {path || detail || eta ? (
           <Stack align="center" direction="row" gap="100" justify="between">

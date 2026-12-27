@@ -13,7 +13,7 @@ import { Button, Checkbox, Container, Stack, Typography } from "@zibby/design-sy
 import { DirectoryPickerField } from "../../web/components/DirectoryPickerField";
 import { apiErrorStatus } from "../../../state/apiErrorStatus";
 import { isOperatorTokenError } from "../../../state/operatorToken";
-import { formatBytes, totalSize } from "../downloads";
+import { REENCODED_PROVIDERS, formatBytes, totalSize } from "../downloads";
 import { isFolderRefusal } from "../folderRefusal";
 import { useApproveDownloadBatchMutation, useRejectDownloadBatchMutation } from "../mutations";
 import { invalidateDownloads } from "../mutations/invalidateDownloads";
@@ -23,6 +23,8 @@ export enum DownloadProposalFormTestId {
   Root = "download-proposal",
   Item = "download-proposal-item",
   Unverified = "download-proposal-unverified",
+  Host = "download-proposal-host",
+  Reencoded = "download-proposal-reencoded",
   Destination = "download-proposal-destination",
   Total = "download-proposal-total",
   Expiry = "download-proposal-expiry",
@@ -114,6 +116,8 @@ export function DownloadProposalForm({
             const provider = providers.find((p) => p.id === item.providerId);
             // Until the metadata gives a size, a magnet's name is only what its link claims.
             const magnet = item.size === null ? parseMagnet(item.url) : null;
+            // A direct link says nothing about its site, and nobody may have looked it up yet.
+            const direct = item.providerId === "direct";
             const meta = [
               item.size === null ? t("sizePending") : formatBytes(item.size, locale),
               provider?.name ?? item.providerId,
@@ -158,6 +162,38 @@ export function DownloadProposalForm({
                         {meta.join(" · ")}
                       </Typography>
                     </Stack>
+                    {direct ? (
+                      // Its own element: a file name could spell a host.
+                      <Typography
+                        wrapAnywhere
+                        data-testid={DownloadProposalFormTestId.Host}
+                        size="xs"
+                        type="note"
+                        variant="secondary"
+                      >
+                        {t("proposal.host", { host: new URL(item.url).host })}
+                      </Typography>
+                    ) : null}
+                    {REENCODED_PROVIDERS.has(item.providerId) ? (
+                      <Typography
+                        data-testid={DownloadProposalFormTestId.Reencoded}
+                        size="xs"
+                        type="note"
+                        variant="tertiary"
+                      >
+                        {t("reencoded")}
+                      </Typography>
+                    ) : null}
+                    {direct && item.size === null ? (
+                      <Typography
+                        data-testid={DownloadProposalFormTestId.Unverified}
+                        size="xs"
+                        tone="warn"
+                        type="note"
+                      >
+                        {t("proposal.directUnverified")}
+                      </Typography>
+                    ) : null}
                     {magnet ? (
                       <Typography
                         wrapAnywhere

@@ -51,6 +51,7 @@ import { DownloadsStore } from "./downloads.store";
 import {
   DOWNLOAD_PROVIDERS,
   type DownloadProvider,
+  type ProbeResult,
   type ResolveResult,
 } from "./providers/provider";
 import {
@@ -65,6 +66,7 @@ import {
   stableFileName,
   transferTorrent,
 } from "./torrent/torrent-transfer";
+import { urlFileName } from "./remote-file";
 import {
   type FreeBytes,
   ResumeRejectedError,
@@ -112,7 +114,10 @@ export const DEFAULT_DOWNLOADS_OPTIONS: DownloadsOptions = {
 
 /** Wait for a provider that asked for one without saying how long. */
 const UNSPECIFIED_WAIT_MS = 5 * 60_000;
+/** Most lookups at once per provider; a provider that allows fewer transfers gets that many. */
 const PROBE_PARALLEL = 4;
+/** Restarts from byte 0 of a file that cannot be resumed; each one downloads it all again. */
+const MAX_ZERO_RESTARTS = 3;
 const SPEED_SAMPLE_MS = 1_000;
 /** The longest wait for peers, in `torrentRetryMs` (an hour by default). */
 const MAX_PEER_WAIT_FACTOR = 12;
@@ -136,6 +141,8 @@ const PAUSABLE: ReadonlySet<DownloadItemState> = new Set([
 
 /** A running attempt. Aborting it means someone else already set the item's next state. */
 interface Attempt {
+  /** Whether the transfer link can continue a part; unset before there is one. */
+  resumable?: boolean;
   batch: DownloadBatch;
   item: DownloadItem;
   abort: AbortController;
@@ -237,6 +244,8 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
   >();
   /** Crashes of the torrent engine since an item's last new data; in memory only. */
   private readonly engineCrashes = new WeakMap<DownloadItem, number>();
+  /** Broken transfers of an item that cost all its bytes; see {@link MAX_ZERO_RESTARTS}. */
+  private readonly zeroRestarts = new WeakMap<DownloadItem, number>();
   private readonly writes = new Set<Promise<void>>();
   /** Agent proposals being looked up right now (not stored yet), per requester. */
   private readonly proposing = new Map<string, string[]>();
@@ -603,6 +612,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
         replaceContent(current, item);
         this.waitingSince.delete(current);
         this.engineCrashes.delete(current); // an edit can be a retry by hand
+        this.zeroRestarts.delete(current);
         if (current.state === "cancelled" || current.state === "failed")
           await this.dropPart(current);
       }
@@ -772,9 +782,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
       risk: "medium",
       detail: [
         `Download ${items.length} file(s) to ${batch.destination}`,
-        ...items.map(
-          (i) => `${i.name} · ${formatSize(i.size)} · ${this.providerName(i)}${unverifiedNote(i)}`,
-        ),
+        ...items.flatMap((i) => this.approvalLines(i)),
         ...(requestedBy ? [`Requested by run ${requestedBy}`] : []),
       ].join("\n"),
     });
@@ -867,14 +875,19 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
       input.destination ?? this.config.current().defaultDownloadDir,
     );
     const items: DownloadItem[] = new Array(urls.length);
-    let next = 0;
-    const worker = async () => {
-      for (let i = next++; i < urls.length; i = next++) {
-        const { url, provider } = urls[i] as (typeof urls)[number];
-        items[i] = await this.proposeItem(String(i + 1), url, provider, destination);
-      }
+    // ponytail: the limit holds within one batch; parallel batches can still add up.
+    const lookUp = async (provider: DownloadProvider) => {
+      const mine = urls.flatMap((link, i) => (link.provider === provider ? [i] : []));
+      const worker = async () => {
+        for (let i = mine.shift(); i !== undefined; i = mine.shift()) {
+          const { url } = urls[i] as (typeof urls)[number];
+          items[i] = await this.proposeItem(String(i + 1), url, provider, destination, agent);
+        }
+      };
+      const parallel = Math.min(PROBE_PARALLEL, provider.capabilities.anonymous.maxParallel);
+      await Promise.all(Array.from({ length: parallel }, worker));
     };
-    await Promise.all(Array.from({ length: PROBE_PARALLEL }, worker));
+    await Promise.all([...new Set(urls.map((link) => link.provider))].map(lookUp));
     const first = (items[0] as DownloadItem).name;
     const batch: DownloadBatch = {
       id: collisionResistantId("dl"),
@@ -1022,6 +1035,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     const allowed = (item: DownloadItem) => item.acceptedAt !== null && RETRYABLE.has(item.state);
     return this.changeItem(id, itemId, allowed, (item) => {
       this.engineCrashes.delete(item);
+      this.zeroRestarts.delete(item);
       this.enqueue(item);
     });
   }
@@ -1280,6 +1294,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     url: string,
     provider: DownloadProvider,
     destination: string,
+    agent: string | undefined,
   ): Promise<DownloadItem> {
     const now = iso(Date.now());
     const item: DownloadItem = {
@@ -1301,6 +1316,10 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
       updatedAt: now,
       finishedAt: null,
     };
+    // A lookup would send a request to an address the agent chose, a way to send data out: it waits
+    // for the approval (every attempt looks the file up first).
+    if (agent !== undefined && provider.anyHost)
+      return { ...item, name: stableFileName(urlFileName(url)) };
     try {
       await this.probe(item, provider, destination);
     } catch (error) {
@@ -1320,10 +1339,16 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     provider: DownloadProvider,
     destination: string,
     signal?: AbortSignal,
-  ): Promise<void> {
+  ): Promise<Extract<ProbeResult, { kind: "file" }>> {
     const found = await provider.probe(item.url, signal);
     if (found.kind === "failed")
-      throw new DownloadError(found.reason, found.message, found.retryable);
+      throw new DownloadError(
+        found.reason,
+        found.message,
+        found.retryable,
+        false,
+        found.maxRetries,
+      );
     if (item.size !== null && found.size !== null && found.size !== item.size)
       throw new DownloadError("file-changed", "the file changed since it was proposed", false);
     if (item.size === null) this.set(item, { name: stableFileName(found.name), size: found.size });
@@ -1332,6 +1357,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
       this.options.home,
       await this.deniedRoots(),
     );
+    return found;
   }
 
   // --- queue ---
@@ -1456,7 +1482,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
                 error instanceof TorrentEngineCrashedError
                   ? this.engineCrashed(item)
                   : toNetworkError(error);
-              this.fail(batch, item, failure);
+              this.fail(batch, item, failure, attempt.resumable === false && before > 0);
               if (failure.keepPart) return;
               why = { reason: failure.reason, message: failure.message };
             }
@@ -1488,8 +1514,14 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
   private async attempt(attempt: Attempt, provider: DownloadProvider): Promise<void> {
     const { batch, item, abort } = attempt;
     const { signal } = abort;
-    await this.probe(item, provider, batch.destination, signal);
+    const { approxSize: approx, unavailable } = await this.probe(
+      item,
+      provider,
+      batch.destination,
+      signal,
+    );
     signal.throwIfAborted();
+    if (unavailable) return this.waitForLink(item, provider, { until: null, reason: unavailable });
     const account = (await this.accounts?.acquire(provider.id, signal)) ?? undefined;
     signal.throwIfAborted();
     const link = await provider.resolve(item.url, account, signal);
@@ -1498,7 +1530,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
       // An unexpected answer to a request that carried the login: the next try logs in again.
       if (account && link.retryable && link.reason === "provider-error")
         await this.accounts?.invalidate(provider.id, account);
-      throw new DownloadError(link.reason, link.message, link.retryable);
+      throw new DownloadError(link.reason, link.message, link.retryable, false, link.maxRetries);
     }
     if (link.kind === "needs-operator") {
       const { reason, message } = link;
@@ -1513,6 +1545,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     const hold = this.held();
     if (hold) return this.waitUntil(item, null, hold);
     attempt.transferring = true;
+    attempt.resumable = link.resumable;
     attempt.host = hostOf(link.url);
     this.set(item, { state: "downloading" });
     this.announce(batch);
@@ -1538,7 +1571,15 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
         this.save(batch);
       },
       onBytes: this.meter(attempt),
-      onSize: (size) => this.set(item, { size }),
+      onSize: (size) => {
+        if (approx && (size < approx / 2 || size > approx * 2))
+          throw new DownloadError(
+            "provider-changed",
+            "the server sends a file of a very different size than its page shows",
+            false,
+          );
+        this.set(item, { size });
+      },
       onRestart: (reason, resumeAttempted) => {
         attempt.logging = this.recordRestart(batch, item, {
           reason,
@@ -1705,7 +1746,8 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     this.waitingSince.set(item, { since, misses: misses + 1, idleFrom: Infinity });
     if (until - since > this.options.maxWaitMs)
       throw new DownloadError(
-        link.reason,
+        // "will retry" would be a lie once it has given up.
+        link.reason === "free-limit" ? "temporarily-unavailable" : link.reason,
         `still not available after waiting ${Math.round(this.options.maxWaitMs / 3_600_000)} h`,
         false,
       );
@@ -1792,10 +1834,23 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
   private fail(
     batch: DownloadBatch,
     item: DownloadItem,
-    { reason, message, retryable }: DownloadError,
+    { reason, message, retryable, maxRetries = Infinity }: DownloadError,
+    /** A transfer that cannot resume lost its bytes: the next attempt downloads them again. */
+    lostBytes = false,
   ): void {
-    this.set(item, { error: { reason, message }, bytesPerSec: null });
-    const backoff = this.options.retryBackoffMs[item.retries];
+    if (reason === "captcha") {
+      this.set(item, { state: "needs-operator", wait: null, error: { reason, message } });
+      return this.recordProblem(batch, item);
+    }
+    const losses = (this.zeroRestarts.get(item) ?? 0) + (lostBytes ? 1 : 0);
+    this.zeroRestarts.set(item, losses);
+    const spent = losses > MAX_ZERO_RESTARTS || item.retries >= maxRetries;
+    const backoff = spent ? undefined : this.options.retryBackoffMs[item.retries];
+    const why =
+      lostBytes && retryable && backoff === undefined
+        ? `${message}; the site cannot resume a broken download`
+        : message;
+    this.set(item, { error: { reason, message: why }, bytesPerSec: null });
     if (retryable && backoff !== undefined) {
       item.retries += 1;
       this.waitUntil(item, Date.now() + backoff, reason);
@@ -1896,8 +1951,16 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     return this.providers.find((p) => p.id === id);
   }
 
-  private providerName(item: DownloadItem): string {
-    return this.provider(item.providerId)?.name ?? item.providerId;
+  /**
+   * The approval `detail` line(s) of one item. The name of a provider that takes any site says nothing,
+   * so its host goes on a line of its own, above: a file name is remote text and could spell a host.
+   */
+  approvalLines(item: DownloadItem): string[] {
+    const provider = this.provider(item.providerId);
+    const line =
+      `${item.name} · ${formatSize(item.size)} · ${provider?.name ?? item.providerId}` +
+      unverifiedNote(item);
+    return provider?.anyHost ? [`From ${hostOf(item.url)}:`, line] : [line];
   }
 
   /** Throws `DownloadConflictError` on a secondary instance: what the link collector checks before it changes. */

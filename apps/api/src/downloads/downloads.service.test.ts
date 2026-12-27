@@ -26,6 +26,7 @@ import { DownloadAccountsService } from "./accounts/download-accounts.service";
 import type { DownloadApprovalService } from "./download-approval.service";
 import { DownloadEventsService } from "./download-events.service";
 import { DownloadToolsService } from "./download-tools.service";
+import { sanitizeFileName } from "./destination";
 import { DownloadHttp } from "./download-http";
 import {
   DEFAULT_DOWNLOADS_OPTIONS,
@@ -34,6 +35,7 @@ import {
 } from "./downloads.service";
 import { DownloadsStore } from "./downloads.store";
 import type { DownloadProvider } from "./providers/provider";
+import { DirectProvider } from "./providers/direct.provider";
 import { FastshareProvider } from "./providers/fastshare.provider";
 import { TorrentProvider } from "./providers/torrent.provider";
 import { TorrentEngineCrashedError } from "./torrent/torrent-engine";
@@ -536,6 +538,55 @@ describe("DownloadsService", () => {
       expect(await states(service, id)).toEqual(["proposed"]);
     });
 
+    describe("direct links", () => {
+      const link = "https://a.example/x.iso?d=1";
+      const body = Buffer.alloc(3_000, "x");
+      const bootDirect = async () => {
+        const site = fakeSite((_url, { headers: { range } }) => ({
+          status: range ? 206 : 200,
+          headers: {
+            "content-length": String(range ? 1 : body.length),
+            ...(range ? { "content-range": `bytes 0-0/${body.length}` } : {}),
+            "content-disposition": "attachment; filename=real.iso",
+          },
+          body: range ? "x" : body,
+        }));
+        const http = new DownloadHttp(site.transport);
+        const { service } = await boot(3, {}, { http, providers: [new DirectProvider(http)] });
+        return { service, site };
+      };
+
+      it("an agent's link is proposed without contacting its address, which the approval names", async () => {
+        const { service, site } = await bootDirect();
+        const batch = await service.propose({ urls: [link] }, "run1", "run1");
+        await settle();
+        expect(site.requests).toEqual([]);
+        expect(batch.items).toMatchObject([
+          { state: "proposed", name: "x.iso", size: null, error: null },
+        ]);
+        const { detail } = requestApproval.mock.calls[0]?.[0] as { detail: string };
+        expect(detail).toContain("From a.example:\nx.iso · unknown size · HTTPS · name unverified");
+        await service.start(batch.id, {});
+        await untilStates(service, batch.id, ["done"]);
+        expect(await first(service, batch.id)).toMatchObject({ name: "real.iso", size: 3_000 });
+      });
+
+      it("an agent's link keeps a name that survives the check at the next boot", async () => {
+        const { service } = await bootDirect();
+        const odd = `https://a.example/${"a".repeat(179)}%20b.${"c".repeat(30)}`;
+        const { items } = await service.propose({ urls: [odd] }, "run1", "run1");
+        const name = items[0]?.name ?? "";
+        expect(sanitizeFileName(name)).toBe(name);
+      });
+
+      it("the operator's own link is looked up at once", async () => {
+        const { service, site } = await bootDirect();
+        const { items } = await service.createBatch({ urls: [link] });
+        expect(site.requests).toHaveLength(1);
+        expect(items).toMatchObject([{ state: "proposed", name: "real.iso", size: 3_000 }]);
+      });
+    });
+
     it("shows dead and password-protected links as failed", async () => {
       const { service } = await boot();
       const batch = await service.propose({
@@ -803,6 +854,151 @@ describe("DownloadsService", () => {
       await untilStates(service, id, ["failed"]);
       expect(fake.count("file_link")).toBe(3);
       expect(fake.ranges).toEqual([undefined, undefined, undefined]);
+    });
+
+    it("restarts a provider without resume from zero at most 3 times, then says why", async () => {
+      const { service } = await boot(3, { retryBackoffMs: Array<number>(10).fill(5) });
+      const id = await startAll(service, [fake.add("a", { transfer: "cut" })]);
+      await untilStates(service, id, ["failed"]);
+      expect(fake.count("file_link")).toBe(4);
+      expect((await first(service, id)).error?.message).toContain(
+        "cannot resume a broken download",
+      );
+    });
+
+    it("keeps the normal retries when a broken transfer had received nothing", async () => {
+      const { service } = await boot(3, { retryBackoffMs: Array<number>(10).fill(5) });
+      const id = await startAll(service, [
+        fake.add("a", { body: Buffer.alloc(1), transfer: "cut" }),
+      ]);
+      await untilStates(service, id, ["failed"]);
+      expect(fake.count("file_link")).toBe(11);
+    });
+
+    it("still retries the first broken transfer after many failed lookups", async () => {
+      let calls = 0;
+      const base = otherProvider(fake);
+      const flaky: DownloadProvider = {
+        ...base,
+        resolve: async (url) => {
+          if (++calls <= 4)
+            return { kind: "failed", reason: "network", message: "down", retryable: true };
+          if (calls === 6) fake.add("a");
+          return {
+            kind: "ready",
+            url: `https://cdn.other.example/${url.split("/").pop()}`,
+            headers: {},
+            resumable: false,
+          };
+        },
+      };
+      const { service } = await boot(
+        3,
+        { retryBackoffMs: Array<number>(10).fill(5) },
+        { providers: [flaky] },
+      );
+      const id = await startAll(service, [other("a")]);
+      fake.add("a", { transfer: "cut" });
+      await untilStates(service, id, ["done"]);
+      expect(calls).toBe(6);
+    });
+
+    it.each([
+      [24 * 60 * 60_000, "waiting", "free-limit"],
+      [1, "failed", "temporarily-unavailable"],
+    ])(
+      "waits for a free download the site does not offer (at most %i ms)",
+      async (max, state, reason) => {
+        const limited: DownloadProvider = {
+          ...otherProvider(fake),
+          probe: async () => ({
+            kind: "file",
+            name: "a.bin",
+            size: null,
+            unavailable: "free-limit",
+          }),
+        };
+        const { service } = await boot(3, { maxWaitMs: max }, { providers: [limited] });
+        const id = await startAll(service, [other("a")]);
+        await untilStates(service, id, [state as "waiting" | "failed"]);
+        const item = await first(service, id);
+        expect(item.wait?.reason ?? item.error?.reason).toBe(reason);
+        expect([item.name, item.retries]).toEqual(["a.bin", 0]);
+      },
+    );
+
+    it("asks the operator when the lookup of a download meets a captcha", async () => {
+      let started = false;
+      const walled: DownloadProvider = {
+        ...otherProvider(fake),
+        probe: async () =>
+          started
+            ? { kind: "failed", reason: "captcha", message: "captcha", retryable: false }
+            : { kind: "file", name: "a.bin", size: null },
+      };
+      const { service } = await boot(3, {}, { providers: [walled] });
+      const batch = await service.propose({ urls: [other("a")] });
+      started = true;
+      await service.start(batch.id, {});
+      await untilStates(service, batch.id, ["needs-operator"]);
+    });
+
+    it("caps the retries of a failure that asks for it", async () => {
+      const challenged: DownloadProvider = {
+        ...otherProvider(fake),
+        resolve: async () => ({
+          kind: "failed",
+          reason: "provider-error",
+          message: "challenge",
+          retryable: true,
+          maxRetries: 2,
+        }),
+      };
+      const { service } = await boot(
+        3,
+        { retryBackoffMs: Array<number>(10).fill(5) },
+        { providers: [challenged] },
+      );
+      const id = await startAll(service, [other("a")]);
+      await untilStates(service, id, ["failed"]);
+      expect((await first(service, id)).retries).toBe(2);
+    });
+
+    it("probes no more files at once than the provider allows", async () => {
+      let running = 0;
+      let peak = 0;
+      const slow: DownloadProvider = {
+        ...otherProvider(fake),
+        capabilities: {
+          ...otherProvider(fake).capabilities,
+          anonymous: { maxParallel: 1, resumable: false },
+        },
+        probe: async () => {
+          peak = Math.max(peak, ++running);
+          await new Promise((r) => setTimeout(r, 5));
+          running -= 1;
+          return { kind: "file", name: "a.bin", size: 1 };
+        },
+      };
+      const { service } = await boot(3, {}, { providers: [slow] });
+      await service.propose({ urls: ["a", "b", "c"].map((n) => `https://other.example/${n}`) });
+      expect(peak).toBe(1);
+    });
+
+    it.each([
+      [100, "failed"],
+      [3_000, "done"],
+    ])("a page size of about 2000 bytes against %i sent: %s", async (sent, state) => {
+      const rounded: DownloadProvider = {
+        ...otherProvider(fake),
+        probe: async () => ({ kind: "file", name: "a.bin", size: null, approxSize: 2_000 }),
+      };
+      fake.add("a", { body: Buffer.alloc(sent) });
+      const { service } = await boot(3, {}, { providers: [rounded] });
+      const id = await startAll(service, ["https://other.example/a"]);
+      await untilStates(service, id, [state as "failed" | "done"]);
+      if (state === "failed")
+        expect((await first(service, id)).error?.reason).toBe("provider-changed");
     });
 
     it("refuses a transfer link to another host without connecting", async () => {

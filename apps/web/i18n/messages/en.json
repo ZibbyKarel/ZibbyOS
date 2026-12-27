@@ -6482,7 +6482,8 @@
       "operator": "Cancelled by you",
       "provider-changed": "The provider's site has changed and ZIBBY no longer understands it. Downloading from it needs an update.",
       "no-peers": "Nobody is sharing the file right now",
-      "invalid-torrent": "The torrent is damaged or its contents are not allowed"
+      "invalid-torrent": "The torrent is damaged or its contents are not allowed",
+      "free-limit": "Free download is not available right now (the site's free limit); will retry"
     },
     "proposal": {
       "destination": "Destination folder",
@@ -6504,7 +6505,9 @@
       "choose": "Choose files",
       "totalAtLeast": "Selected files: {count} · at least {size} (size of {unknown} not known yet)",
       "totalUnknown": "Selected files: {count} · total size not known yet",
-      "torrentUnverified": "The name is unverified, only the link claims it. The real contents show after the start. Hash: {hash}"
+      "torrentUnverified": "The name is unverified, only the link claims it. The real contents show after the start. Hash: {hash}",
+      "host": "Server: {host}",
+      "directUnverified": "The name is unverified, it comes from the address only. The real name and size show after the approval."
     },
     "row": {
       "progressOf": "{percent} of {size}",
@@ -6533,7 +6536,8 @@
       "openFailed": "Could not open it: {reason}",
       "findingPeers": "looking for peers",
       "peers": "{count, plural, one {# peer} other {# peers}}",
-      "files": "{count, plural, one {# file} other {# files}}"
+      "files": "{count, plural, one {# file} other {# files}}",
+      "noResume": "{name} cannot resume a broken download."
     },
     "card": {
       "empty": "Nothing is downloading or waiting for approval.",
@@ -6565,13 +6569,13 @@
     "links": {
       "title": "Add links",
       "label": "Links",
-      "hint": "One per line, at most {max}. They land in the link collector; from there you add them to downloads.",
+      "hint": "One per line, at most {max}. Besides the supported services, a direct https link to a file works too. They land in the link collector; from there you add them to downloads.",
       "submit": "Add to the collector",
       "cancel": "Cancel",
       "tooMany": "At most {max} links at once.",
       "notLinks": "One of the lines is not a supported link. It must start with http:// or https://, or be a magnet link with a v1 (btih) hash.",
       "full": "The collector is full: add some links to downloads or remove them first.",
-      "nothingAdded": "Nothing was added: no link is of a supported service, or all of them are already collected or downloading.",
+      "nothingAdded": "Nothing was added: no link can be downloaded (it must start with https:// or be a magnet link), or all of them are already collected or downloading.",
       "failed": "The links could not be added.",
       "notPrimary": "Downloads are managed by another, primary ZibbyOS instance."
     },
@@ -6677,7 +6681,8 @@
       "ungroup": "Ungroup",
       "usePackageFolder": "Use package folder",
       "packageDestination": "Package folder"
-    }
+    },
+    "reencoded": "re-encoded video, not the original"
   },
   "activitySummary": {
     "downloads": {

@@ -30,8 +30,7 @@ import {
   DownloadInvalidError,
   DownloadNotFoundError,
 } from "./downloads.errors";
-import { DownloadsService, formatSize } from "./downloads.service";
-import { unverifiedNote } from "./unverified-magnet";
+import { DownloadsService } from "./downloads.service";
 
 /** Look again at least this often, so a sleeping Mac cannot stretch the deadline much. */
 const MAX_TIMER_MS = 60 * 60_000;
@@ -181,7 +180,6 @@ export class DownloadApprovalService
    * and when none of the links can be downloaded; a failed start cancels the batch and rethrows.
    */
   async add(input: CreateDownloadBatch): Promise<DownloadBatch> {
-    const names = new Map(this.downloads.listProviders().map((p) => [p.id, p.name]));
     const created = await this.downloads.createBatch(input, undefined, {
       approve: async (batch) => {
         const items = batch.items.filter((i) => i.state === "proposed");
@@ -193,11 +191,7 @@ export class DownloadApprovalService
           risk: "medium",
           detail: [
             `Operator added ${items.length} file(s) to ${batch.destination}`,
-            ...items.map(
-              (i) =>
-                `${i.name} · ${formatSize(i.size)} · ${names.get(i.providerId) ?? i.providerId}` +
-                unverifiedNote(i),
-            ),
+            ...items.flatMap((i) => this.downloads.approvalLines(i)),
           ].join("\n"),
         });
         return approval.id;

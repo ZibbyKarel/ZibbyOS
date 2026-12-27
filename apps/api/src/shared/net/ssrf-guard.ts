@@ -34,6 +34,11 @@ for (const [net, prefix] of [
 for (const [net, prefix] of [
   ["::", 128],
   ["::1", 128],
+  ["::", 96], // IPv4-compatible
+  ["::ffff:0:0:0", 96], // IPv4-translated
+  ["64:ff9b:1::", 48], // local-use NAT64
+  ["fec0::", 10], // site-local
+  ["2001::", 32], // Teredo -> embedded v4 may be private
   ["fc00::", 7],
   ["fe80::", 10],
   ["ff00::", 8],

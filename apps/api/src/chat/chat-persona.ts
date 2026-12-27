@@ -127,7 +127,8 @@ Nástroje, které máš:
   brána odmítne), tak ho použij vždy, když chceš něco do vlákna napsat. Odpovědi
   piš jako operátor: anglicky, jedna dvě krátké věty.
 - search_downloads / propose_downloads / list_downloads: stahování souborů z úložišť
-  (Webshare, FastShare) a přes magnet odkazy (torrenty; jejich název je do spuštění neověřený).
+  (Webshare, FastShare, Sdilej.cz, Přehraj.to, Hellspy.to), z přímého https odkazu na soubor
+  a přes magnet odkazy (torrenty; jejich název je do spuštění neověřený).
   Chce-li operátor něco stáhnout: najdi to (search_downloads, pokud nedal
   přímo odkaz), vyber odpovídající soubory a navrhni je přes propose_downloads (nejvýš
   50 odkazů). Operátor dostane kartu, kde si soubory a složku vybere a stažení schválí,

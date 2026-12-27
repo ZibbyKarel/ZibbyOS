@@ -1,8 +1,9 @@
 # Downloads
 
-Downloads files from file hosters and BitTorrent magnet links into any folder the API process can write to (home, a mounted volume such as a NAS share, a temp dir). The operator's own add
+Downloads files from file hosters, direct https links and BitTorrent magnet links into any folder the API process can write to (home, a mounted volume such as a NAS share, a temp dir). The operator's own add
 (the downloads page, the collector, an interactive chat turn) goes straight to the end of the queue. What ZIBBY adds on
-its own (a run, a remote chat turn) is only **proposed**; nothing of it is transferred until the operator approves it. Providers: Webshare.cz, FastShare and torrents (magnet links, see Torrents).
+its own (a run, a remote chat turn) is only **proposed**; nothing of it is transferred until the operator approves it. Providers: Webshare.cz, FastShare, Sdilej.cz, Přehraj.to, Hellspy.to, torrents (magnet links, see Torrents) and any other https link to a file (see
+Direct links).
 In the web: the `downloads` chat card, `/work/downloads` and the approval sheet (`docs/web/overview.md`).
 
 | Piece           | File                                                                                                            |
@@ -13,6 +14,7 @@ In the web: the `downloads` chat card, `/work/downloads` and the approval sheet 
 | Agent tools     | `apps/api/src/downloads/download-mcp-tools.ts`, `download-tools.service.ts`                                     |
 | Transfer engine | `apps/api/src/downloads/transfer.ts`                                                                            |
 | Network access  | `apps/api/src/downloads/download-http.ts`, `apps/api/src/shared/net/ssrf-guard.ts`                              |
+| Remote file     | `apps/api/src/downloads/remote-file.ts` (size, name and redirects of a file behind a link)                      |
 | Names, folders  | `apps/api/src/downloads/destination.ts`                                                                         |
 | Providers       | `apps/api/src/downloads/providers/` (`index.ts` lists the hosters; `downloads.module.ts` adds `torrent`)        |
 | Torrent engine  | `apps/api/src/downloads/torrent/torrent-engine.ts` (interface); its files are listed under Engine               |
@@ -167,7 +169,8 @@ collector** and waits there until the operator adds the collected links to downl
 
 **What is collected.** Each link must be `https` or a `magnet:` with a v1 hash, carry no user name or password, be at
 most 8192 characters in its stored (percent-encoded) form (`MAX_LINK_LENGTH`) and be matched by some provider's
-`matches()`: the provider registry decides, never a list of sites (see "Adding a provider"). Entries are
+`matches()`: the provider registry decides, never a list of sites (see "Adding a provider"). A link only the `direct`
+provider takes (`anyHost`) is collected when the operator pastes it and counts as `unsupported` from the clipboard. Entries are
 `{ id, url, providerId, capturedAt, source: "clipboard" | "manual" }`. A link is a duplicate when it names the same file as one already collected or as an item that is not finished
 (proposed, queued, running, waiting, paused, needs-operator): compared as `providerId:key` with the provider's optional
 `canonicalKey(url)` (Webshare: the file ident, from `/file/<ident>` or `#/file/<ident>`, any slug, `www.`; FastShare: the
@@ -230,7 +233,8 @@ interactive chat session (outside the autonomy contract) is the operator.
 ## Agent tools
 
 `search_downloads {provider?, query}`, `propose_downloads {items, title?, destination?}` and `list_downloads` are the
-same on the chat server (`zibby`) and the run server (`zibby-run`, only with a verified run id). They search, propose
+same on the chat server (`zibby`) and the run server (`zibby-run`, only with a verified run id). Searches are limited
+per provider to one per 5 s and 20 per 10 minutes (all agents together, `download-tools.service.ts`). They search, propose
 and list; none of them approves, resumes or cancels. Two exceptions, both interactive turn only: in the operator's **interactive** chat turn
 `propose_downloads` (name kept, so prompts and skills keep working) is the operator's add
 (`DownloadToolsService.add` -> `DownloadApprovalService.add`): its description says it ADDS to the end of the queue,
@@ -241,7 +245,12 @@ handoff) and an unknown or revoked token propose as before; the run server never
 turn record and the turn's `--mcp-config` file, both under the chat dir (`storedSecretDirs()`: the sandbox denies
 agents reading and writing it), so a remote turn or a run can neither read a live interactive token nor plant a turn
 record with `profile: "interactive"` for the next boot. Not covered: without the sandbox (non-macOS or
-`ZIBBY_AGENT_SANDBOX=0`) a process of the same OS user can read those files, like the instance token. `propose_downloads` also takes `magnet:` links.
+`ZIBBY_AGENT_SANDBOX=0`) a process of the same OS user can read those files, like the instance token. `propose_downloads` also takes `magnet:` links
+and direct https links. An agent's direct link is proposed **without a lookup**: a request to an address the agent chose
+would be a way to send data out. Its name comes from the link and its size is unknown until the operator approves, so the
+row carries `unverifiedName: true` and the approval `detail` names its host on a line of its own
+(`From <host>:`) above `<name> · unknown size · HTTPS · name unverified`: a file name is remote text and could spell a
+host. After the approval the server's name is used, sanitised and quarantined as usual.
 While a magnet's size is unknown its name is only what the link claims: its row carries `unverifiedName: true` and the
 full `infoHash`, and the approval `detail` adds `name unverified, hash <first 8 characters>` (`unverified-magnet.ts`).
 The interactive add skips links already in the queue by `linkKey` (Webshare and FastShare too: another spelling of the
@@ -366,6 +375,11 @@ partial file). Play (`{ stopped: false }`) lets the held items go on; items paus
   restart of the API; for a torrent also with the first new verified byte.
 - A retryable failure is retried after 10, 30 and 60 s, then every 5 min up to 12 more times, each time with a fresh
   link and a fresh availability probe; then the item fails.
+- A transfer without resume that had received bytes and broke starts from byte 0 at most 3 times: the fourth such
+  break fails the item with `…; the site cannot resume a broken download`. Lookup failures and transfers that broke
+  before the first byte do not count; they keep the retries above.
+- Links of a new batch are looked up per provider, at most 4 at once and never more than the provider's own parallel
+  limit.
 - Only the primary instance runs the queue and accepts changes (409 elsewhere); a secondary reads the files.
 - Shutdown aborts the transfers, stores them as `queued` and waits at most 3 s. After a restart interrupted items are
   queued again; a provider without resume starts from byte 0.
@@ -374,8 +388,10 @@ partial file). Play (`{ stopped: false }`) lets the held items go on; items paus
 
 Hosters (`transfer.ts`). Torrent traffic is not HTTP and none of the host rules below apply to it (see Torrents).
 
-- HTTPS on the default port only, to hosts matching the provider's `transferHosts`; private and local addresses are
-  refused in the socket's DNS lookup. Redirects are never followed.
+- A hoster's transfer goes only to the hosts its provider lists (`transferHosts`); a direct link may go to any public
+  host. For both: HTTPS on the default port only, no credentials in the address, private and local addresses refused in
+  the socket's DNS lookup. The transfer follows no redirect. Direct links, Přehraj.to and Hellspy.to follow at most 5
+  while looking the link up, each checked the same way.
 - The reply must be a 200 (206 for a resumed part) whose `Content-Length` matches the size the provider announced. The
   size of the written file is checked again.
 - Data goes to `<name>.part`, then the file gets its final name. The folder's real path is checked again after the part
@@ -564,17 +580,114 @@ slot, every attempt starts at byte 0, and a captcha is never solved (`needs-oper
   only for a download or a search somebody asked for, never in bulk.
 - Any page that does not look like this fails with `provider-changed`, without retries.
 
+## Sdilej.cz
+
+`providers/sdilej.provider.ts` (`sdilej`), observed live on 2026-12-27. Free downloads without an account, exactly one
+slot, and **no resume: a broken download cannot continue**, every attempt starts at byte 0 (the row says so after a
+network failure, and pause warns first). A captcha is never solved (`needs-operator`).
+
+- `https://sdilej.cz/<id>/<slug>` (also `www.`). The key of a file is the id.
+- A missing file answers **200** with a red `404` heading: `not-found`.
+- The file page gives the name. It shows only a rounded size, so `size` is `null` until the transfer starts.
+- **Free limit.** A large file read fine on 2026-12-27 (126,750,000 bytes in 6 minutes, about 0.35 MB/s, longest gap
+  1.0 s). Right after it, and 25 minutes later, the file page had the name and size but no free link, only the paid
+  `/cenik` button; most likely a per-address quota. Such an item waits (`free-limit`), asks again every 5 minutes and
+  gives up after 24 h. **Recovery was not observed.**
+- The link is two redirects that are read, not followed blindly: `/free/index.php?id=` to `fastshare.cz/free/`, then to
+  the file on `dataN.sdilej.cz`, the only transfer hosts allowed.
+- A second download at the same time answers with a one-line script that leads to `/free-stahovani`: `slots`. A new
+  `resolve` 5 s after an aborted transfer was ready; the queue waits 5 s (`slotReleaseMs`).
+- A captcha page was **not seen live** (JDownloader's plugin expected one in 2024); an unexpected page on any step that
+  mentions one ends as `captcha` (`needs-operator` during a download), never retried.
+- The rounded size of the file page is kept for the attempt: a body under half or over double of it is refused as
+  `provider-changed`.
+- Search reads `/<query>/s`. Sizes are rounded (`sizeApproximate`).
+- A 12 MB file downloaded completely (38 s). There is no resume, so a stall of a large one starts it over.
+- Any page that does not look like this fails with `provider-changed`.
+
+## Přehraj.to
+
+`providers/prehrajto.provider.ts` (`prehrajto`), observed live on 2026-12-27. Without an account, 2 at a time,
+resumable.
+
+**The file is the site's MP4 transcode, not the uploaded original.** The name is `<title> [1080p].mp4` (the label of the
+chosen stream) and the size is that of the stream. If a better stream appears after the proposal, the size no longer
+matches and the item fails with `file-changed`.
+
+- `https://prehraj.to/<slug>/<id>` (also `www.` and `prehrajto.cz`); `/hledej/` and `/embed/` addresses are not files.
+  The key of a file is the id. A wrong slug is redirected (301) to the right one; a missing file answers 404.
+- The page lists the player's streams in the first `var sources = [...]` block, read as text and never evaluated. The
+  highest label wins.
+- The streams live on `*.premiumcdn.net` (one redirect from a storage host to another, then 206), the only transfer
+  hosts allowed. The size comes from there.
+- Search reads `/hledej/<query>`. Hits have no size, because the listed one is the original's.
+- A 6 MB clip downloaded completely; a 315 MB one stalled at 139 MB while the local network was failing.
+- A 403 is final (`not-public`: blocked or needs a login); a 503 bot-check page is retried only 3 times. **Not seen live.**
+
+## Hellspy.to
+
+`providers/hellspy.provider.ts` (`hellspy`), observed live on 2026-12-27. Without an account, 2 at a time, resumable.
+
+**The file is the site's MP4 transcode, not the uploaded original.** Name and size are those of the highest rendition
+(`<file name> [1080p].mp4`). If a better one appears after the proposal the item fails with `file-changed`.
+
+- `https://hellspy.to/video/<hash>/<id>` (also `www.`). The key of a file is the id.
+- The site's JSON API (`api.hellspy.to/gw`) gives the video and its renditions (`conversions`); a missing one answers 404.
+- The renditions live on `*.onecdn*.net`, the only transfer hosts allowed. The size comes from there.
+- A video without renditions (still converting) is retried (`temporarily-unavailable`). **Not seen live.**
+- Search uses the same API. Hits have no size.
+- A 6 MB clip downloaded completely.
+- A 403 is final (`not-public`: blocked or needs a login); a 503 bot-check page is retried only 3 times. **Not seen live.**
+
+## Direct links
+
+`providers/direct.provider.ts` (`direct`, shown as `HTTPS`) takes any https link on the default port, without credentials,
+to a host that is not local. It is registered last of the hosters, so it gets only what no hoster claims (also a link of
+a known site its provider refuses, such as a Webshare folder). 3 parallel, no account, no search.
+
+- `remote-file.ts` finds the file with one `GET` of its first byte (`Range: bytes=0-0`): at most 5 redirects, 20 s for
+  all of them, no cookies, the body never read. Every hop passes the same checks as any request (https, default port, no
+  local or private address, also after DNS). `transferHosts` allows every name; the transfer goes to the last address.
+- The size is the `Content-Range` total (a 206, resumable) or the `Content-Length` (a 200, not resumable).
+- The name is the one in `Content-Disposition`, else the last path segment of the link or, when only that one has an
+  extension, of the last address.
+- Fails at once with `bad-response`: a web page (`text/html`, e.g. a login page or a Dropbox `?dl=0` link), no announced
+  size, a compressed reply, too many redirects. 404/410 are `not-found`, 401/403 `not-public`; 429 and 5xx are retried.
+- No cookies and no login: what needs a signed-in browser is not reachable. No search.
+- Never collected from the clipboard, and an agent's link is not contacted before the approval (`anyHost`, see above).
+- A server without ranges starts over after a pause, and the web does **not** warn about it: the provider as a whole
+  counts as resumable.
+- A signed link (a token in its query) is stored whole in the batch file, which agents may read.
+
+Not covered:
+
+- A paused direct download resumes without a validator (no `ETag` / `If-Range`): a file replaced on the server by one
+  of equal size is spliced.
+- A server that gives a size for the ranged lookup but sends the body without `Content-Length`, or a single-use signed
+  link, is retried up to the cap.
+
 ## Adding a provider
 
-Implement `DownloadProvider` (`providers/provider.ts`) and add it to `providers/index.ts` (`torrent` needs the engine,
-so `downloads.module.ts` adds it). List the hosts its links live on in `linkHosts`, and a scheme other than `https` in
+Implement `DownloadProvider` (`providers/provider.ts`) and add it to `providers/index.ts` above `DirectProvider`, which takes every
+https link left over (`torrent` needs the engine, so `downloads.module.ts` adds it). List the hosts its links live on in `linkHosts`, and a scheme other than `https` in
 `linkSchemes` (only `magnet` exists; both are returned by `GET /api/downloads/providers`): the desktop's clipboard watch
-forwards only links on those hosts and schemes, and `matches()` should accept nothing outside them. A `resolve()` result
+forwards only links on those hosts and schemes, and `matches()` should accept nothing outside them (only `direct` does,
+marked `anyHost`). A `resolve()` result
 is a transfer link (`ready`) or a torrent (`torrent`). Report expected outcomes as
 values: `ready`, `wait`, `needs-operator` or `failed`. For accounts, add `login`
 (`ProviderLogin`) and an `account` mode to the capabilities.
 
 ## Tests
+
+`apps/api/test/live/downloads-live.test.ts` asks the real sites, one public file per provider; it is skipped unless
+`ZIBBY_LIVE_DOWNLOADS=1` is set:
+
+```bash
+ZIBBY_LIVE_DOWNLOADS=1 pnpm exec vitest run apps/api/test/live/downloads-live.test.ts --project api
+```
+
+`fake-direct.ts`, `fake-sdilej.ts`, `fake-prehrajto.ts` and `fake-hellspy.ts` (all in `apps/api/test/`) replay pages and
+headers captured from the real sites.
 
 `apps/api/test/fake-webshare.ts` and `fake-fastshare.ts` are local fakes of the hosters. Tests inject its transport through the
 `DOWNLOAD_TRANSPORT` provider; no environment variable or setting can do that, and the URL checks run before the

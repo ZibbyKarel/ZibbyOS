@@ -211,7 +211,7 @@ export class DownloadCollectorService {
       const result: AddClipboardLinksResult = { added: 0, duplicate: 0, unsupported: 0, full: 0 };
       const now = new Date().toISOString();
       for (const raw of urls) {
-        const link = this.supported(raw);
+        const link = this.supported(raw, source);
         if (!link) {
           result.unsupported++;
           continue;
@@ -445,8 +445,15 @@ export class DownloadCollectorService {
     return run;
   }
 
-  /** The link and its provider, or `null`: not an https or magnet link without credentials that a provider supports. */
-  private supported(raw: string): { url: string; provider: DownloadProvider } | null {
+  /**
+   * The link and its provider, or `null`: not an https or magnet link without credentials that a provider
+   * supports. From the clipboard, a provider that takes links to any site does not count: it would collect
+   * every link the operator copies.
+   */
+  private supported(
+    raw: string,
+    source: CollectorEntry["source"],
+  ): { url: string; provider: DownloadProvider } | null {
     let url: URL;
     try {
       url = new URL(raw);
@@ -458,7 +465,8 @@ export class DownloadCollectorService {
     // The stored form is what the store validates, and percent-encoding can make it longer than `raw`.
     if (url.href.length > MAX_LINK_LENGTH) return null;
     const provider = this.providers.find((p) => p.matches(url));
-    return provider ? { url: url.href, provider } : null;
+    if (!provider || (source === "clipboard" && provider.anyHost)) return null;
+    return { url: url.href, provider };
   }
 
   /**
