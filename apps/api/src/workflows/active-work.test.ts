@@ -25,7 +25,8 @@ describe("active work overview (#19)", () => {
 
   it("encloses what other runs named in data envelopes, outside the overlap heading", () => {
     const text = buildActiveWork(["a.ts"], [{ title: "Other", files: ["a.ts"] }])!;
-    expect(text.match(/^<<<zibby-data-/gm)).toHaveLength(2);
+    // Two envelopes, each opened and closed by its boundary.
+    expect(text.match(/^<<<zibby-data-/gm)).toHaveLength(4);
     expect(text.split("\n")).toContain(OVERLAP_HEADING);
   });
 
