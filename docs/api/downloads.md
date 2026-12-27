@@ -412,7 +412,7 @@ the DHT, a tracker or DNS before the item is accepted: the probe only reads the 
 `webtorrent@3.0.21` (with `parse-torrent` and `fs-chunk-store`) runs in a child process behind `TorrentEngine`
 (`torrent/torrent-engine.ts`), because any peer can crash it: the library throws, or exhausts the heap, on bad peer
 messages, and nothing in the same process can catch that. `ChildTorrentEngine` starts one process per metadata lookup and
-per download, and the call returns only after the process is gone (waited for at most 2 s):
+per download, and the call succeeds only after the process is gone (waited for at most 2 s, then it is a crash):
 
 - `child-torrent-engine.ts` starts and checks the process; `torrent-child.ts` is its entry and runs the WebTorrent adapter
   (`webtorrent-engine.ts`) with the API's own Node (`process.execPath`; in the desktop app that is Electron with
@@ -421,10 +421,12 @@ per download, and the call returns only after the process is gone (waited for at
 - They talk over a pipe of their own (file descriptor 3), one JSON message per line. Node's IPC is not used: it would
   buffer a message of any size. The API checks the shape of every message, takes at most 16 MB per message, and parses
   the metadata again itself. Paths, staging checks, publishing and quarantine stay in the API.
-- Abort is a `SIGKILL`: the files on disk are the state. The process also exits when the pipe closes, so none outlives
-  the API.
-- A process that ends without a result, closes the pipe, or sends a malformed or oversized message is a
-  `TorrentEngineCrashedError` (see In the queue). The start of its stderr goes to the API log.
+- Abort is a `SIGKILL`: the files on disk are the state. The process also exits when the pipe closes, so
+  normally it ends with the API. One stuck in a synchronous loop does not notice, and can outlive an API that died
+  before it could kill it.
+- A process that ends without a result, closes the pipe, sends a malformed or oversized message, or reports the
+  end before every byte is verified is a `TorrentEngineCrashedError` (see In the queue). The start of its stderr goes to
+  the API log, and so does the text of an error it reports: the item gets a fixed message instead.
 
 The packages are ESM, so `webtorrent-engine.ts` loads them with a real `import()` that `tsc` does not turn into
 `require()`, and only on first use. The API process itself loads only `parse-torrent`. Two overrides make the native
@@ -502,6 +504,7 @@ a private address or not within 5 s are dropped (`torrent/trackers.ts`). Peers o
   interfaces. The private-address block covers peers the engine dials, not incoming connections.
 - A hostile peer can still crash the engine, and with it fail a torrent: after 3 crashes without new data the item is
   `failed`. Since an API restart starts the count again, restarts allow more tries.
+- Piece hashes are checked only inside the engine's process, not by the API, which trusts its count of verified bytes.
 - The engine's process is no sandbox. It runs as the same user, so code execution through a bug in the engine would reach
   the user's files and the network. It is given only the staging folder and the network, and no secret of the API.
 - The approver sees only the name the link claims.

@@ -1,3 +1,4 @@
+import { ChildProcess } from "node:child_process";
 import { mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -63,10 +64,10 @@ channel.once("data", (request) => { ${body} });`,
 
   it("passes the progress on and ends the child", async () => {
     const onProgress = vi.fn();
-    await download(`send({ type: "progress", verified: 4, peers: 2 }); send({ type: "done" });`, {
+    await download(`send({ type: "progress", verified: 5, peers: 2 }); send({ type: "done" });`, {
       onProgress,
     });
-    expect(onProgress.mock.calls).toEqual([[{ verified: 4, peers: 2 }]]);
+    expect(onProgress.mock.calls).toEqual([[{ verified: 5, peers: 2 }]]);
     await childIsGone();
     expect(warn).not.toHaveBeenCalled();
   });
@@ -75,7 +76,7 @@ channel.once("data", (request) => { ${body} });`,
     vi.stubEnv("ZIBBY_OPERATOR_TOKEN", "secret");
     await download(
       `require("node:fs").writeFileSync(__dirname + "/seen", JSON.stringify([process.cwd(), Object.keys(process.env)]));
-       send({ type: "done" });`,
+       send({ type: "progress", verified: 5, peers: 0 }); send({ type: "done" });`,
     ).finally(() => vi.unstubAllEnvs());
     const [cwd, env] = JSON.parse(await readFile(path.join(dir, "seen"), "utf8")) as [
       string,
@@ -102,6 +103,15 @@ channel.once("data", (request) => { ${body} });`,
     ["an unknown message", `send({ type: "exec" })`],
     ["a wrong shape", `send({ type: "progress", verified: -1, peers: "2" })`],
     ["more bytes than the torrent has", `send({ type: "progress", verified: 6, peers: 1 })`],
+    ["a result without any verified byte", `send({ type: "done" })`],
+    [
+      "a result before all bytes are verified",
+      `send({ type: "progress", verified: 4, peers: 1 }); send({ type: "done" })`,
+    ],
+    [
+      "a result after verified bytes were lost",
+      `send({ type: "progress", verified: 5, peers: 1 }); send({ type: "progress", verified: 4, peers: 1 }); send({ type: "done" })`,
+    ],
     ["a reply to another request", `send({ type: "metadata", torrentFile: "" })`],
     [
       "a message without an end",
@@ -115,6 +125,32 @@ channel.once("data", (request) => { ${body} });`,
   it("logs what the dying child printed", async () => {
     await expect(download(`throw new Error("bad peer")`)).rejects.toThrow("exit code 1");
     expect(warn.mock.calls[0]?.[0]).toContain("bad peer");
+  });
+
+  it("logs what still arrives on stderr after the child's exit", async () => {
+    // A helper that inherits stderr prints after the child itself is gone.
+    await expect(
+      download(
+        `require("node:child_process").spawn("/bin/sh", ["-c", "sleep 0.3; echo late >&2"], { stdio: ["ignore", "ignore", 2] });
+         process.kill(process.pid, "SIGKILL");`,
+      ),
+    ).rejects.toBeInstanceOf(TorrentEngineCrashedError);
+    expect(warn.mock.calls[0]?.[0]).toContain("late");
+  });
+
+  it("does not trust a result while the child is still running", async () => {
+    const kill = vi.spyOn(ChildProcess.prototype, "kill").mockReturnValue(true);
+    try {
+      await expect(
+        download(
+          `channel.on("error", () => {}); setInterval(() => {}, 1000);
+           send({ type: "progress", verified: 5, peers: 1 }); send({ type: "done" });`,
+        ),
+      ).rejects.toBeInstanceOf(TorrentEngineCrashedError);
+    } finally {
+      kill.mockRestore();
+      process.kill(Number(await readFile(path.join(dir, "pid"), "utf8")), "SIGKILL");
+    }
   });
 
   it("an abort kills a silent child and rejects with its own reason", async () => {
@@ -163,13 +199,16 @@ channel.once("data", (request) => { ${body} });`,
     await expect(running).rejects.not.toBeInstanceOf(TorrentEngineCrashedError);
   });
 
-  it("keeps the kind and the code of an error the child reports", async () => {
+  it("keeps the kind and the code of an error the child reports, and only logs its text", async () => {
+    const invalid = download(`send({ type: "error", invalid: true, message: "evil\\ntext" })`);
+    await expect(invalid).rejects.toEqual(
+      new InvalidTorrentError("the torrent engine refused the torrent"),
+    );
+    await expect(invalid).rejects.toBeInstanceOf(InvalidTorrentError);
+    expect(warn.mock.calls[0]?.[0]).toContain(JSON.stringify("evil\ntext"));
     await expect(
-      download(`send({ type: "error", invalid: true, message: "bad" })`),
-    ).rejects.toEqual(new InvalidTorrentError("bad"));
-    await expect(
-      download(`send({ type: "error", invalid: false, code: "ENOSPC", message: "full" })`),
-    ).rejects.toMatchObject({ code: "ENOSPC", message: "full" });
+      download(`send({ type: "error", invalid: false, code: "ENOSPC", message: "evil" })`),
+    ).rejects.toMatchObject({ code: "ENOSPC", message: "the torrent engine reported an error" });
   });
 
   describe("metadata", () => {

@@ -93,16 +93,25 @@ export class ChildTorrentEngine implements TorrentEngine {
       dir: o.dir,
       paths: o.paths,
     };
+    let verified = 0;
     await this.run(o.dir, request, o.signal, (message) => {
-      if (message.type === "done") return { value: undefined };
+      if (message.type === "done") {
+        // The files are sparse, so later checks of their length would not notice missing data.
+        if (verified === size) return { value: undefined };
+        throw new TorrentEngineCrashedError("finished without all verified bytes");
+      }
       if (message.type !== "progress" || message.verified > size)
         throw new TorrentEngineCrashedError("sent a wrong message");
+      verified = message.verified;
       o.onProgress({ verified: message.verified, peers: message.peers });
       return null;
     });
   }
 
-  /** Settles only after the process is gone, so nothing writes to `cwd` any more. */
+  /**
+   * Settles once the process is gone, or `CLOSE_TIMEOUT_MS` after the kill. Succeeds only if it is
+   * gone, so nothing writes to `cwd` any more.
+   */
   private async run<T>(
     cwd: string,
     request: ChildRequest,
@@ -129,8 +138,9 @@ export class ChildTorrentEngine implements TorrentEngine {
         stdio: ["ignore", "ignore", "pipe", "pipe"],
       },
     );
-    const exited = new Promise<void>((resolve) => {
-      child.once("exit", () => resolve());
+    // Not "exit": what it printed last may still be in the pipe then.
+    const closed = new Promise<void>((resolve) => {
+      child.once("close", () => resolve());
       child.once("error", () => resolve());
     });
     let stderr = "";
@@ -171,7 +181,7 @@ export class ChildTorrentEngine implements TorrentEngine {
     channel?.destroy();
     let timer: NodeJS.Timeout | undefined;
     await Promise.race([
-      exited,
+      closed,
       new Promise<void>((resolve) => {
         timer = setTimeout(resolve, CLOSE_TIMEOUT_MS);
       }),
@@ -180,9 +190,15 @@ export class ChildTorrentEngine implements TorrentEngine {
 
     // An abort wins over whatever else happened meanwhile.
     signal.throwIfAborted();
-    if ("value" in outcome) return outcome.value;
-    if (!(outcome.error instanceof TorrentEngineCrashedError)) throw outcome.error;
-    const how = `${outcome.error.message}, ${child.signalCode ?? `exit code ${child.exitCode}`}`;
+    const running = child.exitCode === null && child.signalCode === null;
+    if ("value" in outcome && !running) return outcome.value;
+    const error =
+      "error" in outcome
+        ? outcome.error
+        : new TorrentEngineCrashedError("finished, but did not exit");
+    if (!(error instanceof TorrentEngineCrashedError)) throw error;
+    const end = running ? "still running" : (child.signalCode ?? `exit code ${child.exitCode}`);
+    const how = `${error.message}, ${end}`;
     logger.warn(`The torrent engine crashed (${how}): ${JSON.stringify(stderr)}`);
     throw new TorrentEngineCrashedError(`the torrent engine crashed (${how})`);
   }
@@ -200,8 +216,13 @@ function read(line: string | null): ChildMessage {
   const { data } = ChildMessageSchema.safeParse(json);
   if (!data) throw new TorrentEngineCrashedError("sent an invalid message");
   if (data.type !== "error") return data;
-  if (data.invalid) throw new InvalidTorrentError(data.message);
-  throw Object.assign(new Error(data.message), data.code !== undefined && { code: data.code });
+  // Its text is for the log only: the operator would read it as ours.
+  logger.warn(`The torrent engine reported an error: ${JSON.stringify(data.message)}`);
+  if (data.invalid) throw new InvalidTorrentError("the torrent engine refused the torrent");
+  throw Object.assign(
+    new Error("the torrent engine reported an error"),
+    data.code !== undefined && { code: data.code },
+  );
 }
 
 /** Splits a stream into lines (`null` = one too long) until `onLine` returns false. */

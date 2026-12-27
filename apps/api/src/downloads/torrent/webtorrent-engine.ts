@@ -123,7 +123,10 @@ export class WebTorrentEngine implements TorrentEngine {
         torrent.once("metadata", () => resolve(new Uint8Array(torrent.torrentFile)));
       });
     }).catch((error: unknown) => {
-      if (signal.aborted) throw error;
+      // A failed system call (no free descriptor or port) says nothing about the torrent. Not
+      // `code`: the TypeErrors that malformed metadata causes have one too.
+      if (signal.aborted || typeof (error as { syscall?: unknown } | null)?.syscall === "string")
+        throw error;
       // Malformed metadata reaches the client's "error" event as whatever the library tripped over.
       throw new InvalidTorrentError("the torrent's metadata is invalid", { cause: error });
     });

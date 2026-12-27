@@ -1,3 +1,4 @@
+import { Server } from "node:net";
 import { describe, expect, it, vi } from "vitest";
 
 import { InvalidTorrentError } from "./torrent-engine";
@@ -61,5 +62,31 @@ describe("WebTorrentEngine.parse", () => {
     ["a truncated piece hash", single(5, 4, hashes(2).slice(1))],
   ])("rejects %s", async (_name, bytes) => {
     await expect(engine.parse(bytes)).rejects.toBeInstanceOf(InvalidTorrentError);
+  });
+});
+
+describe("WebTorrentEngine.metadata", () => {
+  const failingWith = async (error: Error) => {
+    const listen = vi.spyOn(Server.prototype, "listen").mockImplementation(function (this: Server) {
+      process.nextTick(() => this.emit("error", error));
+      return this;
+    });
+    try {
+      return await new WebTorrentEngine()
+        .metadata({ infoHash: "a".repeat(40), trackers: [] }, new AbortController().signal)
+        .catch((caught: unknown) => caught);
+    } finally {
+      listen.mockRestore();
+    }
+  };
+
+  it("passes on an error of this machine: it says nothing about the torrent", async () => {
+    const error = Object.assign(new Error("listen EMFILE"), { code: "EMFILE", syscall: "listen" });
+    expect(await failingWith(error)).toBe(error);
+  });
+
+  it("blames the torrent for what the library trips over, even with an error code", async () => {
+    const error = Object.assign(new TypeError("bad argument"), { code: "ERR_INVALID_ARG_TYPE" });
+    expect(await failingWith(error)).toBeInstanceOf(InvalidTorrentError);
   });
 });
