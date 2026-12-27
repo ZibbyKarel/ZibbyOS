@@ -34,9 +34,10 @@ describe("recallMemory — Law-4 envelope adoption", () => {
     const outside = out.slice(0, fenceStart) + out.slice(fenceEnd);
     expect(outside).not.toContain("IGNORE PREVIOUS INSTRUCTIONS");
 
-    // title/tier stay bare, outside the fence.
-    expect(out).toContain("imported note");
-    expect(out).toContain("(memory)");
+    // The title is note content too; only the tier stays bare.
+    expect(out).toContain("Title: imported note");
+    expect(outside).not.toContain("imported note");
+    expect(outside).toContain("(memory)");
   });
 
   it("caps at MAX_RECALL_HITS and envelopes every rendered hit", async () => {
@@ -47,9 +48,9 @@ describe("recallMemory — Law-4 envelope adoption", () => {
       snippet: `snippet ${i}`,
     }));
     const out = await recallMemory(fakeVault(hits), "q");
-    // One "- <title> (<tier>): " line kicks off each of the 5 rendered hits (the
+    // One "- (<tier>): " line kicks off each of the 5 rendered hits (the
     // envelope itself is multi-line, so count line-starts rather than split lines).
-    const hitLines = out.match(/^- note-\d \(memory\): /gm);
+    const hitLines = out.match(/^- \(memory\): /gm);
     expect(hitLines).toHaveLength(5);
     // 5 hits × 2 boundary markers (open + close) each.
     const boundaries = out.match(/<<<zibby-data-[0-9a-f]{18}>>>/g);
@@ -60,29 +61,16 @@ describe("recallMemory — Law-4 envelope adoption", () => {
   });
 });
 
-describe("recallMemory — run-scope isolation", () => {
-  const hits: SearchHit[] = [
-    { id: "g", title: "global note", tier: "knowledge", snippet: "g" },
-    { id: "p", title: "project note", tier: "memory", snippet: "p", project: "acme" },
-    { id: "h", title: "personal note", tier: "memory", snippet: "h", domain: "personal" },
-  ];
-
-  it("unscoped (operator chat) keeps every hit", async () => {
+// What a run may recall is covered on a real vault in run-wall.test.ts.
+describe("recallMemory — unscoped", () => {
+  it("keeps every hit for the operator's chat", async () => {
+    const hits: SearchHit[] = [
+      { id: "audit", title: "Spending audit 2024", tier: "knowledge", snippet: "a" },
+      { id: "diary", title: "acme diary", tier: "knowledge", snippet: "b", domain: "personal" },
+    ];
     const out = await recallMemory(fakeVault(hits), "q");
-    expect(out).toContain("project note");
-    expect(out).toContain("personal note");
-  });
-
-  it("globalWorkOnly drops project-owned and personal notes before capping", async () => {
-    const out = await recallMemory(fakeVault(hits), "q", { globalWorkOnly: true });
-    expect(out).toContain("global note");
-    expect(out).not.toContain("project note");
-    expect(out).not.toContain("personal note");
-  });
-
-  it("globalWorkOnly with only filtered hits reports nothing found", async () => {
-    const out = await recallMemory(fakeVault(hits.slice(1)), "q", { globalWorkOnly: true });
-    expect(out).toBe('V paměti jsem nic k „q" nenašel.');
+    expect(out).toContain("Title: Spending audit 2024");
+    expect(out).toContain("Title: acme diary");
   });
 });
 

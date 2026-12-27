@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { SHELF_ID_PREFIX, departmentShelfId, shelfDailyLink } from "./department-shelf";
+import {
+  SHELF_ID_PREFIX,
+  departmentShelfId,
+  runDomainOf,
+  shelfDailyLink,
+} from "./department-shelf";
 
 /** Mirrors `VaultService.index()`'s entry-point regex — see `vault.service.ts:186`. */
 const ENTRY_POINT_RE = /(^|[-_ ])(index|moc)$/i;
@@ -28,5 +33,14 @@ describe("shelfDailyLink", () => {
   it("the link target matches departmentShelfId (real graph edge)", () => {
     const link = shelfDailyLink("rnd");
     expect(link).toContain(departmentShelfId("rnd"));
+  });
+});
+
+describe("runDomainOf", () => {
+  it("is personal only for the Personal Office without a project", () => {
+    expect(runDomainOf("per", false)).toBe("personal");
+    expect(runDomainOf("per", true)).toBeUndefined();
+    expect(runDomainOf("dev", false)).toBeUndefined();
+    expect(runDomainOf(undefined, false)).toBeUndefined();
   });
 });

@@ -103,7 +103,7 @@ running → done
 On every terminal state (`done`, `error`, `interrupted`) the run gets `output/summary.md` in its sandbox:
 the agent's own `run-summary.md` prose (shared `run-summary` skill), or an engine fallback built from the
 blocked or failure reason and the final assistant message. The task outcome and the Output tab read it. See
-[runner.md](./runner.md#run-summary-run-summarymd). The agent is required to end that prose with the Done / Decided / Open / How verified handoff block. Prose over 8 KB is cut in the middle with a `[truncated]` marker.
+[runner.md](./runner.md#run-summary-run-summarymd). The agent is required to end that prose with the Done / Decided / Learned / Open / How verified handoff block. Prose over 8 KB is cut in the middle with a `[truncated]` marker.
 
 ### Log polling and streaming (unified surface)
 

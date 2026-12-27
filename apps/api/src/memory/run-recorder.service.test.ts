@@ -97,11 +97,19 @@ describe("RunRecorderService", () => {
     workflowList?: () => WorkflowRun[];
     agentsStore?: { get: (id: string) => Promise<{ departments?: string[] }> };
     workflowsStore?: { get: (id: string) => Promise<{ department?: string }> };
+    tasks?: { get: (id: string) => Promise<{ projectId?: string }> };
+    ensureSummary?: () => Promise<string | null>;
   }): RunRecorderService {
-    const agentRunner = { ...opts.agent, listRunning: opts.agentList ?? (() => []) };
+    const agentRunner = {
+      ...opts.agent,
+      listRunning: opts.agentList ?? (() => []),
+      listAll: async () => (opts.agentList ?? (() => []))(),
+      ensureSummary: opts.ensureSummary ?? (async () => null),
+    };
     const workflowRunner = {
       ...opts.workflow,
       list: opts.workflowList ?? (() => []),
+      listAll: async () => (opts.workflowList ?? (() => []))(),
       readArtifact: opts.readArtifact ?? (async () => null),
     };
     return new RunRecorderService(
@@ -111,6 +119,7 @@ describe("RunRecorderService", () => {
       (opts.projects ?? noProjects) as never,
       (opts.agentsStore ?? noAgentsStore) as never,
       (opts.workflowsStore ?? noWorkflowsStore) as never,
+      (opts.tasks ?? { get: async () => Promise.reject(new Error("no such task")) }) as never,
     );
   }
 
@@ -182,7 +191,7 @@ describe("RunRecorderService", () => {
     expect(daily).toMatch(/workflow delivery_123 \(delivery\) → done/);
     expect(daily).toContain("[[acme]]");
     // fileLearned was retired (binding decision 5) — no learned.md read, no backlink, no note.
-    expect(readArtifact).not.toHaveBeenCalled();
+    expect(readArtifact).not.toHaveBeenCalledWith(expect.anything(), "learned.md");
     expect(daily).not.toContain("[[learned-delivery_123]]");
     await expect(vault.note("learned-delivery_123")).rejects.toThrow();
   });
@@ -207,7 +216,7 @@ describe("RunRecorderService", () => {
     await vi.waitFor(async () => expect(await readDaily()).toContain("delivery_123"));
     expect(await readDaily()).toMatch(/workflow delivery_123 \(delivery\) → failed/);
     // A failed run never reaches the learned-note path.
-    expect(readArtifact).not.toHaveBeenCalled();
+    expect(readArtifact).not.toHaveBeenCalledWith(expect.anything(), "learned.md");
     await expect(vault.note("learned-delivery_123")).rejects.toThrow();
   });
 
@@ -254,6 +263,67 @@ describe("RunRecorderService", () => {
     expect(daily).not.toContain("department-");
   });
 
+  const registry = {
+    get: async (id: string): Promise<Project> => {
+      if (id === "acme") return { id: "acme", name: "ACME", path: "/repos/acme" };
+      if (id === "beta") return { id: "beta", name: "Beta", path: "/repos/beta" };
+      throw new Error("no such project");
+    },
+    list: async (): Promise<Project[]> => [{ id: "beta", name: "Beta", path: "/repos/beta" }],
+  };
+
+  async function recordedLine(
+    over: Partial<WorkflowRun>,
+    taskProject: string | undefined,
+  ): Promise<string> {
+    const agent = makeRunner<AgentRun>();
+    const workflow = makeRunner<WorkflowRun>();
+    const svc = build({
+      agent,
+      workflow,
+      projects: registry,
+      tasks: { get: async () => ({ projectId: taskProject }) },
+    });
+    svc.onModuleInit();
+    workflow.emit(workflowRun(over));
+    await vi.waitFor(async () => expect(await readDaily()).toContain("delivery_123"));
+    return readDaily();
+  }
+
+  it("links a path-less workflow run to its task's project", async () => {
+    expect(await recordedLine({ taskId: "t1" }, "acme")).toContain("[[acme]]");
+  });
+
+  it("prefers the task's project over the path", async () => {
+    const daily = await recordedLine({ taskId: "t1", projectPath: "/repos/beta" }, "acme");
+    expect(daily).toContain("[[acme]]");
+    expect(daily).not.toContain("[[beta]]");
+  });
+
+  it("falls back to the path when the task's project no longer exists", async () => {
+    const daily = await recordedLine({ taskId: "t1", projectPath: "/repos/beta" }, "gone");
+    expect(daily).toContain("[[beta]]");
+  });
+
+  it("links nothing when neither the task nor the path names a project", async () => {
+    expect(await recordedLine({ taskId: "t1" }, "gone")).not.toContain("[[");
+  });
+
+  it("projectIdForRun resolves agent and workflow runs, and nothing else", async () => {
+    const svc = build({
+      agent: makeRunner<AgentRun>(),
+      workflow: makeRunner<WorkflowRun>(),
+      projects: registry,
+      agentList: () => [agentRun({ runId: "coder_123_77", project: "acme" })],
+      workflowList: () => [workflowRun({ projectPath: "/repos/beta" })],
+    });
+    expect(await svc.projectIdForRun("coder_123_77")).toBe("acme");
+    expect(await svc.projectIdForRun("coder_123")).toBe("acme");
+    expect(await svc.projectIdForRun("delivery_123")).toBe("beta");
+    expect(await svc.projectIdForRun("nope")).toBeNull();
+    expect(await svc.projectIdForRun("coder")).toBeNull();
+  });
+
   it("F4a: an owned workflow run's daily line links its department's shelf", async () => {
     const agent = makeRunner<AgentRun>();
     const workflow = makeRunner<WorkflowRun>();
@@ -267,5 +337,86 @@ describe("RunRecorderService", () => {
     await vi.waitFor(async () => expect(await readDaily()).toContain("delivery_123"));
     const daily = await readDaily();
     expect(daily).toContain("[[department-rnd-moc|rnd]]");
+  });
+
+  describe("decisions and lessons", () => {
+    const summary =
+      "## Summary\n\nDid it.\n\n**Decided:**\n- use pnpm\n- keep the flag\n**Open:** none\n";
+    const note = () => path.join(vaultDir, "projects", "acme", "acme.md");
+    const initial = "---\ntype: project\nid: acme\nproject: acme\n---\n# ACME\n";
+    const read = () => fs.readFile(note(), "utf8");
+
+    beforeEach(async () => {
+      await fs.mkdir(path.dirname(note()), { recursive: true });
+      await fs.writeFile(note(), initial);
+    });
+
+    async function finish(
+      kind: "agent" | "workflow",
+      md: () => Promise<string | null>,
+      over: { project?: string } = {},
+    ): Promise<string> {
+      const agent = makeRunner<AgentRun>();
+      const workflow = makeRunner<WorkflowRun>();
+      const svc = build({
+        agent,
+        workflow,
+        projects: registry,
+        tasks: { get: async () => ({ projectId: over.project ?? "acme" }) },
+        ensureSummary: md,
+        readArtifact: async (_id, name) => {
+          const content = await md();
+          return content === null ? null : { name, content };
+        },
+      });
+      svc.onModuleInit();
+      if (kind === "agent") agent.emit(agentRun({ project: over.project ?? "acme" }));
+      else workflow.emit(workflowRun({ taskId: "t1" }));
+      const id = kind === "agent" ? "coder_123" : "delivery_123";
+      await vi.waitFor(async () => expect(await readDaily()).toContain(id));
+      return readDaily();
+    }
+
+    it.each(["agent", "workflow"] as const)(
+      "adds a finished %s run's decisions to the project note, once",
+      async (kind) => {
+        await finish(kind, async () => summary);
+        const raw = await read();
+        expect(raw).toMatch(/- \d{4}-\d{2}-\d{2} · \S+_123 · use pnpm\n/);
+        expect(raw).toContain("· keep the flag");
+        // A fresh cwd marker is not needed: the same run is already recorded.
+        await finish(kind, async () => summary);
+        expect(await read()).toBe(raw);
+      },
+    );
+
+    it.each([
+      ["no summary", null],
+      ["no label", "## Summary\n\nnothing to say"],
+      ["labels outside the summary", "**Decided:** from the facts"],
+    ])("leaves the note alone with %s", async (_name, md) => {
+      const daily = await finish("workflow", async () => md);
+      expect(await read()).toBe(initial);
+      expect(daily).toContain("delivery_123");
+    });
+
+    it("leaves the note alone without a project", async () => {
+      await finish("workflow", async () => summary, { project: "gone" });
+      expect(await read()).toBe(initial);
+    });
+
+    it("only logs a failing summary read, the daily line is still written", async () => {
+      const daily = await finish("workflow", async () => Promise.reject(new Error("boom")));
+      expect(daily).toContain("delivery_123");
+      expect(await read()).toBe(initial);
+    });
+
+    it("says on the daily line that the section is full", async () => {
+      const full = `${initial}\n## Decisions and lessons (ZIBBY)\n\n- 2026-01-01 · old · ${"y".repeat(40_000)}\n`;
+      await fs.writeFile(note(), full);
+      const daily = await finish("agent", async () => summary);
+      expect(daily).toContain("lessons section full");
+      expect(await read()).toBe(full);
+    });
   });
 });

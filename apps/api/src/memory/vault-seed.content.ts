@@ -1,5 +1,5 @@
 import type { CreateNoteInput, Department } from "@zibby/contracts";
-import { departmentShelfId } from "./department-shelf";
+import { PERSONAL_DEPARTMENT, departmentShelfId } from "./department-shelf";
 
 /** The root MOC body — a `Oddělení` section linking every shelf (F4a id scheme). */
 function zibbyIndexBody(departments: readonly Department[]): string {
@@ -40,7 +40,7 @@ export function composeSeedNotes(departments: readonly Department[]): CreateNote
     tier: "knowledge",
     title: "ZIBBY Index",
     body: zibbyIndexBody(departments),
-    frontmatter: { department: "knw" },
+    frontmatter: { department: "knw", domain: "work" },
   };
   const shelves: CreateNoteInput[] = departments.map((department) => ({
     id: departmentShelfId(department.id),
@@ -49,7 +49,11 @@ export function composeSeedNotes(departments: readonly Department[]): CreateNote
     body: shelfBody(department),
     type: "fact",
     tags: ["department", department.id, "moc"],
-    frontmatter: { department: department.id },
+    // Marked, so a link in a project note and recall reach it too (`run-wall.ts`).
+    frontmatter: {
+      department: department.id,
+      domain: department.id === PERSONAL_DEPARTMENT ? "personal" : "work",
+    },
   }));
   return [zibbyIndex, ...shelves];
 }

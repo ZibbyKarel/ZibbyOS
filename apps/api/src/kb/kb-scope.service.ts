@@ -182,7 +182,7 @@ export class KbScopeService {
  * mints a `_p<hex>` suffix instead of a bare pid, and an all-digit rule would
  * silently drop such a run's KB scope — failing closed, but for no reason.
  */
-function matchesAgentRunId(record: string, header: string): boolean {
+export function matchesAgentRunId(record: string, header: string): boolean {
   if (record === header) return true;
   if (!record.startsWith(`${header}_`)) return false;
   const rest = record.slice(header.length + 1);

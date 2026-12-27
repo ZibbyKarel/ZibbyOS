@@ -358,7 +358,7 @@ module importing the review-learning module):
   `VaultService.note()` as the bare basename `<projectId>-review-rules` (no
   `projects/` prefix — `VaultService.scan()` derives every note's id via
   `path.basename(file, ".md")`, same as `ProjectVaultService`'s own
-  `vault/projects/<id>.md` note, which is looked up as plain `<id>`), grounded
+  `vault/projects/<id>/<id>.md` note, which is looked up as plain `<id>`), grounded
   only into that project's runs.
 
 `render(projectId)` reads `ReviewRulesStore.listGrounded(projectId).project` and
@@ -407,21 +407,18 @@ schválené pravidlo z review.`), not a missing file.
 
 **File:** `apps/api/src/memory/grounding.service.ts` (`GroundingService.compose`)
 
-Two `add()` calls, grouped together right after the North Star and
-self-knowledge notes and ahead of the department shelf / term-matched MOCs /
+Two bare sections right after the global brief and ahead of the
+project note, the North Star, the department shelf / term-matched MOCs /
 1-hop wikilink expansion — never term-matched, because a rule exists
 precisely because the operator already had to say it twice:
 
-- `add(GLOBAL_REVIEW_RULES_ID)`, gated by F8: `input.domain !== "personal"` (a
-  personal run stays out of work memory, so it never sees the cross-project
-  review-rules note).
-- `add(reviewRulesIdFor(input.projectId))`, gated only by `input.projectId`
-  being present — no domain guard (deliberate: it mirrors the pre-existing
-  `if (input.projectId) await add(input.projectId)` project-note line further
-  down, which has never been domain-gated either). M7 isolation holds for
-  free: a run in project A can never resolve project B's
-  `<projectId>-review-rules` note, because the id itself is keyed off the
-  _current_ run's `projectId`.
+- "Review rules": the file `review-rules.md` in the vault root. A personal run does not get it.
+- "Review rules of this project": the file `projects/<projectId>-review-rules.md`, only for a run
+  of that project.
+
+Both go by file, not by id, and pass the same check as every other note (`mayReachRun`, see
+`docs/api/memory.md`): a note marked personal or owned by another project is not grounded, and a
+note with the same id elsewhere in the vault is ignored.
 
 Both sit ahead of the department shelf and MOC/expansion sections on purpose:
 `render`'s whole-block truncation (`BLOCK_BUDGET = 8000`) drops the block's

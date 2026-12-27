@@ -1016,3 +1016,44 @@ describe("AgentRunnerService boot over runs that outlived the API", () => {
     expect(sidecar.status).toBe("done");
   });
 });
+
+describe("AgentRunnerService grounding domain", () => {
+  it("is personal only for the Personal Office without a project", async () => {
+    const stop = new Error("grounded");
+    const compose = vi.fn<(input: { projectId?: string; domain?: string }) => Promise<string>>();
+    compose.mockRejectedValue(stop);
+    const runner = makeRunner() as unknown as {
+      launch(
+        agent: Agent,
+        prompt: string,
+        project: string,
+        files: string[],
+        title: string,
+      ): unknown;
+    };
+    Object.assign(runner, {
+      dir: join(tmpdir(), "never-written"),
+      log: { info: () => undefined },
+      preflight: { assertAvailable: async () => undefined },
+      claude: { resolveRunEngine: async () => ({ engine: "claude" }) },
+      resolveGrantDirs: async () => [],
+      resolveProject: async (id: string) => (id === "acme" ? { id } : null),
+      grounding: { compose },
+    });
+    for (const [department, project] of [
+      ["per", ""],
+      ["per", "acme"],
+      ["per", "a name nobody registered"],
+      ["dev", ""],
+    ] as const) {
+      const agent = { ...agentFixture, id: "a", departments: [department] } as Agent;
+      await expect(runner.launch(agent, "task", project, [], "")).rejects.toThrow(stop);
+    }
+    expect(compose.mock.calls.map(([input]) => input.domain)).toEqual([
+      "personal",
+      undefined,
+      undefined,
+      undefined,
+    ]);
+  });
+});

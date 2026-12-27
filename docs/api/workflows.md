@@ -289,7 +289,7 @@ carries a stage table and the prose the last agent phase wrote to `run-summary.m
 its stage folder. Text over 8 KB (that prose, the failure reason, the last handoff) is cut in
 the middle with a `[truncated]` marker, so the first line and the handoff survive. That phase is told how to write it by the shared `run-summary` recipe skill
 (`runSummaryInstruction`, the same text top-level agent runs get, including the required
-Done / Decided / Open / How verified handoff block, see
+Done / Decided / Learned / Open / How verified handoff block, see
 [runner.md](./runner.md#run-summary-run-summarymd)). Without that file the engine falls back to facts plus the
 last handoff, so there is never a gap. It is written once per terminal landing; a resume clears
 `runOutcome`, so the next landing rewrites it. `needs-decision` comes from a run that parked after exhausting its retries

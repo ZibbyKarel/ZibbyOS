@@ -1,7 +1,8 @@
 import { promises as fs } from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { lessonLines } from "./project-lessons";
 import {
   DuplicateNoteError,
   InvalidNoteIdError,
@@ -105,6 +106,80 @@ describe("VaultService write paths", () => {
     await vault.appendToNote("clean", "z");
     const entries = await fs.readdir(path.join(dir, "wiki", "topics"));
     expect(entries.some((e) => e.includes(".tmp"))).toBe(false);
+  });
+
+  describe("appendLessons", () => {
+    const line = (text: string) => `- 2026-12-27 · r1 · ${text}`;
+    const note = () => path.join(dir, "projects", "acme", "acme.md");
+
+    beforeEach(async () => {
+      await fs.mkdir(path.dirname(note()), { recursive: true });
+      await fs.writeFile(note(), "---\ntype: project\nid: acme\nproject: acme\n---\n# Acme\n");
+    });
+
+    it("survives a distiller link written in between", async () => {
+      await vault.appendLessons("acme", [line("first [x]")]);
+      await vault.updateIndex("acme", "distilled-2026-12-27");
+      expect(await vault.appendLessons("acme", [line("second")])).toEqual({
+        added: 1,
+        full: false,
+      });
+      const raw = await fs.readFile(note(), "utf8");
+      expect(raw).toContain(line("first [x]"));
+      expect(raw).toContain(line("second"));
+      expect(raw).toContain("[[distilled-2026-12-27]]");
+      expect((await vault.note("acme")).body).toContain("second");
+    });
+
+    it("a crafted lesson forges no link and survives the next distiller link", async () => {
+      const [crafted] = lessonLines("**Decided:**\n- see [![victim| now", "r1", "2026-12-27");
+      await vault.appendLessons("acme", [crafted ?? ""]);
+      await vault.updateIndex("acme", "distilled-2026-12-26");
+      await vault.updateIndex("acme", "victim");
+      const note = await vault.note("acme");
+      expect([...note.links].sort()).toEqual(["distilled-2026-12-26", "victim"]);
+      expect(note.body).toContain(crafted);
+    });
+
+    it("loses nothing when two runs finish together", async () => {
+      await Promise.all([
+        vault.appendLessons("acme", [line("left")]),
+        vault.appendLessons("acme", [line("right")]),
+      ]);
+      const raw = await fs.readFile(note(), "utf8");
+      expect(raw).toContain("left");
+      expect(raw).toContain("right");
+    });
+
+    it("keeps an operator edit saved between its read and its write", async () => {
+      const writeFile = fs.writeFile.bind(fs);
+      const spy = vi.spyOn(fs, "writeFile").mockImplementation(async (file, ...rest) => {
+        await writeFile(file, ...rest);
+        // Obsidian saves right after our first temp file is written.
+        if (String(file).endsWith(".tmp") && spy.mock.calls.length === 1) {
+          await fs.appendFile(note(), "operator edit\n");
+        }
+      });
+      try {
+        expect(await vault.appendLessons("acme", [line("mine")])).toMatchObject({ added: 1 });
+      } finally {
+        spy.mockRestore();
+      }
+      const raw = await fs.readFile(note(), "utf8");
+      expect(raw).toContain("operator edit");
+      expect(raw).toContain("mine");
+      expect((await fs.readdir(path.dirname(note()))).filter((f) => f.endsWith(".tmp"))).toEqual(
+        [],
+      );
+    });
+
+    it("gives null and creates nothing without the project's own note", async () => {
+      expect(await vault.appendLessons("beta", [line("x")])).toBeNull();
+      await vault.createNote({ id: "gamma", tier: "knowledge", body: "a topic, not a project" });
+      expect(await vault.appendLessons("gamma", [line("x")])).toBeNull();
+      expect((await vault.note("gamma")).body).not.toContain("ZIBBY");
+      await expect(vault.note("beta")).rejects.toThrow();
+    });
   });
 
   it("updateIndex: auto-creates a missing MOC and is idempotent", async () => {
@@ -216,6 +291,13 @@ describe("VaultService write paths", () => {
     expect(domainOf({ domain: "personal" })).toBe("personal");
     expect(domainOf({ domain: "work" })).toBeUndefined();
     expect(domainOf({})).toBeUndefined();
+    expect(domainOf({ domain: null })).toBeUndefined();
+  });
+
+  it("treats a domain value it does not know as personal", () => {
+    for (const domain of ["Personal", "private", "home", ["personal"]]) {
+      expect(domainOf({ domain })).toBe("personal");
+    }
   });
 
   it("F8: index()/graph() carry domain: personal from a fixture note, absent otherwise", async () => {

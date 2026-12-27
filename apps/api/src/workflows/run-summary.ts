@@ -118,14 +118,18 @@ const RUN_SUMMARY_FALLBACK =
   "(files, URLs, commands, decisions), the result, what waits for the operator (blockers, decisions, missing " +
   "access - secret NAMES only, never values) and what you did not verify. Plain markdown, no frontmatter, no title.";
 
-/** The four labels every run summary ends with, for whoever continues the work. */
+/**
+ * The labels every run summary must end with. `**Learned:**` is asked for too but is not
+ * listed: it is optional, and older handoffs must not count as incomplete.
+ */
 export const HANDOFF_LABELS = ["Done", "Decided", "Open", "How verified"] as const;
 
 // Bold labels, not headings: `summaryBody` cuts a summary at the next `## `.
 const HANDOFF_BLOCK =
-  "After that prose, ALWAYS end the file with this handoff for whoever continues this work. Four bold labels, " +
+  "After that prose, ALWAYS end the file with this handoff for whoever continues this work. Five bold labels, " +
   'each on its own line, exactly as written, with short bullets below (write "none" when there is nothing); ' +
   "no headings:\n\n**Done:** what is finished (files, commits, PR)\n**Decided:** decisions made and why\n" +
+  "**Learned:** what the next run on this project should know, one short sentence each\n" +
   "**Open:** what is left, blocked or uncertain\n**How verified:** commands run and their results; what was not verified";
 
 export function missingHandoffLabels(summaryMd: string): string[] {

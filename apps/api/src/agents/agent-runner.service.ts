@@ -29,6 +29,7 @@ import { SkillsStorageService } from "../skills/skills.storage.service";
 import { SUMMARY_PROSE_FILE, runSummaryInstruction } from "../workflows/run-summary";
 import { buildAgentRunSummary, summaryBody } from "./agent-run-summary";
 import { writeFileAtomic } from "../shared/file-storage/file-utils";
+import { runDomainOf } from "../memory/department-shelf";
 import { GroundingService } from "../memory/grounding.service";
 import { ProjectLocalService } from "../projects/project-local.service";
 import { ProjectSecretsStore } from "../projects/project-secrets.store";
@@ -615,6 +616,8 @@ export class AgentRunnerService implements OnModuleInit, OnModuleDestroy {
       projectId: resolved?.id,
       matchedTerms,
       department: agent.departments?.[0],
+      // A project that was named but not found still makes this project work.
+      domain: runDomainOf(agent.departments?.[0], !!project),
     });
     // Phase 3.1: a resolvable git project gets a dedicated worktree under the run
     // sandbox; the session spawns there (its first `spawnCwd` ever) so its commits

@@ -10,16 +10,20 @@ import {
   type MemoryTier,
   type Note,
   type NoteDomain,
-  NoteDomainSchema,
   type NoteType,
   NoteTypeSchema,
   type SearchHit,
   type UpdateNoteInput,
 } from "@zibby/contracts";
 import matter from "gray-matter";
-import { resolveSafeFile, writeFileAtomic } from "../shared/file-storage/file-utils";
+import {
+  replaceIfUnchanged,
+  resolveSafeFile,
+  writeFileAtomic,
+} from "../shared/file-storage/file-utils";
 import { withPathLock } from "../shared/file-storage/file-lock";
 import { DAILY_DIR, INBOX_DIR, isInboxPath, placementFor, tierOfPath } from "./vault-layout";
+import { spliceLessons } from "./project-lessons";
 
 /** DI token carrying the absolute path of the Obsidian vault directory. */
 export const VAULT_DIR = "VAULT_DIR";
@@ -101,7 +105,7 @@ function tagsOf(frontmatter: Record<string, unknown>): string[] {
  * A frontmatter `aliases` value, filtered down to actual strings (F4b retrieval
  * keywords — same tolerance posture as {@link tagsOf}).
  */
-function aliasesOf(frontmatter: Record<string, unknown>): string[] {
+export function aliasesOf(frontmatter: Record<string, unknown>): string[] {
   const raw = frontmatter.aliases;
   return Array.isArray(raw) ? raw.filter((t): t is string => typeof t === "string") : [];
 }
@@ -177,14 +181,15 @@ export function ownerDepartmentOf(frontmatter: Record<string, unknown>): Departm
 }
 
 /**
- * The life-domain a note belongs to (NS2 F8), or undefined (work — the
- * default) if it carries no (valid) `domain:` frontmatter. Mirrors
- * {@link ownerProjectOf}/{@link ownerDepartmentOf}'s derivation shape — pure,
- * exported for unit testing.
+ * The life-domain a note belongs to (NS2 F8): undefined is work (no `domain:`, or
+ * `work`). Any other value is `personal` — fail closed, so a `Personal` or `private`
+ * mark never leaks into a work run. Pure — exported for unit testing.
  */
 export function domainOf(frontmatter: Record<string, unknown>): NoteDomain | undefined {
-  const parsed = NoteDomainSchema.safeParse(frontmatter.domain);
-  return parsed.success ? parsed.data : undefined;
+  const value = frontmatter.domain;
+  if (value === undefined || value === null || value === "") return undefined;
+  if (typeof value === "string" && value.trim().toLowerCase() === "work") return undefined;
+  return "personal";
 }
 
 /**
@@ -194,8 +199,13 @@ export function domainOf(frontmatter: Record<string, unknown>): NoteDomain | und
  */
 const NOTE_ID = /^[a-zA-Z0-9][a-zA-Z0-9._ -]{0,119}$/;
 
+/** An index/MOC note — the vault's explicit entry points. */
+export function isMocId(id: string): boolean {
+  return /(^|[-_ ])(index|moc)$/i.test(id);
+}
+
 /** Escape a string for safe interpolation into a `RegExp`. */
-function escapeRegExp(s: string): string {
+export function escapeRegExp(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
@@ -278,32 +288,47 @@ export class VaultService implements OnModuleInit {
   async index(): Promise<IndexEntry[]> {
     const notes = (await this.scan()).filter((n) => !isReviewPack(n.frontmatter));
     // Prefer explicit index/MOC notes as entry points; fall back to everything.
-    const entryPoints = notes.filter((n) => /(^|[-_ ])(index|moc)$/i.test(n.id));
-    const chosen = entryPoints.length > 0 ? entryPoints : notes;
-    return chosen.map((n) => {
-      const project = ownerProjectOf(n.frontmatter);
-      const department = ownerDepartmentOf(n.frontmatter);
-      const domain = domainOf(n.frontmatter);
-      const tags = tagsOf(n.frontmatter);
-      const aliases = aliasesOf(n.frontmatter);
-      return {
-        id: n.id,
-        title: n.title,
-        tier: n.tier,
-        ...(project ? { project } : {}),
-        ...(department ? { department } : {}),
-        ...(domain ? { domain } : {}),
-        ...(tags.length > 0 ? { tags } : {}),
-        ...(aliases.length > 0 ? { aliases } : {}),
-      };
-    });
+    const entryPoints = notes.filter((n) => isMocId(n.id));
+    return (entryPoints.length > 0 ? entryPoints : notes).map((n) => this.toEntry(n));
+  }
+
+  /** The note `projectId` itself owns under its own id (the project vault's folder first). */
+  async projectNote(projectId: string): Promise<Note | null> {
+    const notes = await this.scan();
+    const own = notes.filter(
+      (n) => n.id === projectId && ownerProjectOf(n.frontmatter) === projectId,
+    );
+    const found = own.find((n) => n.path.split(path.sep)[0] === "projects") ?? own[0];
+    return found ? this.toNote(found, notes) : null;
+  }
+
+  private toEntry(n: RawNote): IndexEntry {
+    const project = ownerProjectOf(n.frontmatter);
+    const department = ownerDepartmentOf(n.frontmatter);
+    const domain = domainOf(n.frontmatter);
+    const tags = tagsOf(n.frontmatter);
+    const aliases = aliasesOf(n.frontmatter);
+    return {
+      id: n.id,
+      title: n.title,
+      tier: n.tier,
+      ...(project ? { project } : {}),
+      ...(department ? { department } : {}),
+      ...(domain ? { domain } : {}),
+      ...(tags.length > 0 ? { tags } : {}),
+      ...(aliases.length > 0 ? { aliases } : {}),
+    };
   }
 
   async note(id: string): Promise<Note> {
     const notes = await this.scan();
     const found = notes.find((n) => n.id === id);
     if (!found) throw new NoteNotFoundError(id);
-    const backlinks = notes.filter((n) => n.links.includes(id)).map((n) => n.id);
+    return this.toNote(found, notes);
+  }
+
+  private toNote(found: RawNote, notes: RawNote[]): Note {
+    const backlinks = notes.filter((n) => n.links.includes(found.id)).map((n) => n.id);
     return {
       id: found.id,
       path: found.path,
@@ -371,18 +396,20 @@ export class VaultService implements OnModuleInit {
     }));
   }
 
-  async search(q: string): Promise<SearchHit[]> {
+  /** Full-text search; `within` limits it to notes already chosen for the caller (a run's). */
+  async search(q: string, within?: readonly Note[]): Promise<SearchHit[]> {
     const query = q.trim().toLowerCase();
     if (!query) return [];
-    const notes = await this.scan();
+    const notes = within ?? (await this.scan());
     const hits: Array<SearchHit & { score: number }> = [];
     for (const n of notes) {
       if (isReviewPack(n.frontmatter)) continue;
       const inTitle = n.title.toLowerCase().includes(query);
-      const idx = n.body.toLowerCase().indexOf(query);
+      const body = n.body ?? "";
+      const idx = body.toLowerCase().indexOf(query);
       if (!inTitle && idx < 0) continue;
       const at = idx < 0 ? 0 : idx;
-      const snippet = n.body
+      const snippet = body
         .slice(Math.max(0, at - 30), at + 90)
         .replace(/\s+/g, " ")
         .trim();
@@ -634,6 +661,34 @@ export class VaultService implements OnModuleInit {
   }
 
   /**
+   * Add run lessons to the project's own note; null when it has none. A raw splice on the
+   * file (no YAML round trip), so what the operator wrote stays byte for byte.
+   */
+  async appendLessons(
+    projectId: string,
+    lines: string[],
+  ): Promise<{ added: number; full: boolean } | null> {
+    // Same lock as `updateIndex`: both rewrite the project note.
+    return withPathLock(`moc:${projectId}`, async () => {
+      this.cache = null;
+      const own = await this.projectNote(projectId);
+      if (!own) return null;
+      const abs = this.absOf(own.path);
+      // The operator may be saving the same note in Obsidian, which knows no lock.
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const before = await fs.readFile(abs, "utf8");
+        const { raw, added, full } = spliceLessons(before, lines);
+        if (added === 0) return { added, full };
+        if (!(await replaceIfUnchanged(abs, before, raw))) continue;
+        this.cache = null;
+        await this.logChange("append", projectId, own.tier);
+        return { added, full };
+      }
+      throw new Error(`the note of ${projectId} kept changing, lessons not recorded`);
+    });
+  }
+
+  /**
    * Append one `- YYYY-MM-DD HH:MM | <op> | [[id]]` line to the `vault-log` note
    * (the existing one wherever it sits, else created in `wiki/meta/`). Serialized on one path lock; the log and the lint report
    * never log themselves, and `daily/` notes are skipped (already a journal).
@@ -674,8 +729,11 @@ export class VaultService implements OnModuleInit {
     return this.logFile;
   }
 
-  /** Every note in the vault (backlinks computed), for read-only analysis such as lint. */
-  async allNotes(): Promise<Note[]> {
+  /**
+   * Every note in the vault, for read-only analysis such as lint. Backlinks cost a pass over
+   * the vault per note: `backlinks: false` leaves them empty.
+   */
+  async allNotes({ backlinks = true }: { backlinks?: boolean } = {}): Promise<Note[]> {
     const notes = await this.scan();
     return notes.map((found) => ({
       id: found.id,
@@ -684,7 +742,7 @@ export class VaultService implements OnModuleInit {
       title: found.title,
       frontmatter: found.frontmatter,
       links: found.links,
-      backlinks: notes.filter((n) => n.links.includes(found.id)).map((n) => n.id),
+      backlinks: backlinks ? notes.filter((n) => n.links.includes(found.id)).map((n) => n.id) : [],
       body: found.body,
       ...typedFieldsOf(found.frontmatter),
     }));

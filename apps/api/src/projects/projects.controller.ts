@@ -132,7 +132,7 @@ export class ProjectsController {
             "Raising or removing a budget cap",
           );
           const updated = await this.storage.update(id, body);
-          void this.vault.write(updated);
+          void this.vault.write(updated, before);
           return this.withSecretState(updated);
         }),
 
@@ -164,8 +164,9 @@ export class ProjectsController {
 
       updateProjectProfile: ({ params: { id }, body }) =>
         errors.or404(id, async () => {
+          const before = await this.storage.get(id);
           const updated = await this.storage.update(id, body);
-          void this.vault.write(updated);
+          void this.vault.write(updated, before);
           return toProfile(updated);
         }),
 

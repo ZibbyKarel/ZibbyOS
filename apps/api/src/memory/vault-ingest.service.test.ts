@@ -48,6 +48,16 @@ describe("VaultIngestService", () => {
     await fs.rm(dir, { recursive: true, force: true });
   });
 
+  it.each(["spending-index", "acme-moc", "self-knowledge", "distilled-2026-12-20", "goal-x-plan"])(
+    "rejects the page id %s: it is not a topic page's",
+    async (id) => {
+      expect(parsePages(JSON.stringify([page({ id })])) ?? []).toEqual([]);
+      svc.next = JSON.stringify([page({ id }), page({})]);
+      await svc.run();
+      await expect(vault.note(id)).rejects.toThrow();
+    },
+  );
+
   it("creates a topic page, drops invented urls, stamps ingested", async () => {
     svc.next = JSON.stringify([
       page({
