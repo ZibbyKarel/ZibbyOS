@@ -225,6 +225,7 @@ export class TicketToolsService {
   /**
    * Why the calling run may not confirm `done`, or `null` when a review or testing gate phase is
    * current. The calling run itself, never its root: a sub-run cannot confirm for its parent.
+   * The run id proves the run, not the phase that called (see the class comment).
    */
   private async notAGate(runId: string): Promise<string | null> {
     const only = "only a review or testing gate phase can confirm done.";

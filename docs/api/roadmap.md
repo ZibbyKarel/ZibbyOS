@@ -643,7 +643,7 @@ item whose task now carries an `outcome`:
   **document artifact** reaches `done` DIRECTLY, without ever passing through
   `awaiting-merge` — a document can never be merged and must not wait for a
   merge that will never come.
-- `outcome.status === "done"` with neither, but a `done` [request](#requested-changes) of this
+- `outcome.status === "done"` with neither on a `pr` task, but a `done` [request](#requested-changes) of this
   same task, and the run's own `runOutcome` is `no-change-needed` → `done`. When the run cannot
   be read, or has any other outcome, the next rule applies.
 - `outcome.status === "done"` with none of the above (a `pr` output that

@@ -960,6 +960,24 @@ describe("RoadmapGateService", () => {
       expect(await settle(requested(), { status: "error" })).toBe("failed");
     });
 
+    it("a run that never expected a PR fails: its outcome says nothing about changes", async () => {
+      await store.put(
+        item({
+          lifecycle: "running",
+          requestedChange: requested(),
+          runs: [{ taskId: "task-1", startedAt: NOW, outcome: "running" }],
+        }),
+      );
+      scheduledTasks.get.mockResolvedValue(
+        task({
+          output: { type: "void" },
+          outcome: { status: "done", summary: "s", finishedAt: NOW },
+        }),
+      );
+      await makeGate().reconcileRunning("acme");
+      expect((await store.get("acme", "item-1")).lifecycle).toBe("failed");
+    });
+
     it("a PR still waits for its merge", async () => {
       const pr = { url: "https://github.com/acme/app/pull/7", additions: 1, deletions: 0 };
       expect(await settle(requested(), { pr })).toBe("awaiting-merge");

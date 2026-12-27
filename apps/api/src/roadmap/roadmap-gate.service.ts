@@ -647,7 +647,8 @@ export class RoadmapGateService {
       await this.markDone(projectId, item.id, last);
       return true;
     }
-    if (await this.confirmedDone(projectId, item.id, last.taskId)) {
+    // `pr` only: for any other output `no-change-needed` is a default, not a checked fact.
+    if (task.output?.type === "pr" && (await this.confirmedDone(projectId, item.id, last.taskId))) {
       await this.markDone(projectId, item.id, last);
       return true;
     }
