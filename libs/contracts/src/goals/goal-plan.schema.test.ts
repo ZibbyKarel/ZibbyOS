@@ -16,6 +16,7 @@ describe("GoalActionSchema", () => {
         "report",
         "run-loop",
         "start-task",
+        "triage-ticket",
         "wait",
       ].sort(),
     );
@@ -46,6 +47,21 @@ describe("GoalActionSchema", () => {
       ],
     });
     expect(plan.actions).toHaveLength(3);
+  });
+
+  it("triage-ticket names one ticket, a decision and a bounded reason", () => {
+    const ok = { type: "triage-ticket", itemId: "roadmap_1", decision: "accept", reason: "x" };
+    expect(GoalActionSchema.safeParse(ok).success).toBe(true);
+    for (const bad of [
+      { itemId: "../x" },
+      { decision: "play" },
+      { reason: "" },
+      { reason: "x".repeat(501) },
+    ]) {
+      expect(GoalActionSchema.safeParse({ ...ok, ...bad }).success).toBe(false);
+    }
+    expect(ceilingAllows("tier1", "triage-ticket")).toBe(false);
+    expect(ceilingAllows("tier2", "triage-ticket")).toBe(true);
   });
 
   it("requires a bounded actionId on the work-starting actions", () => {

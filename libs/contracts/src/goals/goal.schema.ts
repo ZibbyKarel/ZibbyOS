@@ -62,6 +62,7 @@ export const GoalVerbSchema = z.enum([
   "message",
   "propose",
   "merge",
+  "triage-ticket",
 ] as const satisfies readonly GoalActionType[]);
 export type GoalVerb = z.infer<typeof GoalVerbSchema>;
 

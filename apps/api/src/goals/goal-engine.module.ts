@@ -31,6 +31,7 @@ import { GoalVerifierService } from "./goal-verifier.service";
 import { GoalMergeService } from "./goal-merge.service";
 import { GoalMessageService } from "./goal-message.service";
 import { GoalPlannerService } from "./goal-planner.service";
+import { GoalTicketTriage, TicketFactsSource } from "./goal-ticket-triage";
 import { GoalWorkHandlers } from "./goal-work-handlers";
 import { GoalsModule } from "./goals.module";
 
@@ -67,6 +68,7 @@ import { GoalsModule } from "./goals.module";
     PrFactsSource,
     ApprovalFactsSource,
     ReplyFactsSource,
+    TicketFactsSource,
     {
       provide: GOAL_FACTS_SOURCES,
       useFactory: (
@@ -75,13 +77,15 @@ import { GoalsModule } from "./goals.module";
         approvals: ApprovalFactsSource,
         replies: ReplyFactsSource,
         messages: GoalMessageService,
-      ) => [tasks, prs, approvals, replies, messages],
+        tickets: TicketFactsSource,
+      ) => [tasks, prs, approvals, replies, messages, tickets],
       inject: [
         TaskFactsSource,
         PrFactsSource,
         ApprovalFactsSource,
         ReplyFactsSource,
         GoalMessageService,
+        TicketFactsSource,
       ],
     },
     GoalFactsService,
@@ -98,6 +102,8 @@ import { GoalsModule } from "./goals.module";
     { provide: GOAL_DIRECTOR_TOOLS, useExisting: GoalDirectorToolsService },
     GoalActionExecutor,
     GoalWorkHandlers,
+    // `triage-ticket` (RoadmapModule is global).
+    GoalTicketTriage,
     GoalMessageService,
     GoalDecisionService,
     // The `merge` action under an operator-set merge grant (ProjectPrService from ProjectsModule).

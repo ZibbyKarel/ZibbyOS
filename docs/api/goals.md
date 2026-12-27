@@ -19,7 +19,7 @@ as an internal way to execute work (`run-loop`).
 - **Mandate verbs** (`verbs?: GoalVerb[]`, non-empty). Absent = every action the ceiling allows.
   Present = the goal may use only the listed work kinds, still filtered by the ceiling (both must
   allow). Restrictable kinds (`GOAL_ACTION_RESTRICTABLE` / `GoalVerbSchema`): `start-task`,
-  `run-loop`, `pr-action`, `message`, `propose`, `merge`. The bookkeeping kinds (`note`,
+  `run-loop`, `pr-action`, `message`, `propose`, `merge`, `triage-ticket`. The bookkeeping kinds (`note`,
   `report`, `wait`, `done`, `park`, `update-checklist`) are always allowed and cannot be listed
   (422). A `propose` whose winner starts work goes through `start-task`, so starting a decided
   candidate needs both verbs.
@@ -105,6 +105,7 @@ the briefing and the events channel read the stores without the engine's depende
 | Action executor | `goal-action-executor.ts` | `GoalActionExecutor`: ceiling filter + one handler per action type           |
 | Work handlers   | `goal-work-handlers.ts`   | `GoalWorkHandlers`: `start-task`, `run-loop`, `pr-action`                    |
 | Wake sources    | `goal-facts-sources.ts`   | `PrFactsSource`, `ApprovalFactsSource`, `ReplyFactsSource`                   |
+| Ticket triage   | `goal-ticket-triage.ts`   | `TicketFactsSource` (`triage` facts) and the `triage-ticket` handler         |
 | Messages        | `goal-message.service.ts` | `GoalMessageService`: `message`, the `goal-message` runner, `messages` facts |
 | Plan contract   | `goal-plan.schema.ts`     | `GoalPlanSchema`, `GoalActionSchema`, `GOAL_ACTION_MIN_CEILING`              |
 
@@ -248,6 +249,7 @@ Remaining budget (live: each `recordTask` lowers `runs`, so one plan cannot over
 | `message`          | `actionId`, `to: { kind: slack-user \| pr, ref }`, `text`, `about?: { repo, number }` (required for `pr`) | tier2       | `GoalMessageService` (below)                              |
 | `propose`          | `candidates[]` (`id`, `title`, `why?`, `size` small\|large, `task`), ranked best first                    | tier1       | `GoalDecisionService` (below)                             |
 | `update-checklist` | `id`, `done`                                                                                              | tier1       | `GoalDecisionService`: ticks a checklist item             |
+| `triage-ticket`    | `itemId`, `decision` (accept/reject), `reason` (≤ 500)                                                    | tier2       | `GoalTicketTriage` (below)                                |
 | `merge`            | `actionId`, `projectId`, `repo`, `number`, `approvedSha` (40-hex)                                         | tier3       | `GoalMergeService`: only under a merge grant (below)      |
 
 A work action (`GOAL_ACTION_RESTRICTABLE`) on an expired mandate ("Not done: <type> — the
@@ -325,6 +327,25 @@ work nor separates the two. The executor skips an action whose id is already in
 tick or a re-plan restating the same work starts it once. A new cycle clears the list. The
 prompt shows the applied ids and asks the planner to keep an id stable. A refused action (scope,
 Autonomy, error) records no id.
+
+**Ticket triage** (`goal-ticket-triage.ts`). Agents file work they find as `triage` tickets
+([roadmap.md](./roadmap.md#tickets-filed-by-agents)). A goal can decide them:
+
+- **Facts** `triage`: up to 20 `triage` tickets of the instance's project, oldest first, as
+  `{ itemId, name, description (300 chars), fromTaskId }`. Left out for a `_` instance, with none
+  waiting, or when the goal's ceiling or verbs exclude `triage-ticket`. So a new ticket changes the
+  facts and **wakes every goal of that project that may triage it** (one planner run each). The
+  text is an agent's claim: it sits in the prompt's facts data section, and a rule says so.
+- **`triage-ticket`**: `accept` runs `RoadmapGateService.accept` (`triage` → `todo`), `reject`
+  closes the ticket as `wont-do`; the reason becomes a timeline note. It needs ceiling `tier2` and
+  autonomy `semi` or `auto`; in a `manual` or report-only pass and while Autonomy is paused it is a
+  report. It costs no budget and starts nothing itself, but with the project's `autoImplement` on
+  the next roadmap tick may start an accepted ticket.
+- **Scope:** the project is always the instance's own; a ticket of another project, or one no
+  longer in `triage` (checked again under the gate lock), is a report and does not change.
+- **Not its own tickets:** planner runs have no tools, and a director run has no task, so
+  `propose_ticket` refuses it. A goal can still accept a ticket filed by a task it started: the
+  one who files and the one who decides are different runs.
 
 **Work handlers** (`GoalWorkHandlers`, registered in `onModuleInit`):
 
@@ -524,7 +545,7 @@ no gate plugin, no granted dirs, no directive. Its output only counts through
   budget (no spending action — `start-task`, `run-loop`, `pr-action` — when this run uses the
   last run or the cost is spent) and by what can work for this goal: `run-loop` only with a
   `loop`, `propose`/`update-checklist` only on a directional goal, `merge` only under an
-  unexpired grant listing the instance's project. The mandate line says whether this instance has
+  unexpired grant listing the instance's project, `triage-ticket` only with a project. The mandate line says whether this instance has
   a merge grant and until when. The rules explain `actionId` (stable per piece of work) and
   list the cycle's `appliedActionIds`, and say a `pr-action` runs only where Autonomy starts it.
   Steps: the current steps sit in their own `<untrusted-data name="steps">` section and the

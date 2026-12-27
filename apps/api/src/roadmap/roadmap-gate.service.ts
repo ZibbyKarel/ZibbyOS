@@ -383,10 +383,16 @@ export class RoadmapGateService {
     projectId: string,
     itemId: string,
     input: CloseRoadmapItemInput,
+    from?: RoadmapItem["lifecycle"],
   ): Promise<RoadmapItem> {
     await withPathLock(`roadmap-gate:${projectId}`, async () => {
       const item = await this.roadmap.get(projectId, itemId);
-      if (UNCLOSABLE.includes(item.lifecycle) || item.resolution) {
+      if (
+        UNCLOSABLE.includes(item.lifecycle) ||
+        item.resolution ||
+        // `from`: the caller may close only an item still in this state (a goal's rejection).
+        (from && item.lifecycle !== from)
+      ) {
         throw new RoadmapItemLifecycleError(
           projectId,
           itemId,

@@ -318,7 +318,7 @@ export class RunMcpController {
       "goal_act",
       {
         description:
-          "Do ONE thing in ZIBBY: an action object {type: note|report|wait|park|start-task|run-loop|pr-action|message|update-checklist, ...}. It runs through the same checks as the planner's actions (ceiling, autonomy level, budget, idempotency). Omit actionId and one is generated. done, merge and propose are refused: use request_verification to finish.",
+          "Do ONE thing in ZIBBY: an action object {type: note|report|wait|park|start-task|run-loop|pr-action|message|update-checklist|triage-ticket, ...}. It runs through the same checks as the planner's actions (ceiling, autonomy level, budget, idempotency). Omit actionId and one is generated. done, merge and propose are refused: use request_verification to finish.",
         inputSchema: { action: z.record(z.string(), z.unknown()) },
       },
       ({ action }) => run((ref, t) => t.goalAct(ref, action)),

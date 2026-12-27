@@ -250,6 +250,16 @@ describe("TicketToolsService", () => {
     });
   });
 
+  it("refuses a goal director's run: who may accept tickets cannot file them", async () => {
+    agentRuns = [{ runId: "goal-director_1700_42" }];
+    const result = await tools.propose("goal-director_1700", {
+      name: "Accept me",
+      description: "Filed by the goal itself.",
+    });
+    expect(result.isError).toBe(true);
+    expect(await store.list("acme")).toEqual([]);
+  });
+
   describe("requestChange", () => {
     const request = (input: Record<string, unknown>, runId = "delivery_1") =>
       tools.requestChange(runId, { reason: "Already fixed on main.", ...input });

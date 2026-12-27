@@ -173,7 +173,15 @@ describe("mandate verbs", () => {
       .sort();
     expect([...GoalVerbSchema.options].sort()).toEqual(restrictable);
     expect(restrictable).toEqual(
-      ["merge", "message", "pr-action", "propose", "run-loop", "start-task"].sort(),
+      [
+        "merge",
+        "message",
+        "pr-action",
+        "propose",
+        "run-loop",
+        "start-task",
+        "triage-ticket",
+      ].sort(),
     );
   });
 

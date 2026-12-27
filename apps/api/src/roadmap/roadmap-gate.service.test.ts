@@ -884,6 +884,16 @@ describe("RoadmapGateService", () => {
     });
   });
 
+  it("close with a pinned lifecycle leaves a ticket that has moved on alone", async () => {
+    await store.put(item({ lifecycle: "todo" }));
+    const reject = () =>
+      makeGate().close("acme", "item-1", { resolution: "wont-do" as const }, "triage");
+    await expect(reject()).rejects.toBeInstanceOf(RoadmapItemLifecycleError);
+    expect((await store.get("acme", "item-1")).lifecycle).toBe("todo");
+    await store.update("acme", "item-1", (c) => ({ ...c, lifecycle: "triage" }));
+    expect((await reject()).lifecycle).toBe("archived");
+  });
+
   describe("requested changes", () => {
     const requested = (
       over: Partial<NonNullable<RoadmapItem["requestedChange"]>> = {},
