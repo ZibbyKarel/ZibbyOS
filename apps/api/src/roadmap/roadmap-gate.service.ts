@@ -1,4 +1,6 @@
 import { Inject, Injectable, forwardRef } from "@nestjs/common";
+import { promises as fs } from "node:fs";
+import * as path from "node:path";
 import type {
   DepartmentId,
   Project,
@@ -19,6 +21,7 @@ import { ProjectPrService } from "../projects/project-pr.service";
 import { ProjectsStorageService } from "../projects/projects.storage.service";
 import { collisionResistantId, withPathLock } from "../shared/file-storage";
 import { LoggerService, type ScopedLogger } from "../shared/logging/logger.service";
+import { AttachmentStorageService } from "../tasks/attachment-storage.service";
 import { ScheduledTasksStorageService } from "../tasks/scheduled-tasks.storage.service";
 import { TaskClassifierService } from "../tasks/task-classifier.service";
 import { TaskRunsService } from "../tasks/task-runs.service";
@@ -29,6 +32,7 @@ import { buildRoadmapRoutingText, buildRoadmapTaskText } from "./roadmap-task-te
 import { RoadmapItemLifecycleError } from "./roadmap.errors";
 import { RoadmapStore } from "./roadmap.store";
 import { RoutingProposalStore } from "./routing-proposal.store";
+import { TICKET_CONTEXT_FILE, type TicketRun, buildTicketContext } from "./ticket-context";
 
 /**
  * The department a roadmap release falls back to when the switchboard can't tell
@@ -117,6 +121,8 @@ export class RoadmapGateService {
     private readonly proposals: RoutingProposalStore,
     /** NS2 F10 — the gate a parked routing question waits behind. */
     private readonly approvals: ApprovalsService,
+    /** Where a release's `ticket-context.md` set is stored — see {@link withTicketContext}. */
+    private readonly attachments: AttachmentStorageService,
     logger: LoggerService,
   ) {
     this.log = logger.child(RoadmapGateService.name);
@@ -656,14 +662,15 @@ export class RoadmapGateService {
       await this.parkForRouting(item, text, local.path, routing);
       return;
     }
+    const { attachmentSetId, contextFile } = await this.withTicketContext(item, allItems);
     const result = await this.taskScheduler.createTask(
       {
         source: "roadmap",
         title: override?.title ?? item.name,
-        text,
+        text: contextFile ? buildRoadmapTaskText(worded, allItems, contextFile) : text,
         routingText,
         paths: local.path ? [local.path] : [],
-        ...(item.attachmentSetId ? { attachmentSetId: item.attachmentSetId } : {}),
+        ...(attachmentSetId ? { attachmentSetId } : {}),
         output,
       },
       Date.now(),
@@ -716,6 +723,82 @@ export class RoadmapGateService {
       summary: `Roadmap item dispatched: ${item.name}`,
       refs: { projectId: item.projectId, itemId: item.id, taskId: result.task.id },
     });
+  }
+
+  /**
+   * The attachment set a release hands its task: the item's own, or — when the item or
+   * a ticket it depends on has run before — a NEW set of `ticket-context.md` plus copies
+   * of the item's files. The item's set is never written to. Best effort: a failure is
+   * logged and the release goes on with the item's own set.
+   */
+  private async withTicketContext(
+    item: RoadmapItem,
+    allItems: RoadmapItem[],
+  ): Promise<{ attachmentSetId?: string; contextFile?: string }> {
+    const own = item.attachmentSetId;
+    try {
+      const previous = item.runs.slice(-3).map((run) => this.ticketRun(item, run));
+      const blockers = item.dependsOn
+        .flatMap((id) => {
+          const blocker = allItems.find((i) => i.id === id);
+          const last = blocker?.runs.at(-1);
+          return blocker && last ? [{ blocker, last }] : [];
+        })
+        .slice(0, 10)
+        .map(({ blocker, last }) => this.ticketRun(blocker, last));
+      const context = buildTicketContext(await Promise.all(previous), await Promise.all(blockers));
+      if (!context) return { attachmentSetId: own };
+
+      const buffer = Buffer.from(context, "utf8");
+      const copies = await Promise.all(
+        (own ? await this.attachments.list(own) : []).map(async (meta) => ({
+          originalname: meta.name,
+          size: meta.size,
+          mimetype: meta.mediaType,
+          buffer: await fs.readFile(path.join(this.attachments.dir(own!), meta.name)),
+        })),
+      );
+      const saved = await this.attachments.save([
+        {
+          originalname: TICKET_CONTEXT_FILE,
+          size: buffer.length,
+          mimetype: "text/markdown",
+          buffer,
+        },
+        ...copies,
+      ]);
+      return { attachmentSetId: saved.attachmentSetId, contextFile: TICKET_CONTEXT_FILE };
+    } catch (error) {
+      this.log.warn("ticket context not attached", {
+        projectId: item.projectId,
+        itemId: item.id,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return { attachmentSetId: own };
+    }
+  }
+
+  /** One earlier run with its summary; an unreadable summary is `null`, never a throw. */
+  private async ticketRun(item: RoadmapItem, run: RoadmapItemRun): Promise<TicketRun> {
+    let summary: string | null = null;
+    try {
+      const runId = run.runRef ?? (await this.scheduledTasks.get(run.taskId)).runRef;
+      if (runId) {
+        summary = (await this.taskRuns.getArtifact(runId, "summary.md"))?.content ?? null;
+      }
+    } catch (error) {
+      this.log.warn("earlier run summary unreadable", {
+        taskId: run.taskId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+    return {
+      item: item.name,
+      startedAt: run.startedAt,
+      outcome: run.outcome,
+      ...(run.prUrl ? { prUrl: run.prUrl } : {}),
+      summary,
+    };
   }
 
   /**

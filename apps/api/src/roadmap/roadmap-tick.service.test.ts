@@ -294,7 +294,7 @@ describe("RoadmapTickService", () => {
         setRoadmapRef: vi.fn(async () => task()),
         setClassification: vi.fn(async () => task()),
       };
-      const taskRuns = { resume: vi.fn() };
+      const taskRuns = { resume: vi.fn(), getArtifact: vi.fn(async () => null) };
       // The release's stage-1 "whose domain is this?" call. `null` = no seated
       // department, so the release stays undirected — this test is about the merge
       // poll releasing a dependent, not about routing.
@@ -319,6 +319,8 @@ describe("RoadmapTickService", () => {
         // ambiguous about), but `drain` still scans the store for already-parked items
         // before releasing — so the store needs a real `list`, not a bare `{}`.
         { list: async () => [] } as never,
+        {} as never,
+        // Attachment storage: untouched, neither item has an earlier run to hand over.
         {} as never,
         fakeLogger as never,
       );

@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  HANDOFF_LABELS,
   type RunSummaryFacts,
   SUMMARY_TEXT_CAP,
   buildRunSummary,
   deriveRunOutcome,
+  missingHandoffLabels,
   runSummaryInstruction,
 } from "./run-summary";
 
@@ -106,6 +108,28 @@ describe("runSummaryInstruction", () => {
     expect(text).toContain("what waits for the operator");
     expect(await runSummaryInstruction(undefined, "/r/x.md")).toContain(
       "what waits for the operator",
+    );
+  });
+});
+
+describe("handoff block", () => {
+  it.each([
+    ["the skill body", { get: async () => ({ instructions: "SKILL BODY" }) }, "SKILL BODY"],
+    ["the fallback", undefined, "what waits for the operator"],
+  ])("is required after %s", async (_n, skills, body) => {
+    const text = await runSummaryInstruction(skills, "/r/x.md");
+    for (const label of HANDOFF_LABELS) {
+      expect(text.indexOf(`**${label}:**`)).toBeGreaterThan(text.indexOf(body));
+    }
+  });
+
+  it("names the labels a summary lacks", () => {
+    expect(missingHandoffLabels("prose\n\n**Done:** x\n**Open:**\n- y")).toEqual([
+      "Decided",
+      "How verified",
+    ]);
+    expect(missingHandoffLabels(HANDOFF_LABELS.map((l) => `**${l}:** none`).join("\n"))).toEqual(
+      [],
     );
   });
 });

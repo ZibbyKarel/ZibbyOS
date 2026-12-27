@@ -57,7 +57,12 @@ describe("RoadmapGateService", () => {
     setRoadmapRef: ReturnType<typeof vi.fn>;
     setClassification: ReturnType<typeof vi.fn>;
   };
-  let taskRuns: { resume: ReturnType<typeof vi.fn> };
+  let taskRuns: { resume: ReturnType<typeof vi.fn>; getArtifact: ReturnType<typeof vi.fn> };
+  let attachments: {
+    list: ReturnType<typeof vi.fn>;
+    dir: ReturnType<typeof vi.fn>;
+    save: ReturnType<typeof vi.fn>;
+  };
   let projectPr: { isMerged: ReturnType<typeof vi.fn>; getPr: ReturnType<typeof vi.fn> };
   let activity: { record: ReturnType<typeof vi.fn> };
   let decomposition: { dispatch: ReturnType<typeof vi.fn> };
@@ -84,6 +89,7 @@ describe("RoadmapGateService", () => {
       decomposition as never,
       proposals as never,
       approvals as never,
+      attachments as never,
       fakeLogger as never,
     );
 
@@ -125,7 +131,15 @@ describe("RoadmapGateService", () => {
       setRoadmapRef: vi.fn(async () => task()),
       setClassification: vi.fn(async () => task()),
     };
-    taskRuns = { resume: vi.fn(async () => ({ runId: "run-2" })) };
+    taskRuns = {
+      resume: vi.fn(async () => ({ runId: "run-2" })),
+      getArtifact: vi.fn(async () => null),
+    };
+    attachments = {
+      list: vi.fn(async () => [{ name: "spec.txt", size: 4, mediaType: "text/plain" }]),
+      dir: vi.fn(() => dir),
+      save: vi.fn(async () => ({ attachmentSetId: "set_new", files: [] })),
+    };
     projectPr = { isMerged: vi.fn(async () => false), getPr: vi.fn(async () => null) };
     activity = { record: vi.fn(async () => {}) };
     decomposition = { dispatch: vi.fn(async (_projectId: string, epic: RoadmapItem) => epic) };
@@ -143,6 +157,110 @@ describe("RoadmapGateService", () => {
 
   afterEach(async () => {
     await fs.rm(dir, { recursive: true, force: true });
+  });
+
+  describe("ticket context", () => {
+    const earlier = {
+      taskId: "old-task",
+      runRef: "old-run",
+      startedAt: NOW,
+      outcome: "failed" as const,
+    };
+    const released = () => taskScheduler.createTask.mock.calls.at(-1)![0];
+    const saved = (call = 0) => {
+      const [files, existing] = attachments.save.mock.calls[call]!;
+      return {
+        existing,
+        names: files.map((f: { originalname: string }) => f.originalname),
+        context: String(files[0].buffer),
+      };
+    };
+
+    beforeEach(async () => {
+      await fs.writeFile(path.join(dir, "spec.txt"), "spec");
+      taskRuns.getArtifact.mockImplementation(async (runId: string) => ({
+        name: "summary.md",
+        content: `summary of ${runId}`,
+      }));
+    });
+
+    it("hands a first run without blockers the item's own set and saves nothing", async () => {
+      await store.put(item({ attachmentSetId: "set_own" }));
+      await makeGate().play("acme", "item-1");
+
+      expect(released().attachmentSetId).toBe("set_own");
+      expect(released().text).not.toContain("ticket-context.md");
+      expect(attachments.save).not.toHaveBeenCalled();
+    });
+
+    it("gives a second run the handoff plus copies of the attachments in a new set", async () => {
+      await store.put(item({ attachmentSetId: "set_own", runs: [earlier] }));
+      const gate = makeGate();
+      await gate.play("acme", "item-1");
+
+      expect(released().attachmentSetId).toBe("set_new");
+      expect(released().text).toContain('attached file "ticket-context.md"');
+      expect(released().routingText).not.toContain("ticket-context.md");
+      expect(saved().existing).toBeUndefined();
+      expect(saved().names).toEqual(["ticket-context.md", "spec.txt"]);
+      expect(saved().context).toContain("summary of old-run");
+
+      // A second release copies from the untouched operator set again, so nothing nests.
+      await store.update("acme", "item-1", (i) => ({ ...i, lifecycle: "todo" }));
+      await gate.play("acme", "item-1");
+      expect(saved(1).names).toEqual(["ticket-context.md", "spec.txt"]);
+      expect((await store.get("acme", "item-1")).attachmentSetId).toBe("set_own");
+    });
+
+    it("includes a blocker's summary, resolving its run through the task", async () => {
+      await store.put(
+        item({
+          id: "blocker",
+          name: "Blocker ticket",
+          lifecycle: "done",
+          runs: [{ taskId: "blocker-task", startedAt: NOW, outcome: "done" }],
+        }),
+      );
+      await store.put(item({ dependsOn: ["blocker"] }));
+      scheduledTasks.get.mockResolvedValue(task({ runRef: "blocker-run" } as never));
+      await makeGate().play("acme", "item-1");
+
+      expect(saved().context).toContain("Blocker ticket");
+      expect(saved().context).toContain("summary of blocker-run");
+    });
+
+    it("says no summary was left when the artifact cannot be read", async () => {
+      taskRuns.getArtifact.mockRejectedValue(new Error("gone"));
+      await store.put(item({ runs: [earlier] }));
+      await makeGate().play("acme", "item-1");
+
+      expect(saved().context).toContain("No summary was left");
+    });
+
+    it("still releases, with the original set and plain footer, when saving fails", async () => {
+      attachments.save.mockRejectedValue(new Error("disk full"));
+      await store.put(item({ attachmentSetId: "set_own", runs: [earlier] }));
+      const played = await makeGate().play("acme", "item-1");
+
+      expect(played.lifecycle).toBe("running");
+      expect(released().attachmentSetId).toBe("set_own");
+      expect(released().text).not.toContain("ticket-context.md");
+    });
+
+    it("saves nothing when the release parks on an ambiguous routing", async () => {
+      classifier.classifyDepartment.mockResolvedValue({
+        target: { kind: "department", id: "dev", name: "Dev" },
+        confidence: 0.4,
+        reason: "close call",
+        runnerUp: { id: "marketing", name: "Marketing", confidence: 0.39 },
+        ambiguous: true,
+      });
+      await store.put(item({ runs: [earlier] }));
+      await makeGate().play("acme", "item-1");
+
+      expect(proposals.create).toHaveBeenCalledTimes(1);
+      expect(attachments.save).not.toHaveBeenCalled();
+    });
   });
 
   describe("play", () => {

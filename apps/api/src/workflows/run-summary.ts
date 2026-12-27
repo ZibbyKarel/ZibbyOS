@@ -108,10 +108,24 @@ const RUN_SUMMARY_FALLBACK =
   "(files, URLs, commands, decisions), the result, what waits for the operator (blockers, decisions, missing " +
   "access - secret NAMES only, never values) and what you did not verify. Plain markdown, no frontmatter, no title.";
 
+/** The four labels every run summary ends with, for whoever continues the work. */
+export const HANDOFF_LABELS = ["Done", "Decided", "Open", "How verified"] as const;
+
+// Bold labels, not headings: `summaryBody` cuts a summary at the next `## `.
+const HANDOFF_BLOCK =
+  "After that prose, ALWAYS end the file with this handoff for whoever continues this work. Four bold labels, " +
+  'each on its own line, exactly as written, with short bullets below (write "none" when there is nothing); ' +
+  "no headings:\n\n**Done:** what is finished (files, commits, PR)\n**Decided:** decisions made and why\n" +
+  "**Open:** what is left, blocked or uncertain\n**How verified:** commands run and their results; what was not verified";
+
+export function missingHandoffLabels(summaryMd: string): string[] {
+  return HANDOFF_LABELS.filter((label) => !summaryMd.includes(`**${label}:**`));
+}
+
 /**
  * The instruction that makes an agent write its run summary: where to write it, when (last, also
  * when blocked), plus the body of the shared `run-summary` skill (built-in fallback if unreadable).
- * One loader for both agent runs and a workflow's final phase.
+ * One loader for both agent runs and a workflow's final phase. The handoff block follows any body.
  */
 export async function runSummaryInstruction(
   skills: { get(id: string): Promise<{ instructions: string }> } | undefined,
@@ -122,5 +136,5 @@ export async function runSummaryInstruction(
       (s) => s.instructions.trim(),
       () => "",
     )) || RUN_SUMMARY_FALLBACK;
-  return `As your FINAL step - also when you are blocked or failing - write the run summary to "${targetPath}".\n\n${body}`;
+  return `As your FINAL step - also when you are blocked or failing - write the run summary to "${targetPath}".\n\n${body}\n\n${HANDOFF_BLOCK}`;
 }

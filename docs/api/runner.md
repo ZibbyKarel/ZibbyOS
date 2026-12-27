@@ -508,6 +508,12 @@ unreadable); a workflow's final phase gets the same text. When the run reaches a
 as a workflow run's, served by `GET /api/tasks/runs/:id/artifacts/summary.md` for agent runs). `outcome:` is set only
 when it is a fact: `needs-decision` for a blocked run, `failed` for error/interrupted, otherwise omitted. A missing prose
 file falls back to the blocked/failure reason plus the final assistant message from the log (tool, gate and status lines dropped).
+**Handoff block.** Whatever the skill body says, the instruction also requires the prose to end with four bold
+labels for whoever continues the work: `**Done:**`, `**Decided:**`, `**Open:**`, `**How verified:**` (bold labels,
+not headings, because readers cut the summary at the next `## `). Nothing fails a run that leaves one out; the next
+run on the same roadmap ticket is told which are missing (`missingHandoffLabels`, see
+[roadmap.md](./roadmap.md#ticket-context)). A workflow asks only its final phase, so a run that fails or parks before
+it has no written handoff: the engine's summary (stage table, reason, last output) stands in.
 The terminal hook and the task outcome call it at the same moment; it is safe to run concurrently (a lost `output/`
 mkdir race is fine as long as the winner is a real directory).
 

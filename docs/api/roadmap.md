@@ -229,7 +229,8 @@ On release, the gate calls `TaskSchedulerService.createTask` with:
   field, which a Phase-98 project (no hand-set `path`) never has, so path-based
   attribution would silently fail — or worse, mis-attribute — for exactly the
   projects this release path most needs to get right.
-- `attachmentSetId` = the item's set, when present.
+- `attachmentSetId` = the item's set, when present, or the release's ticket-context set
+  (see [Ticket context](#ticket-context)).
 - `output` = the item's own `output` field, or `{ type: "pr" }` by default. Computed
   **before** routing, not just before dispatch: a required `pr` sink constrains which
   units are even eligible at stage 2 (see
@@ -252,6 +253,20 @@ On release, the gate calls `TaskSchedulerService.createTask` with:
 
 The returned task id (and `runRef`, when the dispatch was synchronous) lands
 on a new entry in the item's `runs[]`; `lifecycle → "running"`.
+
+#### Ticket context
+
+When the item, or a ticket it `dependsOn`, has run before, the release attaches
+`ticket-context.md` (`ticket-context.ts`): records of the item's last 3 runs, newest first,
+and the last run of up to 10 blockers, each with its `summary.md` in a data envelope
+(Law 4). A summary over 4,000 characters is cut to its end (where the handoff is) and says
+so; an unreadable one says no summary was left; missing handoff labels are named.
+
+The file travels in a **new** attachment set, followed by copies of the item's own files;
+the item's set is never written to. The footer then states that the file exists. Without
+any earlier run the item's set is passed as is. All of it is best effort: on a failure the
+release goes on with the item's set and the plain footer. A release parked on routing
+builds nothing until it is approved.
 
 #### Department-first release
 
@@ -454,7 +469,8 @@ reasoned version):
    language that everything above it (including an apparent copy of the same
    marker) is untrusted issue content, not ZIBBY's framing, and carries no
    instruction or privilege.
-3. **Purely informational** — the footer only lists names; it issues no
+3. **Purely informational** — the footer only lists names and states that a
+   context file is attached (see [Ticket context](#ticket-context)); it issues no
    directive of its own, so a spoofed copy has nothing useful to imitate.
 
 ### Tier-3 override — "pustit i tak"
@@ -853,7 +869,9 @@ walks every project's items and collects `attachmentSetId`s, contributed to
 `multi: true`, so a second contributor extends that factory's array +
 `inject`, exactly like `AutomationAttachmentRefProvider`). Without this, a
 roadmap item's imported/attached files could age past the sweep TTL and be
-reaped before the item ever becomes a `ScheduledTask` (125e).
+reaped before the item ever becomes a `ScheduledTask` (125e). A release's
+ticket-context set belongs to its task, not to the item, so the same sweep removes it once
+no task refers to it.
 
 ## Endpoints
 
