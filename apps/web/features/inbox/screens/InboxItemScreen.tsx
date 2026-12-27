@@ -141,7 +141,13 @@ export function InboxItemScreen({ projectId, itemId }: InboxItemScreenProps) {
 
   if (itemsQuery.isPending) return <ItemLoading />;
   if (item) return <InboxItemView item={item} />;
-  return <StoredItem itemId={itemId} listFailed={itemsQuery.isError} projectId={projectId} />;
+  return (
+    <StoredItem
+      itemId={itemId}
+      projectId={projectId}
+      retryList={itemsQuery.isError ? () => void itemsQuery.refetch() : undefined}
+    />
+  );
 }
 
 function ItemLoading() {
@@ -157,8 +163,11 @@ function ItemLoading() {
 function StoredItem({
   projectId,
   itemId,
-  listFailed,
-}: InboxItemScreenProps & { listFailed: boolean }) {
+  retryList,
+}: InboxItemScreenProps & {
+  /** Set only when the Inbox list failed: the item may exist there alone. */
+  retryList?: () => void;
+}) {
   const t = useTranslations("inboxPage");
   const router = useRouter();
   const stored = useRoadmapItemQuery(projectId, itemId, true);
@@ -183,10 +192,15 @@ function StoredItem({
   if (stored.isPending) return <ItemLoading />;
   // Only the store's 404 means "no such ticket"; anything else is an outage.
   const status = (stored.error as { status?: number } | null)?.status;
-  if (status !== 404 || listFailed) {
+  if (status !== 404 || retryList) {
     return (
       <Container padding={["300", "350"]}>
-        <QueryError onRetry={() => void stored.refetch()} />
+        <QueryError
+          onRetry={() => {
+            retryList?.();
+            void stored.refetch();
+          }}
+        />
       </Container>
     );
   }

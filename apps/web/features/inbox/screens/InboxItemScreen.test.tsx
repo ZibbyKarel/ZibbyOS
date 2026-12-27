@@ -6,7 +6,8 @@ import { fireEvent, renderWithProviders, screen } from "../../../test/render";
 import { TicketActionsTestId } from "../../roadmap/components/TicketActions";
 import { InboxItemScreen, InboxItemScreenTestId } from "./InboxItemScreen";
 
-const { hooks, process, push, openNewTask, play } = vi.hoisted(() => ({
+const { hooks, process, push, openNewTask, play, refetchList } = vi.hoisted(() => ({
+  refetchList: vi.fn(),
   hooks: {
     data: undefined as unknown,
     listError: false,
@@ -25,7 +26,7 @@ vi.mock("../queries", () => ({
     data: hooks.listError ? undefined : hooks.data,
     isPending: false,
     isError: hooks.listError,
-    refetch: vi.fn(),
+    refetch: refetchList,
   }),
   useInboxPrsQuery: () => ({
     data: { prs: [], errors: [] },
@@ -310,5 +311,13 @@ describe("InboxItemScreen ticket fallback", () => {
     show();
     expect(screen.queryByTestId(InboxItemScreenTestId.NotFound)).not.toBeInTheDocument();
     expect(screen.getByTestId(LoadErrorTestId.Root)).toBeInTheDocument();
+  });
+
+  it("retries the failed list too when the store does not know the item", () => {
+    hooks.listError = true;
+    hooks.storedError = { status: 404 };
+    show();
+    fireEvent.click(screen.getByTestId(LoadErrorTestId.Retry));
+    expect(refetchList).toHaveBeenCalled();
   });
 });

@@ -1,9 +1,9 @@
 import type { RoadmapItem } from "@zibby/contracts";
-import { ChipTestId, MenuButtonTestId } from "@zibby/design-system";
+import { ChipTestId, MenuButtonTestId, StatusDotTestId } from "@zibby/design-system";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithProviders as render, screen, within } from "../../../test/render";
-import { RoadmapCard, RoadmapCardTestId } from "./RoadmapCard";
+import { RoadmapCard, type RoadmapCardProps, RoadmapCardTestId } from "./RoadmapCard";
 
 const restartRoadmapItem = vi.fn();
 const resumeRoadmapItem = vi.fn();
@@ -494,5 +494,29 @@ describe("RoadmapCard", () => {
       />,
     );
     expect(screen.queryByTestId(RoadmapCardTestId.Epic)).not.toBeInTheDocument();
+  });
+
+  it("tones the dot of the cross-project columns like the column they stand for", () => {
+    const dotOf = (column: RoadmapCardProps["column"]) => {
+      const { unmount } = render(
+        <RoadmapCard
+          blockers={[]}
+          column={column}
+          dependents={[]}
+          item={item({ id: "t12" })}
+          onHoverChange={vi.fn()}
+          onSelect={vi.fn()}
+          onSelectDependency={vi.fn()}
+        />,
+      );
+      const { className } = screen.getByTestId(StatusDotTestId.Dot);
+      unmount();
+      return className;
+    };
+    expect(dotOf("review")).toBe(dotOf("in-progress"));
+    expect(dotOf("testing")).toBe(dotOf("in-progress"));
+    expect(dotOf("awaiting-merge")).toBe(dotOf("todo"));
+    expect(dotOf("needs-you")).not.toBe(dotOf("todo"));
+    expect(dotOf("needs-you")).not.toBe(dotOf("in-progress"));
   });
 });
