@@ -51,6 +51,7 @@ import { DownloadsStore } from "./downloads.store";
 import {
   DOWNLOAD_PROVIDERS,
   type DownloadProvider,
+  type ProbeResult,
   type ResolveResult,
 } from "./providers/provider";
 import {
@@ -243,6 +244,8 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
   >();
   /** Crashes of the torrent engine since an item's last new data; in memory only. */
   private readonly engineCrashes = new WeakMap<DownloadItem, number>();
+  /** Broken transfers of an item that cost all its bytes; see {@link MAX_ZERO_RESTARTS}. */
+  private readonly zeroRestarts = new WeakMap<DownloadItem, number>();
   private readonly writes = new Set<Promise<void>>();
   /** Agent proposals being looked up right now (not stored yet), per requester. */
   private readonly proposing = new Map<string, string[]>();
@@ -609,6 +612,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
         replaceContent(current, item);
         this.waitingSince.delete(current);
         this.engineCrashes.delete(current); // an edit can be a retry by hand
+        this.zeroRestarts.delete(current);
         if (current.state === "cancelled" || current.state === "failed")
           await this.dropPart(current);
       }
@@ -1031,6 +1035,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     const allowed = (item: DownloadItem) => item.acceptedAt !== null && RETRYABLE.has(item.state);
     return this.changeItem(id, itemId, allowed, (item) => {
       this.engineCrashes.delete(item);
+      this.zeroRestarts.delete(item);
       this.enqueue(item);
     });
   }
@@ -1334,7 +1339,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     provider: DownloadProvider,
     destination: string,
     signal?: AbortSignal,
-  ): Promise<number | undefined> {
+  ): Promise<Extract<ProbeResult, { kind: "file" }>> {
     const found = await provider.probe(item.url, signal);
     if (found.kind === "failed")
       throw new DownloadError(
@@ -1352,7 +1357,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
       this.options.home,
       await this.deniedRoots(),
     );
-    return found.approxSize;
+    return found;
   }
 
   // --- queue ---
@@ -1477,7 +1482,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
                 error instanceof TorrentEngineCrashedError
                   ? this.engineCrashed(item)
                   : toNetworkError(error);
-              this.fail(batch, item, failure, attempt.resumable === false);
+              this.fail(batch, item, failure, attempt.resumable === false && before > 0);
               if (failure.keepPart) return;
               why = { reason: failure.reason, message: failure.message };
             }
@@ -1509,8 +1514,14 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
   private async attempt(attempt: Attempt, provider: DownloadProvider): Promise<void> {
     const { batch, item, abort } = attempt;
     const { signal } = abort;
-    const approx = await this.probe(item, provider, batch.destination, signal);
+    const { approxSize: approx, unavailable } = await this.probe(
+      item,
+      provider,
+      batch.destination,
+      signal,
+    );
     signal.throwIfAborted();
+    if (unavailable) return this.waitForLink(item, provider, { until: null, reason: unavailable });
     const account = (await this.accounts?.acquire(provider.id, signal)) ?? undefined;
     signal.throwIfAborted();
     const link = await provider.resolve(item.url, account, signal);
@@ -1735,7 +1746,8 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     this.waitingSince.set(item, { since, misses: misses + 1, idleFrom: Infinity });
     if (until - since > this.options.maxWaitMs)
       throw new DownloadError(
-        link.reason,
+        // "will retry" would be a lie once it has given up.
+        link.reason === "free-limit" ? "temporarily-unavailable" : link.reason,
         `still not available after waiting ${Math.round(this.options.maxWaitMs / 3_600_000)} h`,
         false,
       );
@@ -1823,11 +1835,17 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     batch: DownloadBatch,
     item: DownloadItem,
     { reason, message, retryable, maxRetries = Infinity }: DownloadError,
-    /** A transfer that cannot resume failed: the next attempt downloads from byte 0 again. */
+    /** A transfer that cannot resume lost its bytes: the next attempt downloads them again. */
     lostBytes = false,
   ): void {
-    const cap = lostBytes ? Math.min(maxRetries, MAX_ZERO_RESTARTS) : maxRetries;
-    const backoff = item.retries < cap ? this.options.retryBackoffMs[item.retries] : undefined;
+    if (reason === "captcha") {
+      this.set(item, { state: "needs-operator", wait: null, error: { reason, message } });
+      return this.recordProblem(batch, item);
+    }
+    const losses = (this.zeroRestarts.get(item) ?? 0) + (lostBytes ? 1 : 0);
+    this.zeroRestarts.set(item, losses);
+    const spent = losses > MAX_ZERO_RESTARTS || item.retries >= maxRetries;
+    const backoff = spent ? undefined : this.options.retryBackoffMs[item.retries];
     const why =
       lostBytes && retryable && backoff === undefined
         ? `${message}; the site cannot resume a broken download`

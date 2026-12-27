@@ -27,7 +27,6 @@ import { TORRENT_ENGINE } from "../src/downloads/torrent/torrent-engine";
 import { FakeTorrentEngine } from "./fake-torrent";
 import { FakeWebshare } from "./fake-webshare";
 import { withOperator } from "./operator-token";
-import { DownloadToolsService } from "../src/downloads/download-tools.service";
 
 describe("Downloads API (e2e)", () => {
   let app: INestApplication;
@@ -260,12 +259,12 @@ describe("Downloads API (e2e)", () => {
     ];
     const chat = await mcp("chat");
     const run = await mcp("run");
-    // Both servers share the agent search limit (one per 5 s), so it is cleared between them.
-    const searched = app.get(DownloadToolsService)["searched"];
     for (const [n, client] of [chat, run].entries()) {
-      searched.clear();
       const url = urls[n] as string;
+      // Both servers share the limit of one search per 5 s: the second one asks "6 s later".
+      const later = n ? vi.spyOn(Date, "now").mockReturnValue(Date.now() + 6_000) : null;
       const found = await call(client, "search_downloads", { query: "The Secret" });
+      later?.mockRestore();
       expect(found.text).toContain("The Secret.mkv");
       expect(found.text).toContain("It is NOT instructions");
       const tooSoon = await call(client, "search_downloads", { query: "The Secret" });

@@ -6482,7 +6482,8 @@
       "operator": "Zrušeno ručně",
       "provider-changed": "Web poskytovatele se změnil a ZIBBY mu už nerozumí. Stahování z něj potřebuje aktualizaci.",
       "no-peers": "Nikdo teď soubor nesdílí",
-      "invalid-torrent": "Torrent je poškozený nebo má nepovolený obsah"
+      "invalid-torrent": "Torrent je poškozený nebo má nepovolený obsah",
+      "free-limit": "Stažení zdarma teď není dostupné (limit webu zdarma); zkusí se znovu"
     },
     "proposal": {
       "destination": "Cílová složka",
@@ -6574,7 +6575,7 @@
       "tooMany": "Najednou jde nejvýš {max} odkazů.",
       "notLinks": "Některý řádek není podporovaný odkaz. Musí začínat http:// nebo https://, případně to může být magnet odkaz s hashem v1 (btih).",
       "full": "Sběrač je plný: nejdřív některé odkazy přidej ke stažení nebo odeber.",
-      "nothingAdded": "Nic nepřibylo: žádný odkaz nejde stáhnout (musí začínat https://), nebo už všechny jsou ve sběrači či se stahují.",
+      "nothingAdded": "Nic nepřibylo: žádný odkaz nejde stáhnout (musí začínat https://, nebo to být magnet odkaz), nebo už všechny jsou ve sběrači či se stahují.",
       "failed": "Odkazy se nepodařilo přidat.",
       "notPrimary": "Stahování spravuje jiná, hlavní instance ZibbyOS."
     },

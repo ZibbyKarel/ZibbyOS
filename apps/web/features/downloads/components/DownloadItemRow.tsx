@@ -210,7 +210,9 @@ export function DownloadItemRow({
     provider &&
     !resumes &&
     (state === "waiting" || state === "failed") &&
-    (item.error?.reason === "network" || item.error?.reason === "size-mismatch")
+    (item.error?.reason === "network" || item.error?.reason === "size-mismatch") &&
+    // Only when bytes really were lost: a logged restart, or the queue giving up on them.
+    (item.restarts?.length || item.error.message.endsWith("cannot resume a broken download"))
   )
     detail = `${detail} · ${t("row.noResume", { name: provider.name })}`;
   const reencoded = REENCODED_PROVIDERS.has(item.providerId);

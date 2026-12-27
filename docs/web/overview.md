@@ -525,7 +525,7 @@ service sign-in in system Chrome and the list re-polls. See `docs/api/connected-
   (taken from the item's `url`, never joined with the file name, which could spell a host) and, while its size is
   unknown, that the name is unverified. Proposal and queue rows of `prehrajto` and `hellspy` say the file is a
   re-encoded video, not the original (`REENCODED_PROVIDERS`). A row of a provider without resume
-  that waits or failed after a broken transfer says the site cannot resume it.
+  that lost bytes to a broken transfer (waiting or failed) says the site cannot resume it.
 - **Decided elsewhere.** `DownloadBatchApproval` keys the form by the approval id, so switching approvals
   in the sheet never carries a selection or folder over. A chat card for one batch that sees its
   proposal settle (expired, rejected, approved elsewhere) keeps a short note

@@ -132,19 +132,21 @@ export class DownloadToolsService {
 
   async search(provider: string, query: string): Promise<DownloadToolResult> {
     const now = Date.now();
+    // An unknown name is not stored: the map would grow with whatever a model makes up.
+    const known = this.downloads.listProviders().some((p) => p.id === provider);
     const recent = (this.searched.get(provider) ?? []).filter((t) => t > now - SEARCH_WINDOW_MS);
     const freeAt = Math.max(
       (recent.at(-1) ?? -Infinity) + SEARCH_GAP_MS,
       recent.length >= SEARCHES_PER_WINDOW ? (recent[0] as number) + SEARCH_WINDOW_MS : 0,
     );
-    if (freeAt > now)
+    if (known && freeAt > now)
       return {
         isError: true,
         text:
-          `Too many searches of ${provider.slice(0, 40)}: at most one per 5 s and 20 per 10 minutes. ` +
+          `Too many searches of ${provider}: at most one per 5 s and 20 per 10 minutes. ` +
           `Wait ${Math.ceil((freeAt - now) / 1000)} s.`,
       };
-    this.searched.set(provider, [...recent, now]);
+    if (known) this.searched.set(provider, [...recent, now]);
     return this.guarded(async () => {
       const hits = await this.downloads.search(provider, query);
       if (hits.length === 0) return { text: "No files found." };

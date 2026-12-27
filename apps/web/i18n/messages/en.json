@@ -6482,7 +6482,8 @@
       "operator": "Cancelled by you",
       "provider-changed": "The provider's site has changed and ZIBBY no longer understands it. Downloading from it needs an update.",
       "no-peers": "Nobody is sharing the file right now",
-      "invalid-torrent": "The torrent is damaged or its contents are not allowed"
+      "invalid-torrent": "The torrent is damaged or its contents are not allowed",
+      "free-limit": "Free download is not available right now (the site's free limit); will retry"
     },
     "proposal": {
       "destination": "Destination folder",
@@ -6574,7 +6575,7 @@
       "tooMany": "At most {max} links at once.",
       "notLinks": "One of the lines is not a supported link. It must start with http:// or https://, or be a magnet link with a v1 (btih) hash.",
       "full": "The collector is full: add some links to downloads or remove them first.",
-      "nothingAdded": "Nothing was added: no link can be downloaded (it must start with https://), or all of them are already collected or downloading.",
+      "nothingAdded": "Nothing was added: no link can be downloaded (it must start with https:// or be a magnet link), or all of them are already collected or downloading.",
       "failed": "The links could not be added.",
       "notPrimary": "Downloads are managed by another, primary ZibbyOS instance."
     },

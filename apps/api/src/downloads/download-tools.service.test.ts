@@ -50,8 +50,20 @@ describe("agent search rate limit", () => {
   });
 });
 
+describe("agent search of an unknown provider", () => {
+  it("is not counted", async () => {
+    const service = tools({ search: async () => [] });
+    await service.search("nope", "x");
+    expect((await service.search("nope", "x")).text).not.toContain("Too many");
+  });
+});
+
 function tools(over: Record<string, unknown>) {
-  const fake = { linkKey: (url: string) => url, ...over };
+  const fake = {
+    linkKey: (url: string) => url,
+    listProviders: () => [{ id: "webshare" }, { id: "sdilej" }, { id: "hellspy" }],
+    ...over,
+  };
   return new DownloadToolsService(
     fake as unknown as DownloadsService,
     fake as unknown as DownloadApprovalService,

@@ -102,16 +102,29 @@ export class SdilejProvider implements DownloadProvider {
     const name = capRemoteName(
       tags.find((t) => t.name === "h1" && t.attrs.style?.includes("font-size:23px"))?.text ?? "",
     );
-    if (!name || !tags.some((t) => t.name === "a" && t.attrs.href === `/free/index.php?id=${id}`)) {
-      if (isCaptcha(reply)) return captcha();
-      return changed(name ? "the file page has no free download" : "the file page has no name");
-    }
     // The page shows only a rounded size.
     const badge = /fa-hdd[^>]{0,40}>\s*<\/i>\s*(\d{1,6}(?:[.,]\d{1,3})?\s?[KMGT]?B)\b/.exec(
       reply.text,
     );
     const approxSize = parseRoundedSize(badge?.[1]?.replace(",", ".") ?? "");
-    return { kind: "file", name, size: null, ...(approxSize ? { approxSize } : {}) };
+    const file = {
+      kind: "file",
+      name,
+      size: null,
+      ...(approxSize ? { approxSize } : {}),
+    } as const;
+    const links = tags.flatMap((t) => (t.name === "a" ? [t.attrs.href ?? ""] : []));
+    if (name && links.includes(`/free/index.php?id=${id}`)) return file;
+    if (isCaptcha(reply)) return captcha();
+    // After a large free download the page offered only the paid one (seen on 2026-12-27).
+    if (
+      name &&
+      approxSize &&
+      links.includes("/cenik") &&
+      !links.some((l) => l.startsWith("/free/"))
+    )
+      return { ...file, unavailable: "free-limit" };
+    return changed(name ? "the file page has no free download" : "the file page has no name");
   }
 
   /** The attempt has just probed the file page, so it is not read again. */

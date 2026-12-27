@@ -38,6 +38,8 @@ export const DownloadReasonSchema = z.enum([
   /** The provider's parallel-download slots are taken. */
   "slots",
   "temporarily-unavailable",
+  /** The site offers no free download right now (its per-address limit); tried again later. */
+  "free-limit",
   "not-found",
   "password-protected",
   "not-public",

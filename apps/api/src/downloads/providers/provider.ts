@@ -56,6 +56,8 @@ export type ProbeResult =
       size: number | null;
       /** The rounded size a page shows while `size` is unknown; a body far off it is refused. */
       approxSize?: number;
+      /** The file is there but cannot be had right now: the queue waits and asks again. */
+      unavailable?: "free-limit";
       unverified?: true;
     }
   | ProviderFailure;

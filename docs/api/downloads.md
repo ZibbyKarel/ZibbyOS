@@ -375,8 +375,9 @@ partial file). Play (`{ stopped: false }`) lets the held items go on; items paus
   restart of the API; for a torrent also with the first new verified byte.
 - A retryable failure is retried after 10, 30 and 60 s, then every 5 min up to 12 more times, each time with a fresh
   link and a fresh availability probe; then the item fails.
-- A link that cannot resume starts from byte 0 at most 3 times: the next lost attempt fails the item with
-  `…; the site cannot resume a broken download`.
+- A transfer without resume that had received bytes and broke starts from byte 0 at most 3 times: the fourth such
+  break fails the item with `…; the site cannot resume a broken download`. Lookup failures and transfers that broke
+  before the first byte do not count; they keep the retries above.
 - Links of a new batch are looked up per provider, at most 4 at once and never more than the provider's own parallel
   limit.
 - Only the primary instance runs the queue and accepts changes (409 elsewhere); a secondary reads the files.
@@ -588,6 +589,10 @@ network failure, and pause warns first). A captcha is never solved (`needs-opera
 - `https://sdilej.cz/<id>/<slug>` (also `www.`). The key of a file is the id.
 - A missing file answers **200** with a red `404` heading: `not-found`.
 - The file page gives the name. It shows only a rounded size, so `size` is `null` until the transfer starts.
+- **Free limit.** A large file read fine on 2026-12-27 (126,750,000 bytes in 6 minutes, about 0.35 MB/s, longest gap
+  1.0 s). Right after it, and 25 minutes later, the file page had the name and size but no free link, only the paid
+  `/cenik` button; most likely a per-address quota. Such an item waits (`free-limit`), asks again every 5 minutes and
+  gives up after 24 h. **Recovery was not observed.**
 - The link is two redirects that are read, not followed blindly: `/free/index.php?id=` to `fastshare.cz/free/`, then to
   the file on `dataN.sdilej.cz`, the only transfer hosts allowed.
 - A second download at the same time answers with a one-line script that leads to `/free-stahovani`: `slots`. A new
@@ -597,8 +602,7 @@ network failure, and pause warns first). A captcha is never solved (`needs-opera
 - The rounded size of the file page is kept for the attempt: a body under half or over double of it is refused as
   `provider-changed`.
 - Search reads `/<query>/s`. Sizes are rounded (`sizeApproximate`).
-- A 12 MB file downloaded completely (38 s). Two attempts on a 1.5 GB file went silent on a network that was also
-  losing packets, so **a large download is unproven**; with no resume, a stall on the site's side would fail it.
+- A 12 MB file downloaded completely (38 s). There is no resume, so a stall of a large one starts it over.
 - Any page that does not look like this fails with `provider-changed`.
 
 ## Přehraj.to

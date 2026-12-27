@@ -173,4 +173,20 @@ describe("SdilejProvider", () => {
     const { sdilej } = provider({ [FILE_URL]: { body: filePage } });
     expect(await sdilej.probe(FILE_URL)).toMatchObject({ size: null, approxSize: 2_000_000_000 });
   });
+
+  it("waits when the page of a file offers only the paid download", async () => {
+    // Live on 2026-12-27 after a large download: name and size, only the /cenik button.
+    const paidOnly = filePage.replace(/<a href="\/free\/.*<\/a>\n/, "");
+    expect(paidOnly).not.toContain("/free/");
+    const { sdilej } = provider({ [FILE_URL]: { body: paidOnly } });
+    expect(await sdilej.probe(FILE_URL)).toMatchObject({
+      kind: "file",
+      name: "ubuntu-18.04.1-desktop-amd64.iso",
+      unavailable: "free-limit",
+    });
+    const bare = provider({
+      [FILE_URL]: { body: paidOnly.replace(/<span class="meta.*span>/, "") },
+    });
+    expect(await bare.sdilej.probe(FILE_URL)).toMatchObject(changed);
+  });
 });

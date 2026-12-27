@@ -37,7 +37,25 @@ beforeEach(() => {
   desktop.showInFolder = null;
 });
 
+const LOST = { at: "2026-12-01T10:00:00Z", reason: "network", bytesBefore: 5, logRef: "e1" };
+
 describe("DownloadItemRow", () => {
+  it.each([
+    ["nothing was lost", "boom", false],
+    ["the queue gave up", "cut; the site cannot resume a broken download", true],
+  ])("the cannot-resume note when %s", (_, message, shown) => {
+    const i = item({
+      providerId: "sdilej",
+      state: "failed",
+      error: { reason: "network", message },
+    });
+    const sdilej = { ...PROVIDERS[0]!, id: "sdilej", name: "Sdilej.cz", resumable: false };
+    render(<DownloadItemRow batch={batch({ items: [i] })} item={i} providers={[sdilej]} />);
+    const status = screen.getByTestId(Row.Detail);
+    if (shown) expect(status).toHaveTextContent("Sdilej.cz neumí navázat");
+    else expect(status).not.toHaveTextContent("neumí navázat");
+  });
+
   it("names the file; percent of size on the link line, speed and ETA on the last line", () => {
     renderRow({
       state: "downloading",
@@ -258,7 +276,7 @@ describe("DownloadItemRow", () => {
     ["failed", null],
     ["waiting", { reason: "network", until: null }],
   ] as const)("says that Sdilej.cz cannot resume a broken download (%s)", (state, wait) => {
-    const i = item({ providerId: "sdilej", state, wait, error: broken });
+    const i = item({ providerId: "sdilej", state, wait, error: broken, restarts: [LOST] });
     const sdilej = { ...PROVIDERS[0]!, id: "sdilej", name: "Sdilej.cz", resumable: false };
     render(<DownloadItemRow batch={batch({ items: [i] })} item={i} providers={[sdilej]} />);
     expect(screen.getByTestId(Row.Detail)).toHaveTextContent("neumí navázat");
