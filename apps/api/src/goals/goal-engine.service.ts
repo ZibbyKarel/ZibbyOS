@@ -32,6 +32,7 @@ import { LoggerService, type ScopedLogger } from "../shared/logging/logger.servi
 import { isPrimaryInstance } from "../shared/instance-role";
 import { TickingWatcherBase } from "../shared/ticking-watcher-base";
 import { SystemConfigStore } from "../system/system-config.store";
+import { TaskRunsService } from "../tasks/task-runs.service";
 import {
   GoalActionContext,
   GoalActionExecutor,
@@ -40,6 +41,7 @@ import {
   parkInstance,
   reportFromGoal,
 } from "./goal-action-executor";
+import { findingText } from "./goal-brief";
 import { latestCycleStart } from "./goal-cadence";
 import {
   type GoalFacts,
@@ -139,6 +141,8 @@ export class GoalEngineService extends TickingWatcherBase implements OnModuleIni
     @Optional() private readonly verifier?: GoalVerifierService,
     /** Runs a director goal's turn; absent = `engine: "director"` goals fall back to the planner. */
     @Optional() @Inject(GOAL_DIRECTOR) private readonly director?: GoalDirectorPort,
+    /** Reads a finished run's summary.md for its finding; absent = the task fact alone. */
+    @Optional() private readonly taskRuns?: TaskRunsService,
   ) {
     super();
     this.log = logger.child(GoalEngineService.name);
@@ -346,7 +350,9 @@ export class GoalEngineService extends TickingWatcherBase implements OnModuleIni
     ctx.autonomy = level;
     ctx.reportOnly = stored === "manual";
     // A task parked on the operator is reported once, even when nothing else wakes the planner.
-    const announced = announceWaiting(ctx, facts) || carriedPruned;
+    // Its own line: behind a `||` it could be short-circuited away.
+    const found = await this.recordFindings(ctx, facts);
+    const announced = announceWaiting(ctx, facts) || carriedPruned || found;
     const settle = () =>
       announced ? this.apply(goal, state, key, before, ctx) : Promise.resolve();
     // An operator resume in this cycle overrides the deadline park for the cycle, and the
@@ -897,6 +903,47 @@ export class GoalEngineService extends TickingWatcherBase implements OnModuleIni
   }
 
   /** Write the working copy onto the fresh instance under the lock, then the effects. */
+  /**
+   * One `finding` timeline event per newly finished task (a settled outcome), however many
+   * ticks or restarts see it: the written events are the memory. It informs the next brief and
+   * the operator only, never the facts, the mandate or an approval. A held, parked or done
+   * instance does not get here (late), and a task whose cycle ended unseen is lost. Best
+   * effort: a failure is logged. Returns whether it added any.
+   */
+  private async recordFindings(ctx: GoalActionContext, facts: GoalFacts): Promise<boolean> {
+    // A settled outcome only: a dead run (no outcome) can still be resumed, and planner or
+    // verifier runs in `taskIds` never have one.
+    const finished = taskFactsOf(facts).filter((t) => t.outcome !== null);
+    if (!finished.length) return false;
+    try {
+      const events = await this.store.timeline(ctx.goal.id, {
+        instance: ctx.instanceKey,
+        kind: "finding",
+      });
+      const known = new Set(events.map((e) => e.refs?.taskId));
+      let found = false;
+      for (const task of finished) {
+        if (known.has(task.id)) continue;
+        const summary = task.runId
+          ? await this.taskRuns?.getArtifact(task.runId, "summary.md").catch(() => null)
+          : null;
+        ctx.timeline("finding", findingText(task, summary?.content ?? null), {
+          taskId: task.id,
+          ...(task.runId ? { runId: task.runId } : {}),
+        });
+        found = true;
+      }
+      return found;
+    } catch (error) {
+      this.log.warn("goal findings not recorded", {
+        goalId: ctx.goal.id,
+        instance: ctx.instanceKey,
+        error: errorText(error),
+      });
+      return false;
+    }
+  }
+
   private async apply(
     goal: Goal,
     state: GoalState,

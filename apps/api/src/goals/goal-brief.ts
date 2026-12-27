@@ -1,4 +1,6 @@
 import type { Goal, GoalDecision, GoalInstance, GoalTimelineEvent } from "@zibby/contracts";
+import { summaryBody } from "../agents/agent-run-summary";
+import { handoffBullets } from "../memory/project-lessons";
 import { dataEnvelope } from "../shared/text/compose-prompt";
 import type { GoalTaskFact } from "./goal-facts";
 
@@ -7,6 +9,9 @@ export const GOAL_BRIEF_FILE = "goal-brief.md";
 const ATTEMPTS_MAX = 8;
 const ATTEMPT_CHARS = 600;
 const FINDINGS_MAX = 10;
+const FINDING_CHARS = 1_000;
+/** Of a finding, what the first line may take, so the bullets still fit. */
+const FINDING_HEAD_CHARS = 400;
 
 export interface GoalBriefInput {
   goal: Pick<Goal, "name" | "outcome" | "predicate">;
@@ -72,4 +77,20 @@ export function buildGoalBrief(input: GoalBriefInput): string {
     "End your summary with what you decided, learned and left open, it is recorded on the goal.",
     "",
   ].join("\n\n");
+}
+
+/** One finding, at most 1,000 characters. `summaryMd` = the run's summary.md, when readable. */
+export function findingText(task: GoalTaskFact, summaryMd: string | null): string {
+  const summary = summaryBody(summaryMd ?? "");
+  const bullets = ["Decided", "Learned", "Open"].flatMap((label) => {
+    const found = handoffBullets(summary, label).map(oneLine);
+    return found.length ? [`${label}: ${found.join("; ")}`] : [];
+  });
+  const head =
+    task.state === "failed"
+      ? `Failed: ${oneLine(task.error ?? "no reason given")}`
+      : task.summaryUsable === false
+        ? `Done${bullets.length ? "." : ", but finished without a usable result."}`
+        : `Done: ${oneLine(task.summary ?? "")}`;
+  return [head.slice(0, FINDING_HEAD_CHARS), ...bullets].join("\n").slice(0, FINDING_CHARS);
 }

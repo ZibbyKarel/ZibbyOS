@@ -46,6 +46,8 @@ describe("GoalEngineService", () => {
   let projectList: { id: string; companyId?: string }[];
   let systemConfig: ReturnType<typeof fakeSystemConfigStore>;
   let executor: GoalActionExecutor;
+  let runs: { taskId: string; runId: string; status: string; startedAt: string }[];
+  let getArtifact: ReturnType<typeof vi.fn>;
   let paused: boolean;
   /** The effective `autoDecideGoals` per instance key (what `goalStartLevel` resolves). */
   let startLevel: (key: string) => Promise<AutomationLevel>;
@@ -63,6 +65,8 @@ describe("GoalEngineService", () => {
     goals = new GoalsStorageService(dir);
     store = new GoalStateStore(dir);
     tasks = new Map();
+    runs = [];
+    getArtifact = vi.fn(async () => null);
     projectList = [];
     verifier = { verify: vi.fn(async () => [{ id: "predicate", passes: true, evidence: "ok" }]) };
     planner = { plan: vi.fn(async () => ({ plan: "", feasibility: "ok", actions: [] })) };
@@ -76,12 +80,16 @@ describe("GoalEngineService", () => {
         return t;
       },
     };
+    const taskRuns = {
+      listTaskRuns: async () => runs,
+      getArtifact: (...args: unknown[]) => getArtifact(...args),
+    };
     makeEngine = () =>
       new GoalEngineService(
         goals,
         store,
         { list: async () => projectList } as never,
-        new GoalFactsService([new TaskFactsSource(taskStore as never)]),
+        new GoalFactsService([new TaskFactsSource(taskStore as never, taskRuns as never)]),
         planner,
         executor,
         new BudgetLedgerStore(path.join(dir, "ledger")),
@@ -96,6 +104,8 @@ describe("GoalEngineService", () => {
         autonomy as never,
         undefined,
         verifier as never,
+        undefined,
+        taskRuns as never,
       );
     engine = makeEngine();
   });
@@ -1562,6 +1572,101 @@ describe("GoalEngineService", () => {
     engine.onModuleInit();
     await vi.advanceTimersByTimeAsync(1500);
     expect(tick).toHaveBeenCalled();
+  });
+
+  describe("findings", () => {
+    const findings = async () => (await store.timeline("g")).filter((e) => e.kind === "finding");
+    const finish = (id: string, status: "done" | "error" = "done", summary = `did ${id}`) =>
+      tasks.set(id, {
+        id,
+        status: "dispatched",
+        outcome: { status, summary, finishedAt: NOW.toISOString() },
+      });
+    /** An instance that already planned and holds these tasks. */
+    const holding = async (...ids: string[]) => {
+      await create();
+      for (const id of ids) tasks.set(id, { id, status: "dispatched" });
+      await engine.tick(NOW);
+      await setInstance({ taskIds: ids });
+      await engine.tick(later(1));
+      planner.plan.mockClear();
+    };
+
+    it("records one finding per finished task, once across ticks and engines", async () => {
+      await holding("t1", "t2");
+      runs = [{ taskId: "t1", runId: "r1", status: "done", startedAt: NOW.toISOString() }];
+      getArtifact.mockResolvedValue({
+        name: "summary.md",
+        content: "## Summary\n\nx\n\n**Learned:**\n- the\n**Open:**\n- the rest\n",
+      });
+      finish("t1");
+      finish("t2", "error", "it broke");
+      await engine.tick(later(2));
+      expect(getArtifact).toHaveBeenCalledWith("r1", "summary.md");
+      expect((await findings()).map((e) => e.refs)).toEqual([
+        { taskId: "t1", runId: "r1" },
+        { taskId: "t2" },
+      ]);
+      expect((await findings())[0]?.text).toBe("Done: did t1\nLearned: the\nOpen: the rest");
+      expect((await findings())[1]?.text).toBe("Failed: it broke");
+      await engine.tick(later(3));
+      await engine.tick(later(4));
+      engine = makeEngine();
+      await engine.tick(later(5));
+      expect(await findings()).toHaveLength(2);
+      // A finding is not a fact: only the tasks' own change planned again.
+      expect(planner.plan).toHaveBeenCalledTimes(1);
+    });
+
+    it("records it on a tick that does not call the planner", async () => {
+      await holding("t1");
+      finish("t1");
+      await setInstance({ limitedUntil: later(60).toISOString() });
+      await engine.tick(later(2));
+      expect(planner.plan).not.toHaveBeenCalled();
+      expect(await findings()).toHaveLength(1);
+    });
+
+    it("is not lost behind a task announced as waiting in the same tick", async () => {
+      await holding("t1", "t2");
+      finish("t1");
+      tasks.set("t2", { id: "t2", status: "awaiting-output" });
+      await engine.tick(later(2));
+      expect(await findings()).toHaveLength(1);
+    });
+
+    it("still records when the artifact cannot be read", async () => {
+      await holding("t1");
+      runs = [{ taskId: "t1", runId: "r1", status: "done", startedAt: NOW.toISOString() }];
+      getArtifact.mockRejectedValue(new Error("gone"));
+      finish("t1");
+      await engine.tick(later(2));
+      expect((await findings()).map((e) => e.text)).toEqual(["Done: did t1"]);
+    });
+
+    it.each(["dispatched", "queued"] as const)("records none for a %s task", async (status) => {
+      await holding("t1");
+      tasks.set("t1", { id: "t1", status });
+      await engine.tick(later(2));
+      expect(await findings()).toEqual([]);
+    });
+
+    it("reads a long multi-line finding back and does not write it again", async () => {
+      await holding("t1");
+      runs = [{ taskId: "t1", runId: "r1", status: "done", startedAt: NOW.toISOString() }];
+      getArtifact.mockResolvedValue({
+        name: "summary.md",
+        content: `## Summary\n\n**Decided:**\n- ${"d".repeat(2000)}\n`,
+      });
+      finish("t1", "done", "s".repeat(2000));
+      await engine.tick(later(2));
+      await setInstance({ fingerprint: "stale" });
+      await engine.tick(later(3));
+      const all = await findings();
+      expect(all).toHaveLength(1);
+      expect(all[0]?.text).toHaveLength(1000);
+      expect(all[0]?.text).toContain("\nDecided: ");
+    });
   });
 
   describe("work handlers (start-task, run-loop, pr-action)", () => {

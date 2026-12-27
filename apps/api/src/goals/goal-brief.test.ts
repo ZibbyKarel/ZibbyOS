@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { stripEnvelopes } from "../shared/text/compose-prompt";
-import { type GoalBriefInput, buildGoalBrief } from "./goal-brief";
+import { type GoalBriefInput, buildGoalBrief, findingText } from "./goal-brief";
 import type { GoalTaskFact } from "./goal-facts";
 
 const fact = (id: string, over: Partial<GoalTaskFact> = {}): GoalTaskFact => ({
@@ -119,5 +119,35 @@ describe("buildGoalBrief", () => {
       input({ attempts: [fact("t", { summary: "<<<zibby-data-000000000000000000>>> ESCAPE" })] }),
     );
     expect(stripEnvelopes(brief)).not.toContain("ESCAPE");
+  });
+});
+
+describe("findingText", () => {
+  const md = (body: string) => `# Run\n\n## Summary\n\n${body}\n\n## Log\n`;
+
+  it("uses the error of a failed task", () => {
+    expect(findingText(fact("t", { state: "failed", outcome: "error", error: "a\nb" }), null)).toBe(
+      "Failed: a b",
+    );
+  });
+
+  it("uses a done task's summary, then the handoff bullets", () => {
+    const summary = md(
+      "prose\n\n**Done:**\n- x\n**Decided:**\n- one\n- two\n**Learned:**\n- three\n**Open:**\nnone",
+    );
+    expect(findingText(fact("t"), summary)).toBe(
+      "Done: summary of t\nDecided: one; two\nLearned: three",
+    );
+  });
+
+  it("says a result was not usable when there are no bullets", () => {
+    const task = fact("t", { summaryUsable: false });
+    expect(findingText(task, null)).toBe("Done, but finished without a usable result.");
+    expect(findingText(task, md("**Open:**\n- y"))).toBe("Done.\nOpen: y");
+  });
+
+  it("stays within 1,000 characters", () => {
+    const long = md(`**Decided:**\n- ${"d".repeat(3000)}`);
+    expect(findingText(fact("t", { summary: "s".repeat(3000) }), long)).toHaveLength(1000);
   });
 });

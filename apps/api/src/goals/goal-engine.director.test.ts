@@ -32,6 +32,7 @@ describe("GoalEngineService with engine: director", () => {
   let director: { runTurn: ReturnType<typeof vi.fn>; resetCycle: ReturnType<typeof vi.fn> };
   let activity: { record: ReturnType<typeof vi.fn> };
   let engine: GoalEngineService;
+  let finished: Map<string, unknown>;
 
   const outcome = (over: Partial<DirectorTurnOutcome> = {}): DirectorTurnOutcome => ({
     summary: "did x",
@@ -44,6 +45,7 @@ describe("GoalEngineService with engine: director", () => {
     dir = await fs.mkdtemp(path.join(os.tmpdir(), "goal-engine-director-"));
     goals = new GoalsStorageService(dir);
     store = new GoalStateStore(dir);
+    finished = new Map();
     planner = { plan: vi.fn(async () => ({ plan: "", feasibility: "ok", actions: [] })) };
     director = {
       runTurn: vi.fn(async () => outcome()),
@@ -57,8 +59,10 @@ describe("GoalEngineService with engine: director", () => {
       { list: async () => [] } as never,
       new GoalFactsService([
         new TaskFactsSource({
-          get: async () => {
-            throw new Error("not found");
+          get: async (id: string) => {
+            const task = finished.get(id);
+            if (!task) throw new Error("not found");
+            return task;
           },
         } as never),
       ]),
@@ -104,6 +108,22 @@ describe("GoalEngineService with engine: director", () => {
       const i = s.instances._;
       if (i) fn(i);
     });
+
+  it("records a finished task's finding for a director goal", async () => {
+    await create();
+    await engine.tick(NOW);
+    finished.set("t1", {
+      id: "t1",
+      status: "dispatched",
+      outcome: { status: "done", summary: "built", finishedAt: START },
+    });
+    await patchInstance((i) => {
+      i.taskIds = ["t1"];
+    });
+    await engine.tick(new Date(NOW.getTime() + 60_000));
+    const lines = await store.timeline("g", { kind: "finding" });
+    expect(lines.map((l) => l.text)).toEqual(["Done: built"]);
+  });
 
   it("runs a director turn instead of the planner and stores the wake the director asked for", async () => {
     await create();

@@ -246,6 +246,21 @@ learned and left open. Best effort: when the state cannot be read or the file sa
 logged and the task starts without it. `pr-action` gets no brief. The set is removed by the
 attachment sweep like any other.
 
+### Findings (`finding` timeline events)
+
+Each tick, before anything decides whether to call the planner, a task with a settled outcome
+(done or error) that has no finding yet gets one `finding` timeline event with `refs.taskId` (and
+`runId`): the error or the outcome summary, then the `Decided`, `Learned` and `Open` bullets of
+the run's `summary.md`, at most 1,000 characters. Once per task, across ticks and restarts (the
+timeline is the record). A finding is not a fact: it starts no planner call and changes nothing on
+the goal (mandate, autonomy, budget, approvals). Later cycles read it in the goal brief, as data.
+
+A finding can be **late**: a held, parked or done instance records none until it ticks again, and
+a run that died without an outcome records none unless it is resumed and settles. It can be
+**lost**: a task that finishes across a cycle change (also one carried over), a goal that expired,
+or a result dropped as stale on a parked instance that is never resumed. A failed write or read is
+logged and the tick goes on.
+
 ### Actions and the ceiling filter
 
 | Action             | Fields                                                                                                    | Min ceiling | Handler in this phase                                     |
