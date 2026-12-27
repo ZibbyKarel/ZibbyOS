@@ -37,8 +37,8 @@ vi.mock("../queries", () => ({
   }),
 }));
 vi.mock("../../roadmap/queries/useRoadmapItemQuery", () => ({
-  useRoadmapItemQuery: () => ({
-    data: hooks.stored,
+  useRoadmapItemQuery: (_projectId: string, itemId: string) => ({
+    data: itemId === "i9" ? { name: "The original ticket" } : hooks.stored,
     error: hooks.storedError,
     isPending: false,
     isError: !!hooks.storedError,
@@ -286,6 +286,10 @@ describe("InboxItemScreen ticket fallback", () => {
       "href",
       "/dashboard/inbox/issues/api/i9",
     );
+    expect(screen.getByTestId(InboxItemScreenTestId.DuplicateOf)).toHaveTextContent(
+      "The original ticket",
+    );
+    expect(screen.getByTestId(InboxItemScreenTestId.Resolution)).toHaveTextContent("i9");
     expect(screen.getByTestId(TicketActionsTestId.Reopen)).toBeInTheDocument();
     expect(screen.queryByTestId(InboxItemScreenTestId.Play)).not.toBeInTheDocument();
   });
