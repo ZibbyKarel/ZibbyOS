@@ -1,10 +1,12 @@
 import type { DownloadHttp, TransportResponse } from "./download-http";
 import type { ProviderFailure } from "./providers/provider";
-import { capRemoteName } from "./remote-name";
+import { capRemoteName, cutBytes } from "./remote-name";
 
 const MAX_REDIRECTS = 5;
 /** For the whole chain of redirects. */
 const LOOKUP_TIMEOUT_MS = 20_000;
+/** Leaves room for the quality marker within the 200 bytes a saved name may have. */
+const MAX_TITLE_BYTES = 160;
 const REDIRECTS = new Set([301, 302, 303, 307, 308]);
 
 /** Messages reach agents outside the untrusted-data envelope: never put remote text into one. */
@@ -120,5 +122,6 @@ export function urlFileName(url: string): string {
 /** The name of a re-encoded stream of a video: `("a.avi", 1080)` -> `a [1080p].mp4`. */
 export function streamName(title: string, height: number): string {
   const base = title.replace(/\.(?:avi|mkv|mp4|m4v|mov|wmv|webm|mpg|mpeg|ts|flv)$/i, "");
-  return `${base} [${height}p].mp4`;
+  // Cut here, not by the sanitiser later: it shortens from the end and would take the marker.
+  return `${cutBytes(base, MAX_TITLE_BYTES).trimEnd()} [${height}p].mp4`;
 }

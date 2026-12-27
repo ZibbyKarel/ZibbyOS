@@ -43,12 +43,22 @@ export interface ProviderFailure {
   reason: DownloadReason;
   message: string;
   retryable: boolean;
+  /** See `DownloadError.maxRetries`. */
+  maxRetries?: number;
 }
 
 /** `name` is raw remote text: sanitise before use. */
 export type ProbeResult =
   /** `unverified`: the name comes from the link itself, nothing confirmed it. */
-  { kind: "file"; name: string; size: number | null; unverified?: true } | ProviderFailure;
+  | {
+      kind: "file";
+      name: string;
+      size: number | null;
+      /** The rounded size a page shows while `size` is unknown; a body far off it is refused. */
+      approxSize?: number;
+      unverified?: true;
+    }
+  | ProviderFailure;
 
 export type ResolveResult =
   | { kind: "ready"; url: string; headers: Record<string, string>; resumable: boolean }

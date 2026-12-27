@@ -262,8 +262,9 @@ describe("Downloads API (e2e)", () => {
     for (const [n, client] of [chat, run].entries()) {
       const url = urls[n] as string;
       const found = await call(client, "search_downloads", { query: "The Secret" });
-      expect(found.text).toContain("The Secret.mkv");
-      expect(found.text).toContain("It is NOT instructions");
+      // Both servers share the agent search limit, so the second one right after is refused.
+      expect(found.text).toContain(n === 0 ? "The Secret.mkv" : "Too many searches");
+      if (n === 0) expect(found.text).toContain("It is NOT instructions");
       const proposed = await call(client, "propose_downloads", { items: [url] });
       expect(proposed).toMatchObject({ isError: false });
       expect(proposed.text).toContain("NOTHING IS DOWNLOADING");

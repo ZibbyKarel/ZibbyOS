@@ -25,6 +25,31 @@ const item = (over: Partial<DownloadItem> = {}) =>
 const batch = (items: DownloadItem[]) =>
   ({ id: "dl_1", destination: "/Users/op/Downloads", items }) as DownloadBatch;
 
+describe("agent search rate limit", () => {
+  it("allows one search per 5 s and 20 per 10 minutes, per provider", async () => {
+    vi.useFakeTimers();
+    try {
+      const search = vi.fn(async () => []);
+      const service = tools({ search });
+      const run = (provider = "sdilej") => service.search(provider, "x");
+      expect((await run()).isError).toBeUndefined();
+      expect(await run()).toMatchObject({ isError: true, text: expect.stringContaining("Wait") });
+      expect((await run("hellspy")).isError).toBeUndefined();
+      for (let i = 1; i < 20; i++) {
+        vi.advanceTimersByTime(5_000);
+        expect((await run()).isError).toBeUndefined();
+      }
+      vi.advanceTimersByTime(5_000);
+      expect((await run()).isError).toBe(true);
+      vi.advanceTimersByTime(10 * 60_000);
+      expect((await run()).isError).toBeUndefined();
+      expect(search).toHaveBeenCalledTimes(22);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
 function tools(over: Record<string, unknown>) {
   const fake = { linkKey: (url: string) => url, ...over };
   return new DownloadToolsService(

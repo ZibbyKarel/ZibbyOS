@@ -27,6 +27,10 @@ export interface DownloadToolResult {
 const MAX_LISTING_CHARS = 40_000;
 const MAX_NAME_CHARS = 200;
 const LIST_LIMIT = 10;
+/** Agent searches per provider: a site that sees a robot blocks the operator's downloads too. */
+const SEARCH_GAP_MS = 5_000;
+const SEARCH_WINDOW_MS = 10 * 60_000;
+const SEARCHES_PER_WINDOW = 20;
 
 /**
  * File names come from strangers: one JSON object per line (a name cannot fake another row), all
@@ -73,6 +77,9 @@ function itemRows(batch: DownloadBatch): object[] {
  */
 @Injectable()
 export class DownloadToolsService {
+  /** When each provider was searched by an agent; in memory, a restart forgets it. */
+  private readonly searched = new Map<string, number[]>();
+
   constructor(
     private readonly downloads: DownloadsService,
     private readonly approval: DownloadApprovalService,
@@ -124,6 +131,20 @@ export class DownloadToolsService {
   }
 
   async search(provider: string, query: string): Promise<DownloadToolResult> {
+    const now = Date.now();
+    const recent = (this.searched.get(provider) ?? []).filter((t) => t > now - SEARCH_WINDOW_MS);
+    const freeAt = Math.max(
+      (recent.at(-1) ?? -Infinity) + SEARCH_GAP_MS,
+      recent.length >= SEARCHES_PER_WINDOW ? (recent[0] as number) + SEARCH_WINDOW_MS : 0,
+    );
+    if (freeAt > now)
+      return {
+        isError: true,
+        text:
+          `Too many searches of ${provider.slice(0, 40)}: at most one per 5 s and 20 per 10 minutes. ` +
+          `Wait ${Math.ceil((freeAt - now) / 1000)} s.`,
+      };
+    this.searched.set(provider, [...recent, now]);
     return this.guarded(async () => {
       const hits = await this.downloads.search(provider, query);
       if (hits.length === 0) return { text: "No files found." };

@@ -257,13 +257,15 @@ describe("DownloadItemRow", () => {
   it.each([
     ["failed", null],
     ["waiting", { reason: "network", until: null }],
-  ] as const)("says that a broken Sdilej.cz download starts over (%s)", (state, wait) => {
-    renderRow({ providerId: "sdilej", state, wait, error: broken });
+  ] as const)("says that Sdilej.cz cannot resume a broken download (%s)", (state, wait) => {
+    const i = item({ providerId: "sdilej", state, wait, error: broken });
+    const sdilej = { ...PROVIDERS[0]!, id: "sdilej", name: "Sdilej.cz", resumable: false };
+    render(<DownloadItemRow batch={batch({ items: [i] })} item={i} providers={[sdilej]} />);
     expect(screen.getByTestId(Row.Detail)).toHaveTextContent("neumí navázat");
   });
 
-  it("does not say it for another provider or another reason", () => {
-    renderRow({ state: "failed", error: broken });
+  it("does not say it for a provider that can resume", () => {
+    renderRow({ providerId: "fastshare", state: "failed", error: broken });
     expect(screen.getByTestId(Row.Detail)).not.toHaveTextContent("neumí navázat");
   });
 });

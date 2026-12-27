@@ -6536,7 +6536,7 @@
       "findingPeers": "looking for peers",
       "peers": "{count, plural, one {# peer} other {# peers}}",
       "files": "{count, plural, one {# file} other {# files}}",
-      "sdilejNoResume": "Sdilej.cz cannot resume: the file starts again from the beginning."
+      "noResume": "{name} cannot resume a broken download."
     },
     "card": {
       "empty": "Nothing is downloading or waiting for approval.",

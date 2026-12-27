@@ -12,6 +12,7 @@ import type {
   ProviderFailure,
   ResolveResult,
 } from "./provider";
+import { wallFailure } from "./wall";
 
 const SITE = "https://prehraj.to";
 const SITE_HOSTS = [/^prehraj\.to$/];
@@ -126,6 +127,8 @@ export class PrehrajtoProvider implements DownloadProvider {
       reply = await this.page(to.href, signal);
     }
     if (reply.status === 404) return failed("not-found", "the file does not exist any more");
+    const wall = wallFailure("Přehraj.to", reply);
+    if (wall) return wall;
     if (reply.status !== 200) return answered(reply.status);
     const best = bestSource(reply.text);
     const title = scanTags(reply.text).find(

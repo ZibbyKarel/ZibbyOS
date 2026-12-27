@@ -204,14 +204,15 @@ export function DownloadItemRow({
     detail = t("row.findingPeers");
   }
 
-  // Sdilej.cz has no resume, so a broken transfer costs everything received: say so where it shows.
+  // Without resume a broken transfer costs everything received: say so where it shows.
   if (
     detail &&
-    item.providerId === "sdilej" &&
+    provider &&
+    !resumes &&
     (state === "waiting" || state === "failed") &&
     (item.error?.reason === "network" || item.error?.reason === "size-mismatch")
   )
-    detail = `${detail} · ${t("row.sdilejNoResume")}`;
+    detail = `${detail} · ${t("row.noResume", { name: provider.name })}`;
   const reencoded = REENCODED_PROVIDERS.has(item.providerId);
 
   const openPath = state === "done" && item.path && fileCount === 1 ? getDesktopOpenPath() : null;

@@ -59,6 +59,7 @@ describe("SdilejProvider", () => {
       kind: "file",
       name: "ubuntu-18.04.1-desktop-amd64.iso",
       size: null,
+      approxSize: 2_000_000_000,
     });
     expect(site.requests.map((r) => r.url)).toEqual([FILE_URL]);
   });
@@ -153,5 +154,23 @@ describe("SdilejProvider", () => {
       reason: "provider-changed",
     });
     await expect(search({ status: 503 })).rejects.toMatchObject({ reason: "provider-error" });
+  });
+
+  const wall = { body: '<html><div class="g-recaptcha">captcha</div></html>' };
+
+  it("names a captcha on every hop instead of a changed site", async () => {
+    const probe = await provider({ [FILE_URL]: wall }).sdilej.probe(FILE_URL);
+    expect(probe).toMatchObject({ kind: "failed", reason: "captcha", retryable: false });
+    for (const replies of [flow(wall), flow(undefined, { ...wall, status: 403 })]) {
+      expect(await replies.sdilej.resolve(FILE_URL)).toMatchObject({
+        kind: "needs-operator",
+        reason: "captcha",
+      });
+    }
+  });
+
+  it("passes on the rounded size of the page", async () => {
+    const { sdilej } = provider({ [FILE_URL]: { body: filePage } });
+    expect(await sdilej.probe(FILE_URL)).toMatchObject({ size: null, approxSize: 2_000_000_000 });
   });
 });

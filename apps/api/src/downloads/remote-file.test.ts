@@ -9,6 +9,7 @@ import {
 } from "../../test/fake-direct";
 import { type FakeReply, fakeSite } from "../../test/fake-fastshare";
 import { DownloadError } from "./download-error";
+import { sanitizeFileName } from "./destination";
 import { DownloadHttp, httpsTransport } from "./download-http";
 import { dispositionName, openRemoteFile, streamName, urlFileName } from "./remote-file";
 
@@ -222,4 +223,9 @@ describe("names", () => {
   ])("streamName(%s, %i) -> %s", (title, height, name) =>
     expect(streamName(title, height)).toBe(name),
   );
+
+  it("keeps the quality marker of a long stream name through sanitising", () => {
+    for (const title of ["a".repeat(250), "á".repeat(200) + ".mkv"])
+      expect(sanitizeFileName(streamName(title, 1080))).toMatch(/ \[1080p\]\.mp4$/);
+  });
 });

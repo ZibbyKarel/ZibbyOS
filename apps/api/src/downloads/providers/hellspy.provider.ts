@@ -12,6 +12,7 @@ import type {
   ProviderFailure,
   ResolveResult,
 } from "./provider";
+import { wallFailure } from "./wall";
 
 const API = "https://api.hellspy.to/gw";
 const API_HOSTS = [/^api\.hellspy\.to$/];
@@ -134,6 +135,8 @@ export class HellspyProvider implements DownloadProvider {
     if (!file) throw new DownloadError("not-found", "not a Hellspy.to video address", false);
     const reply = await this.api(`${API}/video/${file.id}/${file.hash}`, signal);
     if (reply.status === 404) return failed("not-found", "the video does not exist");
+    const wall = wallFailure("Hellspy.to", reply);
+    if (wall) return wall;
     if (reply.status >= 500 || reply.status === 429) return down(reply.status);
     if (reply.status !== 200) return changed(`the API answered HTTP ${reply.status}`);
     const video = parse(Video, reply.text);

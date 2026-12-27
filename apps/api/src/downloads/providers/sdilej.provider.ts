@@ -39,11 +39,18 @@ const failed = (
 ): ProviderFailure => ({ kind: "failed", reason, message, retryable });
 const changed = (what: string) =>
   failed("provider-changed", `Sdilej.cz changed: ${what}. The provider needs an update.`);
+/** Only asked of a page that is not the expected one: an ordinary page may mention a captcha. */
+const isCaptcha = (reply: PageResponse) => /captcha|securimage/i.test(reply.text);
+const CAPTCHA = "Sdilej.cz asks for a captcha; ZIBBY does not solve it";
+const captcha = () => failed("captcha", CAPTCHA);
 const gone = () => failed("not-found", "the file does not exist any more");
 const unavailable = (status: number) =>
   status >= 500 || status === 429
     ? failed("provider-error", `Sdilej.cz answered HTTP ${status}`, true)
     : null;
+
+const needsCaptcha = () =>
+  ({ kind: "needs-operator", reason: "captcha", message: CAPTCHA }) as const;
 
 /** The address of an HTTPS redirect to an allowed host, or null. */
 function allowed(address: string | null, hosts: readonly RegExp[]): URL | null {
@@ -84,6 +91,7 @@ export class SdilejProvider implements DownloadProvider {
     const { id, page } = this.file(url);
     const reply = await this.page(page, SITE_HOSTS, signal);
     if (reply.status === 404 || reply.status === 410) return gone();
+    if (reply.status !== 200 && isCaptcha(reply)) return captcha();
     const down = unavailable(reply.status);
     if (down) return down;
     if (reply.status !== 200) return changed(`the file page answered HTTP ${reply.status}`);
@@ -94,11 +102,16 @@ export class SdilejProvider implements DownloadProvider {
     const name = capRemoteName(
       tags.find((t) => t.name === "h1" && t.attrs.style?.includes("font-size:23px"))?.text ?? "",
     );
-    if (!name) return changed("the file page has no name");
-    if (!tags.some((t) => t.name === "a" && t.attrs.href === `/free/index.php?id=${id}`))
-      return changed("the file page has no free download");
+    if (!name || !tags.some((t) => t.name === "a" && t.attrs.href === `/free/index.php?id=${id}`)) {
+      if (isCaptcha(reply)) return captcha();
+      return changed(name ? "the file page has no free download" : "the file page has no name");
+    }
     // The page shows only a rounded size.
-    return { kind: "file", name, size: null };
+    const badge = /fa-hdd[^>]{0,40}>\s*<\/i>\s*(\d{1,6}(?:[.,]\d{1,3})?\s?[KMGT]?B)\b/.exec(
+      reply.text,
+    );
+    const approxSize = parseRoundedSize(badge?.[1]?.replace(",", ".") ?? "");
+    return { kind: "file", name, size: null, ...(approxSize ? { approxSize } : {}) };
   }
 
   /** The attempt has just probed the file page, so it is not read again. */
@@ -110,6 +123,7 @@ export class SdilejProvider implements DownloadProvider {
     const { id } = this.file(url);
     const first = await this.page(`${SITE}/free/index.php?id=${id}`, SITE_HOSTS, signal);
     const gate = allowed(first.location, GATE_HOSTS);
+    if (gate?.pathname !== "/free/" && isCaptcha(first)) return needsCaptcha();
     if (gate?.pathname !== "/free/")
       return unavailable(first.status) ?? changed("the free download leads to an unknown address");
     const reply = await this.page(gate.href, GATE_HOSTS, signal);
@@ -119,6 +133,7 @@ export class SdilejProvider implements DownloadProvider {
         ? { kind: "ready", url: target.href, headers: {}, resumable: false }
         : changed("the free download leads to an unknown address");
     }
+    if (reply.status !== 200 && isCaptcha(reply)) return needsCaptcha();
     const down = unavailable(reply.status);
     if (down) return down;
     const script = allowed(SCRIPT_REDIRECT.exec(reply.text)?.[2] ?? null, SITE_HOSTS);
@@ -131,22 +146,21 @@ export class SdilejProvider implements DownloadProvider {
       };
     if (reply.text.trim() === "Soubor nenalezen.") return gone();
     // Not seen live on 2026-12-27; JDownloader's plugin expected a captcha here in 2024.
-    if (/captcha|securimage/i.test(reply.text))
-      return {
-        kind: "needs-operator",
-        reason: "captcha",
-        message: "Sdilej.cz asks for a captcha; ZIBBY does not solve it",
-      };
+    if (isCaptcha(reply)) return needsCaptcha();
     return changed("the free download answered with an unknown page");
   }
 
   async search(query: string, signal?: AbortSignal): Promise<DownloadSearchHit[]> {
     const reply = await this.page(`${SITE}/${encodeURIComponent(query)}/s`, SITE_HOSTS, signal);
+    if (reply.status !== 200 && isCaptcha(reply))
+      throw new DownloadError("captcha", CAPTCHA, false);
     if (reply.status !== 200)
       throw new DownloadError("provider-error", `the search answered HTTP ${reply.status}`, true);
     const tags = scanTags(reply.text);
-    if (!tags.some((t) => t.name === "h1" && t.attrs.class === "search-title"))
+    if (!tags.some((t) => t.name === "h1" && t.attrs.class === "search-title")) {
+      if (isCaptcha(reply)) throw new DownloadError("captcha", CAPTCHA, false);
       throw new DownloadError("provider-changed", changed("the search page").message, false);
+    }
     return searchHits(tags).slice(0, SEARCH_LIMIT);
   }
 

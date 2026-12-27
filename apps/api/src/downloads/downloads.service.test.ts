@@ -856,6 +856,74 @@ describe("DownloadsService", () => {
       expect(fake.ranges).toEqual([undefined, undefined, undefined]);
     });
 
+    it("restarts a provider without resume from zero at most 3 times, then says why", async () => {
+      const { service } = await boot(3, { retryBackoffMs: Array<number>(10).fill(5) });
+      const id = await startAll(service, [fake.add("a", { transfer: "cut" })]);
+      await untilStates(service, id, ["failed"]);
+      expect(fake.count("file_link")).toBe(4);
+      expect((await first(service, id)).error?.message).toContain(
+        "cannot resume a broken download",
+      );
+    });
+
+    it("caps the retries of a failure that asks for it", async () => {
+      const challenged: DownloadProvider = {
+        ...otherProvider(fake),
+        resolve: async () => ({
+          kind: "failed",
+          reason: "provider-error",
+          message: "challenge",
+          retryable: true,
+          maxRetries: 2,
+        }),
+      };
+      const { service } = await boot(
+        3,
+        { retryBackoffMs: Array<number>(10).fill(5) },
+        { providers: [challenged] },
+      );
+      const id = await startAll(service, [other("a")]);
+      await untilStates(service, id, ["failed"]);
+      expect((await first(service, id)).retries).toBe(2);
+    });
+
+    it("probes no more files at once than the provider allows", async () => {
+      let running = 0;
+      let peak = 0;
+      const slow: DownloadProvider = {
+        ...otherProvider(fake),
+        capabilities: {
+          ...otherProvider(fake).capabilities,
+          anonymous: { maxParallel: 1, resumable: false },
+        },
+        probe: async () => {
+          peak = Math.max(peak, ++running);
+          await new Promise((r) => setTimeout(r, 5));
+          running -= 1;
+          return { kind: "file", name: "a.bin", size: 1 };
+        },
+      };
+      const { service } = await boot(3, {}, { providers: [slow] });
+      await service.propose({ urls: ["a", "b", "c"].map((n) => `https://other.example/${n}`) });
+      expect(peak).toBe(1);
+    });
+
+    it.each([
+      [100, "failed"],
+      [3_000, "done"],
+    ])("a page size of about 2000 bytes against %i sent: %s", async (sent, state) => {
+      const rounded: DownloadProvider = {
+        ...otherProvider(fake),
+        probe: async () => ({ kind: "file", name: "a.bin", size: null, approxSize: 2_000 }),
+      };
+      fake.add("a", { body: Buffer.alloc(sent) });
+      const { service } = await boot(3, {}, { providers: [rounded] });
+      const id = await startAll(service, ["https://other.example/a"]);
+      await untilStates(service, id, [state as "failed" | "done"]);
+      if (state === "failed")
+        expect((await first(service, id)).error?.reason).toBe("provider-changed");
+    });
+
     it("refuses a transfer link to another host without connecting", async () => {
       const { service } = await boot();
       const urls = [

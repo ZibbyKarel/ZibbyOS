@@ -123,4 +123,17 @@ describe("PrehrajtoProvider", () => {
       reason: "provider-error",
     });
   });
+
+  it("does not retry a 403 wall and gives a challenge page only 3 retries", async () => {
+    expect(await answering({ status: 403 }).probe(PAGE_URL)).toMatchObject({
+      reason: "not-public",
+      retryable: false,
+    });
+    const challenge = { status: 503, body: "<title>Just a moment...</title>" };
+    expect(await answering(challenge).probe(PAGE_URL)).toMatchObject({
+      retryable: true,
+      maxRetries: 3,
+    });
+    expect(await answering({ status: 503 }).probe(PAGE_URL)).not.toHaveProperty("maxRetries");
+  });
 });

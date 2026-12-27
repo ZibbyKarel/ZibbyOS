@@ -233,7 +233,8 @@ interactive chat session (outside the autonomy contract) is the operator.
 ## Agent tools
 
 `search_downloads {provider?, query}`, `propose_downloads {items, title?, destination?}` and `list_downloads` are the
-same on the chat server (`zibby`) and the run server (`zibby-run`, only with a verified run id). They search, propose
+same on the chat server (`zibby`) and the run server (`zibby-run`, only with a verified run id). Searches are limited
+per provider to one per 5 s and 20 per 10 minutes (all agents together, `download-tools.service.ts`). They search, propose
 and list; none of them approves, resumes or cancels. Two exceptions, both interactive turn only: in the operator's **interactive** chat turn
 `propose_downloads` (name kept, so prompts and skills keep working) is the operator's add
 (`DownloadToolsService.add` -> `DownloadApprovalService.add`): its description says it ADDS to the end of the queue,
@@ -374,6 +375,10 @@ partial file). Play (`{ stopped: false }`) lets the held items go on; items paus
   restart of the API; for a torrent also with the first new verified byte.
 - A retryable failure is retried after 10, 30 and 60 s, then every 5 min up to 12 more times, each time with a fresh
   link and a fresh availability probe; then the item fails.
+- A link that cannot resume starts from byte 0 at most 3 times: the next lost attempt fails the item with
+  `…; the site cannot resume a broken download`.
+- Links of a new batch are looked up per provider, at most 4 at once and never more than the provider's own parallel
+  limit.
 - Only the primary instance runs the queue and accepts changes (409 elsewhere); a secondary reads the files.
 - Shutdown aborts the transfers, stores them as `queued` and waits at most 3 s. After a restart interrupted items are
   queued again; a provider without resume starts from byte 0.
@@ -587,8 +592,10 @@ network failure, and pause warns first). A captcha is never solved (`needs-opera
   the file on `dataN.sdilej.cz`, the only transfer hosts allowed.
 - A second download at the same time answers with a one-line script that leads to `/free-stahovani`: `slots`. A new
   `resolve` 5 s after an aborted transfer was ready; the queue waits 5 s (`slotReleaseMs`).
-- A captcha page was **not seen live** (JDownloader's plugin expected one in 2024); a page that mentions one ends as
-  `needs-operator`.
+- A captcha page was **not seen live** (JDownloader's plugin expected one in 2024); an unexpected page on any step that
+  mentions one ends as `captcha` (`needs-operator` during a download), never retried.
+- The rounded size of the file page is kept for the attempt: a body under half or over double of it is refused as
+  `provider-changed`.
 - Search reads `/<query>/s`. Sizes are rounded (`sizeApproximate`).
 - A 12 MB file downloaded completely (38 s). Two attempts on a 1.5 GB file went silent on a network that was also
   losing packets, so **a large download is unproven**; with no resume, a stall on the site's side would fail it.
@@ -611,6 +618,7 @@ matches and the item fails with `file-changed`.
   hosts allowed. The size comes from there.
 - Search reads `/hledej/<query>`. Hits have no size, because the listed one is the original's.
 - A 6 MB clip downloaded completely; a 315 MB one stalled at 139 MB while the local network was failing.
+- A 403 is final (`not-public`: blocked or needs a login); a 503 bot-check page is retried only 3 times. **Not seen live.**
 
 ## Hellspy.to
 
@@ -625,6 +633,7 @@ matches and the item fails with `file-changed`.
 - A video without renditions (still converting) is retried (`temporarily-unavailable`). **Not seen live.**
 - Search uses the same API. Hits have no size.
 - A 6 MB clip downloaded completely.
+- A 403 is final (`not-public`: blocked or needs a login); a 503 bot-check page is retried only 3 times. **Not seen live.**
 
 ## Direct links
 

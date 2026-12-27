@@ -6536,7 +6536,7 @@
       "findingPeers": "hledám, kdo soubor sdílí",
       "peers": "{count, plural, one {# zdroj} few {# zdroje} other {# zdrojů}}",
       "files": "{count, plural, one {# soubor} few {# soubory} other {# souborů}}",
-      "sdilejNoResume": "Sdilej.cz neumí navázat: stahuje se znovu od začátku."
+      "noResume": "{name} neumí navázat přerušené stahování."
     },
     "card": {
       "empty": "Nic se nestahuje ani nečeká na schválení.",
