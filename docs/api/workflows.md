@@ -841,8 +841,8 @@ Phase failed (or qualify: gap/drift/missing) and has loop.to
 
 **Retry brief.** When the retried phase is an agent phase (not `openaiModel`), its
 handoff is a brief of file paths, not the log (`retry-brief.ts`): what was rejected (the
-failed stage's `produces` file), the retried phase's usual input, `context/input.md`
-(when non-blank), the outputs of earlier rejections in the run, and the failed stage's
+failed stage's `produces` file), the retried phase's usual input, the task of this run (`context/input.md`,
+when non-blank), the outputs of earlier rejections in the run, and the failed stage's
 full log. The log is "only if needed" after a qualify verdict; it is must-read after an
 error or when the stage left no output. The retry's resume context carries the brief's
 text when the stage left an output, otherwise the log tail.

@@ -18,7 +18,7 @@ describe("buildRetryBrief", () => {
     expect(text.split("\n")[0]).toBe('Phase "review" failed (attempt 1), verdict: gap.');
     expect(text).toContain('1. What was rejected: "/r/05_review/review.md"');
     expect(text).toContain('2. Your usual input: "/r/01_architekt/plan.md"');
-    expect(text).toContain('3. The original request: "/r/context/input.md"');
+    expect(text).toContain('3. The task of this run: "/r/context/input.md"');
     expect(text).toContain(
       'Full log of the failed phase, only if needed: "/r/05_review.failure.log"',
     );

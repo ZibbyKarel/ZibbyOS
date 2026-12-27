@@ -26,7 +26,7 @@ export function buildRetryBrief(f: RetryBriefFacts): string {
     ["What was rejected", f.artifact],
     ["The log of the failed phase", logFirst ? f.log : null],
     ["Your usual input", f.usualInput === f.originalRequest ? null : f.usualInput],
-    ["The original request", f.originalRequest],
+    ["The task of this run", f.originalRequest],
   ]
     .filter(([, file]) => file)
     .map(([label, file], i) => `${i + 1}. ${label}: "${file}"`);
