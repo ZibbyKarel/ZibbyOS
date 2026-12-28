@@ -42,7 +42,7 @@ describe("SystemController.putConfig (operator-only engine switch)", () => {
     expect(store.current().dockDoneTasksLimit).toBe(30);
   });
 
-  it("401s a model-family change without the token (A31)", async () => {
+  it("401s a model-family change without the token", async () => {
     const { store, c } = make();
     const cur = store.current();
     await expect(c.putConfig({ ...cur, modelFamily: "openai" }, {})).rejects.toBeInstanceOf(
