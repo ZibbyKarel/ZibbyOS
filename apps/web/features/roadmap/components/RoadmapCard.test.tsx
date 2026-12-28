@@ -1,9 +1,10 @@
 import type { RoadmapItem } from "@zibby/contracts";
-import { ChipTestId, MenuButtonTestId } from "@zibby/design-system";
+import { ChipTestId, MenuButtonTestId, StatusDotTestId } from "@zibby/design-system";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithProviders as render, screen, within } from "../../../test/render";
-import { RoadmapCard, RoadmapCardTestId } from "./RoadmapCard";
+import { RoadmapCard, type RoadmapCardProps, RoadmapCardTestId } from "./RoadmapCard";
+import { TicketActionsTestId } from "./TicketActions";
 
 const restartRoadmapItem = vi.fn();
 const resumeRoadmapItem = vi.fn();
@@ -13,6 +14,12 @@ vi.mock("../mutations/useRestartRoadmapItemMutation", () => ({
 }));
 vi.mock("../mutations/useResumeRoadmapItemMutation", () => ({
   useResumeRoadmapItemMutation: () => ({ mutate: resumeRoadmapItem, isPending: false }),
+}));
+
+vi.mock("../mutations", () => ({
+  useCloseRoadmapItemMutation: () => ({ mutate: vi.fn(), isPending: false }),
+  useReopenRoadmapItemMutation: () => ({ mutate: vi.fn(), isPending: false }),
+  useAcceptRoadmapItemMutation: () => ({ mutate: vi.fn(), isPending: false }),
 }));
 
 function item(partial: Partial<RoadmapItem> & Pick<RoadmapItem, "id">): RoadmapItem {
@@ -122,28 +129,6 @@ describe("RoadmapCard", () => {
     expect(screen.getByText("čeká")).toBeInTheDocument();
   });
 
-  it("tones the blocked badge bad when any blocker is archived — a dead end, not an ordinary wait", () => {
-    const archived = item({ id: "blocker-arch", name: "PROJ-1", lifecycle: "archived" });
-    const live = item({ id: "blocker-live", name: "PROJ-2" });
-    render(
-      <RoadmapCard
-        blockers={[archived, live]}
-        column="ready"
-        dependents={[]}
-        item={item({
-          id: "t2c",
-          name: "Blocked mixed",
-          dependsOn: ["blocker-arch", "blocker-live"],
-        })}
-        onHoverChange={vi.fn()}
-        onSelect={vi.fn()}
-        onSelectDependency={vi.fn()}
-      />,
-    );
-    const chip = within(screen.getByTestId(RoadmapCardTestId.Blocker)).getByTestId(ChipTestId.Root);
-    expect(chip.className).toContain("text-bad");
-  });
-
   it("tones the blocked badge wait when every blocker is still live", () => {
     const live = item({ id: "blocker-live2", name: "PROJ-3" });
     render(
@@ -161,28 +146,27 @@ describe("RoadmapCard", () => {
     expect(chip.className).toContain("bg-warn/[0.12]");
   });
 
-  it("the tooltip lists every blocker's title, marking the archived one", async () => {
-    const archived = item({ id: "blocker-arch2", name: "Archived issue", lifecycle: "archived" });
+  it("never marks an archived blocker: it lists plain titles and tones the badge wait", async () => {
+    const archived = item({ id: "blocker-arch", name: "Archived issue", lifecycle: "archived" });
     const live = item({ id: "blocker-live3", name: "Live issue" });
     render(
       <RoadmapCard
         blockers={[archived, live]}
         column="ready"
         dependents={[]}
-        item={item({
-          id: "t2e",
-          name: "Blocked",
-          dependsOn: ["blocker-arch2", "blocker-live3"],
-        })}
+        item={item({ id: "t2e", name: "Blocked", dependsOn: [archived.id, live.id] })}
         onHoverChange={vi.fn()}
         onSelect={vi.fn()}
         onSelectDependency={vi.fn()}
       />,
     );
+    const chip = within(screen.getByTestId(RoadmapCardTestId.Blocker)).getByTestId(ChipTestId.Root);
+    expect(chip.className).toContain("bg-warn/[0.12]");
+
     await userEvent.hover(screen.getByTestId(RoadmapCardTestId.Blocker));
     const tooltip = screen.getByTestId(RoadmapCardTestId.BlockerTooltip);
-    expect(tooltip).toHaveTextContent("Archived issue (archivováno)");
-    expect(tooltip).toHaveTextContent("Live issue");
+    expect(tooltip).toHaveTextContent("Archived issue");
+    expect(tooltip).not.toHaveTextContent("archivováno");
   });
 
   it("shows no blocked badge at all when there are no blockers", () => {
@@ -517,5 +501,74 @@ describe("RoadmapCard", () => {
       />,
     );
     expect(screen.queryByTestId(RoadmapCardTestId.Epic)).not.toBeInTheDocument();
+  });
+
+  it("tones the dot of the cross-project columns like the column they stand for", () => {
+    const dotOf = (column: RoadmapCardProps["column"]) => {
+      const { unmount } = render(
+        <RoadmapCard
+          blockers={[]}
+          column={column}
+          dependents={[]}
+          item={item({ id: "t12" })}
+          onHoverChange={vi.fn()}
+          onSelect={vi.fn()}
+          onSelectDependency={vi.fn()}
+        />,
+      );
+      const { className } = screen.getByTestId(StatusDotTestId.Dot);
+      unmount();
+      return className;
+    };
+    expect(dotOf("review")).toBe(dotOf("in-progress"));
+    expect(dotOf("testing")).toBe(dotOf("in-progress"));
+    expect(dotOf("awaiting-merge")).toBe(dotOf("todo"));
+    expect(dotOf("needs-you")).not.toBe(dotOf("todo"));
+    expect(dotOf("needs-you")).not.toBe(dotOf("in-progress"));
+  });
+});
+
+describe("RoadmapCard in triage", () => {
+  it("has a badge and Accept/Reject, and no Play at all", () => {
+    render(
+      <RoadmapCard
+        blockers={[]}
+        column="ready"
+        dependents={[]}
+        item={item({
+          id: "t1",
+          lifecycle: "triage",
+          description: "<img onerror=x> [a](b)",
+          discoveredFrom: { runId: "r1", taskId: "k1" },
+        })}
+        onHoverChange={vi.fn()}
+        onSelect={vi.fn()}
+        onSelectDependency={vi.fn()}
+      />,
+    );
+    expect(screen.getByTestId(RoadmapCardTestId.Triage)).toBeInTheDocument();
+    expect(screen.getByTestId(TicketActionsTestId.Accept)).toBeInTheDocument();
+    expect(screen.getByTestId(TicketActionsTestId.Reject)).toBeInTheDocument();
+    expect(screen.queryByTestId(RoadmapCardTestId.Play)).not.toBeInTheDocument();
+    expect(screen.getByText("<img onerror=x> [a](b)")).toBeInTheDocument();
+  });
+});
+
+describe("RoadmapCard closed without being done", () => {
+  it.each(["wont-do", "duplicate"] as const)("says so for %s, unlike a done card", (resolution) => {
+    render(
+      <RoadmapCard
+        blockers={[]}
+        column="done"
+        dependents={[]}
+        item={item({ id: "c1", lifecycle: "archived", resolution })}
+        onHoverChange={vi.fn()}
+        onSelect={vi.fn()}
+        onSelectDependency={vi.fn()}
+      />,
+    );
+    expect(screen.getByTestId(RoadmapCardTestId.Resolution)).toHaveTextContent(
+      resolution === "duplicate" ? "Duplicita" : "Nebude se dělat",
+    );
   });
 });

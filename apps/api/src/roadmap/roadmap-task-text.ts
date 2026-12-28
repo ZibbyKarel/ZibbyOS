@@ -66,6 +66,14 @@ function truncateName(name: string, budget: number): string {
   return name.length > budget ? `${name.slice(0, budget - 1)}…` : name;
 }
 
+/**
+ * A ticket's name where it stands outside a data envelope. An agent-filed name is untrusted
+ * text, so such a ticket goes by its id.
+ */
+export function bareName(item: RoadmapItem): string {
+  return item.discoveredFrom ? item.id : item.name;
+}
+
 /** The epic's siblings, split into already-merged and currently-in-flight, by name. */
 export interface RoadmapSiblingContext {
   epicName: string | null;
@@ -92,9 +100,9 @@ export function roadmapSiblingContext(
   const epic = all.find((i) => i.id === item.parentId);
   const siblings = all.filter((i) => i.parentId === item.parentId && i.id !== item.id);
   return {
-    epicName: epic?.name ?? null,
-    merged: siblings.filter((i) => i.lifecycle === "done").map((i) => i.name),
-    inFlight: siblings.filter((i) => IN_FLIGHT_LIFECYCLES.has(i.lifecycle)).map((i) => i.name),
+    epicName: epic ? bareName(epic) : null,
+    merged: siblings.filter((i) => i.lifecycle === "done").map(bareName),
+    inFlight: siblings.filter((i) => IN_FLIGHT_LIFECYCLES.has(i.lifecycle)).map(bareName),
   };
 }
 
@@ -133,15 +141,17 @@ const ENVELOPE_OVERHEAD = 400;
 /**
  * The item's name + description as it enters a task. A `manual` item is
  * operator-authored (stays an instruction); an imported one is tracker text, i.e.
- * world text, and enters inside a Law-4 data envelope.
+ * world text, and enters inside a Law-4 data envelope. So does a ticket an agent filed
+ * (`discoveredFrom`), also after it was accepted: accepting is not authoring.
  */
 export function taskBody(item: RoadmapItem, reserved: number): string {
-  if (item.source.kind === "manual") return nameAndDescription(item, reserved);
+  if (item.source.kind === "manual" && !item.discoveredFrom)
+    return nameAndDescription(item, reserved);
   return composePrompt({
     instructions: [],
     data: [
       {
-        label: "Imported tracker item (name, then description)",
+        label: `${item.discoveredFrom ? "Ticket filed by an agent" : "Imported tracker item"} (name, then description)`,
         text: `${item.name}\n\n${item.description}`,
         maxChars: Math.max(0, TEXT_MAX - reserved - ENVELOPE_OVERHEAD),
       },
@@ -170,6 +180,11 @@ export function taskBody(item: RoadmapItem, reserved: number): string {
  * winning ordinary roadmap tasks "on its own footer's wording"), closed at the source
  * instead of one agent id at a time: routing reads what the item SAYS, execution reads
  * the item plus its framing.
+ *
+ * Imported and agent-filed text is bare here on purpose: the router and the classifier drop
+ * every data envelope (`stripEnvelopes`), so an enclosed ticket would route on nothing. They
+ * can only answer with a unit from the catalogue, and nothing is routed before a ticket is
+ * accepted and played.
  *
  * Same 8000-char cap, so a long description truncates identically on both paths.
  */

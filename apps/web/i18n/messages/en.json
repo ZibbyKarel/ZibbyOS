@@ -52,6 +52,7 @@
       },
       "dashboard": {
         "map": "Bridge",
+        "board": "Board",
         "overview": "Inbox"
       },
       "companies": {
@@ -3620,7 +3621,10 @@
         "inProgress": "In Progress",
         "done": "Done"
       },
-      "empty": "empty"
+      "empty": "empty",
+      "columnsAria": "Board columns",
+      "moreLeft": "← {count} more",
+      "moreRight": "{count} more →"
     },
     "card": {
       "play": "Play",
@@ -3634,9 +3638,9 @@
       "blockedOne": "waiting",
       "blockedMany": "blocked ({count})",
       "blockedTooltipTitle": "Waiting on:",
-      "blockedArchivedMarker": "{name} (archived)",
       "blocks": "blocks {count}",
-      "openDetail": "Show detail: {name}"
+      "openDetail": "Show detail: {name}",
+      "triage": "To triage"
     },
     "dialog": {
       "description": "Description",
@@ -3646,7 +3650,6 @@
       "noBlockers": "Not waiting on anything",
       "dependents": "Blocks",
       "noDependents": "Doesn't block anything",
-      "archivedNote": "its source no longer returns it",
       "syncNotes": "Sync notes",
       "failureReason": "Why it failed",
       "runs": "Run history",
@@ -3664,7 +3667,8 @@
       "dependencySourceOwnedHint": "This dependency is managed by the sync — it can't be removed manually here.",
       "removeDependency": "Remove dependency on {name}",
       "addDependencyLabel": "Add dependency",
-      "addDependencyPlaceholder": "Pick an item…"
+      "addDependencyPlaceholder": "Pick an item…",
+      "noDescription": "No description"
     },
     "create": {
       "newEpic": "New epic",
@@ -3678,6 +3682,69 @@
       "dropRejected": "Only .md files are supported",
       "dropError": "Couldn't read that file",
       "error": "Couldn't create the item"
+    },
+    "ticket": {
+      "close": "Close ticket",
+      "reopen": "Reopen",
+      "accept": "Accept",
+      "reject": "Reject",
+      "confirmRequested": "Confirm",
+      "error": "That didn't work. Reload and try again.",
+      "recommends": {
+        "accept": "Planner recommends accepting",
+        "reject": "Planner recommends rejecting"
+      },
+      "requested": {
+        "wont-do": "The run suggests closing this as won't do",
+        "duplicate": "The run suggests closing this as a duplicate"
+      },
+      "heldBy": {
+        "truncated": "No goal can accept it: the planner saw only the start of the description.",
+        "chain": "No goal can accept it: it came from work on a ticket an agent had filed.",
+        "budget": "The goal did not accept it: the cycle's budget was used up."
+      },
+      "filedByAgent": "Filed by an agent",
+      "filedRun": "Filing run",
+      "filedOrigin": "Origin ticket"
+    },
+    "closeDialog": {
+      "title": "Close: {name}",
+      "reason": "Reason",
+      "wontDo": "Won't do",
+      "duplicate": "Duplicate",
+      "duplicateOf": "Duplicate of",
+      "duplicatePlaceholder": "Pick a ticket…",
+      "confirm": "Close ticket",
+      "error": "Couldn't close the ticket"
+    },
+    "assignee": {
+      "label": "Assignee",
+      "automatic": "Automatic",
+      "workflow": "Workflow: {name}",
+      "agent": "Agent: {name}"
+    },
+    "boardPage": {
+      "title": "Board",
+      "project": "Project",
+      "allProjects": "All projects",
+      "empty": "Nothing on the board",
+      "emptyBody": "Tickets appear here once ZIBBY has something to do with them.",
+      "columns": {
+        "todo": "To do",
+        "in-progress": "In progress",
+        "review": "Review",
+        "testing": "Testing",
+        "awaiting-merge": "Awaiting merge",
+        "needs-you": "Needs you",
+        "done": "Done"
+      },
+      "needsYou": {
+        "triage": "Waiting for triage",
+        "close-request": "Asks to be closed",
+        "failed": "The run failed",
+        "routing": "Waiting for routing",
+        "run": "The run waits for you"
+      }
     }
   },
   "shell": {
@@ -4612,7 +4679,10 @@
       "why": "Why it is here",
       "notFoundTitle": "Item not found",
       "notFoundBody": "It is not in your scope, or the source no longer returns it.",
-      "context": "Context"
+      "context": "Context",
+      "resolution": "Resolution",
+      "readOnlyManual": "Read-only",
+      "noDescriptionManual": "No description."
     }
   },
   "bridge": {
@@ -5071,6 +5141,10 @@
         "desc": "Automations you can switch on or off.",
         "pick": "Which automations to show (empty = all)",
         "empty": "No automations"
+      },
+      "board": {
+        "label": "Board",
+        "desc": "Tickets of every project by stage."
       }
     },
     "sheet": {

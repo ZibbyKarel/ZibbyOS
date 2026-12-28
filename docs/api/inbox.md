@@ -61,7 +61,11 @@ whose team `board` or routing rule names its Jira project) and GitHub
 (`docs/plans/live-issues-plan.md`, `InboxIssuesService`). Item ids are
 `roadmapItemIdForSource(integrationId, key)`. A roadmap-store item with the same id is ZIBBY's
 work record and overlays `runs`, `lastFailureReason`, `dependsOn` and a ZIBBY lifecycle
-(`enqueued`/`running`/`awaiting-merge`/`failed`); on-disk items missing from the live list are
+(`enqueued`/`running`/`awaiting-merge`/`failed`, or any record closed here, i.e. carrying a
+`resolution`); `resolution`, `duplicateOf` and `assignee` are carried over too. The records are
+read on every request (only the tracker fetch is cached), so any change to one shows at once, and
+`process` never writes a listed `archived` back. `hasRecord` says whether such a record exists:
+without one, close, play and assign answer 404, so the ticket page offers only Process. On-disk items missing from the live list are
 ignored. `linkedPr` pairs the issue with an existing PR, whichever way it was made (ZIBBY task,
 chat delivery, by hand), matched in memory from the cached open-PR list plus one search per repo per
 refresh for the operator's PRs merged in the last 30 days (GitHub `is:pr is:merged author:@me`,
@@ -89,11 +93,23 @@ linked repo (`issues?state=opened&scope=assigned_to_me`, first 100) map to items
 `source.kind: "gitlab"`, `externalId: "issue:<iid>"`, `externalKey: "#<iid>"`. A failed project is an
 `errors[]` entry with `source: "gitlab"`.
 
+## Detail page fallback
+
+`/dashboard/inbox/issues/:projectId/:itemId` is the ticket page of every item, also the one a
+board card opens (`/dashboard/board`, see [roadmap.md](roadmap.md)). The list above is scoped, so
+an item missing from it (manual, closed, out of scope), or a failed list, is read from the store
+(`GET /api/projects/:projectId/roadmap/items/:itemId`). Such a page has no Hide and no Process,
+and no "why it is here" panel. Only the store's 404 shows "not found".
+
+Every ticket page offers Close / Reopen, an assignee (tasks only) and Play (a `todo` task), and
+shows the resolution of a closed item with a link to the duplicated one.
+
 ## Process (`POST /api/inbox/items/process`)
 
 Body `{projectId, itemId}`. Finds the item in the live list (404 when absent), writes a minimal
 local roadmap record if none exists, then plays it via `RoadmapGateService.play` (201 with the
-roadmap item; 422 when the gate refuses, e.g. already in flight or `external`).
+roadmap item; 422 when the gate refuses, e.g. already in flight or `external`). A record closed
+on the roadmap is left as it is, so the gate refuses it until it is reopened.
 
 Optional `title` (≤200), `text` (≤8000), `target` (TODO 7 — the new-task page's `?issue=` flow)
 are stored on the record as `taskOverride`; the gate's release then uses them for the task's

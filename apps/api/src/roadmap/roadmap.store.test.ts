@@ -65,6 +65,14 @@ describe("RoadmapStore", () => {
     await expect(store.get("proj-1", "missing")).rejects.toBeInstanceOf(RoadmapItemNotFoundError);
   });
 
+  it("update() never writes a record the item schema rejects", async () => {
+    await store.put(item());
+    await expect(
+      store.update("proj-1", "item-1", (current) => ({ ...current, name: "" })),
+    ).rejects.toThrow();
+    expect((await store.get("proj-1", "item-1")).name).toBe(item().name);
+  });
+
   it("update() is an atomic get -> mutate -> write", async () => {
     await store.put(item());
     const updated = await store.update("proj-1", "item-1", (current) => ({

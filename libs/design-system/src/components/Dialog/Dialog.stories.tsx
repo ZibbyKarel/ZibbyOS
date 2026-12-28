@@ -89,4 +89,11 @@ export const WithHeaderActions: Story = {
   },
 };
 
+export const LongTitle: Story = {
+  args: {
+    onClose: () => {},
+    title: "order_reassignment_handler_".repeat(5),
+  },
+};
+
 export const Playground: Story = {};

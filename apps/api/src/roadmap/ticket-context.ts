@@ -10,7 +10,7 @@ const SUMMARY_HEAD = 1_500;
 const NAME_MAX = 200;
 
 export interface TicketRun {
-  item: string; // item name
+  item: string; // item name, or the id of an agent-filed one
   startedAt: string;
   outcome: string;
   prUrl?: string;

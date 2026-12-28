@@ -28,3 +28,13 @@ export const OverrideRoadmapItemSchema = z.object({
   overrideBlocked: z.boolean(),
 });
 export type OverrideRoadmapItemInput = z.infer<typeof OverrideRoadmapItemSchema>;
+
+/**
+ * Body for `POST .../items/:itemId/close` — close a ticket without doing it.
+ * Strict both ways: `duplicateOf` is required for `duplicate` and refused for `wont-do`.
+ */
+export const CloseRoadmapItemSchema = z.discriminatedUnion("resolution", [
+  z.object({ resolution: z.literal("wont-do") }).strict(),
+  z.object({ resolution: z.literal("duplicate"), duplicateOf: RoadmapItemIdSchema }).strict(),
+]);
+export type CloseRoadmapItemInput = z.infer<typeof CloseRoadmapItemSchema>;

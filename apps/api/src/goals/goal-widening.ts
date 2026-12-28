@@ -61,9 +61,11 @@ export function goalPatchWidens(stored: Goal, patch: UpdateGoalInput): string[] 
   }
   if (patch.scope && !scopeNarrows(stored.scope, patch.scope)) widened.push("scope");
   // Verbs only filter: clearing them, or adding a kind the stored list lacks, allows more.
-  if (patch.verbs !== undefined && stored.verbs) {
+  // `triage-ticket` is opt-in, so listing it widens even a goal that had no list.
+  if (patch.verbs !== undefined) {
     const before = stored.verbs;
-    if (patch.verbs === null || patch.verbs.some((v) => !before.includes(v))) widened.push("verbs");
+    const added = patch.verbs?.some((v) => (before ? !before.includes(v) : v === "triage-ticket"));
+    if (added || (patch.verbs === null && before)) widened.push("verbs");
   }
   // The end of the mandate: moving it later or removing it widens. NaN-safe: against an
   // unparseable stored value every change widens.

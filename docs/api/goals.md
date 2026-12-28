@@ -19,7 +19,13 @@ as an internal way to execute work (`run-loop`).
 - **Mandate verbs** (`verbs?: GoalVerb[]`, non-empty). Absent = every action the ceiling allows.
   Present = the goal may use only the listed work kinds, still filtered by the ceiling (both must
   allow). Restrictable kinds (`GOAL_ACTION_RESTRICTABLE` / `GoalVerbSchema`): `start-task`,
-  `run-loop`, `pr-action`, `message`, `propose`, `merge`. The bookkeeping kinds (`note`,
+  `run-loop`, `pr-action`, `message`, `propose`, `merge`, `triage-ticket`.
+  **`triage-ticket` is opt-in:** unlike the others it is allowed only when `verbs` lists it, so a
+  goal without `verbs` never triages tickets. The list is an allowlist, so to add triage and keep
+  everything else, list all seven:
+  `verbs: [start-task, run-loop, pr-action, message, propose, merge, triage-ticket]` (listing
+  `merge` grants nothing without a merge grant). There is no UI for `verbs`; set it through
+  `PATCH /goals/:id` with the operator token. The bookkeeping kinds (`note`,
   `report`, `wait`, `done`, `park`, `update-checklist`) are always allowed and cannot be listed
   (422). A `propose` whose winner starts work goes through `start-task`, so starting a decided
   candidate needs both verbs.
@@ -85,7 +91,8 @@ engine start decisions) or its `maxDecisionsPerMonth` raised, a
 `scope` other than `none` or a subset of the stored `projects` list, or any change to
 `engine`, `director`, `loop`, `plannerModel`, `plannerEffort`, `deadline`, `cadence` or
 `cycleHours` widens. So does adding a kind to `verbs` or clearing `verbs` on a goal that has
-them (setting `verbs` on a goal without them, or removing kinds, narrows), and moving
+them, or listing `triage-ticket` where it was not listed (otherwise setting `verbs` on a goal
+without them, or removing kinds, narrows), and moving
 `expiresAt` later or clearing it (adding one or moving it earlier narrows; against an
 unparseable stored value every change widens). Narrowing, pausing, renaming and text edits
 stay open.
@@ -106,6 +113,7 @@ the briefing and the events channel read the stores without the engine's depende
 | Work handlers   | `goal-work-handlers.ts`   | `GoalWorkHandlers`: `start-task`, `run-loop`, `pr-action`                    |
 | Goal brief      | `goal-brief.ts`           | the attachment of a started task, the text of a finding                      |
 | Wake sources    | `goal-facts-sources.ts`   | `PrFactsSource`, `ApprovalFactsSource`, `ReplyFactsSource`                   |
+| Ticket triage   | `goal-ticket-triage.ts`   | `TicketFactsSource` (`triage` facts) and the `triage-ticket` handler         |
 | Messages        | `goal-message.service.ts` | `GoalMessageService`: `message`, the `goal-message` runner, `messages` facts |
 | Plan contract   | `goal-plan.schema.ts`     | `GoalPlanSchema`, `GoalActionSchema`, `GOAL_ACTION_MIN_CEILING`              |
 
@@ -276,6 +284,7 @@ logged and the tick goes on.
 | `message`          | `actionId`, `to: { kind: slack-user \| pr, ref }`, `text`, `about?: { repo, number }` (required for `pr`) | tier2       | `GoalMessageService` (below)                              |
 | `propose`          | `candidates[]` (`id`, `title`, `why?`, `size` small\|large, `task`), ranked best first                    | tier1       | `GoalDecisionService` (below)                             |
 | `update-checklist` | `id`, `done`                                                                                              | tier1       | `GoalDecisionService`: ticks a checklist item             |
+| `triage-ticket`    | `itemId`, `decision` (accept/reject), `reason` (≤ 500)                                                    | tier2       | `GoalTicketTriage` (below)                                |
 | `merge`            | `actionId`, `projectId`, `repo`, `number`, `approvedSha` (40-hex)                                         | tier3       | `GoalMergeService`: only under a merge grant (below)      |
 
 A work action (`GOAL_ACTION_RESTRICTABLE`) on an expired mandate ("Not done: <type> — the
@@ -353,6 +362,35 @@ work nor separates the two. The executor skips an action whose id is already in
 tick or a re-plan restating the same work starts it once. A new cycle clears the list. The
 prompt shows the applied ids and asks the planner to keep an id stable. A refused action (scope,
 Autonomy, error) records no id.
+
+**Ticket triage** (`goal-ticket-triage.ts`). Agents file work they find as `triage` tickets
+([roadmap.md](./roadmap.md#tickets-filed-by-agents)). A goal can decide them:
+
+- **Opt-in:** only a goal whose `verbs` list `triage-ticket` (see Mandate verbs above).
+- **Facts** `triage`: up to 20 `triage` tickets of the instance's project that have no
+  recommendation yet, oldest first, as `{ itemId, name, description (300 chars, then `[…truncated]`and`truncated: true`), fromTaskId }`.
+  Left out for a `_` instance, with none waiting, or when the goal's ceiling or verbs exclude
+  `triage-ticket`. So a new ticket changes the facts and **wakes every goal of that project that
+  may triage it** (one planner run each). The text is an agent's claim: it sits in the prompt's
+  facts data section, and a rule says so.
+- **`triage-ticket`** needs ceiling `tier2`. At autonomy `auto`, `accept` runs
+  `RoadmapGateService.accept` (`triage` to `todo`) and `reject` closes the ticket as `wont-do`.
+  At `semi` neither happens: the ticket stays in `triage` with a `triageRecommendation`
+  (`decision`, `reason`) that the operator sees next to Accept and Reject. In a `manual` or
+  report-only pass and while Autonomy is paused it is a report. It costs no budget and starts
+  nothing itself, but with the project's `autoImplement` on the next roadmap tick may start an
+  accepted ticket.
+- **What `auto` may not accept** (it records a recommendation instead, so the ticket waits for the
+  operator): a ticket filed by the work on a ticket that an agent itself filed (one generation, so
+  accepted tickets cannot feed themselves without end), a ticket whose text was truncated, and any
+  ticket once the cycle's budget is used up. The recommendation says which as `heldBy` (`chain`,
+  `truncated`, `budget`); the ticket page shows it. A `semi` recommendation to accept carries
+  `chain` or `truncated` too.
+- **Scope:** the project is always the instance's own; a ticket of another project, or one no
+  longer in `triage` (checked again under the gate lock), is a report and does not change.
+- **Not its own tickets:** planner runs have no tools, and a director run has no task, so
+  `propose_ticket` refuses it. A goal can still accept a ticket filed by a task it started: the
+  one who files and the one who decides are different runs.
 
 **Work handlers** (`GoalWorkHandlers`, registered in `onModuleInit`):
 
@@ -552,7 +590,7 @@ no gate plugin, no granted dirs, no directive. Its output only counts through
   budget (no spending action — `start-task`, `run-loop`, `pr-action` — when this run uses the
   last run or the cost is spent) and by what can work for this goal: `run-loop` only with a
   `loop`, `propose`/`update-checklist` only on a directional goal, `merge` only under an
-  unexpired grant listing the instance's project. The mandate line says whether this instance has
+  unexpired grant listing the instance's project, `triage-ticket` only with a project. The mandate line says whether this instance has
   a merge grant and until when. The rules explain `actionId` (stable per piece of work) and
   list the cycle's `appliedActionIds`, and say a `pr-action` runs only where Autonomy starts it.
   Steps: the current steps sit in their own `<untrusted-data name="steps">` section and the

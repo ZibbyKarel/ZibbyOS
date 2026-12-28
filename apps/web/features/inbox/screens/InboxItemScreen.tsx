@@ -4,6 +4,7 @@ import type { InboxRoadmapItem } from "@zibby/contracts";
 import {
   Alert,
   Button,
+  CodeBlock,
   Container,
   CopyableText,
   type DotTone,
@@ -43,12 +44,20 @@ import {
   differsFromSource,
   findPr,
   isSourceStatusShown,
+  issueHref,
   itemKey,
   latestTaskId,
   linkedPrOf,
   prListHref,
   zibbyStatus,
 } from "../inbox";
+import { useProjectsQuery } from "../../projects/queries";
+import { AssigneeSelect } from "../../roadmap/components/AssigneeSelect";
+import { TicketActions } from "../../roadmap/components/TicketActions";
+import { TicketNotices } from "../../roadmap/components/TicketNotices";
+import { usePlayRoadmapItemMutation } from "../../roadmap/mutations/usePlayRoadmapItemMutation";
+import { useUpdateRoadmapItemMutation } from "../../roadmap/mutations/useUpdateRoadmapItemMutation";
+import { useRoadmapItemQuery } from "../../roadmap/queries/useRoadmapItemQuery";
 import { useInboxItemsQuery, useInboxPrsQuery } from "../queries";
 import { useElapsedLabel } from "../useElapsedLabel";
 import { useInboxItemActions } from "../useInboxItemActions";
@@ -73,6 +82,10 @@ export enum InboxItemScreenTestId {
   Scope = "inbox-item-scope",
   Context = "inbox-item-context",
   NotFound = "inbox-item-not-found",
+  Play = "inbox-item-play",
+  Assignee = "inbox-item-assignee",
+  Resolution = "inbox-item-resolution",
+  DuplicateOf = "inbox-item-duplicate-of",
 }
 
 export interface InboxItemScreenProps {
@@ -125,68 +138,127 @@ function MetaRow({
  * shows when the lifecycle says so — a failed run's reason or a PR awaiting merge.
  */
 export function InboxItemScreen({ projectId, itemId }: InboxItemScreenProps) {
-  const t = useTranslations("inboxPage");
-  const router = useRouter();
   const itemsQuery = useInboxItemsQuery();
   const item = itemsQuery.data?.items.find((i) => i.id === itemId && i.projectId === projectId);
 
-  if (itemsQuery.isPending) {
-    return (
-      <Container padding={["300", "350"]}>
-        <QueryLoading />
-      </Container>
-    );
-  }
-  if (itemsQuery.isError) {
-    return (
-      <Container padding={["300", "350"]}>
-        <QueryError onRetry={() => void itemsQuery.refetch()} />
-      </Container>
-    );
-  }
-  if (!item) {
-    return (
-      <Container padding={["300", "350"]}>
-        <Stack gap="250">
-          <PageBreadcrumb
-            items={[
-              { label: t("title.issues"), href: "/dashboard/inbox" },
-              { label: t("detail.crumb", { key: itemId }) },
-            ]}
-            linkComponent={NavLink as SubNavLinkComponent}
-          />
-          <EmptyState
-            action={
-              <Button
-                intent="secondary"
-                onClick={() => router.push("/dashboard/inbox" as Route)}
-                size="sm"
-              >
-                {t("detail.back")}
-              </Button>
-            }
-            body={t("detail.notFoundBody")}
-            data-testid={InboxItemScreenTestId.NotFound}
-            title={t("detail.notFoundTitle")}
-          />
-        </Stack>
-      </Container>
-    );
-  }
-  return <InboxItemView item={item} />;
+  if (itemsQuery.isPending) return <ItemLoading />;
+  if (item) return <InboxItemView item={item} />;
+  return (
+    <StoredItem
+      itemId={itemId}
+      projectId={projectId}
+      retryList={itemsQuery.isError ? () => void itemsQuery.refetch() : undefined}
+    />
+  );
 }
 
-function InboxItemView({ item: it }: { item: InboxRoadmapItem }) {
+function ItemLoading() {
+  return (
+    <Container padding={["300", "350"]}>
+      <QueryLoading />
+    </Container>
+  );
+}
+
+/** The ticket page of an item the Inbox list does not carry (manual, closed, out of scope,
+ * or the list failed): read it from the store instead. */
+function StoredItem({
+  projectId,
+  itemId,
+  retryList,
+}: InboxItemScreenProps & {
+  /** Set only when the Inbox list failed: the item may exist there alone. */
+  retryList?: () => void;
+}) {
+  const t = useTranslations("inboxPage");
+  const router = useRouter();
+  const stored = useRoadmapItemQuery(projectId, itemId, true);
+  const projects = useProjectsQuery();
+
+  if (stored.data) {
+    if (projects.isPending) return <ItemLoading />;
+    const project = projects.data?.find((p) => p.id === projectId);
+    return (
+      <InboxItemView
+        diskOnly
+        item={{
+          ...stored.data,
+          project: { id: projectId, name: project?.name ?? projectId },
+          companyId: project?.companyId ?? undefined,
+          teamId: project?.teamId ?? undefined,
+          hidden: false,
+          hasRecord: true,
+        }}
+      />
+    );
+  }
+  if (stored.isPending) return <ItemLoading />;
+  // Only the store's 404 means "no such ticket"; anything else is an outage.
+  const status = (stored.error as { status?: number } | null)?.status;
+  if (status !== 404 || retryList) {
+    return (
+      <Container padding={["300", "350"]}>
+        <QueryError
+          onRetry={() => {
+            retryList?.();
+            void stored.refetch();
+          }}
+        />
+      </Container>
+    );
+  }
+  return (
+    <Container padding={["300", "350"]}>
+      <Stack gap="250">
+        <PageBreadcrumb
+          items={[
+            { label: t("title.issues"), href: "/dashboard/inbox" },
+            { label: t("detail.crumb", { key: itemId }) },
+          ]}
+          linkComponent={NavLink as SubNavLinkComponent}
+        />
+        <EmptyState
+          action={
+            <Button
+              intent="secondary"
+              onClick={() => router.push("/dashboard/inbox" as Route)}
+              size="sm"
+            >
+              {t("detail.back")}
+            </Button>
+          }
+          body={t("detail.notFoundBody")}
+          data-testid={InboxItemScreenTestId.NotFound}
+          title={t("detail.notFoundTitle")}
+        />
+      </Stack>
+    </Container>
+  );
+}
+
+function InboxItemView({
+  item: it,
+  diskOnly = false,
+}: {
+  item: InboxRoadmapItem;
+  /** Read from the store: the Inbox cannot hide or process it and knows no sync facts. */
+  diskOnly?: boolean;
+}) {
   const t = useTranslations("inboxPage");
   const tCommon = useTranslations("common");
   const router = useRouter();
   const { open: openNewTask } = useNewTask();
   const now = useNow(60_000);
   const elapsedLabel = useElapsedLabel();
+  const manual = it.source.kind === "manual";
+  const duplicate = useRoadmapItemQuery(it.projectId, it.duplicateOf ?? "", !!it.duplicateOf);
   const prsQuery = useInboxPrsQuery();
   const { data: companies } = useCompaniesQuery();
   const { data: teams } = useTeamsQuery();
   const actions = useInboxItemActions();
+  const tRoadmap = useTranslations("roadmap");
+  const playMutation = usePlayRoadmapItemMutation(it.projectId);
+  const updateMutation = useUpdateRoadmapItemMutation(it.projectId);
 
   const prRef = linkedPrOf(it);
   const pr = findPr(prsQuery.data?.prs ?? [], prRef);
@@ -225,22 +297,24 @@ function InboxItemView({ item: it }: { item: InboxRoadmapItem }) {
         tone: "error",
       });
     }
-    entries.push({
-      at: it.syncedAt ?? it.updatedAt,
-      text: t("detail.log.synced", {
-        source,
-        scope: (it.scopeReasons ?? []).map((r) => t(`scope.${r}`)).join(", ") || "—",
-      }),
-      tone: "thinking",
-    });
+    if (!diskOnly) {
+      entries.push({
+        at: it.syncedAt ?? it.updatedAt,
+        text: t("detail.log.synced", {
+          source,
+          scope: (it.scopeReasons ?? []).map((r) => t(`scope.${r}`)).join(", ") || "—",
+        }),
+        tone: "thinking",
+      });
+    }
     return entries.sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
-  }, [it, t]);
+  }, [diskOnly, it, t]);
 
   const status = zibbyStatus(it);
   const key = itemKey(it);
   const sourceName = t(`source.${it.source.kind}`);
   const taskId = latestTaskId(it);
-  const canHide = !!it.source.integrationId && !!it.source.externalId;
+  const canHide = !diskOnly && !!it.source.integrationId && !!it.source.externalId;
   const company = it.companyId ? companies?.find((c) => c.id === it.companyId) : undefined;
   const team = it.teamId ? teams?.find((x) => x.id === it.teamId) : undefined;
   const waitingFailed = it.lifecycle === "failed";
@@ -258,8 +332,8 @@ function InboxItemView({ item: it }: { item: InboxRoadmapItem }) {
           linkComponent={NavLink as SubNavLinkComponent}
         />
 
-        <Row wrap align="end" gap="200" justify="between">
-          <Stack gap="100">
+        <Row align="start" gap="200" justify="between">
+          <Stack grow gap="100">
             <TextLink
               data-testid={InboxItemScreenTestId.Back}
               href="/dashboard/inbox"
@@ -289,52 +363,78 @@ function InboxItemView({ item: it }: { item: InboxRoadmapItem }) {
                 href={it.source.url}
                 linkComponent={ExternalAnchor}
               >
-                <Typography type="h1">{it.name}</Typography>
+                <Typography wrapAnywhere type="h1">
+                  {it.name}
+                </Typography>
               </TextLink>
             ) : (
-              <Typography data-testid={InboxItemScreenTestId.Title} type="h1">
+              <Typography wrapAnywhere data-testid={InboxItemScreenTestId.Title} type="h1">
                 {it.name}
               </Typography>
             )}
           </Stack>
-          <Row wrap gap="100">
-            <ChatAboutButton about={issueChatAbout(it, key)} />
-            {canHide && (
-              <Button
-                data-testid={InboxItemScreenTestId.Hide}
-                intent="secondary"
-                onClick={() => actions.toggleHidden(it)}
-                size="sm"
-              >
-                {it.hidden ? t("row.unhide") : t("row.hide")}
-              </Button>
-            )}
-            {canProcessIssue(it) && (
-              <Button
-                data-testid={InboxItemScreenTestId.Process}
-                {...(status !== "new" && { intent: "secondary" as const })}
-                onClick={() => openNewTask({ issue: it })}
-                size="sm"
-              >
-                {t("row.process")}
-              </Button>
-            )}
-            {status === "running" && taskId && (
-              <Button data-testid={InboxItemScreenTestId.ViewRun} onClick={viewRun} size="sm">
-                {t("row.viewRun")}
-              </Button>
-            )}
-          </Row>
+          <Container maxWidth="50%" shrink={false}>
+            <Row wrap gap="100" justify="end">
+              <ChatAboutButton about={issueChatAbout(it, key)} />
+              {canHide && (
+                <Button
+                  data-testid={InboxItemScreenTestId.Hide}
+                  intent="secondary"
+                  onClick={() => actions.toggleHidden(it)}
+                  size="sm"
+                >
+                  {it.hidden ? t("row.unhide") : t("row.hide")}
+                </Button>
+              )}
+              {it.hasRecord && <TicketActions item={it} />}
+              {it.hasRecord && it.level === "task" && it.lifecycle === "todo" && (
+                <Button
+                  data-testid={InboxItemScreenTestId.Play}
+                  icon="play"
+                  intent="secondary"
+                  loading={playMutation.isPending}
+                  onClick={() =>
+                    playMutation.mutate({
+                      params: { projectId: it.projectId, itemId: it.id },
+                      body: {},
+                    })
+                  }
+                  size="sm"
+                >
+                  {tRoadmap("card.play")}
+                </Button>
+              )}
+              {!diskOnly && canProcessIssue(it) && (
+                <Button
+                  data-testid={InboxItemScreenTestId.Process}
+                  {...(status !== "new" && { intent: "secondary" as const })}
+                  onClick={() => openNewTask({ issue: it })}
+                  size="sm"
+                >
+                  {t("row.process")}
+                </Button>
+              )}
+              {status === "running" && taskId && (
+                <Button data-testid={InboxItemScreenTestId.ViewRun} onClick={viewRun} size="sm">
+                  {t("row.viewRun")}
+                </Button>
+              )}
+            </Row>
+          </Container>
         </Row>
 
         <Panel data-testid={InboxItemScreenTestId.Status} padding={["150", "200"]} radius="lg">
           <MetricStrip
             items={[
-              {
-                id: "source",
-                label: t("detail.sourceStatus", { source: sourceName }),
-                value: it.sourceStatus?.name ?? "—",
-              },
+              ...(manual
+                ? []
+                : [
+                    {
+                      id: "source",
+                      label: t("detail.sourceStatus", { source: sourceName }),
+                      value: it.sourceStatus?.name ?? "—",
+                    },
+                  ]),
               ...(isSourceStatusShown(status)
                 ? []
                 : [
@@ -344,6 +444,37 @@ function InboxItemView({ item: it }: { item: InboxRoadmapItem }) {
                       value: <ZibbyStatusLabel status={status} />,
                     },
                   ]),
+              ...(it.resolution
+                ? [
+                    {
+                      id: "resolution",
+                      label: t("detail.resolution"),
+                      value: (
+                        <Row data-testid={InboxItemScreenTestId.Resolution} gap="75">
+                          {tRoadmap(
+                            it.resolution === "duplicate"
+                              ? "closeDialog.duplicate"
+                              : "closeDialog.wontDo",
+                          )}
+                          {it.duplicateOf && (
+                            <TextLink
+                              data-testid={InboxItemScreenTestId.DuplicateOf}
+                              href={issueHref({ id: it.duplicateOf, project: it.project })}
+                              linkComponent={NavLink}
+                            >
+                              {duplicate.data?.name ?? it.duplicateOf}
+                            </TextLink>
+                          )}
+                          {it.duplicateOf && duplicate.data && (
+                            <Typography mono type="label">
+                              {it.duplicateOf}
+                            </Typography>
+                          )}
+                        </Row>
+                      ),
+                    },
+                  ]
+                : []),
               {
                 id: "changed",
                 label: t("detail.lastChange"),
@@ -364,6 +495,7 @@ function InboxItemView({ item: it }: { item: InboxRoadmapItem }) {
 
         <Grid cols={1} gap="200" sidebar="right">
           <Stack gap="200">
+            <TicketNotices item={it} />
             {(waitingFailed || waitingMerge) && (
               <Alert
                 data-testid={InboxItemScreenTestId.Waiting}
@@ -406,50 +538,60 @@ function InboxItemView({ item: it }: { item: InboxRoadmapItem }) {
             <Panel
               data-testid={InboxItemScreenTestId.Description}
               header={t("detail.description")}
-              headerEnd={t("detail.readOnly", { source: sourceName })}
-              padding="200"
-              radius="lg"
-            >
-              {it.description.trim() ? (
-                <Markdown escapeHtml source={it.description} />
-              ) : (
-                <Typography type="body" variant="secondary">
-                  {t("detail.noDescription", { source: sourceName })}
-                </Typography>
-              )}
-            </Panel>
-
-            <Panel
-              data-testid={InboxItemScreenTestId.Log}
-              header={t("detail.log.title")}
               headerEnd={
-                taskId ? (
-                  <Button intent="ghost" onClick={viewRun} size="sm">
-                    {t("detail.viewRun")}
-                  </Button>
-                ) : undefined
+                manual ? t("detail.readOnlyManual") : t("detail.readOnly", { source: sourceName })
               }
               padding="200"
               radius="lg"
             >
-              <Stack gap="100">
-                {log.map((entry, i) => (
-                  <Row align="center" gap="150" key={`${entry.at}-${i}`}>
-                    <StatusDot tone={entry.tone} />
-                    <Container grow minW0>
-                      <Typography type="bodySm" variant={i === 0 ? "primary" : "secondary"}>
-                        {entry.text}
-                      </Typography>
-                    </Container>
-                    <Container shrink={false}>
-                      <Typography mono type="label">
-                        {elapsedLabel(entry.at, now)}
-                      </Typography>
-                    </Container>
-                  </Row>
-                ))}
-              </Stack>
+              {it.description.trim() ? (
+                it.discoveredFrom ? (
+                  <CodeBlock maxHeight="none" text={it.description} />
+                ) : (
+                  <Markdown escapeHtml source={it.description} />
+                )
+              ) : (
+                <Typography type="body" variant="secondary">
+                  {manual
+                    ? t("detail.noDescriptionManual")
+                    : t("detail.noDescription", { source: sourceName })}
+                </Typography>
+              )}
             </Panel>
+
+            {(log.length > 0 || taskId) && (
+              <Panel
+                data-testid={InboxItemScreenTestId.Log}
+                header={t("detail.log.title")}
+                headerEnd={
+                  taskId ? (
+                    <Button intent="ghost" onClick={viewRun} size="sm">
+                      {t("detail.viewRun")}
+                    </Button>
+                  ) : undefined
+                }
+                padding="200"
+                radius="lg"
+              >
+                <Stack gap="100">
+                  {log.map((entry, i) => (
+                    <Row align="center" gap="150" key={`${entry.at}-${i}`}>
+                      <StatusDot tone={entry.tone} />
+                      <Container grow minW0>
+                        <Typography type="bodySm" variant={i === 0 ? "primary" : "secondary"}>
+                          {entry.text}
+                        </Typography>
+                      </Container>
+                      <Container shrink={false}>
+                        <Typography mono type="label">
+                          {elapsedLabel(entry.at, now)}
+                        </Typography>
+                      </Container>
+                    </Row>
+                  ))}
+                </Stack>
+              </Panel>
+            )}
             {prRef && (
               <Panel
                 data-testid={InboxItemScreenTestId.LinkedPr}
@@ -492,6 +634,21 @@ function InboxItemView({ item: it }: { item: InboxRoadmapItem }) {
           </Stack>
 
           <Stack gap="150">
+            {it.hasRecord && it.level === "task" && (
+              <Panel padding="200" radius="lg">
+                <Container data-testid={InboxItemScreenTestId.Assignee}>
+                  <AssigneeSelect
+                    onChange={(assignee) =>
+                      updateMutation.mutate({
+                        params: { projectId: it.projectId, itemId: it.id },
+                        body: { assignee: assignee ?? null },
+                      })
+                    }
+                    value={it.assignee}
+                  />
+                </Container>
+              </Panel>
+            )}
             <Panel
               data-testid={InboxItemScreenTestId.Context}
               header={t("detail.context")}
@@ -519,18 +676,20 @@ function InboxItemView({ item: it }: { item: InboxRoadmapItem }) {
                 />
               </Stack>
             </Panel>
-            <Panel
-              data-testid={InboxItemScreenTestId.Scope}
-              header={t("detail.why")}
-              padding="200"
-              radius="lg"
-            >
-              <Row wrap gap="75">
-                {(it.scopeReasons ?? []).map((reason) => (
-                  <Tag key={reason}>{t(`scope.${reason}`)}</Tag>
-                ))}
-              </Row>
-            </Panel>
+            {!diskOnly && (
+              <Panel
+                data-testid={InboxItemScreenTestId.Scope}
+                header={t("detail.why")}
+                padding="200"
+                radius="lg"
+              >
+                <Row wrap gap="75">
+                  {(it.scopeReasons ?? []).map((reason) => (
+                    <Tag key={reason}>{t(`scope.${reason}`)}</Tag>
+                  ))}
+                </Row>
+              </Panel>
+            )}
           </Stack>
         </Grid>
       </Stack>

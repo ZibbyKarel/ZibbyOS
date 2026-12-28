@@ -52,6 +52,7 @@
       },
       "dashboard": {
         "map": "Můstek",
+        "board": "Nástěnka",
         "overview": "Inbox"
       },
       "companies": {
@@ -3620,7 +3621,10 @@
         "inProgress": "In Progress",
         "done": "Done"
       },
-      "empty": "prázdno"
+      "empty": "prázdno",
+      "columnsAria": "Sloupce nástěnky",
+      "moreLeft": "← ještě {count}",
+      "moreRight": "ještě {count} →"
     },
     "card": {
       "play": "Spustit",
@@ -3634,9 +3638,9 @@
       "blockedOne": "čeká",
       "blockedMany": "blokován ({count})",
       "blockedTooltipTitle": "Čeká na:",
-      "blockedArchivedMarker": "{name} (archivováno)",
       "blocks": "blokuje {count}",
-      "openDetail": "Zobrazit detail: {name}"
+      "openDetail": "Zobrazit detail: {name}",
+      "triage": "K posouzení"
     },
     "dialog": {
       "description": "Popis",
@@ -3646,7 +3650,6 @@
       "noBlockers": "Na ničem nečeká",
       "dependents": "Blokuje",
       "noDependents": "Nic neblokuje",
-      "archivedNote": "zdroj ji už nevrací",
       "syncNotes": "Poznámky ze synchronizace",
       "failureReason": "Proč to selhalo",
       "runs": "Historie běhů",
@@ -3664,7 +3667,8 @@
       "dependencySourceOwnedHint": "Tuto závislost spravuje synchronizace se zdrojem — nelze ji tady ručně odebrat.",
       "removeDependency": "Odebrat závislost na {name}",
       "addDependencyLabel": "Přidat závislost",
-      "addDependencyPlaceholder": "Vyber položku…"
+      "addDependencyPlaceholder": "Vyber položku…",
+      "noDescription": "Bez popisu"
     },
     "create": {
       "newEpic": "Nový epik",
@@ -3678,6 +3682,69 @@
       "dropRejected": "Podporovány jsou jen .md soubory",
       "dropError": "Soubor se nepodařilo načíst",
       "error": "Vytvoření se nepodařilo"
+    },
+    "ticket": {
+      "close": "Uzavřít ticket",
+      "reopen": "Znovu otevřít",
+      "accept": "Přijmout",
+      "reject": "Odmítnout",
+      "confirmRequested": "Potvrdit",
+      "error": "Nepovedlo se. Obnov stránku a zkus to znovu.",
+      "recommends": {
+        "accept": "Plánovač doporučuje přijmout",
+        "reject": "Plánovač doporučuje odmítnout"
+      },
+      "requested": {
+        "wont-do": "Běh navrhuje uzavřít jako „neuděláme“",
+        "duplicate": "Běh navrhuje uzavřít jako duplicitu"
+      },
+      "heldBy": {
+        "truncated": "Cíl ho přijmout nesmí: plánovač viděl jen začátek popisu.",
+        "chain": "Cíl ho přijmout nesmí: vznikl při práci na tiketu, který založil agent.",
+        "budget": "Cíl ho nepřijal: rozpočet cyklu byl vyčerpaný."
+      },
+      "filedByAgent": "Založil agent",
+      "filedRun": "Běh, který ho založil",
+      "filedOrigin": "Původní tiket"
+    },
+    "closeDialog": {
+      "title": "Uzavřít: {name}",
+      "reason": "Důvod",
+      "wontDo": "Nebude se dělat",
+      "duplicate": "Duplicita",
+      "duplicateOf": "Duplikuje ticket",
+      "duplicatePlaceholder": "Vyberte ticket…",
+      "confirm": "Uzavřít ticket",
+      "error": "Ticket se nepodařilo uzavřít"
+    },
+    "assignee": {
+      "label": "Řešitel",
+      "automatic": "Automaticky",
+      "workflow": "Workflow: {name}",
+      "agent": "Agent: {name}"
+    },
+    "boardPage": {
+      "title": "Nástěnka",
+      "project": "Projekt",
+      "allProjects": "Všechny projekty",
+      "empty": "Na nástěnce nic není",
+      "emptyBody": "Tickety se tu objeví, jakmile s nimi má ZIBBY co dělat.",
+      "columns": {
+        "todo": "K udělání",
+        "in-progress": "Rozpracované",
+        "review": "Review",
+        "testing": "Testování",
+        "awaiting-merge": "Čeká na merge",
+        "needs-you": "Čeká na tebe",
+        "done": "Hotovo"
+      },
+      "needsYou": {
+        "triage": "Čeká na roztřídění",
+        "close-request": "Žádá o uzavření",
+        "failed": "Běh selhal",
+        "routing": "Čeká na přiřazení",
+        "run": "Běh čeká na tebe"
+      }
     }
   },
   "shell": {
@@ -4612,7 +4679,10 @@
       "why": "Proč tu je",
       "notFoundTitle": "Položka nenalezena",
       "notFoundBody": "Není ve vašem rozsahu, nebo ji zdroj už nevrací.",
-      "context": "Kontext"
+      "context": "Kontext",
+      "resolution": "Vyřešení",
+      "readOnlyManual": "Pouze ke čtení",
+      "noDescriptionManual": "Bez popisu."
     }
   },
   "bridge": {
@@ -5071,6 +5141,10 @@
         "desc": "Automatizace s možností je zapnout nebo vypnout.",
         "pick": "Které automatizace zobrazit (prázdné = všechny)",
         "empty": "Žádné automatizace"
+      },
+      "board": {
+        "label": "Nástěnka",
+        "desc": "Tickety všech projektů podle fáze."
       }
     },
     "sheet": {

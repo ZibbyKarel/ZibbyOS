@@ -4,6 +4,7 @@ import { type MockInstance, afterEach, beforeEach, describe, expect, it, vi } fr
 import { installEventSourceMock } from "../../test/eventSourceMock";
 import { getApprovalsQueryKey } from "../approvals/queries/keys";
 import { getWorkflowRunQueryKey } from "../workflows/queries/keys";
+import { ROADMAP_ITEM_ROOT_KEY } from "../roadmap/queries/useRoadmapItemQuery";
 import { getInboxItemsQueryKey } from "../inbox/queries/useInboxItemsQuery";
 import { getInboxPrsQueryKey, getInboxRootKey } from "../inbox/queries/useInboxPrsQuery";
 import { getCiStatusQueryKey } from "../projects/queries/keys";
@@ -254,6 +255,13 @@ describe("RunEventsProvider — SSE-driven invalidation (N1)", () => {
       expect(invalidate).toHaveBeenCalledWith({ queryKey: getTaskDetailRootKey() });
     },
   );
+
+  it("a ticket outcome refetches the open ticket page", () => {
+    act(() => {
+      mock.last().emit({ scope: "activity", kind: "roadmap-item-outcome", at: "2026-10-16" });
+    });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ROADMAP_ITEM_ROOT_KEY });
+  });
 
   it("other activity leaves the inbox alone", () => {
     act(() => {

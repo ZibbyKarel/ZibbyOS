@@ -11,6 +11,8 @@ import { DownloadToolsService } from "../downloads/download-tools.service";
 import type { KbAuthedRequest } from "../kb/kb-mcp-auth.guard";
 import { KbMcpAuthGuard } from "../kb/kb-mcp-auth.guard";
 import { RUN_MCP_SERVER_ID } from "../mcp/mcp.storage.service";
+import { registerTicketTools } from "../roadmap/ticket-mcp-tools";
+import { TicketToolsService } from "../roadmap/ticket-tools.service";
 import { SkipInstanceAuth } from "../instance-auth/instance-token.guard";
 import {
   type DirectorRunRef,
@@ -114,6 +116,15 @@ export class RunMcpController {
     }
   }
 
+  /** The ticket tools; null when `RoadmapModule` is not mounted. Lazy like {@link downloadTools}. */
+  private ticketTools(): TicketToolsService | null {
+    try {
+      return this.moduleRef.get(TicketToolsService, { strict: false });
+    } catch {
+      return null;
+    }
+  }
+
   /** The goal director's tool handlers (GoalEngineModule); null when it is not mounted. */
   private directorTools(): DirectorToolsPort | null {
     try {
@@ -205,6 +216,9 @@ export class RunMcpController {
     // Proposing only parks an approval, so no gate rule is involved; a verified run id is required.
     const downloads = this.downloadTools();
     if (runId && downloads) registerDownloadTools(server, downloads, { requestedBy: runId });
+    // Filing only creates a `triage` ticket, which nothing starts; the project comes from the run.
+    const tickets = this.ticketTools();
+    if (runId && tickets) registerTicketTools(server, tickets, runId);
     this.registerDirectorTools(server, runId);
     return server;
   }
@@ -304,7 +318,7 @@ export class RunMcpController {
       "goal_act",
       {
         description:
-          "Do ONE thing in ZIBBY: an action object {type: note|report|wait|park|start-task|run-loop|pr-action|message|update-checklist, ...}. It runs through the same checks as the planner's actions (ceiling, autonomy level, budget, idempotency). Omit actionId and one is generated. done, merge and propose are refused: use request_verification to finish.",
+          "Do ONE thing in ZIBBY: an action object {type: note|report|wait|park|start-task|run-loop|pr-action|message|update-checklist|triage-ticket, ...}. It runs through the same checks as the planner's actions (ceiling, autonomy level, budget, idempotency). Omit actionId and one is generated. done, merge and propose are refused: use request_verification to finish.",
         inputSchema: { action: z.record(z.string(), z.unknown()) },
       },
       ({ action }) => run((ref, t) => t.goalAct(ref, action)),

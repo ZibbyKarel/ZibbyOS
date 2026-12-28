@@ -112,6 +112,7 @@ export * from "./todo/todo.contract";
 export * from "./roadmap/roadmap-item.schema";
 export * from "./roadmap/roadmap-readiness";
 export * from "./roadmap/roadmap-play.schema";
+export * from "./roadmap/roadmap-board.schema";
 export * from "./roadmap/decomposition-artifact.schema";
 export * from "./roadmap/routing-proposal.schema";
 export * from "./roadmap/roadmap.contract";

@@ -37,6 +37,7 @@ export function zibbyStatus(item: Pick<InboxRoadmapItem, "lifecycle">): ZibbySta
   switch (item.lifecycle) {
     case "todo":
       return "new";
+    case "triage":
     case "failed":
     case "awaiting-merge":
       return "waiting";

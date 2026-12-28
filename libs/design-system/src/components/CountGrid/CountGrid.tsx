@@ -46,15 +46,20 @@ export function CountGrid({ items, linkComponent, ref }: CountGridProps) {
       {items.map((it) => {
         const body = (
           <>
-            <span className="inline-flex items-center gap-[5px] overflow-hidden whitespace-nowrap">
+            <span className="inline-flex min-w-0 items-center gap-[5px]">
               {it.tone && (
                 <i aria-hidden className={cn("size-[7px] shrink-0 rounded-full", SQ[it.tone])} />
               )}
-              {it.label}
+              <span
+                className="truncate"
+                title={typeof it.label === "string" ? it.label : undefined}
+              >
+                {it.label}
+              </span>
             </span>
             <b
               className={cn(
-                "font-mono text-[12.5px] font-medium tabular-nums",
+                "shrink-0 font-mono text-[12.5px] font-medium tabular-nums",
                 it.value === 0 || it.value === "0" ? "font-normal text-ink-3" : "text-ink",
               )}
             >
@@ -63,7 +68,7 @@ export function CountGrid({ items, linkComponent, ref }: CountGridProps) {
           </>
         );
         const cls = cn(
-          "flex h-[26px] items-center justify-between gap-[6px] rounded-[7px] px-[6px] text-[11.5px] text-ink-2 no-underline hover:bg-ink/5 hover:text-ink",
+          "flex h-[26px] min-w-0 items-center justify-between gap-[6px] rounded-[7px] px-[6px] text-[11.5px] text-ink-2 no-underline hover:bg-ink/5 hover:text-ink",
           focusRing,
         );
         return it.href ? (
