@@ -587,7 +587,7 @@ asks for is clamped to 60 s to 1 h: a huge one would overflow the timer to 1 ms 
   contents: every piece is checked against the torrent's hashes.
 
 The operator approves whom ZIBBY contacts: the approval `detail` has a line `Trackers: <host:port>, …` above a magnet's
-name, and the proposal form shows the same (`trackerHosts`, at most 20, then `…`).
+name, and the proposal form shows the same (`trackerHosts`, at most 20 hosts, then `… and N more`; the list includes hosts that are blocked and not contacted).
 
 ### Not covered
 

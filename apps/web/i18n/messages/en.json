@@ -6512,6 +6512,7 @@
       "torrentUnverified": "The name is unverified, only the link claims it. The real contents show after the start. Hash: {hash}",
       "host": "Server: {host}",
       "trackers": "Trackers: {hosts}",
+      "trackersMore": "… and {count} more",
       "directUnverified": "The name is unverified, it comes from the address only. The real name and size show after the approval."
     },
     "row": {

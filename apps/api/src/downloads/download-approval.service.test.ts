@@ -159,6 +159,19 @@ describe("download-batch approval", () => {
       expect(detail).toContain("\nTrackers: t.example:80, b.example:443\nBig Film · unknown size");
     });
 
+    it("says how many tracker hosts the record does not list", async () => {
+      const { downloads, approvals } = await boot();
+      const blocked = Array.from({ length: 20 }, (_, i) => `&tr=udp://x${i}.local:80`).join("");
+      const magnet = `magnet:?xt=urn:btih:${"a".repeat(40)}&dn=Big+Film${blocked}`;
+      const batch = await downloads.propose(
+        { urls: [`${magnet}&tr=udp://real.example:80`] },
+        "wf_1",
+        "wf_1",
+      );
+      const { detail } = await approvals.get(batch.approvalId ?? "");
+      expect(detail).toContain("x19.local:80 … and 1 more\nBig Film");
+    });
+
     it("names the host of a direct link in the record", async () => {
       const { approvals, runner } = await boot([
         new DirectProvider(new DownloadHttp(directSite().transport)),

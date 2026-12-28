@@ -2066,8 +2066,9 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
       `${item.name} · ${formatSize(item.size)} · ${provider?.name ?? item.providerId}` +
       unverifiedNote(item);
     if (provider?.anyHost) return [`From ${hostOf(item.url)}:`, line];
-    const hosts = trackerHosts(parseMagnet(item.url)?.trackers ?? []);
-    return hosts.length > 0 ? [`Trackers: ${hosts.join(", ")}`, line] : [line];
+    const { hosts, more } = trackerHosts(parseMagnet(item.url)?.trackers ?? []);
+    const rest = more > 0 ? ` … and ${more} more` : "";
+    return hosts.length > 0 ? [`Trackers: ${hosts.join(", ")}${rest}`, line] : [line];
   }
 
   /** Throws `DownloadConflictError` on a secondary instance: what the link collector checks before it changes. */

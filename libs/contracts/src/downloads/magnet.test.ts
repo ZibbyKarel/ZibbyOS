@@ -77,16 +77,26 @@ describe("parseMagnet", () => {
         "nonsense",
         "http://",
       ]),
-    ).toEqual(["t.example:80", "b.example:443", "c.example:8080", "1.2.3.4:80"]);
+    ).toEqual({
+      hosts: ["t.example:80", "b.example:443", "c.example:8080", "1.2.3.4:80"],
+      more: 0,
+    });
   });
 
-  it("names at most 20 of them and says when there are more", () => {
+  it("names at most 20 of them and counts the rest", () => {
     const hosts = (n: number) =>
       trackerHosts(Array.from({ length: n }, (_, i) => `udp://t${i}.example:80`));
-    expect(hosts(20)).toHaveLength(20);
-    expect(hosts(20)).not.toContain("…");
-    expect(hosts(50)).toHaveLength(21);
-    expect(hosts(50).at(-1)).toBe("…");
+    expect(hosts(20).hosts).toHaveLength(20);
+    expect(hosts(20).more).toBe(0);
+    expect(hosts(50).hosts).toHaveLength(20);
+    expect(hosts(50).more).toBe(30);
+  });
+
+  it("counts a real tracker hidden behind 20 blocked ones", () => {
+    const blocked = Array.from({ length: 20 }, (_, i) => `udp://x${i}.local:80`);
+    const { hosts, more } = trackerHosts([...blocked, "udp://real.example:80"]);
+    expect(hosts).toHaveLength(20);
+    expect(more).toBe(1);
   });
 
   it("shortens a hash to 8 characters", () => {
