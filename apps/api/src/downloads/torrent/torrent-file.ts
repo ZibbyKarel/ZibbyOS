@@ -1,7 +1,7 @@
 import { type Bencoded, decodeBencode } from "./bencode";
 import { InvalidTorrentError, MAX_ENTRIES } from "./torrent-engine";
 
-const LIMITS = { maxItems: 500_000, maxDepth: 64 };
+const LIMITS = { maxItems: 200_000, maxDepth: 64 };
 /** `parse-torrent` puts the name in front of every path: a huge one times 10,000 files is gigabytes. */
 const MAX_NAME_BYTES = 1024;
 const MAX_FILE_TRACKERS = 20;

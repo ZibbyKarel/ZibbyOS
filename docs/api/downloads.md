@@ -483,7 +483,7 @@ per download, and the call succeeds only after the process is gone (waited for a
 exhausts the heap) on hostile bytes such as `l-3:`, which would take the whole API down. So `WebTorrentEngine.decode()`,
 the only caller of that package, first runs `readTorrentFile` (`torrent/torrent-file.ts`) with a strict bencode reader of
 our own (`torrent/bencode.ts`), and hands on nothing but the `info` dictionary. Refused as `invalid-torrent`: anything
-malformed, a negative or oversized length, an integer beyond the safe range, a duplicate key, more than 500,000 values or
+malformed, a negative or oversized length, an integer beyond the safe range, a duplicate key, more than 200,000 values or
 64 levels, more than 10,000 file entries, a name over 1,024 bytes, a key of `info` that is not printable ASCII or is
 `__proto__`, and an `info` that is not in canonical form (its keys are unsorted: the package would compute another info
 hash than the swarm). Names that are not UTF-8 are accepted; the bad bytes are replaced. The input itself is at most 2 MiB

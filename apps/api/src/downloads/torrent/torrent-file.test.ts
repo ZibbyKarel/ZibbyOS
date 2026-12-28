@@ -66,6 +66,7 @@ describe("hostile torrent files", () => {
     ["a length that is no safe integer", () => `d4:info${"9".repeat(500)}:`],
     ["an integer without end", () => `d4:infodi${"1".repeat(5 * MB)}`],
     ["two million empty items", () => `d4:infod1:al${"0:".repeat(2 * MB)}eee`],
+    ["250,000 values in a good file", () => `d4:info${INFO}1:zl${"0:".repeat(250_000)}ee`],
     ["10,001 files", () => pack(entry("a").repeat(10_001))],
     [
       "a name of 1 MB in front of 10,000 files",
