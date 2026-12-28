@@ -41,8 +41,8 @@ export class WorkflowsController {
   ) {}
 
   /**
-   * A21 — pinning a step to an engine / exact model (or changing / dropping a pin) is
-   * operator-only (401), like an agent's engine (A15): an agent must not move a step
+   * pinning a step to an engine / exact model (or changing / dropping a pin) is
+   * operator-only (401), like an agent's engine: an agent must not move a step
    * to another engine or a paid model (Law 4). Compared per phase id against the
    * stored workflow; a phase without a stored twin counts as unpinned.
    */

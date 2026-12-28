@@ -314,7 +314,7 @@ export const SystemConfigSchema = z
     dockDoneTasksLimit: z.number().int().min(1).max(100).default(20),
     /**
      * Which CLI runs agent runs and workflow agent stages by default (an agent's own
-     * `engine` overrides it). A31 (opencode default) is partly reversed: the UI offers both
+     * `engine` overrides it). The opencode default is partly reversed: the UI offers both
      * engines. The switch goes through `aiEngineSwitch` (queued until no run is active);
      * the generic `PUT /system/config` never changes this field. See docs/api/ai-engines.md.
      */
@@ -332,12 +332,12 @@ export const SystemConfigSchema = z
         claude: AutoCompactPctSchema.default(80),
       })
       .prefault({}),
-    /** A31 — the model family last picked in Settings (an opencode provider id, see `MODEL_FAMILY_PRESETS`). */
+    /** the model family last picked in Settings (an opencode provider id, see `MODEL_FAMILY_PRESETS`). */
     modelFamily: ModelFamilySchema.default("claude"),
     /** The opencode `provider/model` used when the engine is `opencode` ("" = not chosen). */
     opencodeModel: z.string().default(MODEL_FAMILY_PRESETS.claude.default),
     /**
-     * A20 — the opencode model each model tier runs on (`haiku`/`sonnet`/`opus`/`fable`
+     * the opencode model each model tier runs on (`haiku`/`sonnet`/`opus`/`fable`
      * → `provider/model[#variant]`). An unmapped tier takes the nearest mapped lower,
      * then higher tier, then `opencodeModel`. See docs/api/ai-engines.md.
      */

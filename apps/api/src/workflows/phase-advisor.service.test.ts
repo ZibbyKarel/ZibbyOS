@@ -119,7 +119,7 @@ describe("PhaseAdvisorService", () => {
     expect(JSON.parse(costs.trim())).toMatchObject({ costUsd: 0.42, source: "advisor" });
   });
 
-  it("runs on opencode for an opencode stage and forks its opencode session (A32)", async () => {
+  it("runs on opencode for an opencode stage and forks its opencode session", async () => {
     sessions.s1 = {
       cwd: path.join(dir, "01-architekt"),
       sessionId: "ses_arch",

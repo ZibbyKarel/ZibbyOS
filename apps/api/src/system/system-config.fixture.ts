@@ -25,7 +25,7 @@ export const TEST_SYSTEM_CONFIG: SystemConfig = SystemConfigSchema.parse({
   // `RoadmapTickService.tick()` directly.
   roadmapTickMs: 0,
   goalEngineTickMs: 0,
-  // A31 made opencode the production default; suites that aren't ABOUT the engine keep the
+  // opencode became the production default; suites that aren't ABOUT the engine keep the
   // native CLI (their fake `claude` binary), and opt in with `{ aiEngine: "opencode" }`.
   aiEngine: "claude",
 });

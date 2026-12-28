@@ -154,3 +154,5 @@ warning that the self project points at the running install and the runbook
 live region too.
 
 <!-- Last reviewed 2026-09-24 (ZibbyOS rename): module code changed only by the subsystem → department rename; this doc has no subsystem references. -->
+
+<!-- reviewed 2026-12-19: source change was comments only (decision tags removed); doc still accurate -->

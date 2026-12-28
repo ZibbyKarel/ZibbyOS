@@ -25,7 +25,7 @@ import plugin, {
   // @ts-expect-error — plain .mjs plugin, no types
 } from "./opencode-chat-gate/index.mjs";
 
-describe("buildOpencodeChatConfig (A25)", () => {
+describe("buildOpencodeChatConfig", () => {
   it("denies everything, allows the shell/read built-ins and the mounted servers' tools, then the extra denials", () => {
     const { config, serverIds } = buildOpencodeChatConfig(
       "PROMPT",
@@ -75,7 +75,7 @@ describe("buildOpencodeChatConfig (A25)", () => {
     });
   });
 
-  it("keeps OAuth on for a header-less remote (A33)", () => {
+  it("keeps OAuth on for a header-less remote", () => {
     expect(toOpencodeMcpServer({ type: "http", url: "https://mcp.figma.com/mcp" })).toEqual({
       type: "remote",
       url: "https://mcp.figma.com/mcp",
@@ -690,7 +690,7 @@ describe("preferGlobalBin", () => {
   });
 });
 
-describe("BlueCode provider block (A34)", () => {
+describe("BlueCode provider block", () => {
   it("is in the config only when BlueCode is configured", async () => {
     for (const configured of [true, false]) {
       const bc = await withBlueCodeDir(configured);

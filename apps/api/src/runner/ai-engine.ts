@@ -32,7 +32,7 @@ export function engineOverrideOf(o: EngineOverride): EngineOverride | undefined 
 /**
  * Effective engine for a run: the target's own override ?? the global setting. On
  * opencode the model is the explicit `engineModel` ?? the tier mapped through
- * `opencodeTierModels` (A20, nearest lower, then higher tier) ?? `opencodeModel`. The
+ * `opencodeTierModels` (nearest lower, then higher tier) ?? `opencodeModel`. The
  * claude engine ignores `engineModel`; it passes the tier as `--model`. With `listed`
  * (the live catalog) a tier whose model is not listed counts as unmapped (todo-7).
  */
@@ -75,7 +75,7 @@ export async function resolveRunEngine(
 }
 
 /**
- * A21 — a workflow stage's target: the phase's `engine` / `engineModel` over the
+ * a workflow stage's target: the phase's `engine` / `engineModel` over the
  * agent's; the tier is the escalation rung's ?? the phase's ?? the agent's.
  */
 export function stageEngineTarget(
@@ -107,7 +107,7 @@ export function stageSpendsClaude(
 
 /**
  * The run spends the operator's Claude subscription, so Claude's 5h / weekly window
- * applies (A18): the native claude engine (absent = a run from before engines), or
+ * applies: the native claude engine (absent = a run from before engines), or
  * opencode on its `claude-agent/*` provider (Claude Code login through the Agent SDK).
  */
 export function spendsClaudeSubscription(engine: AiEngine | undefined, model?: string): boolean {
@@ -201,7 +201,7 @@ export function variantIds(variants: unknown): string[] {
 }
 
 /**
- * A26 — an opencode run's thinking level as a model variant: when the model has no
+ * an opencode run's thinking level as a model variant: when the model has no
  * explicit `#variant` and the catalog lists a variant whose id equals `thinking`, the
  * run uses `model#thinking` (`opencode run -m provider/model#variant`). An explicit
  * variant always wins; a model without a matching variant (or an unreadable catalog)
@@ -238,7 +238,7 @@ export async function applyThinkingVariant(
 }
 
 /**
- * Thrown when an opencode run is refused up front (A7: binary missing, no model,
+ * Thrown when an opencode run is refused up front (binary missing, no model,
  * model unknown). Subclasses {@link ClaudeUnavailableError} only so the existing
  * 503 / failed-task mapping applies; the message names opencode.
  */
@@ -250,7 +250,7 @@ export class OpencodeUnavailableError extends ClaudeUnavailableError {
   }
 }
 
-/** Refuse an opencode run that cannot start. Never falls back to Claude (A7). */
+/** Refuse an opencode run that cannot start. Never falls back to Claude. */
 export async function assertOpencodeReady(model: string | undefined): Promise<void> {
   if (!model) {
     throw new OpencodeUnavailableError(

@@ -101,7 +101,7 @@ const STATS_ARGS = (days: number) => ["stats", "--json", "--days", String(days),
  * provider is the built-in `opencode` one AND the catalog lists a `cost` AND every
  * price component is 0 — a missing or partial price is not free. Subscription when the
  * provider is `claude-agent` and `cost` is an empty array (a Claude Code login; an
- * API-key login lists prices). `variants` are the catalog's variant ids (A26 — a thinking
+ * API-key login lists prices). `variants` are the catalog's variant ids (a thinking
  * level runs as the variant of the same id). `null` when the catalog can't be read.
  */
 export function freeInCatalog(out: string | null): Map<string, Omit<AiEngineModel, "id">> | null {

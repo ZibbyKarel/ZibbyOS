@@ -121,7 +121,7 @@ class TestSession extends ChatSessionService {
         throw new Error(`unknown agent ${id}`);
       },
     },
-    // A24: engine settings (`aiEngine`, `opencodeTierModels`, …).
+    // engine settings (`aiEngine`, `opencodeTierModels`, …).
     config: Partial<SystemConfig> = {},
     chatGate?: Pick<ChatGateService, "settleTurn">,
   ) {
@@ -149,7 +149,7 @@ class TestSession extends ChatSessionService {
   lastMcpConfig: { mcpServers: Record<string, { url: string }> } | undefined;
   /** Set to make the next spawn throw (spawn failure). */
   spawnError: Error | undefined;
-  /** A33: the operator's own MCP servers an opencode turn reads (never the real ~/.claude). */
+  /** the operator's own MCP servers an opencode turn reads (never the real ~/.claude). */
   operatorServers: OperatorMcpServer[] = [];
   /** The opencode turn's config as it was at spawn — the file is gone once the turn ends. */
   lastOpencodeConfig: Record<string, unknown> | undefined;
@@ -283,7 +283,7 @@ describe("ChatSessionService", () => {
     expect(args).toContain("--model");
     expect(args[args.indexOf("--model") + 1]).toBe("sonnet");
     expect(args[args.indexOf("--permission-mode") + 1]).toBe("auto");
-    // A30: the operator's user setup (connectors, MCP servers), but no hooks
+    // the operator's user setup (connectors, MCP servers), but no hooks
     expect(args[args.indexOf("--setting-sources") + 1]).toBe("user");
     expect(JSON.parse(args[args.indexOf("--settings") + 1] ?? "")).toEqual({
       disableAllHooks: true,
@@ -1420,7 +1420,7 @@ describe("ChatSessionService", () => {
       expect(msg?.model).toBe("opus");
     });
   });
-  describe("A30 — the operator's setup from user settings", () => {
+  describe("the operator's setup from user settings", () => {
     it("the --mcp-config carries ZibbyOS's own servers only (operator servers load natively)", async () => {
       const svc = new TestSession(store, events, [], "jarvis", undefined, undefined, dir);
       const args = await svc.buildArgs("ahoj", null, "c1", undefined, undefined, "interactive");
@@ -1459,7 +1459,7 @@ describe("ChatSessionService", () => {
     });
   });
 
-  describe("A24 — chat on opencode", () => {
+  describe("chat on opencode", () => {
     let bin: string;
     const OPENCODE = {
       aiEngine: "opencode",
@@ -1487,7 +1487,7 @@ describe("ChatSessionService", () => {
     ];
 
     beforeEach(async () => {
-      // `opencode models` for the A7 preflight.
+      // `opencode models` for the preflight.
       bin = path.join(dir, "opencode");
       await fs.writeFile(bin, "#!/bin/sh\necho opencode/test-free\n", { mode: 0o755 });
       process.env.OPENCODE_BIN = bin;
@@ -1620,7 +1620,7 @@ describe("ChatSessionService", () => {
       expect(args).not.toContain("--session");
       expect(args).not.toContain("--auto");
       expect(args.at(-1)).toBe("ahoj");
-      // A33: the OAuth remotes + ZibbyOS's own servers (no operator servers in this test);
+      // the OAuth remotes + ZibbyOS's own servers (no operator servers in this test);
       // a remote turn (the default) gets no browser.
       expect(svc.lastSpawn?.env.ZIBBY_CHAT_MCP_SERVERS).toBe("atlassian,figma,zibby,zibby-kb");
       expect(svc.lastSpawn?.env.ZIBBY_CHAT_DENY_TOOLS).toBe("");
@@ -1739,7 +1739,7 @@ describe("ChatSessionService", () => {
       });
     });
 
-    it("mounts the operator's servers (minus serena) and the OAuth remotes; own servers can't be shadowed (A33)", async () => {
+    it("mounts the operator's servers (minus serena) and the OAuth remotes; own servers can't be shadowed", async () => {
       const svc = opencodeSession(ocLines("ses_m", "Hotovo."));
       svc.operatorServers = [
         { id: "serena", config: { type: "stdio", command: "serena" } },
@@ -1778,7 +1778,7 @@ describe("ChatSessionService", () => {
       const browser = servers["zibby-browser"] as { type: string; command: string[] };
       expect(browser.type).toBe("local");
       expect(browser.command).toContain("--headless");
-      // OAuth stays on for a header-less remote (operator logs in once, A33)…
+      // OAuth stays on for a header-less remote (operator logs in once)…
       expect(servers.atlassian).toEqual({
         type: "remote",
         url: "https://mcp.atlassian.com/v1/mcp",
@@ -1868,8 +1868,8 @@ describe("ChatSessionService", () => {
       });
     });
 
-    it("fails the turn with opencode's reason when it is unusable — no Claude fallback (A7)", async () => {
-      // No model anywhere (A31 defaults filled in by the fixture are cleared).
+    it("fails the turn with opencode's reason when it is unusable — no Claude fallback", async () => {
+      // No model anywhere (the default model filled in by the fixture are cleared).
       const svc = opencodeSession([], {
         aiEngine: "opencode",
         opencodeModel: "",

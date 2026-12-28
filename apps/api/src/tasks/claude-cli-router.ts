@@ -13,7 +13,7 @@ import { SystemConfigStore } from "../system/system-config.store";
 import { type RoutableTarget, type TaskRouter, toTaskTarget } from "./task-router";
 
 /** How long the headless `claude -p` router may take before we give up and fall back. */
-// A32: 15s, not 8s — opencode `claude-agent/haiku` measured 2.8–4.3s typical, outliers 7.4–9.6s
+// 15s, not 8s — opencode `claude-agent/haiku` measured 2.8–4.3s typical, outliers 7.4–9.6s
 // (native claude ~2.4s). A timeout only means the deterministic fallback.
 const ROUTER_TIMEOUT_MS = 15_000;
 
@@ -132,7 +132,7 @@ export class ClaudeCliRouter implements TaskRouter {
   constructor(
     private readonly departments: DepartmentsStorageService,
     logger: LoggerService,
-    // A32: one-shots follow the engine; absent (unit tests) = native claude.
+    // one-shots follow the engine; absent (unit tests) = native claude.
     @Optional() private readonly systemConfig?: SystemConfigStore,
   ) {
     this.log = logger.child(ClaudeCliRouter.name);

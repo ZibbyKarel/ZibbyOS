@@ -86,7 +86,7 @@ export interface QueuedTurn {
 export interface ConversationMeta {
   conversationId: string;
   sessionId: string | null;
-  /** A24 — the engine `sessionId` belongs to; absent = `claude` (meta from before engines). */
+  /** the engine `sessionId` belongs to; absent = `claude` (meta from before engines). */
   sessionEngine?: AiEngine;
   /** Operator-chosen title (rename); absent = derived from the first operator turn. */
   title?: string;

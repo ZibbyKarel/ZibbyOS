@@ -19,7 +19,7 @@ export const AgentIdSchema = z
   .regex(AGENT_ID_REGEX, "id may only contain letters, numbers, '.', '_' and '-'");
 
 /**
- * The agent's / phase's model TIER (A19), engine-independent: the claude engine
+ * The agent's / phase's model TIER, engine-independent: the claude engine
  * passes it as `--model`, opencode maps it via `SystemConfig.opencodeTierModels`.
  */
 export const AgentModelSchema = ModelTierSchema;

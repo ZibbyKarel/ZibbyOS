@@ -63,7 +63,7 @@ describe("GateEvaluatorService", () => {
     });
   });
 
-  describe("A28 — MCP calls on the default floor", () => {
+  describe("MCP calls on the default floor", () => {
     const mcpCall = (action: string, scope: string): IntendedAction => ({
       action,
       scope,

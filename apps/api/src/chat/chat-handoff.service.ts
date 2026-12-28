@@ -35,7 +35,7 @@ export class ChatHandoffService {
   constructor(
     private readonly store: ChatTranscriptStore,
     logger: LoggerService,
-    // A32: one-shots follow the engine; absent (unit tests) = native claude.
+    // one-shots follow the engine; absent (unit tests) = native claude.
     @Optional() private readonly systemConfig?: SystemConfigStore,
   ) {
     this.log = logger.child(ChatHandoffService.name);

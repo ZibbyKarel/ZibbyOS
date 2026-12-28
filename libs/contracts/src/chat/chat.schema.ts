@@ -411,9 +411,9 @@ export const ChatMessageSchema = z.object({
   about: ChatAboutRefSchema.optional(),
   /** todo-30 — the model that produced this assistant turn. Optional/additive. */
   model: ChatModelSchema.optional(),
-  /** A24 — the engine of this assistant turn; absent = `claude` (every turn before engines). */
+  /** the engine of this assistant turn; absent = `claude` (every turn before engines). */
   engine: AiEngineSchema.optional(),
-  /** A24 — opencode only: the `provider/model` the tier resolved to. */
+  /** opencode only: the `provider/model` the tier resolved to. */
   engineModel: z.string().optional(),
   /**
    * Context fill after this assistant turn (claude engine): the prompt size of the turn's LAST
@@ -447,7 +447,7 @@ export const ChatTranscriptSchema = z.object({
   conversationId: z.string(),
   /** Underlying CLI session id, threaded across turns (`claude --resume` / `opencode --session`). */
   sessionId: z.string().nullable(),
-  /** A24 — the engine `sessionId` belongs to; absent = `claude`. Another engine starts fresh. */
+  /** the engine `sessionId` belongs to; absent = `claude`. Another engine starts fresh. */
   sessionEngine: AiEngineSchema.optional(),
   messages: z.array(ChatMessageSchema),
 });

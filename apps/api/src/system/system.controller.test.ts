@@ -52,7 +52,7 @@ describe("SystemController.putConfig (operator-only engine switch)", () => {
     expect(store.current().modelFamily).toBe("openai");
   });
 
-  it("401s a tier-mapping change without the token (A20), not a no-op resave", async () => {
+  it("401s a tier-mapping change without the token, not a no-op resave", async () => {
     const { store, c } = make();
     const cur = store.current();
     const tiers = { opus: "opencode/big-pickle" };

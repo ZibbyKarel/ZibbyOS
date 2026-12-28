@@ -582,8 +582,8 @@ export class AgentRunnerService implements OnModuleInit, OnModuleDestroy {
     // never trusted from dispatch/the UI alone (see intersectToolGrants).
     const finalGrants = intersectToolGrants(toolGrants, agent);
     // Refuse up front when the run's engine can't start a session, so no dead run
-    // record is ever created (→ 503 / failed task). opencode never falls back (A7).
-    // A26: on opencode the agent's thinking level picks the model's matching variant.
+    // record is ever created (→ 503 / failed task). opencode never falls back.
+    // on opencode the agent's thinking level picks the model's matching variant.
     const engine = await applyThinkingVariant(
       await this.claude.resolveRunEngine(agent),
       agent.thinking,

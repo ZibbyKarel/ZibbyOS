@@ -38,7 +38,7 @@
 //          operator's own gate-rules.json rule on `action: agent.delegate` (e.g. `ask`)
 //          takes effect immediately through the same protocol.
 //        - EVERY `mcp__<server>__<tool>` call outside ZibbyOS's own servers and the run's
-//          registry servers (A28, see `classifyMcp`): read-only by name → `mcp.read` (floor notify), Never-rule-like
+//          registry servers (see `classifyMcp`): read-only by name → `mcp.read` (floor notify), Never-rule-like
 //          names → their existing action, the rest → `mcp.write` (floor ask). Unlike
 //          Bash/Task this branch fails CLOSED, and an allowed MCP call exits without a
 //          decision so Claude's own permission layer still applies.
@@ -1849,7 +1849,7 @@ export function classifyTask(toolInput) {
 }
 
 /**
- * A28 — ZibbyOS's own in-process MCP servers (they gate themselves server-side; the
+ * ZibbyOS's own in-process MCP servers (they gate themselves server-side; the
  * run's `ask_operator` is handled before this). Exactly the seeded ids, not a `zibby-`
  * prefix or a loopback URL: an operator-registered `zibby-foo` or a third-party server
  * behind a loopback proxy is still gated (fail closed). Mirrors ENTITY/KB/RUN_MCP_SERVER_ID.
@@ -1860,11 +1860,11 @@ export const BUILTIN_MCP_SERVERS = new Set(["zibby-entities", "zibby-kb", "zibby
 const toolNameId = (id) => id.replace(/[^a-zA-Z0-9_-]/g, "_");
 
 /**
- * A28 amendment — the run's ZibbyOS-registry MCP servers (enabled rows of
+ * the run's ZibbyOS-registry MCP servers (enabled rows of
  * `McpServersStorageService` mounted into this run), from argv[3]: a comma list baked
  * into the hook command by the API (`--settings` on claude, the gate plugin's spawn on
  * opencode) — never from env or a file the agent could write. Their calls keep the
- * pre-A28 behaviour (not classified); the operator's registration is the trust decision.
+ * the earlier behaviour (not classified); the operator's registration is the trust decision.
  */
 export function registryServers(arg = process.argv[3]) {
   return new Set(
@@ -1969,7 +1969,7 @@ function mcpArgs(toolInput) {
 }
 
 /**
- * A28 — classify an `mcp__<server>__<tool>` call (any engine; the opencode plugin maps
+ * classify an `mcp__<server>__<tool>` call (any engine; the opencode plugin maps
  * its MCP calls to this name). ZibbyOS's own servers and the run's registry servers
  * (`registry`, see {@link registryServers}) → `null` (unchanged). Read-only by
  * name → `mcp.read` (floor `notify`). Never-rule-like names → their existing action
@@ -2034,7 +2034,7 @@ const isMcpCall = (input) =>
  * Claude's own permissions decide; every `Task` call always classifies to
  * something, see {@link classifyTask}). Pure and synchronous, called inside a
  * try/catch by `main()` so a classifier bug fails CLOSED: `shell.opaque` (ask) for
- * Bash/Task, `mcp.write` (ask) for an MCP call (A28).
+ * Bash/Task, `mcp.write` (ask) for an MCP call.
  */
 export function classifyEvent(input, registry = new Set()) {
   if (input?.tool_name === "Bash") {
@@ -2419,7 +2419,7 @@ function main() {
 
   // A cleanly unclassified Bash command, or a non-Bash/Task tool, falls through to Claude's
   // own permissions. A classifier EXCEPTION fails closed: Bash/Task ask (`shell.opaque`),
-  // an MCP call asks as `mcp.write` (A28).
+  // an MCP call asks as `mcp.write`.
   let request = null;
   try {
     request = classifyEvent(input, registryServers());
@@ -2470,7 +2470,7 @@ function main() {
     Math.max(0, deadlineMs - (Date.now() - startedAt)),
     nonce,
   );
-  // A28: an allowed MCP call is handed back to Claude's own permission layer (auto
+  // an allowed MCP call is handed back to Claude's own permission layer (auto
   // mode / allow-list) instead of overriding it — the gate only ever adds a check.
   if (decision === "allow" && isMcpCall(input)) process.exit(0);
   if (decision === "allow") decide("allow", "Approved by the gate.");

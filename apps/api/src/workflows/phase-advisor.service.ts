@@ -117,7 +117,7 @@ export class PhaseAdvisorService {
   constructor(
     private readonly runs: WorkflowRunnerService,
     private readonly workflows: WorkflowsStorageService,
-    // A32: the opencode tier mapping; absent (unit tests) = no opencode model.
+    // the opencode tier mapping; absent (unit tests) = no opencode model.
     @Optional() private readonly systemConfig?: SystemConfigStore,
   ) {}
 
@@ -135,7 +135,7 @@ export class PhaseAdvisorService {
     const workflow = await this.workflows.get(run.workflowId).catch(() => null);
     const cfg = workflow ? resolvePhaseAdvisor(workflow, phaseId) : null;
     if (!workflow || !cfg) return NO_ADVISOR;
-    // A32 (replaces A22's refusal): the advisor runs on the asking stage's engine, so
+    // Replaces the earlier refusal: the advisor runs on the asking stage's engine, so
     // an opencode stage never spends the Claude subscription behind the operator's back.
     const engine = stage.engine ?? "claude";
     const consumes = workflow.phases.find((p) => p.id === phaseId)?.consumes;
@@ -240,7 +240,7 @@ export class PhaseAdvisorService {
 
   /**
    * One advisor call. claude: `--resume <id> --fork-session`, Read/Grep/Glob under the
-   * `readGuardSettings` hook. opencode (A32): `--session <id> --fork`, the
+   * `readGuardSettings` hook. opencode: `--session <id> --fork`, the
    * `read-guarded` profile (read/list/glob/grep anywhere, all else denied, the gate
    * plugin's hook denies the operator-token dir), thinking as a model variant. Cost is
    * the summed `step_finish` cost — 0 on `claude-agent/*` (subscription, not priced), so

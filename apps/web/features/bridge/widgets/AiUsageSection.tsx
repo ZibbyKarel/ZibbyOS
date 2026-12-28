@@ -96,7 +96,7 @@ export function AiUsageSection({ claudeLimits = true }: AiUsageSectionProps) {
   const usage = useAiUsageQuery().data;
   const engines = useAiEnginesQuery().data?.engines;
   const config = useSystemConfigQuery().data;
-  // A31: the Claude family spends the subscription (limits first); openai / free show tokens and cost.
+  // the Claude family spends the subscription (limits first); openai / free show tokens and cost.
   const active: AiEngine =
     (config?.aiEngine ?? "opencode") === "opencode" &&
     (config?.modelFamily ?? "claude") !== "claude"

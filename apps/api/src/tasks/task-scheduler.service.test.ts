@@ -1033,7 +1033,7 @@ describe("TaskSchedulerService — task → run → outcome linkage", () => {
       target: { kind: "agent", id: "cl", name: "CL" },
     });
     expect(cl.outcome).toBe("scheduled");
-    // opencode's claude-agent provider spends the same Claude subscription (A18).
+    // opencode's claude-agent provider spends the same Claude subscription.
     const ca = await service.createTask({
       source: "operator",
       text: "do",
@@ -1101,7 +1101,7 @@ describe("TaskSchedulerService — task → run → outcome linkage", () => {
     expect(await off({ engine: "opencode", engineModel: "opencode/big-pickle" })).toBe(true);
   });
 
-  it("a phase's own engine decides (A21): a claude agent moved onto opencode is off Claude", async () => {
+  it("a phase's own engine decides: a claude agent moved onto opencode is off Claude", async () => {
     agentsStore.listActive.mockResolvedValue([{ id: "cl", name: "CL" }]);
     workflowsStore.list.mockResolvedValue([
       {

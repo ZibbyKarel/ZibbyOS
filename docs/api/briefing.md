@@ -166,3 +166,5 @@ as the `focus` steering the butler voice. See `docs/api/automations.md` for the
 scheduling mechanism itself.
 
 <!-- Last reviewed 2026-11-09: still accurate; vault note ids read here are flat (`patterns-suggestions`, `automation-gaps`). -->
+
+<!-- reviewed 2026-12-19: source change was comments only (decision tags removed); doc still accurate -->

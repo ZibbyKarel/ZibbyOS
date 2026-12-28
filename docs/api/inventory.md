@@ -67,3 +67,5 @@ only when its `tools`/`toolGrants` name the id; a ZibbyOS registry row with the 
 and the ZibbyOS ids are never taken from here. See `docs/api/runner.md`.
 
 Out of scope: uninstalling, installing/enabling plugins or MCP servers, other agents' config.
+
+<!-- reviewed 2026-12-19: source change was comments only (decision tags removed); doc still accurate -->

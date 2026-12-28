@@ -173,7 +173,7 @@ describe("BudgetService.check — global ceiling", () => {
     if (!result.ok) expect(result.over).toBe("global");
   });
 
-  it("never holds a dispatch that runs off the Claude subscription (A16/A18)", async () => {
+  it("never holds a dispatch that runs off the Claude subscription", async () => {
     const svc = build({
       config: { read: async () => ({ pauseAtRollingPct: 80, pauseAtWeeklyPct: 80 }) },
       limitsSnapshot: async () =>

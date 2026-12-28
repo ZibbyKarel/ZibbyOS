@@ -600,3 +600,5 @@ A project with a GitLab link learns from merge-request discussions: `ReviewComme
 
 > The git-host account (and its token) used here is the one that serves the project: its
 > company's account, else the operator's personal one — see `docs/api/integrations.md`.
+
+<!-- reviewed 2026-12-19: source change was comments only (decision tags removed); doc still accurate -->

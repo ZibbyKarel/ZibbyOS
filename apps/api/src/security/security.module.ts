@@ -13,7 +13,7 @@ import { SecurityService } from "./security.service";
  * `BriefingModule` (the findings extras array) but imports neither back — no
  * cycle risk, same position as `gap-detect`/`self-knowledge`.
  *
- * A3: `TasksModule` dropped — Security no longer dispatches directly; every
+ * `TasksModule` dropped — Security no longer dispatches directly; every
  * finding routes through the signal bus instead (the scheduler dispatches the matching automations).
  */
 @Module({

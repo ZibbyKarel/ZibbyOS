@@ -116,3 +116,5 @@ Claude agent phases never receive the global keys. Those phases read untrusted c
 have a shell, so the key stays out of their reach (Law 4).
 
 The store never logs the key.
+
+<!-- reviewed 2026-12-19: source change was comments only (decision tags removed); doc still accurate -->

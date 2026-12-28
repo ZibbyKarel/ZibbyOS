@@ -41,7 +41,7 @@ describe("AiProvidersStore", () => {
     expect(await store.readOpenAiKey()).toBeNull();
   });
 
-  describe("BlueCode (A34)", () => {
+  describe("BlueCode", () => {
     const baseUrl = "https://bluecode.example.test/projects/p1/v1";
     const wellKnown = {
       config: {

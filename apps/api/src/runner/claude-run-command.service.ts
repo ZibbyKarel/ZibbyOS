@@ -354,7 +354,7 @@ interface HookMatcherGroup {
  * logged, not blocking), but an operator's own `ask`/`deny` gate-rules.json rule on
  * `action: agent.delegate` takes effect immediately, same as any other action.
  *
- * `mcp__.*` (A28): every MCP call reaches the hook, which classifies it (`mcp.read` /
+ * `mcp__.*`: every MCP call reaches the hook, which classifies it (`mcp.read` /
  * `mcp.write` / a Never-rule action) — ZibbyOS's own servers and the run's registry
  * servers (argv[3], see `approvalGroup`) pass unclassified, and
  * `mcp__zibby-run__ask_operator` raises `operator.question`.
@@ -369,7 +369,7 @@ interface HookMatcherGroup {
 export const APPROVAL_MATCHER = "Bash|Task|Read|Grep|Glob|Write|Edit|mcp__.*";
 
 /**
- * argv[3] = the run's registry MCP server ids (A28 amendment): their calls pass the hook
+ * argv[3] = the run's registry MCP server ids: their calls pass the hook
  * unclassified. Baked into `--settings` here, so nothing the agent writes can change it.
  */
 function approvalGroup(registryIds: readonly string[] = []): HookMatcherGroup {
@@ -565,7 +565,7 @@ function mcpIdsCollide(a: string, b: string): boolean {
   return x === y || x.startsWith(`${y}_`) || y.startsWith(`${x}_`);
 }
 
-/** The mounted servers that come from the ZibbyOS registry (not A27's operator inventory). */
+/** The mounted servers that come from the ZibbyOS registry (not the operator inventory). */
 function registryIdsOf(
   servers: readonly McpServer[],
   operatorConfigs: ReadonlyMap<string, unknown>,
@@ -683,8 +683,8 @@ export class ClaudeRunCommandService {
   ) {}
 
   /**
-   * The engine a run executes on: the target's own override ?? the global setting (A3);
-   * on opencode the model follows the tier mapping (A20). A stage passes
+   * The engine a run executes on: the target's own override ?? the global setting;
+   * on opencode the model follows the tier mapping. A stage passes
    * {@link stageEngineTarget}.
    */
   resolveEngine(target: EngineTarget): ResolvedAiEngine {
@@ -708,7 +708,7 @@ export class ClaudeRunCommandService {
    * hook on every call. Project `opencode.json` files are ignored (RunnerCore sets
    * `OPENCODE_DISABLE_PROJECT_CONFIG`), mirroring `--setting-sources ""`.
    * Not carried over: the `--agents` catalog, custom hooks, plugin dirs. Thinking rides
-   * the model's `#variant`, chosen by the caller (`applyThinkingVariant`, A26).
+   * the model's `#variant`, chosen by the caller (`applyThinkingVariant`).
    */
   async buildOpencodeCommand(
     opts: ClaudeRunOptions,
@@ -809,7 +809,7 @@ export class ClaudeRunCommandService {
    * ride only runs whose tools/toolGrants reference them. A listing failure degrades
    * to no MCP (never blocks the run).
    *
-   * A27: the operator's own Claude Code servers ({@link readOperatorMcpServers}: user
+   * the operator's own Claude Code servers ({@link readOperatorMcpServers}: user
    * scope + enabled plugins) are an extra, read-only source with `grantOnly` semantics —
    * mounted only when the run's tools/toolGrants name them, never by default. A registry
    * row with the same id wins (even a disabled one), ZibbyOS's own ids are never taken
@@ -828,7 +828,7 @@ export class ClaudeRunCommandService {
     const operatorConfigs = new Map<string, Record<string, unknown>>();
     if (granted.length === 0) return { servers, operatorConfigs };
     // Registry + built-in ids: an operator server whose tool names could pass for one of
-    // theirs is skipped (registry calls aren't classified — A28 amendment).
+    // theirs is skipped (registry calls aren't classified).
     const reserved = [...registry.map((server) => server.id), ...BUILTIN_MCP_IDS];
     const taken = new Set<string>();
     for (const { id, config } of await this.operatorMcpServers(opts.contextDir).catch(
@@ -881,7 +881,7 @@ export class ClaudeRunCommandService {
     return out;
   }
 
-  /** A27 — the operator's own MCP servers; the test seam (tests mount none by default). */
+  /** the operator's own MCP servers; the test seam (tests mount none by default). */
   protected operatorMcpServers(cwd?: string): Promise<OperatorMcpServer[]> {
     const loc = resolveClaudeLocations();
     return readOperatorMcpServers(loc, cwd ?? loc.repoRoot);
@@ -1215,7 +1215,7 @@ export class ClaudeRunCommandService {
   private async buildMcpConfig(
     servers: readonly McpServer[],
     runId?: string,
-    /** A27: raw configs of the operator's own servers, used verbatim (no run-id header). */
+    /** raw configs of the operator's own servers, used verbatim (no run-id header). */
     operatorConfigs?: ReadonlyMap<string, Record<string, unknown>>,
   ): Promise<{ mcpServers: Record<string, Record<string, unknown>> } | null> {
     if (servers.length === 0) return null;

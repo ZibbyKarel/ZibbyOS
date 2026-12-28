@@ -215,7 +215,7 @@ describe("WorkflowRunnerService — output sinks", () => {
         producedBy: expect.objectContaining({ runRef: RUN_ID, workflowId: "audit" }),
       }),
     );
-    // A3: a non-Research workflow (no department) never emits a signal.
+    // a non-Research workflow (no department) never emits a signal.
     expect(d.signalBus.emit).not.toHaveBeenCalled();
   });
 
@@ -769,7 +769,7 @@ describe("WorkflowRunnerService — output sinks", () => {
     );
   });
 
-  describe("A3 — Research-owned workflows hand off a research-artifact signal", () => {
+  describe("Research-owned workflows hand off a research-artifact signal", () => {
     it("a Research-owned workflow's delivered artifact emits a research-artifact signal", async () => {
       const workflow: Workflow = {
         id: "research-brief",

@@ -6,7 +6,7 @@ import { spawnOneShot } from "../shared/spawn-one-shot";
 import { SystemConfigStore } from "../system/system-config.store";
 
 /** How long the headless `claude -p` namer may take before we fall back. */
-// A32: 15s, not 8s — opencode `claude-agent/haiku` measured 2.8–4.3s typical, outliers 7.4–9.6s
+// 15s, not 8s — opencode `claude-agent/haiku` measured 2.8–4.3s typical, outliers 7.4–9.6s
 // (native claude ~2.4s). A timeout only means the deterministic fallback.
 const NAMER_TIMEOUT_MS = 15_000;
 
@@ -39,7 +39,7 @@ export class ClaudeCliTaskNamer {
 
   constructor(
     logger: LoggerService,
-    // A32: one-shots follow the engine; absent (unit tests) = native claude.
+    // one-shots follow the engine; absent (unit tests) = native claude.
     @Optional() private readonly systemConfig?: SystemConfigStore,
   ) {
     this.log = logger.child(ClaudeCliTaskNamer.name);

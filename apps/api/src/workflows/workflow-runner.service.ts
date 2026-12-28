@@ -209,7 +209,7 @@ export function stageWebUrl(
 }
 
 /**
- * Departments whose delivered artifacts are handed on as a signal (A3, TODO 13).
+ * Departments whose delivered artifacts are handed on as a signal (TODO 13).
  * Every other owner emits nothing. `title`/`ask` shape the dispatched task text.
  */
 const ARTIFACT_SIGNALS: Partial<
@@ -2800,7 +2800,7 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
    * write error is logged and the delivery stands. Stable id ⇒ an idempotent
    * re-delivery replaces its record instead of duplicating it.
    *
-   * A3 / TODO 13: when the owning department is in {@link ARTIFACT_SIGNALS}
+   * TODO 13: when the owning department is in {@link ARTIFACT_SIGNALS}
    * (`rnd` → `research-artifact`, `qa` → `qa-findings`), ALSO hands a signal to the
    * signal bus — same best-effort contract, an emission must never fail an
    * already-green delivery. Every other owner is completely unaffected.
@@ -3673,7 +3673,7 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
         : {}),
       extra: { workflowRunId: run.workflowRunId, phaseId: phase.id, attempt },
     });
-    // A20/A26: say which model (and variant) the tier resolved to on opencode, and when
+    // say which model (and variant) the tier resolved to on opencode, and when
     // the thinking level could not be applied.
     if (engine) {
       await fs
@@ -3933,7 +3933,7 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
    */
   /**
    * The phase spends the Claude subscription, so Claude's window applies: everything
-   * except an agent that resolves to a non-`claude-agent/*` opencode model (A16/A18).
+   * except an agent that resolves to a non-`claude-agent/*` opencode model.
    */
   private async phaseSpendsClaude(phase: WorkflowPhase): Promise<boolean> {
     if (phase.type === "system") return false;
@@ -4621,7 +4621,7 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
     env?: Record<string, string>;
     /** Set only for an opencode stage (absent = claude / tool / demo). */
     engine?: ResolvedAiEngine;
-    /** opencode stage only: the model tier its model was resolved from (A20). */
+    /** opencode stage only: the model tier its model was resolved from. */
     tier?: string;
     /** opencode stage only: the effective thinking level (escalation > phase > agent). */
     thinking?: string;
@@ -4773,16 +4773,16 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
         // just claude's final message. Mirrors the agent runner.
         streamTranscript: true,
       };
-      // A21: the phase's engine / exact model over the agent's; the tier picks the
-      // opencode model (A20) or rides `--model` on claude.
+      // the phase's engine / exact model over the agent's; the tier picks the
+      // opencode model or rides `--model` on claude.
       const target = stageEngineTarget(phase, agent, escalation);
-      // A26: on opencode the thinking level picks the model's matching variant.
+      // on opencode the thinking level picks the model's matching variant.
       const engine = await applyThinkingVariant(
         await this.claude.resolveRunEngine(target),
         opts.thinking,
       );
       if (engine.engine === "opencode") {
-        // A7: refused when opencode or the model is unavailable — never run on claude.
+        // refused when opencode or the model is unavailable — never run on claude.
         await assertOpencodeReady(engine.model);
         const oc = await this.claude.buildOpencodeCommand(opts, engine.model ?? "");
         return {
@@ -5230,7 +5230,7 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
 }
 
 /**
- * A26 — the opencode log line's thinking suffix: nothing when the variant matches the
+ * the opencode log line's thinking suffix: nothing when the variant matches the
  * thinking level (or there is none), else why it did not apply.
  */
 export function opencodeThinkingNote(

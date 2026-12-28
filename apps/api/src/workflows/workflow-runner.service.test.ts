@@ -158,7 +158,7 @@ async function makeHarness(dir: string): Promise<Harness> {
     // resolves null, so the git-worktree/clone-if-missing branch never runs — see
     // workflow-runner.project-local.test.ts for its dedicated dispatch coverage.
     { resolveForRun: vi.fn() } as never,
-    // A3: fake ModuleRef — HandoffService is resolved lazily (not constructor-
+    // fake ModuleRef — HandoffService is resolved lazily (not constructor-
     // injected, see workflow-runner.service.ts's doc comment), so the double here
     // is a ModuleRef whose `.get()` hands back a fake HandoffService. This
     // harness's fixture workflow carries no department, so recordArtifact
@@ -807,7 +807,7 @@ describe("WorkflowRunnerService — stage gates & resume", () => {
         });
         expect(buildOpencode).toHaveBeenCalledWith(expect.anything(), "opencode/big-pickle");
         expect(buildClaude).not.toHaveBeenCalled();
-        // A7: never falls back to claude.
+        // never falls back to claude.
         model = "opencode/gone";
         clearOpencodeCache();
         await expect(build(agentPhase(), PROJECT)).rejects.toThrow(/opencode unavailable/);
@@ -818,7 +818,7 @@ describe("WorkflowRunnerService — stage gates & resume", () => {
       }
     });
 
-    it("opencode: the stage target carries the phase engine/model and the escalation tier (A21)", async () => {
+    it("opencode: the stage target carries the phase engine/model and the escalation tier", async () => {
       process.env.AGENT_RUNNER_MODE = "claude";
       const bin = path.join(dir, "fake-opencode.sh");
       await fs.writeFile(bin, "#!/bin/sh\necho opencode/big-pickle\n", { mode: 0o755 });
@@ -860,7 +860,7 @@ describe("WorkflowRunnerService — stage gates & resume", () => {
       }
     });
 
-    it("opencode: the thinking level runs as the model's matching variant (A26)", async () => {
+    it("opencode: the thinking level runs as the model's matching variant", async () => {
       process.env.AGENT_RUNNER_MODE = "claude";
       const bin = path.join(dir, "fake-opencode.sh");
       const catalog = JSON.stringify({
@@ -892,7 +892,7 @@ describe("WorkflowRunnerService — stage gates & resume", () => {
       }
     });
 
-    it("opencodeThinkingNote says when thinking did not apply (A26)", () => {
+    it("opencodeThinkingNote says when thinking did not apply", () => {
       expect(opencodeThinkingNote("claude-agent/haiku#high", "high")).toBe("");
       expect(opencodeThinkingNote("opencode/big-pickle", undefined)).toBe("");
       expect(opencodeThinkingNote("opencode/big-pickle", "high")).toMatch(
@@ -3207,7 +3207,7 @@ describe("operator pause (D-PAUSE)", () => {
     expect(order).toEqual([]);
     expect(again.status).toBe("paused-limit");
 
-    // So does opencode's claude-agent provider: it spends the Claude subscription (A18).
+    // So does opencode's claude-agent provider: it spends the Claude subscription.
     internals.claude.resolveEngine = () => ({ engine: "opencode", model: "claude-agent/haiku" });
     const third = { ...runOf(), status: "running" as const, stageRuns: [] };
     h.runs.set(WORKFLOW_RUN_ID, third);

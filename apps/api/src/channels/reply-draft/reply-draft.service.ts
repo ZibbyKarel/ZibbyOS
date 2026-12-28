@@ -92,7 +92,7 @@ export class ReplyDraftService {
     private readonly projects: ProjectsStorageService,
     private readonly projectLocal: ProjectLocalService,
     logger: LoggerService,
-    // A32: the researcher follows the engine; absent (unit tests) = native claude.
+    // the researcher follows the engine; absent (unit tests) = native claude.
     @Optional() private readonly systemConfig?: SystemConfigStore,
   ) {
     this.log = logger.child(ReplyDraftService.name);
@@ -249,7 +249,7 @@ export class ReplyDraftService {
    *   environment's session entirely (`"Not logged in"`), so it would only
    *   work in a deployment that provisions a raw API key for this one call.
    *
-   * On opencode (A32) the same contract is the `read-cwd` profile of `spawnOneShot`:
+   * On opencode the same contract is the `read-cwd` profile of `spawnOneShot`:
    * every permission denied except `read`/`list`/`glob`/`grep`, and
    * `external_directory` denied, so a path outside `cwd` is refused (verified live,
    * opencode 2.2.7: `Permission denied: external_directory` for an absolute read and

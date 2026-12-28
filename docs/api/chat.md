@@ -1002,3 +1002,5 @@ The chat dir is among the denied dirs, but a remote turn's CLI must read its own
 
 <!-- 2026-12-14: reviewed after the removal of agent/department/operator gate rules. The chat
 gate reads the computed system rules at the root; CHAT_NEVER_ACTIONS still always card. -->
+
+<!-- reviewed 2026-12-19: source change was comments only (decision tags removed); doc still accurate -->

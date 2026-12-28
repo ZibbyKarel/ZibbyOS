@@ -26,7 +26,7 @@ describe("aiProvidersContract", () => {
   });
 });
 
-describe("BlueCode (A34)", () => {
+describe("BlueCode", () => {
   it("is a model family with its own preset and routes", () => {
     expect(MODEL_FAMILIES).toContain("bluecode");
     expect(applyModelFamily("bluecode", undefined)).toMatchObject({
@@ -55,13 +55,13 @@ describe("BlueCode (A34)", () => {
   });
 });
 
-describe("model tiers (A19/A20)", () => {
+describe("model tiers", () => {
   it("agents / phases / chat share one tier enum incl. fable", () => {
     expect(AgentModelSchema.options).toEqual(["haiku", "sonnet", "opus", "fable"]);
     expect(ChatModelSchema).toBe(AgentModelSchema);
   });
 
-  it("defaults to opencode on the Claude family (A31)", () => {
+  it("defaults to opencode on the Claude family", () => {
     const c = SystemConfigSchema.parse({});
     expect(c.aiEngine).toBe("opencode");
     expect(c.modelFamily).toBe("claude");
@@ -69,7 +69,7 @@ describe("model tiers (A19/A20)", () => {
     expect(c.opencodeTierModels.fable).toBe("claude-agent/fable");
   });
 
-  it("applyModelFamily filters the preset against the catalog (A31)", () => {
+  it("applyModelFamily filters the preset against the catalog", () => {
     const all = applyModelFamily("opencode", undefined); // unreadable catalog: written as is
     expect(all).toMatchObject({ modelFamily: "opencode" });
     expect(Object.keys(all.opencodeTierModels)).toHaveLength(4);

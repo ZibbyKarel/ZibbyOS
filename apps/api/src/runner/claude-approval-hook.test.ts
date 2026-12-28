@@ -10,9 +10,9 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { analyzeOwnership, classify, classifyTask } from "./claude-approval-hook.mjs";
 // @ts-expect-error — same untyped seam; a separate line keeps the directive on the import.
 import { classifyEvent } from "./claude-approval-hook.mjs";
-// @ts-expect-error — same untyped seam (A28 MCP classification).
+// @ts-expect-error — same untyped seam (MCP classification).
 import { BUILTIN_MCP_SERVERS, isReadOnlyMcpTool } from "./claude-approval-hook.mjs";
-// @ts-expect-error — same untyped seam (A28 amendment: registry servers).
+// @ts-expect-error — same untyped seam (registry servers).
 import { registryServers } from "./claude-approval-hook.mjs";
 // @ts-expect-error — same untyped seam (chat gate: every action, opaque forms).
 import { classifyAll, opaqueShell } from "./claude-approval-hook.mjs";
@@ -1435,7 +1435,7 @@ describe("classifyEvent — ask_operator (D-ASK)", () => {
   });
 });
 
-describe("A28 — MCP / connector calls", () => {
+describe("MCP / connector calls", () => {
   type Req = { action: string; tool?: string; scope?: string; context?: string } | null;
   const mcp = (tool_name: string, tool_input: unknown = {}) =>
     classifyEvent({ tool_name, tool_input }) as Req;
@@ -1505,15 +1505,15 @@ describe("A28 — MCP / connector calls", () => {
     );
   });
 
-  describe("registry servers (A28 amendment)", () => {
+  describe("registry servers", () => {
     const reg = (name: string, ids: string, input: unknown = {}) =>
       classifyEvent({ tool_name: name, tool_input: input }, registryServers(ids)) as Req;
 
-    it("a registry server's write passes unclassified (pre-A28 behaviour)", () => {
+    it("a registry server's write passes unclassified (the earlier behaviour)", () => {
       expect(reg("mcp__playwright__browser_click", "playwright")).toBeNull();
       expect(reg("mcp__playwright__browser_navigate", "playwright")).toBeNull();
       expect(reg("mcp__playwright__browser_run_code_unsafe", "playwright")).toBeNull();
-      // Never-rule-like names too: the hook never saw registry calls before A28.
+      // Never-rule-like names too: the hook never saw registry calls before then.
       expect(reg("mcp__github__merge_pull_request", "github")).toBeNull();
     });
 

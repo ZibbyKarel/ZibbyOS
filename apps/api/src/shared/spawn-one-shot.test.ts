@@ -162,7 +162,7 @@ describe("spawnOneShot", () => {
       tools: "read-cwd",
       cwd: "/repo",
     });
-    expect(seen.args).toContain("claude-agent/haiku"); // sonnet unmapped → nearest lower tier (A20)
+    expect(seen.args).toContain("claude-agent/haiku"); // sonnet unmapped → nearest lower tier
     expect(seen.cwd).toBe("/repo");
     expect(seen.env.PWD).toBe("/repo");
     expect(seen.env.ZIBBY_GATE_CWD).toBe("/repo");
@@ -248,7 +248,7 @@ describe("parseOpencodeOneShot", () => {
   });
 });
 
-describe("BlueCode provider block (A34)", () => {
+describe("BlueCode provider block", () => {
   it("is in the config only when BlueCode is configured", async () => {
     for (const configured of [true, false]) {
       const bc = await withBlueCodeDir(configured);

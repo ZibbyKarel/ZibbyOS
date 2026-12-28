@@ -1191,7 +1191,7 @@ describe("RunnerCore", () => {
     }
   }
 
-  it("a Claude limit line pauses an opencode claude-agent run but not another opencode model (A18)", async () => {
+  it("a Claude limit line pauses an opencode claude-agent run but not another opencode model", async () => {
     const epoch = Math.floor(Date.now() / 1000) + 3600;
     const core = new RunnerCore(
       dir,

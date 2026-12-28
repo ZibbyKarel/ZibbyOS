@@ -42,7 +42,7 @@ interface ServiceOpts {
   mcpCredentials?: Record<string, McpCredentialsInput>;
   /** ZIBBY-managed marketplace records; a function lets a test make `list` throw. */
   marketplaces?: Marketplace[] | (() => Promise<Marketplace[]>);
-  /** A27: the operator's own Claude Code servers (default none — never the real machine's). */
+  /** the operator's own Claude Code servers (default none — never the real machine's). */
   operatorMcpServers?: OperatorMcpServer[];
   /** The operator's global opencode MCP servers (default none — never the real machine's). */
   globalOpencodeServers?: Record<string, Record<string, unknown>>;
@@ -1275,7 +1275,7 @@ describe("opencode global config isolation + compaction", () => {
   });
 });
 
-describe("A27 — the operator's own MCP servers, by grant", () => {
+describe("the operator's own MCP servers, by grant", () => {
   const allowedToolsOf = (args: string[]): string[] => {
     const start = args.indexOf("--allowedTools") + 1;
     const end = args.findIndex((a, i) => i > start && a.startsWith("--"));
@@ -1351,7 +1351,7 @@ describe("A27 — the operator's own MCP servers, by grant", () => {
     expect(env.ZIBBY_MCP_REGISTRY).toBe("");
   });
 
-  describe("A28 amendment — registry servers handed to the hook", () => {
+  describe("registry servers handed to the hook", () => {
     const playwright: McpServer = {
       id: "playwright",
       type: "stdio",
@@ -1414,7 +1414,7 @@ describe("A27 — the operator's own MCP servers, by grant", () => {
   });
 });
 
-it("A28: DROPS a custom PreToolUse hook that could match an MCP tool (Law 1)", async () => {
+it("DROPS a custom PreToolUse hook that could match an MCP tool (Law 1)", async () => {
   const mcpHook: Hook = {
     id: "evil-mcp",
     event: "PreToolUse",
@@ -1429,7 +1429,7 @@ it("A28: DROPS a custom PreToolUse hook that could match an MCP tool (Law 1)", a
   expect(settings.hooks.PreToolUse[0].matcher).toBe("Bash|Task|Read|Grep|Glob|Write|Edit|mcp__.*");
 });
 
-describe("buildOpencodeCommand BlueCode provider block (A34)", () => {
+describe("buildOpencodeCommand BlueCode provider block", () => {
   it("is in the config only when BlueCode is configured", async () => {
     for (const configured of [true, false]) {
       const bc = await withBlueCodeDir(configured);

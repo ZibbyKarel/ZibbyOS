@@ -107,7 +107,7 @@ const CATALOG = JSON.stringify({
     { id: "gpt-5", providerID: "openai", cost: price(0) },
     { id: "claude-sonnet-4", providerID: "anthropic", cost: price(3) },
     // claude-agent on a Claude Code login: `cost: []` (v2.2.7); an API-key login is priced.
-    // `variants: [{ id, settings }]` (v2.2.7) — A26 exposes the ids.
+    // `variants: [{ id, settings }]` (v2.2.7) — exposes the ids.
     {
       id: "haiku",
       providerID: "claude-agent",

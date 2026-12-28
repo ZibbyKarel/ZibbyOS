@@ -223,3 +223,5 @@ and the background (interactive New Task) path re-verifies budget and concurrenc
 (`guardExisting`) immediately before the real dispatch, now serialized (same lock,
 FIFO) against every other dispatch for the project. A task that loses this recheck
 flips from `pending` to `held`/`queued` instead of also dispatching.
+
+<!-- reviewed 2026-12-19: source change was comments only (decision tags removed); doc still accurate -->

@@ -281,3 +281,5 @@ session-wide, so those sub-agents cannot edit files or run a shell either. Other
 resolves the agent through the same built-in lookup.
 
 <!-- 2026-12-14: reviewed after the autopilot → autonomy rename (code identifiers only); no change needed. -->
+
+<!-- reviewed 2026-12-19: source change was comments only (decision tags removed); doc still accurate -->

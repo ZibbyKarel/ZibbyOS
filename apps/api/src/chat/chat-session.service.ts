@@ -253,7 +253,7 @@ export const CHAT_BROWSER_SERVER =
   "mcp__zibby-browser,mcp__playwright,mcp__plugin_playwright_playwright";
 
 /**
- * A30 — the Claude chat turn loads the operator's user-level setup (`--setting-sources
+ * the Claude chat turn loads the operator's user-level setup (`--setting-sources
  * user`: claude.ai connectors, user MCP servers, enabled plugins' MCP servers) but none
  * of the context it would inject into the butler: `disableAllHooks` stops every hook
  * (SessionStart "You have superpowers", tool-usage hooks, hook-registered tools), and
@@ -268,7 +268,7 @@ export const CHAT_CLAUDE_ENV = {
 
 /**
  * The operator's claude.ai Slack connector (loaded from the login via user settings,
- * A30), read + draft only — pre-approved. Under `--permission-mode auto` the tools off
+ * read + draft only — pre-approved. Under `--permission-mode auto` the tools off
  * this list (send, schedule, canvas/list edits) are no longer hard-denied: the CLI's
  * classifier decides them.
  */
@@ -307,7 +307,7 @@ export { mergeToolEvent };
  * the JSONL transcript; the threaded session id is persisted for `--resume` on the next
  * turn.
  *
- * A30 (supersedes the old `--setting-sources ""` isolation, which on CLI 2.1.322 also
+ * Supersedes the old `--setting-sources ""` isolation, which on CLI 2.1.322 also
  * drops every claude.ai connector): the turn loads the operator's USER settings — so
  * connectors, user MCP servers and plugins' MCP servers are there, exactly as in the
  * terminal — with hooks, CLAUDE.md files and auto-memory switched off (see
@@ -921,7 +921,7 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
     const args = [
       "-p",
       text,
-      // A30: the operator's user setup (connectors, MCP servers, plugins) minus hooks;
+      // the operator's user setup (connectors, MCP servers, plugins) minus hooks;
       // CLAUDE.md + auto-memory are off via CHAT_CLAUDE_ENV (see createProcess).
       "--setting-sources",
       // Interactive = terminal parity: user hooks and project commands/CLAUDE.md load.
@@ -932,7 +932,7 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
       // (create_task delegates real work to the workflow). Without this the model
       // tries to build things itself with Bash/Write instead of dispatching a task.
       // A denylist, not `--tools ""`: a `--tools` value also dropped the claude.ai
-      // connectors (verified 2026-10-26, not re-checked under A30), which the Slack
+      // connectors (verified 2026-10-26, not re-checked since), which the Slack
       // allowlist below needs. Read-only built-ins (Read/Glob/Grep) run
       // without a permission prompt, so they MUST stay on this list; everything else
       // is left to the `auto` permission classifier.
@@ -1108,7 +1108,7 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
    * `--mcp-config <path>`; only the file PATH goes on argv. A fresh, collision-safe
    * filename per call (mirrors the runner's `buildMcpConfigArgs`, minus a shared
    * per-run sandbox dir chat doesn't have). {@link runTurn} deletes it on every exit
-   * path of the turn, and {@link onModuleInit} sweeps any a crash left. Since A30 it
+   * path of the turn, and {@link onModuleInit} sweeps any a crash left. It now
    * holds ZibbyOS's own servers only: the operator's servers load natively from user
    * settings, so their secrets are never copied into this file.
    *
@@ -1201,9 +1201,9 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
-   * A24 — one opencode chat turn: the chat prompt (plus {@link OPENCODE_CHAT_NOTE}) as the
+   * one opencode chat turn: the chat prompt (plus {@link OPENCODE_CHAT_NOTE}) as the
    * config's `zibby` agent, the turn's MCP servers ({@link opencodeTurnServers}), the
-   * fail-closed permissions + fail-fast chat gate plugin (A33), `--session` resume. The
+   * fail-closed permissions + fail-fast chat gate plugin, `--session` resume. The
    * config holds bearer tokens and operator secrets, so it is a 0600 file the caller
    * deletes when the turn ends.
    */
@@ -1258,7 +1258,7 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
-   * A33 — the MCP servers an opencode chat turn mounts, later entries winning a name:
+   * the MCP servers an opencode chat turn mounts, later entries winning a name:
    * the OAuth remotes ({@link OPENCODE_CHAT_REMOTE_SERVERS}), the operator's own Claude
    * Code servers (user scope + enabled plugins, minus the ones disabled for `cwd` and
    * {@link OPENCODE_CHAT_EXCLUDED_SERVERS} and the operator's Playwright servers), the
@@ -1307,7 +1307,7 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
     ).catch(() => ({}));
   }
 
-  /** The operator's own MCP servers for `cwd` (A23 reader); overridden in tests. */
+  /** The operator's own MCP servers for `cwd`; overridden in tests. */
   protected operatorMcpServers(cwd: string): Promise<OperatorMcpServer[]> {
     return readOperatorMcpServers(resolveClaudeLocations(), cwd);
   }
@@ -1440,7 +1440,7 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
   ): Promise<TurnRunOutcome> {
     const interactive = profile === "interactive";
     const clearTurnState = (): void => this.clearConversationTurnState(conversationId);
-    // A24: the turn's engine = the `@agent`'s override ?? the global `aiEngine`; on
+    // the turn's engine = the `@agent`'s override ?? the global `aiEngine`; on
     // opencode the picked tier maps through `opencodeTierModels` (the agent's exact
     // `engineModel` wins).
     const { engine, tier } = await this.resolveTurnEngine(conversationId, tags);
@@ -1455,7 +1455,7 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
     }
     if (engine.engine === "opencode") {
       try {
-        // A7: an unusable opencode fails the turn with the reason, never falls back to Claude.
+        // an unusable opencode fails the turn with the reason, never falls back to Claude.
         await assertOpencodeReady(engine.model);
       } catch (error) {
         clearTurnState();

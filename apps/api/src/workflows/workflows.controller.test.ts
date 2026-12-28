@@ -17,7 +17,7 @@ const phase = (extra: Partial<WorkflowPhase> = {}): WorkflowPhase => ({
   ...extra,
 });
 
-describe("WorkflowsController.engineGuard (A21, operator-only step engine)", () => {
+describe("WorkflowsController.engineGuard (operator-only step engine)", () => {
   const op = { "x-zibby-operator-token": "tok" };
   const make = (stored: WorkflowPhase[] | null) =>
     new WorkflowsController(

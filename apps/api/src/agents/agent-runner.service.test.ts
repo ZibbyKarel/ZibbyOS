@@ -738,7 +738,7 @@ describe("AgentRunnerService.rerun — note and fresh (D-RESUME)", () => {
   });
 });
 
-describe("AgentRunnerService opencode preflight (A7)", () => {
+describe("AgentRunnerService opencode preflight", () => {
   it("refuses an opencode run without a model before anything is created — no Claude fallback", async () => {
     const runner = Object.create(AgentRunnerService.prototype) as AgentRunnerService;
     const assertAvailable = vi.fn();
@@ -787,7 +787,7 @@ describe("AgentRunnerService limit reclassification is Claude-only", () => {
     onStatus?.({ runId: "cl", status: "error" });
     await vi.waitFor(() => expect(reclassify).toHaveBeenCalledWith("cl", 1));
 
-    // opencode's claude-agent provider spends the Claude subscription (A18).
+    // opencode's claude-agent provider spends the Claude subscription.
     onStatus?.({
       runId: "ca",
       status: "error",

@@ -4,7 +4,7 @@ import * as path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { readOperatorMcpServers } from "./operator-mcp-servers";
 
-describe("readOperatorMcpServers (A23)", () => {
+describe("readOperatorMcpServers", () => {
   let home: string;
   const write = async (rel: string, json: unknown) => {
     await fs.mkdir(path.dirname(path.join(home, rel)), { recursive: true });

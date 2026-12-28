@@ -42,7 +42,7 @@ describe("resolveAiEngine", () => {
   });
 });
 
-describe("model tiers on opencode (A20) + per-step engine (A21)", () => {
+describe("model tiers on opencode + per-step engine", () => {
   const config = {
     aiEngine: "opencode" as const,
     opencodeModel: "opencode/global",
@@ -188,7 +188,7 @@ describe("assertOpencodeReady", () => {
     }
   });
 
-  it("probes `models --standalone` on the BlueCode provider config when configured (A34)", async () => {
+  it("probes `models --standalone` on the BlueCode provider config when configured", async () => {
     const bc = await withBlueCodeDir(true);
     try {
       await fakeBin(
@@ -214,7 +214,7 @@ describe("assertOpencodeReady", () => {
     }
   });
 
-  describe("applyThinkingVariant (A26)", () => {
+  describe("applyThinkingVariant", () => {
     const catalog = JSON.stringify({
       data: [
         {

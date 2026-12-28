@@ -29,7 +29,7 @@ export type OneShotTools =
   | "read-guarded";
 
 export interface SpawnOneShotOptions {
-  /** Model tier; the claude engine passes it as `--model`, opencode maps it (A20). */
+  /** Model tier; the claude engine passes it as `--model`, opencode maps it. */
   tier: ModelTier;
   prompt: string;
   timeoutMs: number;
@@ -48,14 +48,14 @@ export interface SpawnOneShotOptions {
   tools?: OneShotTools;
   /** Working dir (the reply researcher's repo, the advisor's worktree). */
   cwd?: string;
-  /** opencode only: thinking level as a model variant (A26). */
+  /** opencode only: thinking level as a model variant. */
   thinking?: Agent["thinking"];
   /** opencode only: fork this session first (`--session <id> --fork`). */
   forkSession?: string;
 }
 
 /**
- * The engine-aware one-shot (A32). On claude it is exactly the old `spawnClaudeCli`
+ * The engine-aware one-shot. On claude it is exactly the old `spawnClaudeCli`
  * call. On opencode it runs `opencode run --standalone --format json` with a per-call
  * config (0600, temp dir, deleted after) and returns the same `{ result }` envelope the
  * claude CLI prints (plus `total_cost_usd`, `session_id`), so every caller's parser is

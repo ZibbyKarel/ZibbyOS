@@ -113,7 +113,7 @@ describe("AiUsageSection", () => {
     expect(screen.queryByTestId(`${AiUsageSectionTestId.Global}-claude`)).not.toBeInTheDocument();
   });
 
-  it("the Claude family on opencode keeps the subscription limits first (A31)", () => {
+  it("the Claude family on opencode keeps the subscription limits first", () => {
     d.config = { aiEngine: "opencode", modelFamily: "claude", opencodeModel: "" };
     renderWithProviders(<AiUsageSection />);
     expect(screen.getByTestId(`${AiUsageSectionTestId.Global}-claude`)).toBeInTheDocument();

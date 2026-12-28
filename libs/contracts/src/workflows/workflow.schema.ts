@@ -179,14 +179,14 @@ export const WorkflowPhaseSchema = z.object({
    */
   openaiModel: OpenAiTextModelSchema.optional(),
   /**
-   * A21 — agent phase only: run this step on this engine, over the agent's own
+   * agent phase only: run this step on this engine, over the agent's own
    * `engine` and the global `SystemConfig.aiEngine`. `"claude"` forces the native CLI
    * (with the tier `model`). Not combinable with `openaiModel`. Changing it needs the
    * operator token.
    */
   engine: AiEngineSchema.optional(),
   /**
-   * A21 — agent phase on `engine: "opencode"` only: the exact opencode
+   * agent phase on `engine: "opencode"` only: the exact opencode
    * `provider/model[#variant]` for this step, over the agent's `engineModel` and the
    * tier mapping. Changing it needs the operator token.
    */

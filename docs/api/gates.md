@@ -270,3 +270,5 @@ What an agent/runner declares before every action:
 GET  /api/gates/policy          the floor (root place) as locked rules
 POST /api/gates/evaluate        one-off dry-run evaluation at the root place (body: { action })
 ```
+
+<!-- reviewed 2026-12-19: source change was comments only (decision tags removed); doc still accurate -->

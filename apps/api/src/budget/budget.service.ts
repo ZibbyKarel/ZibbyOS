@@ -146,7 +146,7 @@ export class BudgetService {
     projectId: string | undefined,
     now: Date = new Date(),
     /**
-     * The dispatch's known target runs wholly off the Claude subscription (A16/A18):
+     * The dispatch's known target runs wholly off the Claude subscription:
      * the global ceiling is Claude's 5h / weekly %, so it doesn't apply. The
      * per-project run / cost caps still do.
      */

@@ -31,7 +31,7 @@ describe("PolicyStorageService", () => {
     expect(decisionFor(floor, "floor-operator.question")).toBe("ask");
     expect(decisionFor(floor, "floor-agent.delegate")).toBe("notify");
     expect(decisionFor(floor, "floor-pr.open")).toBe("notify");
-    // A28 — MCP / connector calls in runs
+    // MCP / connector calls in runs
     expect(decisionFor(floor, "floor-mcp.read")).toBe("notify");
     expect(decisionFor(floor, "floor-mcp.write")).toBe("ask");
     expect(floor.every((r) => r.locked && r.source === "system")).toBe(true);

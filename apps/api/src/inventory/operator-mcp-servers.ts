@@ -33,7 +33,7 @@ function withPluginRoot(value: unknown, root: string): unknown {
 }
 
 /**
- * A23 — the operator's own MCP servers, read from Claude Code's config so a session that
+ * the operator's own MCP servers, read from Claude Code's config so a session that
  * runs with `--setting-sources ""` (chat) can still mount them: user scope
  * (`~/.claude.json` → `mcpServers`) plus the `.mcp.json` of every plugin enabled in
  * `~/.claude/settings.json`. A server the operator disabled for `cwd`

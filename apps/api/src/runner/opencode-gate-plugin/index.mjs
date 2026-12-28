@@ -183,7 +183,7 @@ export function runHook(event, env = process.env) {
   if (!node || !hook) return Promise.resolve("ZibbyOS gate is not configured for this run.");
   return new Promise((resolve) => {
     let out = "";
-    // argv[3]: the run's registry MCP servers (A28 amendment) — set by the command
+    // argv[3]: the run's registry MCP servers — set by the command
     // builder over the project env, so the agent can't widen it.
     const child = spawn(
       node,

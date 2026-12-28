@@ -293,7 +293,7 @@ process.stdout.write(JSON.stringify({hookSpecificOutput:{permissionDecision:"all
   });
 });
 
-describe("A28 — an opencode MCP call through the real approval hook", () => {
+describe("an opencode MCP call through the real approval hook", () => {
   const realHook = join(__dirname, "..", "claude-approval-hook.mjs");
   const run = (tool: string, decision: string | null, registry = "") => {
     const dir = mkdtempSync(join(tmpdir(), "oc-mcp-"));
@@ -345,7 +345,7 @@ describe("A28 — an opencode MCP call through the real approval hook", () => {
     );
   });
 
-  it("a registry server's write passes without a request (A28 amendment)", async () => {
+  it("a registry server's write passes without a request", async () => {
     const { dir, result } = run("playwright_browser_click", null, "playwright");
     expect(await result).toBeNull();
     expect(() => statSync(join(dir, "intent-request.json"))).toThrow();

@@ -277,3 +277,5 @@ model, per the design doc).
 <!-- Last reviewed 2026-11-09: still accurate; the security findings note id is now flat (`security-findings`). -->
 
 Security alerts and the release merge queue have no GitLab source yet: a GitLab project reads exactly as a project with no GitHub link (no findings / empty queue, no error).
+
+<!-- reviewed 2026-12-19: source change was comments only (decision tags removed); doc still accurate -->

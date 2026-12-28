@@ -51,7 +51,7 @@ function renderTool(part: Record<string, unknown>): string {
   return `${call}\n${result}`;
 }
 
-/** Cost of one `step_finish` line (A9: a run's cost is their sum), else `null`. */
+/** Cost of one `step_finish` line (a run's cost is their sum), else `null`. */
 export function extractOpencodeCost(raw: string): number | null {
   if (!raw.includes('"step_finish"')) return null;
   const event = parseEvent(raw);

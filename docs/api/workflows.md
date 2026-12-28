@@ -1039,3 +1039,5 @@ The terminal `pr` output of a GitLab-linked project opens a merge request via `g
 A phase's announced intent is evaluated with `GateEvaluatorService.evaluateAt(action, at)`:
 the system rules computed from the autonomy table at the run's place, nothing else. Phase
 agents and the workflow's department add no rules of their own (removed 2026-12-14).
+
+<!-- reviewed 2026-12-19: source change was comments only (decision tags removed); doc still accurate -->

@@ -123,7 +123,7 @@ describe("ReplyDraftService.research", () => {
     expect(call?.args).not.toContain("Glob");
   });
 
-  it("on opencode (A32): read tools only, inside the repo, fail-closed on an error event", async () => {
+  it("on opencode: read tools only, inside the repo, fail-closed on an error event", async () => {
     process.env.OPENCODE_BIN = "/fake/opencode";
     try {
       let config: { permissions: Array<{ action: string; effect: string }> } | undefined;

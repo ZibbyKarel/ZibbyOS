@@ -7,7 +7,7 @@ import { SystemConfigStore } from "../system/system-config.store";
 import { envelopeInbound } from "../shared/text/untrusted-envelope";
 
 /** How long the headless `claude -p` briefer may take before we fall back. */
-// A32: 15s, not 8s — opencode `claude-agent/haiku` measured 2.8–4.3s typical, outliers 7.4–9.6s
+// 15s, not 8s — opencode `claude-agent/haiku` measured 2.8–4.3s typical, outliers 7.4–9.6s
 // (native claude ~2.4s). A timeout only means the deterministic fallback.
 const BRIEFER_TIMEOUT_MS = 15_000;
 
@@ -41,7 +41,7 @@ export class ClaudeCliBriefer {
 
   constructor(
     logger: LoggerService,
-    // A32: one-shots follow the engine; absent (unit tests) = native claude.
+    // one-shots follow the engine; absent (unit tests) = native claude.
     @Optional() private readonly systemConfig?: SystemConfigStore,
   ) {
     this.log = logger.child(ClaudeCliBriefer.name);

@@ -1386,7 +1386,7 @@ export class RunnerCore<R extends BaseRun> {
     // (cost per `step_finish`, `sessionID` on every event); everything else keeps the
     // core's formatter and the claude stream-json extractors.
     const opencode = run.engine === "opencode";
-    // Claude's window applies to claude and to opencode's `claude-agent/*` (A18).
+    // Claude's window applies to claude and to opencode's `claude-agent/*`.
     const claudeWindow = spendsClaudeSubscription(run.engine, run.engineModel);
     const formatLine = opencode ? formatOpencodeStreamLine : this.formatLine;
     const costOf = opencode ? extractOpencodeCost : (raw: string) => this.extractResultCost(raw);

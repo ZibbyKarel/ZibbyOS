@@ -48,7 +48,7 @@ const ORIGIN = "git remote get-url origin";
 const SSH = "git@github.com:me/zibby.git";
 
 /**
- * HTTP e2e for `POST /api/self/project` (A5): every `ensureSelfProject` refusal
+ * HTTP e2e for `POST /api/self/project`: every `ensureSelfProject` refusal
  * surfaces as a 409 `{ message }` — never a 500. A minimal testing module: the
  * real controller + service, with the projects registry and machine config
  * stubbed per test.

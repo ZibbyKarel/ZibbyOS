@@ -514,3 +514,5 @@ The fix (purely restrictive, no migration):
 | `NoteNotFoundError`  | 404  | The id doesn't exist in any tier                 |
 | `InvalidNoteIdError` | 422  | The id contains `/`, `..`, or starts with `.`    |
 | `DuplicateNoteError` | 409  | The id already exists (even in a different tier) |
+
+<!-- reviewed 2026-12-19: source change was comments only (decision tags removed); doc still accurate -->

@@ -1,4 +1,4 @@
-// ZibbyOS chat gate for `opencode run` (A25, A33, inline approvals). Every call is judged
+// ZibbyOS chat gate for `opencode run` (inline approvals). Every call is judged
 // with the run gate's own classifier (`claude-approval-hook.mjs`, imported — never spawned).
 // Local refusals are synchronous (tool not allowed, operator-only surface, nested agent,
 // `gh.pr_comment`). A classified gated call is NOT refused: it is sent to the API

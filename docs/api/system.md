@@ -135,3 +135,5 @@ the `ai-engine-switch` scope on `/api/events`.
   the file doesn't set).
 - `PUT /system/config` — replace the whole config. `.strict()` validation
   rejects an unknown key outright rather than accepting and ignoring it.
+
+<!-- reviewed 2026-12-19: source change was comments only (decision tags removed); doc still accurate -->

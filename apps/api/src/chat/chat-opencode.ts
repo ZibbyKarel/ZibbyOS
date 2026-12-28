@@ -5,7 +5,7 @@ import { agentBaseEnv } from "../shared/agent-env";
 import type { ChatStreamEvent } from "./chat-stream-parser";
 import { type ChatTurnProfile, DEFAULT_TURN_PROFILE } from "./chat-turn-profile";
 
-/** The gate plugin an opencode chat turn loads (A25/A33): holds a gated call for the operator's inline approval. */
+/** The gate plugin an opencode chat turn loads: holds a gated call for the operator's inline approval. */
 export const OPENCODE_CHAT_GATE_PLUGIN = path.resolve(__dirname, "opencode-chat-gate");
 
 /** The opencode agent id the chat's system prompt is defined under. */
@@ -21,7 +21,7 @@ export const OPENCODE_CHAT_BUILTIN_TOOLS = ["shell", "bash", "read", "grep", "gl
 const RESERVED_IDS = new Set(["opencode", "browser"]);
 
 /**
- * Appended to the system prompt on opencode (A33), so the model knows what it has and
+ * Appended to the system prompt on opencode, so the model knows what it has and
  * where a risky step goes instead of pretending or retrying.
  */
 export const OPENCODE_CHAT_NOTE =
@@ -44,7 +44,7 @@ export const OPENCODE_CHAT_NOTE =
   "přihlášení, prostě vynech.";
 
 /**
- * A33 — remote MCP servers every opencode chat turn mounts (OAuth, public endpoints with
+ * remote MCP servers every opencode chat turn mounts (OAuth, public endpoints with
  * dynamic client registration). opencode keys a server's stored OAuth credential by
  * `sha1(name + "\0" + url)`, so these exact names + URLs are what the operator logs in
  * to once (`opencode mcp auth <name>`, see docs/api/chat.md); until then opencode marks
@@ -113,7 +113,7 @@ export function preferGlobalBin(
 /**
  * A Claude `mcpServers` entry → opencode's `mcp.servers` shape (stdio → local, http/sse →
  * remote). A remote server that brings its own headers (ZibbyOS's bearer-token servers)
- * has OAuth off; any other remote keeps opencode's OAuth auto-detection (A33).
+ * has OAuth off; any other remote keeps opencode's OAuth auto-detection.
  */
 export function toOpencodeMcpServer(config: Record<string, unknown>): Record<string, unknown> {
   if (typeof config.url === "string" && config.type !== "stdio") {
@@ -140,7 +140,7 @@ export function opencodeChatServerIds(servers: Record<string, unknown>): string[
 /**
  * The per-turn opencode config (written 0600 by the caller, passed as `OPENCODE_CONFIG`):
  * the chat prompt as the `zibby` agent, the turn's MCP servers, and fail-closed
- * permissions — deny everything, allow the shell + file-read built-ins (A33) and
+ * permissions — deny everything, allow the shell + file-read built-ins and
  * `<server>_*` of the mounted servers (verified on 2.2.7: the denied built-ins — write,
  * edit, patch, `execute`, web — disappear from the toolset; `skill` stays listed and the
  * plugin refuses it). The gate plugin judges every allowed call. No `--auto`.

@@ -37,7 +37,7 @@ describe("SystemConfigStore", () => {
     // Unspecified keys fall back to schema defaults.
     expect(store.current().limitResumeMax).toBe(3);
     expect(store.current().dockDoneTasksLimit).toBe(20);
-    expect(store.current().aiEngine).toBe("opencode"); // A31
+    expect(store.current().aiEngine).toBe("opencode");
     expect(store.current().modelFamily).toBe("claude");
     expect(store.current().opencodeModel).toBe("claude-agent/sonnet");
   });

@@ -734,7 +734,7 @@ describe("phase advisor (todo-9)", () => {
   });
 });
 
-describe("per-step engine + model (A21)", () => {
+describe("per-step engine + model", () => {
   const wf = (phases: unknown[]) =>
     WorkflowSchema.safeParse({ id: "w", instructions: "x", phases });
   const msgs = (r: ReturnType<typeof wf>) =>

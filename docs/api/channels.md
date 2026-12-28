@@ -659,3 +659,5 @@ the gate/broker, not by the prompt.
 | `integration-retry-exhausted` | An integration's poll failed after exhausting its retries  |
 
 A GitLab item (`…/-/merge_requests/N`) is noted without triage exactly like a GitHub pull request, and GitLab items route implicitly by the projects' `gitRemote` host (the integration's host) plus full, possibly nested, path; no match falls back to the text matcher.
+
+<!-- reviewed 2026-12-19: source change was comments only (decision tags removed); doc still accurate -->

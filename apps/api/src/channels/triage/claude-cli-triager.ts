@@ -7,7 +7,7 @@ import { envelopeInbound } from "../../shared/text/untrusted-envelope";
 import type { TriageInput, TriageRouter } from "./triage-router";
 
 /** How long the headless `claude -p` triager may take before we give up and fall back. */
-// A32: 15s, not 8s — opencode `claude-agent/haiku` measured 2.8–4.3s typical, outliers 7.4–9.6s
+// 15s, not 8s — opencode `claude-agent/haiku` measured 2.8–4.3s typical, outliers 7.4–9.6s
 // (native claude ~2.4s). A timeout only means the deterministic fallback.
 const TRIAGE_TIMEOUT_MS = 15_000;
 
@@ -58,7 +58,7 @@ export class ClaudeCliTriager implements TriageRouter {
 
   constructor(
     logger: LoggerService,
-    // A32: one-shots follow the engine; absent (unit tests) = native claude.
+    // one-shots follow the engine; absent (unit tests) = native claude.
     @Optional() private readonly systemConfig?: SystemConfigStore,
   ) {
     this.log = logger.child(ClaudeCliTriager.name);

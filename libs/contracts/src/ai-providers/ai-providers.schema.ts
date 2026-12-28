@@ -58,7 +58,7 @@ export const AiEngineSchema = z.enum(["claude", "opencode"]);
 export type AiEngine = z.infer<typeof AiEngineSchema>;
 
 /**
- * A19 — engine-independent model tiers, cheapest first (haiku = 1 … fable = 4). The
+ * engine-independent model tiers, cheapest first (haiku = 1 … fable = 4). The
  * names are Claude's CLI aliases, so the claude engine passes a tier as `--model`
  * unchanged; opencode maps it through `SystemConfig.opencodeTierModels`.
  */
@@ -66,7 +66,7 @@ export const MODEL_TIERS = ["haiku", "sonnet", "opus", "fable"] as const;
 export const ModelTierSchema = z.enum(MODEL_TIERS);
 export type ModelTier = z.infer<typeof ModelTierSchema>;
 
-/** A20 — the opencode `provider/model[#variant]` each tier runs on (unmapped = absent). */
+/** the opencode `provider/model[#variant]` each tier runs on (unmapped = absent). */
 export const OpencodeTierModelsSchema = z
   .object({
     haiku: z.string().min(1).optional(),
@@ -78,7 +78,7 @@ export const OpencodeTierModelsSchema = z
 export type OpencodeTierModels = z.infer<typeof OpencodeTierModelsSchema>;
 
 /**
- * A20 — the opencode model a tier runs on: its own mapping, else the nearest mapped
+ * the opencode model a tier runs on: its own mapping, else the nearest mapped
  * LOWER tier, else the nearest mapped HIGHER tier, else `fallback` (the global
  * `opencodeModel`). No tier → `fallback`. "" means nothing is chosen at all.
  * A tier counts when mapped AND (with `listed`, the live catalog) its model is listed —
@@ -105,7 +105,7 @@ export function resolveTierModel(
 }
 
 /**
- * A31 — a model family is an opencode provider id: claude → `claude-agent`, openai →
+ * a model family is an opencode provider id: claude → `claude-agent`, openai →
  * `openai`, opencode → `opencode` (the free models), bluecode → `bluecode` (team.blue's
  * gateway, a custom opencode provider). Picking one presets the tier models
  * and the default model.
@@ -171,7 +171,7 @@ export const MODEL_FAMILY_PRESETS: Record<
 };
 
 /**
- * A31 — the config fields a family pick writes. With a readable catalog (`catalogIds`), a
+ * the config fields a family pick writes. With a readable catalog (`catalogIds`), a
  * tier whose preferred id is not listed stays unset (`resolveTierModel` then falls back),
  * and a missing default falls back to the resolved tier 2; with `undefined` (catalog
  * unreadable) the preset is written as is. The engine is not part of it (the caller requests the opencode switch separately).
@@ -201,7 +201,7 @@ export function applyModelFamily(
  * opencode's model catalog (or, without a catalog, an `opencode/…-free` id).
  * `subscription`: provider `claude-agent` with an empty price list — covered by the
  * operator's Claude login, so neither free nor paid per token. `variants`: the
- * catalog's variant ids (A26 — a run's `thinking` level selects the variant of the same
+ * catalog's variant ids (a run's `thinking` level selects the variant of the same
  * id, so a model listing `low`/`medium`/`high` supports thinking); `[]` = none / unknown.
  */
 export const AiEngineModelSchema = z.object({

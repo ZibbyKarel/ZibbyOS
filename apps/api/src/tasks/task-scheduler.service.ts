@@ -2094,7 +2094,7 @@ export class TaskSchedulerService
     override?: EngineOverride,
   ): Promise<{ resumeAt: number } | null> {
     // The window is Claude's: a task whose known target runs wholly off the Claude
-    // subscription is not deferred. An unrouted task still is: its target (and, A32,
+    // subscription is not deferred. An unrouted task still is: its target (and,
     // the router one-shot on a `claude-agent/*` mapping) may spend the window.
     if (await this.offClaude(target, override)) return null;
     const { exhausted, resumeAt } = await this.limits.windowExhausted().catch(() => ({
@@ -2116,7 +2116,7 @@ export class TaskSchedulerService
   /**
    * An agent target on an opencode model that isn't `claude-agent/*`, or a workflow
    * whose every agent phase is, per-step engine and escalation rungs included
-   * (A16/A18/A21).
+   *.
    */
   private async targetOffClaude(target: TaskTarget, override?: EngineOverride): Promise<boolean> {
     if (target.kind !== "agent" && target.kind !== "workflow") return false;
