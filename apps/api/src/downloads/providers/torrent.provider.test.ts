@@ -56,7 +56,7 @@ describe("TorrentProvider", () => {
     expect(link).toEqual({
       kind: "torrent",
       engine,
-      source: { infoHash: HASH, trackers: ["udp://t.example/", "http://t.example/a"] },
+      source: { infoHash: HASH, trackers: ["udp://93.184.216.34/", "http://t.example/a"] },
     });
     expect(engine.calls).toEqual([]);
   });

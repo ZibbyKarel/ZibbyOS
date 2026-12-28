@@ -43,28 +43,34 @@ function parseHttpTracker(text: string): { href: string; host: null } | null {
   return { href: url.href, host: null };
 }
 
-/** Whether every address of `host` is public. No answer in time counts as no. */
-function isPublicName(host: string, lookup: DnsLookup, timeoutMs: number): Promise<boolean> {
-  if (isIP(host)) return Promise.resolve(true); // `isBlockedHost` already judged the literal
+/**
+ * The IPv4 address to contact for `host`, or `null`: every address it has must be public. No answer
+ * in time counts as none. IPv4 only, because the library sends UDP over nothing else.
+ */
+function publicIPv4(host: string, lookup: DnsLookup, timeoutMs: number): Promise<string | null> {
+  // `isBlockedHost` already judged a literal.
+  if (isIP(host)) return Promise.resolve(isIP(host) === 4 ? host : null);
   return new Promise((resolve) => {
-    const timer = setTimeout(() => resolve(false), timeoutMs);
-    const done = (ok: boolean) => {
+    const timer = setTimeout(() => resolve(null), timeoutMs);
+    const done = (address: string | null) => {
       clearTimeout(timer);
-      resolve(ok);
+      resolve(address);
     };
     try {
-      lookup(host, { all: true }, (error, found) =>
-        done(!error && found.length > 0 && !found.some((a) => isBlockedIp(a.address))),
-      );
+      lookup(host, { all: true }, (error, found) => {
+        const ok = !error && !found.some((a) => isBlockedIp(a.address));
+        done((ok && found.find((a) => isIP(a.address) === 4)?.address) || null);
+      });
     } catch {
-      done(false);
+      done(null);
     }
   });
 }
 
 /**
- * The trackers of an untrusted link the engine may contact. For UDP a check at accept time: the
- * engine resolves the names again itself.
+ * The trackers of an untrusted link the engine may contact. A UDP one comes back with the checked
+ * address in place of its name: the engine would resolve the name again, and the second answer
+ * could be a private address (DNS rebinding).
  */
 export async function safeTrackers(
   raw: readonly string[],
@@ -79,9 +85,14 @@ export async function safeTrackers(
     if (parsed) found.set(parsed.href, parsed.host);
   }
   const checked = await Promise.all(
-    [...found].map(async ([href, host]) =>
-      host === null || (await isPublicName(host, lookup, timeoutMs)) ? href : null,
-    ),
+    [...found].map(async ([href, host]) => {
+      if (host === null) return href;
+      const address = await publicIPv4(host, lookup, timeoutMs);
+      if (address === null) return null;
+      const url = new URL(href.replace(/^udp:/, "http:")); // a `udp:` URL takes no new host
+      url.hostname = address;
+      return url.href.replace(/^http:/, "udp:");
+    }),
   );
-  return checked.filter((href) => href !== null);
+  return [...new Set(checked.filter((href) => href !== null))]; // two names may share an address
 }

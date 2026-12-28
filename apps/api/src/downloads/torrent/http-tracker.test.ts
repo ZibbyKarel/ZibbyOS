@@ -183,4 +183,24 @@ describe("announceHttp", () => {
     ).rejects.toMatchObject({ code: "EBLOCKED" });
     expect(seen).toEqual([]);
   });
+
+  it("checks the address again on every announce", async () => {
+    const { seen, port } = await tracker("de");
+    const first = new AbortController();
+    const asked: string[] = [];
+    const lookup: DnsLookup = (host, _o, cb) => {
+      asked.push(host);
+      const address = asked.length > 1 ? "127.0.0.1" : "93.184.216.34";
+      setImmediate(() => {
+        first.abort(new Error("stop")); // before the socket has an address: nothing is sent
+        cb(null, [{ address, family: 4 }]);
+      });
+    };
+    const url = `http://t.example:${port}/announce`;
+    const o = { isBlocked: undefined, lookup };
+    await expect(announce(url, { ...o, signal: first.signal })).rejects.toThrow("stop");
+    await expect(announce(url, o)).rejects.toMatchObject({ code: "EBLOCKED" });
+    expect(asked).toEqual(["t.example", "t.example"]);
+    expect(seen).toEqual([]);
+  });
 });

@@ -148,6 +148,7 @@ export function announceHttp(
     };
     const onAbort = () => fail(stop.reason);
     stop.addEventListener("abort", onAbort);
+    if (stop.aborted) onAbort(); // while the request was being set up
     request.on("error", fail);
   });
 }

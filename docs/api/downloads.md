@@ -572,8 +572,10 @@ At most 20 trackers are looked at, over all schemes; private and local hosts (`l
 dropped (`torrent/trackers.ts`). Peers on private addresses are not dialled (`client.blocked`). The interval a tracker
 asks for is clamped to 60 s to 1 h: a huge one would overflow the timer to 1 ms and open a socket on every tick.
 
-- **UDP** is spoken by the engine's library. Port 0 and names that resolve to a private address or not within 5 s are
-  dropped.
+- **UDP** is spoken by the engine's library, over IPv4 only. A name is resolved once, before the engine starts, and the
+  library gets the checked address instead of the name (`udp://<IPv4>:<port>/â€¦`), so a second DNS answer cannot move it
+  to a private address. Dropped: port 0, a name with any private address, without an IPv4 one, or not resolved within
+  5 s. The address stays for one attempt; the next attempt resolves the name again.
 - **HTTP and HTTPS** are spoken by our own client in the engine's process (`torrent/http-tracker.ts`); the library never
   gets such a tracker, because its client follows redirects (it could be sent to localhost or the LAN) and reads an
   answer without a limit. Ours follows none, checks the address the socket connects to on every announce
@@ -591,7 +593,6 @@ name, and the proposal form shows the same (`trackerHosts`, at most 20, then `â€
 
 - The machine's IP is visible to the swarm, the DHT and the trackers.
 - The "HTTPS to pinned hosts" guarantee of the hosters does not apply to torrent traffic.
-- The name of a UDP tracker is checked once per attempt; the engine resolves it again and may get another address (DNS rebinding).
 - The DHT talks to arbitrary addresses.
 - While a metadata lookup or a download runs, the engine listens on a TCP port (and the DHT on a UDP port) on all
   interfaces. The private-address block covers peers the engine dials, not incoming connections.
