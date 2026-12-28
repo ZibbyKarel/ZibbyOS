@@ -38,6 +38,10 @@ describe("WebTorrentEngine.parse", () => {
     });
   });
 
+  it("refuses a negative string length at once: the parser would never end", async () => {
+    await expect(engine.parse(Buffer.from("l-3:"))).rejects.toBeInstanceOf(InvalidTorrentError);
+  });
+
   it.each([
     ["a string piece length", single(5, "4", hashes(2))],
     ["a zero piece length", single(5, 0, hashes(2))],

@@ -47,6 +47,26 @@ describe("DownloadProposalForm", () => {
     expect(r.queryByTestId(Id.Reencoded)).not.toBeInTheDocument();
   });
 
+  it("names the tracker hosts of a magnet, and nothing when it has none", () => {
+    const magnet = `magnet:?xt=urn:btih:${"a".repeat(40)}`;
+    const url = `${magnet}&tr=udp://t.example:80&tr=https://b.example/a`;
+    const r = row({ providerId: "torrent", url, size: null });
+    expect(r.getByTestId(Id.Trackers).textContent).toBe("Trackery: t.example:80, b.example:443");
+  });
+
+  it("says how many tracker hosts are not listed", () => {
+    const trackers = Array.from({ length: 20 }, (_, i) => `&tr=udp://x${i}.local:80`).join("");
+    const url = `magnet:?xt=urn:btih:${"a".repeat(40)}${trackers}&tr=udp://real.example:80`;
+    const r = row({ providerId: "torrent", url, size: null });
+    expect(r.getByTestId(Id.Trackers).textContent).toMatch(/x19\.local:80 … a další \(1\)$/);
+  });
+
+  it("shows no tracker line for a magnet without trackers", () => {
+    const url = `magnet:?xt=urn:btih:${"a".repeat(40)}`;
+    const r = row({ providerId: "torrent", url, size: null });
+    expect(r.queryByTestId(Id.Trackers)).not.toBeInTheDocument();
+  });
+
   it.each(["prehrajto", "hellspy"])("says that %s delivers a re-encoded video", (providerId) => {
     expect(row({ providerId }).getByTestId(Id.Reencoded)).toHaveTextContent("překódované");
   });

@@ -216,6 +216,24 @@ export const CreateDownloadBatchSchema = z
   .strict();
 export type CreateDownloadBatch = z.infer<typeof CreateDownloadBatchSchema>;
 
+/** Largest `.torrent` file taken: its base64 must fit the API's JSON limit of 5 MB. */
+export const MAX_TORRENT_FILE_BYTES = 2 * 1024 * 1024;
+
+/** The operator's upload of one `.torrent` file. */
+export const UploadTorrentSchema = z
+  .object({
+    /** The file as base64. */
+    torrent: z
+      .string()
+      .min(1)
+      .max(Math.ceil(MAX_TORRENT_FILE_BYTES / 3) * 4)
+      .base64(),
+    /** Absent = `systemConfig.defaultDownloadDir`. */
+    destination: DownloadDirSchema.optional(),
+  })
+  .strict();
+export type UploadTorrent = z.infer<typeof UploadTorrentSchema>;
+
 /** What the operator approves: part of the `approveApproval` body for a `download-batch`. */
 export const DownloadSelectionSchema = z.object({
   /** Absent = every proposed item; the unselected ones are cancelled (`not-selected`). */

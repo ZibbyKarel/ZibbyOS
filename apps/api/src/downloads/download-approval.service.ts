@@ -115,6 +115,8 @@ export class DownloadApprovalService
   private unsubscribe: () => void = () => undefined;
   /** Writes started by an end-of-batch record; shutdown waits for them so none lands after teardown. */
   private readonly pending = new Set<Promise<unknown>>();
+  /** Link keys of the `.torrent` files being added right now. */
+  private readonly uploading = new Set<string>();
 
   constructor(
     private readonly downloads: DownloadsService,
@@ -179,7 +181,11 @@ export class DownloadApprovalService
    * Throws `DownloadInvalidError` for an unsupported link or a refused folder (no record is left),
    * and when none of the links can be downloaded; a failed start cancels the batch and rethrows.
    */
-  async add(input: CreateDownloadBatch): Promise<DownloadBatch> {
+  async add(
+    input: CreateDownloadBatch,
+    /** Runs once the batch is stored, right before its start; when it throws the batch is closed. */
+    beforeStart?: (batch: DownloadBatch) => Promise<void>,
+  ): Promise<DownloadBatch> {
     const created = await this.downloads.createBatch(input, undefined, {
       approve: async (batch) => {
         const items = batch.items.filter((i) => i.state === "proposed");
@@ -206,6 +212,7 @@ export class DownloadApprovalService
       throw new DownloadInvalidError(`None of the links can be downloaded (${why})`);
     }
     try {
+      await beforeStart?.(created);
       const batch = await this.downloads.start(created.id, {});
       const count = batch.items.filter((i) => i.acceptedAt !== null).length;
       this.record(
@@ -233,6 +240,29 @@ export class DownloadApprovalService
       throw error;
     }
     return this.downloads.get(created.id);
+  }
+
+  /**
+   * The operator adds a `.torrent` file: one magnet item like any other, whose metadata is already
+   * in staging. SECURITY: the operator-token route only, like {@link add}; agents have no way here.
+   *
+   * Throws `DownloadInvalidError` for a file that cannot be downloaded and `DownloadConflictError`
+   * for a torrent that is already in the queue; neither leaves a batch.
+   */
+  async addTorrent(input: { torrent: Uint8Array; destination?: string }): Promise<DownloadBatch> {
+    const { magnet, name, torrentFile } = await this.downloads.readTorrent(input.torrent);
+    const key = this.downloads.linkKey(magnet);
+    // A double click: the first batch is not stored yet, so `readTorrent` could not see it.
+    if (this.uploading.has(key))
+      throw new DownloadConflictError("This torrent is being added right now");
+    this.uploading.add(key);
+    try {
+      return await this.add({ urls: [magnet], destination: input.destination }, (batch) =>
+        this.downloads.seedTorrent(batch.id, name, torrentFile),
+      );
+    } finally {
+      this.uploading.delete(key);
+    }
   }
 
   // --- end of a batch ---

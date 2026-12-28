@@ -51,5 +51,29 @@ export function parseMagnet(raw: string): MagnetLink | null {
   return infoHash ? { infoHash, name, trackers } : null;
 }
 
+const MAX_TRACKER_HOSTS = 20;
+
+/**
+ * `host:port` of each tracker ZIBBY may contact, unique: the first 20 and the count of the others,
+ * which must be shown too (blocked hosts fill the list but are not contacted). Remote text: render as
+ * text only.
+ */
+export function trackerHosts(trackers: readonly string[]): { hosts: string[]; more: number } {
+  const hosts = new Set<string>();
+  for (const tracker of trackers) {
+    const scheme = /^(udp|https?):\/\//i.exec(tracker.trim())?.[1]?.toLowerCase();
+    if (!scheme) continue;
+    // The engine reads `udp:` as `http:` too, so `\` ends the host here as well.
+    const readAs = tracker.trim().replace(/^udp:/i, "http:");
+    if (!URL.canParse(readAs)) continue;
+    const url = new URL(readAs);
+    hosts.add(`${url.hostname}:${url.port || (scheme === "https" ? 443 : 80)}`);
+  }
+  return {
+    hosts: [...hosts].slice(0, MAX_TRACKER_HOSTS),
+    more: Math.max(0, hosts.size - MAX_TRACKER_HOSTS),
+  };
+}
+
 /** The part of the hash the operator is shown. */
 export const shortHash = (infoHash: string): string => infoHash.slice(0, 8);

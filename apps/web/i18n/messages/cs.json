@@ -6585,6 +6585,8 @@
       "totalUnknown": "Vybráno souborů: {count} · celková velikost zatím neznámá",
       "torrentUnverified": "Název je neověřený, uvádí ho jen odkaz. Skutečný obsah se ukáže až po spuštění. Hash: {hash}",
       "host": "Server: {host}",
+      "trackers": "Trackery: {hosts}",
+      "trackersMore": "… a další ({count})",
       "directUnverified": "Název je neověřený, pochází jen z adresy. Skutečný název a velikost se ukážou až po schválení."
     },
     "row": {

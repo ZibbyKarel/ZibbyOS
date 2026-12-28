@@ -5,7 +5,7 @@ import type { Approval, AutomationKey, DownloadBatch, DownloadSelection } from "
 import { AUTOMATION_KEYS, DOWNLOAD_APPROVAL_TTL_MS } from "@zibby/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SHA256SUMS_URL, directSite } from "../../test/fake-direct";
-import { FakeTorrentEngine } from "../../test/fake-torrent";
+import { type FakeTorrent, FakeTorrentEngine, fakeTorrentFile } from "../../test/fake-torrent";
 import { FakeWebshare } from "../../test/fake-webshare";
 import type { ActivityLogService } from "../activity/activity-log.service";
 import {
@@ -20,7 +20,7 @@ import { fakeSystemConfigStore } from "../system/system-config.fixture";
 import { DownloadApprovalService } from "./download-approval.service";
 import { DownloadEventsService } from "./download-events.service";
 import { DownloadHttp } from "./download-http";
-import { DownloadInvalidError } from "./downloads.errors";
+import { DownloadConflictError, DownloadInvalidError } from "./downloads.errors";
 import {
   DEFAULT_DOWNLOADS_OPTIONS,
   type DownloadsOptions,
@@ -37,6 +37,7 @@ describe("download-batch approval", () => {
   let root: string;
   let home: string;
   let fake: FakeWebshare;
+  let engine: FakeTorrentEngine;
   const record = vi.fn(async () => undefined);
   const stops: (() => Promise<void>)[] = [];
 
@@ -45,6 +46,7 @@ describe("download-batch approval", () => {
     home = path.join(root, "home");
     await mkdir(home);
     fake = await new FakeWebshare().listen();
+    engine = new FakeTorrentEngine();
     record.mockClear();
   });
   afterEach(async () => {
@@ -65,7 +67,7 @@ describe("download-batch approval", () => {
       fakeSystemConfigStore({ maxConcurrentDownloads: 3 }),
       events,
       http,
-      [new WebshareProvider(http), new TorrentProvider(new FakeTorrentEngine()), ...extra],
+      [new WebshareProvider(http), new TorrentProvider(engine), ...extra],
       {
         ...DEFAULT_DOWNLOADS_OPTIONS,
         home,
@@ -78,6 +80,7 @@ describe("download-batch approval", () => {
       undefined,
       undefined,
       { record } as unknown as ActivityLogService,
+      engine,
     );
     const activity = { record } as unknown as ActivityLogService;
     const runner = new DownloadApprovalService(downloads, approvals, activity, events);
@@ -142,6 +145,31 @@ describe("download-batch approval", () => {
       expect(detail).toContain(
         "\nBig Film · unknown size · Torrent · name unverified, hash aaaaaaaa",
       );
+    });
+
+    it("names the tracker hosts of a magnet on a line of their own", async () => {
+      const { downloads, approvals } = await boot();
+      const magnet = `magnet:?xt=urn:btih:${"a".repeat(40)}&dn=Big+Film`;
+      const batch = await downloads.propose(
+        { urls: [`${magnet}&tr=udp://t.example:80&tr=https://b.example/a?data=x`] },
+        "wf_1",
+        "wf_1",
+      );
+      const { detail } = await approvals.get(batch.approvalId ?? "");
+      expect(detail).toContain("\nTrackers: t.example:80, b.example:443\nBig Film · unknown size");
+    });
+
+    it("says how many tracker hosts the record does not list", async () => {
+      const { downloads, approvals } = await boot();
+      const blocked = Array.from({ length: 20 }, (_, i) => `&tr=udp://x${i}.local:80`).join("");
+      const magnet = `magnet:?xt=urn:btih:${"a".repeat(40)}&dn=Big+Film${blocked}`;
+      const batch = await downloads.propose(
+        { urls: [`${magnet}&tr=udp://real.example:80`] },
+        "wf_1",
+        "wf_1",
+      );
+      const { detail } = await approvals.get(batch.approvalId ?? "");
+      expect(detail).toContain("x19.local:80 … and 1 more\nBig Film");
     });
 
     it("names the host of a direct link in the record", async () => {
@@ -245,6 +273,114 @@ describe("download-batch approval", () => {
       expect(record).toHaveBeenCalledWith(
         expect.objectContaining({ summaryKey: "downloads.startFailed" }),
       );
+    });
+  });
+
+  describe("uploaded .torrent file", () => {
+    const HASH = "b".repeat(40);
+    const PACK: FakeTorrent = {
+      name: "Pack",
+      files: [
+        { path: ["a.bin"], body: Buffer.from("0123456789") },
+        { path: ["b.bin"], body: Buffer.from("abc") },
+      ],
+    };
+    const inFolder = () => readdir(path.join(home, "in")).catch(() => []);
+    const upload = (runner: DownloadApprovalService, torrent: Uint8Array) =>
+      runner.addTorrent({ torrent, destination: "~/in" });
+
+    it("downloads without asking the swarm for the metadata", async () => {
+      const { downloads, approvals, runner } = await boot();
+      engine.add(HASH, PACK);
+      const file = fakeTorrentFile(HASH, PACK, { announce: "udp://127.0.0.1:80" });
+      const batch = await upload(runner, file);
+      expect(batch.items[0]?.url).toBe(
+        `magnet:?xt=urn:btih:${HASH}&dn=Pack&tr=udp%3A%2F%2F127.0.0.1%3A80`,
+      );
+      expect((await approvals.get(batch.approvalId ?? "")).status).toBe("approved");
+      await untilStates(downloads, batch.id, ["done"]);
+      expect(engine.calls).toEqual([`download ${HASH}`]);
+      expect(await inFolder()).toEqual(["Pack"]);
+      expect(await readFile(path.join(home, "in/Pack/a.bin"), "utf8")).toBe("0123456789");
+    });
+
+    it("refuses a torrent an unfinished item already has, and takes a finished one again", async () => {
+      const { downloads, runner } = await boot();
+      engine.add(HASH, { ...PACK, download: "hold" });
+      const file = fakeTorrentFile(HASH, PACK);
+      const first = await upload(runner, file);
+      await expect(upload(runner, file)).rejects.toBeInstanceOf(DownloadConflictError);
+      expect(await downloads.list()).toHaveLength(1);
+      engine.release(HASH);
+      await untilStates(downloads, first.id, ["done"]);
+      const again = await upload(runner, file);
+      await untilStates(downloads, again.id, ["done"]);
+      expect((await inFolder()).sort()).toEqual(["Pack", "Pack (1)"]);
+    });
+
+    it("takes a double click once", async () => {
+      const { downloads, runner } = await boot();
+      engine.add(HASH, PACK);
+      const file = fakeTorrentFile(HASH, PACK);
+      const both = await Promise.allSettled([upload(runner, file), upload(runner, file)]);
+      expect(both.map((r) => r.status).sort()).toEqual(["fulfilled", "rejected"]);
+      expect(await downloads.list()).toHaveLength(1);
+    });
+
+    it.each([
+      ["a private torrent", fakeTorrentFile(HASH, PACK, { isPrivate: true })],
+      ["a layout over a limit", fakeTorrentFile(HASH, { name: "Empty", files: [] })],
+      ["rubbish", Buffer.from("rubbish")],
+      ["a negative length", Buffer.from("l-3:")],
+    ])("refuses %s and leaves nothing", async (_name, file) => {
+      const { downloads, approvals, runner } = await boot();
+      await expect(upload(runner, file)).rejects.toBeInstanceOf(DownloadInvalidError);
+      expect(await downloads.list()).toEqual([]);
+      expect(await approvals.list()).toEqual([]);
+      expect(await inFolder()).toEqual([]);
+    });
+
+    it("a failed start leaves no staging folder", async () => {
+      const { downloads, runner } = await boot();
+      vi.spyOn(downloads, "start").mockImplementationOnce(async () => {
+        expect(await inFolder()).toEqual(["Pack.torrent.part"]);
+        throw new Error("boom");
+      });
+      await expect(upload(runner, fakeTorrentFile(HASH, PACK))).rejects.toThrow("boom");
+      expect(await inFolder()).toEqual([]);
+    });
+
+    it("a cancel while the file goes into staging leaves no staging folder", async () => {
+      const { downloads, runner } = await boot();
+      const seed = downloads.seedTorrent.bind(downloads);
+      vi.spyOn(downloads, "seedTorrent").mockImplementationOnce(async (id, name, file) => {
+        const seeding = seed(id, name, file);
+        await downloads.cancelBatch(id);
+        return seeding;
+      });
+      const batch = await upload(runner, fakeTorrentFile(HASH, PACK));
+      expect(batch.items.map((i) => [i.state, i.partPath])).toEqual([["cancelled", null]]);
+      expect(await inFolder()).toEqual([]);
+    });
+
+    it("a crash between staging and start is finished at the next boot", async () => {
+      const first = await boot();
+      engine.add(HASH, PACK);
+      // The process dies in `start`: nothing after it runs.
+      const reached = new Promise<void>((resolve) =>
+        vi.spyOn(first.downloads, "start").mockImplementationOnce(() => {
+          resolve();
+          return new Promise(() => {});
+        }),
+      );
+      void upload(first.runner, fakeTorrentFile(HASH, PACK));
+      await reached;
+      const [batch] = await first.downloads.list();
+      await first.stop();
+      const second = await boot();
+      await untilStates(second.downloads, batch?.id ?? "", ["done"]);
+      expect(engine.calls).toEqual([`download ${HASH}`]);
+      expect(await inFolder()).toEqual(["Pack"]);
     });
   });
 

@@ -1,9 +1,8 @@
 import { numberedName, sanitizeFileName } from "../destination";
 import { DownloadError } from "../download-error";
-import type { TorrentMeta } from "./torrent-engine";
+import { MAX_ENTRIES, type TorrentMeta } from "./torrent-engine";
 
 const MAX_FILES = 5000; // real files
-const MAX_ENTRIES = 10_000; // padding included
 const MAX_DEPTH = 16;
 const MAX_PATH_BYTES = 800;
 

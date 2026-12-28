@@ -28,6 +28,8 @@ import {
   MAX_OPEN_PROPOSALS_PER_REQUESTER,
   MAX_PROPOSALS_PER_WINDOW,
   PROPOSAL_WINDOW_MS,
+  parseMagnet,
+  trackerHosts,
 } from "@zibby/contracts";
 import { ActivityLogService } from "../activity/activity-log.service";
 import { ApprovalsService } from "../approvals/approvals.service";
@@ -57,16 +59,21 @@ import {
 } from "./providers/provider";
 import {
   InvalidTorrentError,
+  TORRENT_ENGINE,
+  type TorrentEngine,
   TorrentEngineCrashedError,
   type TorrentMeta,
 } from "./torrent/torrent-engine";
+import { readTorrentFile } from "./torrent/torrent-file";
 import { planLayout } from "./torrent/torrent-layout";
 import {
   TorrentStalledError,
   savedMeta,
   stableFileName,
+  stageTorrent,
   transferTorrent,
 } from "./torrent/torrent-transfer";
+import { magnetOf } from "./torrent/uploaded-torrent";
 import { urlFileName } from "./remote-file";
 import {
   type FreeBytes,
@@ -296,6 +303,8 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     @Optional() private readonly kbs?: KbRegistryService,
     // Optional likewise; the global ActivityLogModule supplies it live (one entry per failed file).
     @Optional() private readonly activity?: ActivityLogService,
+    // Optional likewise: only an uploaded `.torrent` file needs it here (links bring their own).
+    @Optional() @Inject(TORRENT_ENGINE) private readonly torrents?: TorrentEngine,
   ) {}
 
   /** Whether an agent cannot have written the state and approval files (the macOS sandbox). */
@@ -996,6 +1005,59 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
         }
       }
       return this.commit(batch);
+    });
+  }
+
+  /**
+   * Read an uploaded `.torrent` file. Stores nothing. Throws `DownloadInvalidError` for a file that
+   * cannot be downloaded and `DownloadConflictError` when an unfinished item has the same torrent.
+   */
+  async readTorrent(
+    bytes: Uint8Array,
+  ): Promise<{ magnet: string; name: string; torrentFile: Uint8Array }> {
+    this.assertOwner();
+    if (!this.torrents) throw new Error("no torrent engine");
+    try {
+      const { torrentFile, trackers, isPrivate } = readTorrentFile(bytes);
+      // Private trackers count upload. This client never uploads, so they would ban the account.
+      if (isPrivate)
+        throw new DownloadInvalidError("Private torrents are not supported: ZIBBY never uploads");
+      const meta = await this.torrents.parse(torrentFile);
+      const name = stableFileName(planLayout(meta).name);
+      const magnet = magnetOf(meta, trackers);
+      const key = this.linkKey(magnet);
+      if (this.openUrls().some((url) => this.linkKey(url) === key))
+        throw new DownloadConflictError("This torrent is already in the download queue");
+      return { magnet, name, torrentFile };
+    } catch (error) {
+      if (error instanceof InvalidTorrentError || error instanceof DownloadError)
+        throw new DownloadInvalidError(`Torrent not accepted: ${error.message}`);
+      throw error;
+    }
+  }
+
+  /**
+   * Put an uploaded file's metadata into the staging folder of the (one) item it became, before its
+   * start: no attempt then needs the swarm for it.
+   */
+  async seedTorrent(id: string, name: string, torrentFile: Uint8Array): Promise<void> {
+    return this.mutation(async () => {
+      const batch = this.owned(id);
+      const [item] = this.pick(batch, {});
+      const partPath = await stageTorrent({
+        folder: batch.destination,
+        home: this.options.home,
+        denied: await this.deniedRoots(),
+        name,
+        torrentFile,
+      }).catch(rethrowInvalid);
+      // Cancelled meanwhile: the cancel saw no staging folder, so nobody else removes it.
+      if (item?.state !== "proposed" || this.batches.get(id) !== batch) {
+        await removePart(partPath, { folder: true });
+        throw new DownloadConflictError("The download was cancelled");
+      }
+      this.set(item, { partPath });
+      await this.commit(batch);
     });
   }
 
@@ -1996,13 +2058,17 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
   /**
    * The approval `detail` line(s) of one item. The name of a provider that takes any site says nothing,
    * so its host goes on a line of its own, above: a file name is remote text and could spell a host.
+   * The same for the trackers of a magnet: the operator approves whom ZIBBY contacts.
    */
   approvalLines(item: DownloadItem): string[] {
     const provider = this.provider(item.providerId);
     const line =
       `${item.name} · ${formatSize(item.size)} · ${provider?.name ?? item.providerId}` +
       unverifiedNote(item);
-    return provider?.anyHost ? [`From ${hostOf(item.url)}:`, line] : [line];
+    if (provider?.anyHost) return [`From ${hostOf(item.url)}:`, line];
+    const { hosts, more } = trackerHosts(parseMagnet(item.url)?.trackers ?? []);
+    const rest = more > 0 ? ` … and ${more} more` : "";
+    return hosts.length > 0 ? [`Trackers: ${hosts.join(", ")}${rest}`, line] : [line];
   }
 
   /** Throws `DownloadConflictError` on a secondary instance: what the link collector checks before it changes. */

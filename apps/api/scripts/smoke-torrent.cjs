@@ -93,20 +93,28 @@ async function local() {
     seedOutgoingConnections: false,
     utPex: false,
   };
-  // The real entry, only with the peer block off: every honest peer here is on loopback.
-  const loopbackEntry = path.join(tmp, "loopback-child.cjs");
-  fs.writeFileSync(
-    loopbackEntry,
-    `const built = ${JSON.stringify(built)};
+  const entry = (name, args) => {
+    const file = path.join(tmp, name);
+    fs.writeFileSync(
+      file,
+      `const built = ${JSON.stringify(built)};
 const { WebTorrentEngine } = require(built + "/webtorrent-engine.js");
-require(built + "/torrent-child.js").serve(new WebTorrentEngine(() => false));
+require(built + "/torrent-child.js").serve(new WebTorrentEngine(${args}));
 `,
-  );
+    );
+    return file;
+  };
+  // The real entry with the peer and tracker blocks off: every honest peer here is on loopback.
+  const loopbackEntry = entry("loopback-child.cjs", "() => false, () => false");
+  // Only the tracker block off: the real entry would never ask a tracker on loopback.
+  const trackerEntry = entry("tracker-child.cjs", "undefined, () => false");
   const seeder = new WebTorrent({ ...off, uploadLimit: 1e6 });
   const seeded = await new Promise((resolve) => seeder.seed(pack, { announce: [] }, resolve));
 
   let peerPorts = [seeder.torrentPort];
-  const tracker = http.createServer((_req, res) => {
+  const asked = []; // the headers of each announce
+  const tracker = http.createServer((req, res) => {
+    asked.push(req.headers);
     const peers = Buffer.concat(peerPorts.map((p) => Buffer.from([127, 0, 0, 1, p >> 8, p & 255])));
     res.end(
       Buffer.concat([
@@ -173,6 +181,15 @@ require(built + "/torrent-child.js").serve(new WebTorrentEngine(() => false));
     await assertIdentical("full");
   });
 
+  await check("http tracker, own client only", 60_000, async () => {
+    asked.length = 0;
+    await download("own");
+    // The library's client uses fetch, which asks for gzip.
+    assert.ok(asked.length > 0, "the tracker was asked");
+    for (const headers of asked) assert.equal(headers["accept-encoding"], "identity");
+    return `${asked.length} request(s)`;
+  });
+
   await check("resume after abort", 60_000, async () => {
     const stop = new AbortController();
     let atAbort = 0;
@@ -220,20 +237,32 @@ require(built + "/torrent-child.js").serve(new WebTorrentEngine(() => false));
   await check("private peers refused", 30_000, async () => {
     const stop = new AbortController();
     const peers = [];
+    asked.length = 0;
     const running = download(
       "blocked",
       { signal: stop.signal, onProgress: (p) => peers.push(p.peers) },
-      new ChildTorrentEngine(),
+      new ChildTorrentEngine(trackerEntry),
     );
     const rejected = assert.rejects(running, (error) => error === stop.signal.reason);
     await wait(5000);
     stop.abort(new Error("stop"));
     await rejected;
+    assert.ok(asked.length > 0, "the tracker was asked");
     assert.ok(peers.length >= 5, `${peers.length} reports`);
     assert.ok(
       peers.every((n) => n === 0),
       `peers ${peers}`,
     );
+  });
+
+  await check("private tracker refused", 20_000, async () => {
+    asked.length = 0;
+    const signal = AbortSignal.timeout(4000);
+    await assert.rejects(
+      new ChildTorrentEngine().metadata(source, signal),
+      (error) => error === signal.reason,
+    );
+    assert.equal(asked.length, 0);
   });
 
   await check("60 aborts", 180_000, async () => {
@@ -255,10 +284,13 @@ require(built + "/torrent-child.js").serve(new WebTorrentEngine(() => false));
     return `slowest close ${Math.round(slowest)} ms`;
   });
 
-  await hostile(loopbackEntry, tmp);
+  await hostile(loopbackEntry, trackerEntry, tmp);
 
   await check("no engine process left", 5000, async () => {
-    assert.deepEqual([...engineProcesses(), ...engineProcesses(loopbackEntry)], []);
+    assert.deepEqual(
+      [undefined, loopbackEntry, trackerEntry].flatMap((e) => engineProcesses(e)),
+      [],
+    );
   });
 
   tracker.closeAllConnections();
@@ -282,7 +314,7 @@ function bencode(v) {
 }
 
 /** Peers and trackers that send what stops the engine; this process must only see an error. */
-async function hostile(loopbackEntry, tmp) {
+async function hostile(loopbackEntry, trackerEntry, tmp) {
   const uint32 = (n) => {
     const b = Buffer.alloc(4);
     b.writeUInt32BE(n);
@@ -332,7 +364,7 @@ async function hostile(loopbackEntry, tmp) {
       infoHash: infoHash.toString("hex"),
       trackers: [`http://127.0.0.1:${tracker.address().port}/announce`],
     };
-    const engine = new ChildTorrentEngine(dialled ? loopbackEntry : undefined);
+    const engine = new ChildTorrentEngine(dialled ? loopbackEntry : trackerEntry);
     const signal = AbortSignal.timeout(30_000);
     const started = performance.now();
     try {
