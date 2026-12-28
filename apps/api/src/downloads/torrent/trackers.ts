@@ -23,7 +23,7 @@ function parseTracker(raw: string): { href: string; host: string | null } | null
   const readAs = text.replace(/^udp:/i, "http:");
   if (!URL.canParse(readAs)) return null;
   const url = new URL(readAs);
-  // Sending to port 0 throws where nothing can catch it: the API would die.
+  // Sending to port 0 throws where nothing can catch it: the engine's process would die.
   if (url.port === "0" || isBlockedHost(url.hostname)) return null;
   return {
     href: url.href.replace(/^http:/, "udp:"),
@@ -36,7 +36,7 @@ function parseHttpTracker(text: string): { href: string; host: null } | null {
   if (!URL.canParse(text)) return null;
   const url = new URL(text);
   const port = Number(url.port || 443);
-  // No other low port: a link must not make the API talk to a mail or SSH server.
+  // No other low port: a link must not make the engine's process talk to a mail or SSH server.
   if (port !== 80 && port !== 443 && port < 1024) return null;
   if (url.username || url.password || isBlockedHost(url.hostname)) return null;
   url.hash = "";
