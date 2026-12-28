@@ -601,7 +601,7 @@ name, and the proposal form shows the same (`trackerHosts`, at most 20 hosts, th
 - Piece hashes are checked only inside the engine's process, not by the API, which trusts its count of verified bytes.
 - The engine's process is no sandbox. It runs as the same user, so code execution through a bug in the engine would reach
   the user's files and the network. It is given only the staging folder and the network, and no secret of the API.
-- The approver sees only the name the link claims.
+- Before approval nothing is verified: the approver sees the name the link claims and its tracker hosts (at most 20 of them, with the number of the others).
 - No torrents from the URL of a `.torrent` file, no choice of files.
 - Queue tests use a fake engine; the real one is covered by the smoke script only (see Tests).
 
