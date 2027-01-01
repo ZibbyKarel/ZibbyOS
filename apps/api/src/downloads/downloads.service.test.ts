@@ -2507,6 +2507,25 @@ describe("DownloadsService", () => {
       expect(await readdir(dir)).toEqual([]);
     });
 
+    it("an item stored with the padding in its size still downloads", async () => {
+      const pad = { path: [".pad", "6"], body: Buffer.alloc(6), padding: true };
+      const padded = { ...film, files: [...film.files, pad] };
+      engine.add(HASH, { ...padded, download: "hold" });
+      const { service } = await bootTorrents();
+      const id = await startAll(service, [magnet]);
+      await until(async () => expect((await first(service, id)).receivedBytes).toBeGreaterThan(0));
+      await service.onModuleDestroy();
+      const batch = await onDisk(id);
+      const item = batch.items[0] as DownloadItem;
+      const size = item.size as number;
+      item.size = size + 6;
+      await writeFile(path.join(root, "state", `${id}.json`), JSON.stringify(batch));
+      engine.add(HASH, padded);
+      const again = await bootTorrents();
+      await untilStates(again.service, id, ["done"]);
+      expect((await first(again.service, id)).size).toBe(size);
+    });
+
     it("cancel deletes the staging folder", async () => {
       engine.add(HASH, { ...film, download: "hold" });
       const { service } = await bootTorrents();

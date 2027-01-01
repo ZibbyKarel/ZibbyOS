@@ -532,6 +532,11 @@ that goes straight to the end of the queue, like every operator add, not to the 
 - A torrent with the `private` flag is refused (422): private trackers count upload, and ZIBBY never uploads, so the
   operator's account there would suffer.
 - A torrent an unfinished item already has is refused (409). A finished one is downloaded again under a numbered name.
+- `POST /downloads/torrents/inspect` (operator token) reads a file and answers `{ name, size, files }`, where each file
+  has its `index`, `path` and `length`; it stores nothing and refuses what an upload refuses.
+- The upload takes `selectedFiles` (indexes from the inspect answer). Only those files are published; bytes of others
+  that share a piece are dropped with staging. The item's size and file count are those of the selection, without
+  padding. A selection that is empty, repeats an index, names padding or is out of range is a 422.
 - Agents cannot upload: no agent tool and no self-API route takes a file. A URL that ends in `.torrent` is an ordinary
   direct link that downloads the file itself.
 

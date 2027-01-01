@@ -56,6 +56,12 @@ describe("downloads contract", () => {
     expect(parse(Array.from({ length: 5001 }, (_, i) => i))).toBe(false);
   });
 
+  it("inspects a torrent file", () => {
+    const route = downloadsContract.inspectTorrent;
+    expect(route.path).toBe("/api/downloads/torrents/inspect");
+    expect(route.body.safeParse({ torrent: "AAAA", destination: "~/x" }).success).toBe(false);
+  });
+
   it("has no start route: approving is the only way to start", () => {
     expect(Object.keys(downloadsContract).filter((k) => /start|approve/i.test(k))).toEqual([]);
     const body = appContract.approvals.approveApproval.body;

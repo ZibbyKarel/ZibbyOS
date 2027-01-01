@@ -101,8 +101,19 @@ export class DownloadsController {
           approval.addTorrent({
             torrent: Buffer.from(body.torrent, "base64"),
             destination: body.destination,
+            selectedFiles: body.selectedFiles,
           }),
         ),
+      inspectTorrent: async ({ body }) => {
+        try {
+          const torrent = Buffer.from(body.torrent, "base64");
+          return { status: 200, body: await downloads.inspectTorrent(torrent) };
+        } catch (error) {
+          if (error instanceof DownloadInvalidError) return reply(422, error);
+          if (error instanceof DownloadConflictError) return reply(409, error);
+          throw error;
+        }
+      },
       cancelBatch: ({ params }) => change(() => downloads.cancelBatch(params.id)),
       pauseItem: ({ params }) => change(() => downloads.pauseItem(params.id, params.itemId)),
       resumeItem: ({ params }) => change(() => downloads.resumeItem(params.id, params.itemId)),

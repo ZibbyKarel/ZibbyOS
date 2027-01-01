@@ -28,6 +28,7 @@ import {
   MAX_OPEN_PROPOSALS_PER_REQUESTER,
   MAX_PROPOSALS_PER_WINDOW,
   PROPOSAL_WINDOW_MS,
+  type TorrentInspection,
   parseMagnet,
   trackerHosts,
 } from "@zibby/contracts";
@@ -71,7 +72,8 @@ import {
   type TorrentMeta,
 } from "./torrent/torrent-engine";
 import { readTorrentFile } from "./torrent/torrent-file";
-import { planLayout } from "./torrent/torrent-layout";
+import { type TorrentLayout, planLayout } from "./torrent/torrent-layout";
+import { type TorrentSelection, planSelection } from "./torrent/torrent-selection";
 import {
   TorrentStalledError,
   savedMeta,
@@ -1039,7 +1041,15 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
    */
   async readTorrent(
     bytes: Uint8Array,
-  ): Promise<{ magnet: string; name: string; torrentFile: Uint8Array }> {
+    selectedFiles?: readonly number[],
+  ): Promise<{
+    magnet: string;
+    name: string;
+    torrentFile: Uint8Array;
+    meta: TorrentMeta;
+    layout: TorrentLayout;
+    selection: TorrentSelection;
+  }> {
     this.assertOwner();
     if (!this.torrents) throw new Error("no torrent engine");
     try {
@@ -1048,12 +1058,14 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
       if (isPrivate)
         throw new DownloadInvalidError("Private torrents are not supported: ZIBBY never uploads");
       const meta = await this.torrents.parse(torrentFile);
-      const name = stableFileName(planLayout(meta).name);
+      const layout = planLayout(meta);
+      const selection = planSelection(meta, selectedFiles);
+      const name = stableFileName(layout.name);
       const magnet = magnetOf(meta, trackers);
       const key = this.linkKey(magnet);
       if (this.openUrls().some((url) => this.linkKey(url) === key))
         throw new DownloadConflictError("This torrent is already in the download queue");
-      return { magnet, name, torrentFile };
+      return { magnet, name, torrentFile, meta, layout, selection };
     } catch (error) {
       if (error instanceof InvalidTorrentError || error instanceof DownloadError)
         throw new DownloadInvalidError(`Torrent not accepted: ${error.message}`);
@@ -1061,11 +1073,33 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     }
   }
 
+  /** What an uploaded `.torrent` file holds, to choose from. Stores nothing; throws as {@link readTorrent}. */
+  async inspectTorrent(bytes: Uint8Array): Promise<TorrentInspection> {
+    const { meta, layout, selection, name } = await this.readTorrent(bytes);
+    return {
+      name,
+      size: selection.size,
+      files: selection.files.map((index) => ({
+        index,
+        // A single file is published by the name itself.
+        path: layout.isFolder ? (layout.paths[index] as string).slice("content/".length) : name,
+        length: meta.files[index]?.length ?? 0,
+      })),
+    };
+  }
+
   /**
    * Put an uploaded file's metadata into the staging folder of the (one) item it became, before its
    * start: no attempt then needs the swarm for it.
    */
-  async seedTorrent(id: string, name: string, torrentFile: Uint8Array): Promise<void> {
+  async seedTorrent(
+    id: string,
+    name: string,
+    torrentFile: Uint8Array,
+    selection: TorrentSelection,
+    /** Set when only some files are wanted. */
+    selectedFiles?: number[],
+  ): Promise<void> {
     return this.mutation(async () => {
       const batch = this.owned(id);
       const [item] = this.pick(batch, {});
@@ -1081,7 +1115,8 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
         await removePart(partPath, { folder: true });
         throw new DownloadConflictError("The download was cancelled");
       }
-      this.set(item, { partPath });
+      const { size, fileCount } = selection;
+      this.set(item, { partPath, name, size, fileCount, selectedFiles });
       await this.commit(batch);
     });
   }
@@ -1938,14 +1973,25 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     const hold = this.held(item);
     if (hold) return this.waitUntil(item, null, hold);
     const layout = planLayout(meta);
+    let selection: TorrentSelection;
+    try {
+      selection = planSelection(meta, item.selectedFiles);
+    } catch (error) {
+      if (!(error instanceof InvalidTorrentError)) throw error;
+      throw new DownloadError("invalid-torrent", error.message, false);
+    }
     if (item.size === null)
       this.set(item, {
         name: stableFileName(layout.name),
-        size: layout.size,
-        fileCount: layout.fileCount,
+        size: selection.size,
+        fileCount: selection.fileCount,
       });
-    else if (item.size !== layout.size)
-      throw new DownloadError("file-changed", "the size is not the torrent's", false);
+    else if (item.size !== selection.size) {
+      // An item stored before the selection counted its padding in.
+      if (item.selectedFiles || item.size !== layout.size)
+        throw new DownloadError("file-changed", "the size is not the torrent's", false);
+      this.set(item, { size: selection.size });
+    }
     attempt.transferring = true;
     attempt.host = "torrent";
     this.set(item, { state: "downloading", error: null });
@@ -1957,6 +2003,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
         source,
         meta,
         layout,
+        files: selection.files,
         folder: this.folderOf(batch, item),
         home: this.options.home,
         denied: await this.deniedRoots(),

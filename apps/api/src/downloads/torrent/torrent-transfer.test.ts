@@ -19,6 +19,7 @@ import { sanitizeFileName } from "../destination";
 import { QUARANTINE_ATTRIBUTE } from "../quarantine";
 import { FREE_SPACE_MARGIN } from "../transfer";
 import type { TorrentDownloadOptions, TorrentSource } from "./torrent-engine";
+import { planSelection } from "./torrent-selection";
 import { planLayout } from "./torrent-layout";
 import {
   TorrentStalledError,
@@ -91,6 +92,7 @@ describe("transferTorrent", () => {
       source: SOURCE,
       meta,
       layout: planLayout(meta),
+      files: planSelection(meta).files,
       folder,
       home,
       partPath: null,
@@ -129,6 +131,23 @@ describe("transferTorrent", () => {
   }
 
   describe("publishing", () => {
+    it("publishes only the selected files", async () => {
+      const C = Buffer.from("xyz");
+      const three = { name: "Pack", files: [...PACK.files, { path: ["c.bin"], body: C }] };
+      const { o } = await options(three, { files: [0, 2] });
+      // Bytes of the skipped file, as a piece shared with a chosen one leaves them.
+      afterDownload(async () => {
+        const skipped = path.join(folder, "Pack.torrent.part", "content", "sub");
+        await mkdir(skipped, { recursive: true });
+        await writeFile(path.join(skipped, "b.bin"), "ab");
+      });
+
+      const result = await transferTorrent(o);
+
+      expect(result).toEqual({ path: path.join(folder, "Pack"), size: A.length + C.length });
+      expect((await readdir(result.path)).sort()).toEqual(["a.bin", "c.bin"]);
+    });
+
     it("publishes a multi-file torrent as a folder and removes staging", async () => {
       const { o, calls } = await options(PACK);
       const result = await transferTorrent(o);
@@ -166,7 +185,7 @@ describe("transferTorrent", () => {
         files: [...PACK.files, { path: [".pad", "6"], body: Buffer.alloc(6), padding: true }],
       });
       const result = await transferTorrent(o);
-      expect(result.size).toBe(A.length + B.length + 6);
+      expect(result.size).toBe(A.length + B.length);
       expect((await readdir(at("Pack"))).sort()).toEqual(["a.bin", "sub"]);
       expect(await readdir(folder)).toEqual(["Pack"]);
     });

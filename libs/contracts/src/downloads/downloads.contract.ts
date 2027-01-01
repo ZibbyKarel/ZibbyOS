@@ -11,8 +11,10 @@ import {
   DownloadProviderIdSchema,
   DownloadProviderInfoSchema,
   DownloadSearchHitSchema,
+  InspectTorrentSchema,
   ListDownloadBatchesQuerySchema,
   SetItemDestinationSchema,
+  TorrentInspectionSchema,
   UploadTorrentSchema,
 } from "./download.schema";
 
@@ -111,6 +113,18 @@ export const downloadsContract = c.router(
       },
       summary:
         "Add one .torrent file to the end of the download queue (operator token; no approval)",
+    },
+    inspectTorrent: {
+      method: "POST",
+      path: "/downloads/torrents/inspect",
+      body: InspectTorrentSchema,
+      responses: {
+        200: TorrentInspectionSchema,
+        401: ErrorSchema,
+        409: ErrorSchema,
+        422: ErrorSchema,
+      },
+      summary: "Read a .torrent file and list its files; stores nothing (operator token)",
     },
     cancelBatch: {
       method: "POST",

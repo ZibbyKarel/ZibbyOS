@@ -52,6 +52,8 @@ export interface TorrentTransferOptions {
   source: TorrentSource;
   meta: TorrentMeta;
   layout: TorrentLayout;
+  /** Indexes into meta.files of the files to download and publish ({@link planSelection}). */
+  files: readonly number[];
   /** Real path of the destination folder. */
   folder: string;
   home: string;
@@ -140,7 +142,8 @@ export async function transferTorrent(
 async function run(o: TorrentTransferOptions): Promise<{ path: string; size: number }> {
   const { layout, meta } = o;
   const name = stableFileName(layout.name);
-  const real = layout.paths.filter((_, i) => !meta.files[i]?.padding);
+  const { size } = planSelection(meta, o.files);
+  const real = o.files.map((i) => layout.paths[i] as string);
 
   await prepareFolder(o.folder, o.home, o.denied);
   for (const planned of real) {
@@ -159,7 +162,7 @@ async function run(o: TorrentTransferOptions): Promise<{ path: string; size: num
     await writeMeta(staging, meta.torrentFile);
   }
   // The files are sparse: their length says nothing about the space they already take.
-  await assertSpace(o, Math.max(0, layout.size - allocated));
+  await assertSpace(o, Math.max(0, size - allocated));
 
   await download(o, staging);
 
@@ -188,7 +191,7 @@ async function run(o: TorrentTransferOptions): Promise<{ path: string; size: num
     logger.warn(`Could not remove the staging folder of ${name}: ${String(error)}`),
   );
   o.onPart(null);
-  return { path: target, size: layout.size };
+  return { path: target, size };
 }
 
 const writeMeta = (staging: string, torrentFile: Uint8Array) =>
@@ -275,7 +278,7 @@ async function download(o: TorrentTransferOptions, staging: string): Promise<voi
       torrentFile: o.meta.torrentFile,
       dir: staging,
       paths: o.layout.paths,
-      files: planSelection(o.meta).files,
+      files: o.files,
       signal: AbortSignal.any([o.signal, stall.signal]),
       onProgress: (p) => {
         const isNew = best !== null && p.verified > best;
@@ -330,10 +333,14 @@ async function removeUnplanned(content: string, planned: readonly string[]): Pro
   }
 }
 
-/** Every planned file is there with its exact length; missing empty ones are created. */
-async function verify({ layout, meta }: TorrentTransferOptions, staging: string): Promise<void> {
+/** Every chosen file is there with its exact length; missing empty ones are created. */
+async function verify(
+  { layout, meta, files }: TorrentTransferOptions,
+  staging: string,
+): Promise<void> {
   let broken = false;
-  for (const [i, planned] of layout.paths.entries()) {
+  for (const i of files) {
+    const planned = layout.paths[i] as string;
     const file = path.join(staging, planned);
     const length = meta.files[i]?.length;
     if (length === 0 && !(await exists(file))) {
