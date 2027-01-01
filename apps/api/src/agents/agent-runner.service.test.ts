@@ -1137,7 +1137,7 @@ describe("AgentRunnerService.start — the resolved projectId on the record", ()
 describe("AgentRunnerService.delete — which repo the worktree is removed from", () => {
   async function removedFrom(rec: { projectId?: string }): Promise<string | undefined> {
     const runner = Object.create(AgentRunnerService.prototype) as AgentRunnerService;
-    const removeWorktree = vi.fn<(opts: { projectPath: string }) => Promise<void>>();
+    const removeWorktree = vi.fn<(opts: { projectPath: string }) => Promise<void>>(async () => {});
     Object.assign(runner, {
       core: {
         get: () => ({ project: "Shop", workspace: { path: "/wt" }, ...rec }),
