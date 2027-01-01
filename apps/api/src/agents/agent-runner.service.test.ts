@@ -1060,7 +1060,7 @@ describe("AgentRunnerService grounding domain", () => {
 });
 
 describe("AgentRunnerService.start — the resolved projectId on the record", () => {
-  async function record(project: string) {
+  async function record(project: string, rerunOf?: { projectId: string }) {
     const dir = mkdtempSync(join(tmpdir(), "zibby-project-id-"));
     const runner = makeRunner();
     const specs: RunSpec[] = [];
@@ -1078,8 +1078,24 @@ describe("AgentRunnerService.start — the resolved projectId on the record", ()
       log: { info: () => undefined, warn: () => undefined },
       trace: { getTraceId: () => undefined },
       preflight: { assertAvailable: async () => undefined },
-      claude: { resolveRunEngine: async () => ({ engine: "claude" }) },
+      claude: {
+        resolveRunEngine: async () => ({ engine: "claude" }),
+        resolveEngine: () => ({ engine: "claude" }),
+      },
       agents: { get: async () => ({ ...agentFixture, id: "koder" }) },
+      // "acme" is a registered id; every other id is gone.
+      projects: {
+        get: async (id: string) =>
+          id === "acme" ? { id } : Promise.reject(new Error("no such project")),
+      },
+      resolveRunRecord: async () => ({
+        agentId: "koder",
+        prompt: "p",
+        project,
+        files: [],
+        title: "t",
+        ...rerunOf,
+      }),
       resolveGrantDirs: async () => [],
       resolveProject: async (ref: string) => (ref === "Acme" ? { id: "acme" } : null),
       resolveProjectEnv: async () => undefined,
@@ -1095,7 +1111,8 @@ describe("AgentRunnerService.start — the resolved projectId on the record", ()
       },
     });
     try {
-      await runner.start("koder", "p", project, [], "t");
+      if (rerunOf) await runner.rerun("koder_0");
+      else await runner.start("koder", "p", project, [], "t");
       return agentStrategy.assemble(base, specs[0] as RunSpec);
     } finally {
       await fs.rm(dir, { recursive: true, force: true });
@@ -1105,5 +1122,14 @@ describe("AgentRunnerService.start — the resolved projectId on the record", ()
   it("stores the resolved project's id, and none for a label that did not resolve", async () => {
     expect((await record("Acme")).projectId).toBe("acme");
     expect((await record("nobody")).projectId).toBeUndefined();
+  });
+
+  it("a rerun goes by the stored id, not by what the label names today", async () => {
+    // "Acme" resolves by name; the stored id says the run belonged elsewhere and is gone.
+    expect(await record("Acme", { projectId: "old" })).toMatchObject({
+      project: "Acme",
+      projectId: "old",
+    });
+    expect((await record("renamed away", { projectId: "acme" })).projectId).toBe("acme");
   });
 });
