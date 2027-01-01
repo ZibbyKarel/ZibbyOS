@@ -2111,6 +2111,37 @@ describe("RoadmapGateService", () => {
       expect((await store.get("acme", "a")).lifecycle).toBe("done");
     });
 
+    it("onMerge twice for the same parent → rebaser called once", async () => {
+      await store.put(parentA());
+      await store.put(childB());
+      const rebaser = vi.fn(async () => {});
+      const gate = makeGate();
+      gate.registerStackRebaser(rebaser);
+
+      await Promise.all([gate.onMerge("acme", 7), gate.onMerge("acme", 7)]);
+
+      expect(rebaser).toHaveBeenCalledTimes(1);
+      const doneRecords = activity.record.mock.calls.filter(
+        ([entry]) =>
+          (entry as { refs?: { itemId?: string; status?: string } }).refs?.itemId === "a",
+      );
+      expect(doneRecords).toHaveLength(1);
+    });
+
+    it("onMerge + reconcileAwaitingMerge for the same merge → rebaser called once", async () => {
+      await store.put(parentA());
+      await store.put(childB());
+      projectPr.isMerged.mockImplementation(async (_p: string, n: number) => n === 7);
+      const rebaser = vi.fn(async () => {});
+      const gate = makeGate();
+      gate.registerStackRebaser(rebaser);
+
+      await Promise.all([gate.onMerge("acme", 7), gate.reconcileAwaitingMerge("acme")]);
+
+      expect(rebaser).toHaveBeenCalledTimes(1);
+      expect((await store.get("acme", "a")).lifecycle).toBe("done");
+    });
+
     it('retarget "skipped" (gitlab) → rebaser not called', async () => {
       await store.put(parentA());
       await store.put(childB());
