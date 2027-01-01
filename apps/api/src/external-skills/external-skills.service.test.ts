@@ -615,6 +615,49 @@ describe("ExternalSkillsService — uninstall", () => {
     expect(existsSync(join(extDir, "security-audit"))).toBe(true);
   });
 
+  it("an inline parallel branch using the skill counts as a usage; 'step' drops that branch", async () => {
+    const branch = (id: string, skill?: string) => ({
+      id,
+      type: "agent" as const,
+      agent: "coder",
+      model: "sonnet" as const,
+      thinking: "low" as const,
+      ...(skill ? { skills: [skill] } : {}),
+    });
+    await workflows.create({
+      id: "fan",
+      name: "FAN",
+      instructions: "x",
+      complexity: "standard",
+      outputs: [],
+      phases: [
+        {
+          id: "par",
+          type: "parallel",
+          consumes: "in.md",
+          produces: "out.md",
+          branches: [branch("a"), branch("b"), branch("c", "security-audit")],
+        },
+      ],
+    });
+    expect((await svc.usages("security-audit")).find((u) => u.workflowId === "fan")).toEqual({
+      workflowId: "fan",
+      name: "FAN",
+      phaseIds: ["par"],
+    });
+    await expect(
+      svc.uninstall("security-audit", { "audit-only": "workflow", build: "step" }),
+    ).rejects.toThrow(SkillInUseError);
+    await svc.uninstall("security-audit", {
+      "audit-only": "workflow",
+      build: "step",
+      fan: "step",
+    });
+    const fan = await workflows.get("fan");
+    expect(fan.phases.map((p) => p.id)).toEqual(["par"]);
+    expect(fan.phases[0]?.branches?.map((b) => b.id)).toEqual(["a", "b"]);
+  });
+
   it("an output sink left dangling by step removal → error naming the workflow", async () => {
     await workflows.update("build", { outputs: [{ type: "pr", from: "code.md" }] });
     await wf("tail", [

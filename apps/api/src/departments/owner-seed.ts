@@ -50,7 +50,7 @@ export function workflowOwnerSeed(workflowId: string): DepartmentId | undefined 
  * Agents referenced by a delivery-role workflow's `agent` phase seed to that
  * workflow's owner. Walks every workflow whose {@link workflowOwnerSeed} (or
  * already-stored `department`) resolves to `dev` and collects every
- * `agent` id its phases reference. Pure over already-loaded workflows — the
+ * `agent` id its phases (and their inline agent branches) reference. Pure over already-loaded workflows — the
  * caller (`OwnerBackfillService`) does the I/O.
  */
 export function agentOwnersFromWorkflows(
@@ -62,6 +62,8 @@ export function agentOwnersFromWorkflows(
     if (owner !== "dev") continue;
     for (const phase of workflow.phases) {
       if (phase.type === "agent" && phase.agent) owners.set(phase.agent, owner);
+      for (const b of phase.branches ?? [])
+        if (b.type === "agent" && b.agent) owners.set(b.agent, owner);
     }
   }
   return owners;

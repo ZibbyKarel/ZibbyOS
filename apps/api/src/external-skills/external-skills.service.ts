@@ -11,6 +11,7 @@ import {
   type Skill,
   type UninstallExternalSkillInput,
   type Workflow,
+  type WorkflowPhase,
   WorkflowSchema,
 } from "@zibby/contracts";
 import { ActivityLogService } from "../activity/activity-log.service";
@@ -29,6 +30,26 @@ import {
 } from "./external-skills.store";
 import { type SkillCandidate, parseGitHubSkillUrl, parseSkillMd, scanSkillDir } from "./skill-repo";
 import { SkillRepoGit } from "./skill-repo-git";
+
+/** A workflow using a skill: phases naming it directly, and inline parallel branches naming it. */
+interface SkillUsage {
+  workflow: Workflow;
+  phaseIds: string[];
+  branches: { phaseId: string; branchId: string }[];
+}
+
+/** Drop the listed inline branches from their parallel phases. Pure. */
+function dropBranches(
+  phases: WorkflowPhase[],
+  drop: readonly { phaseId: string; branchId: string }[],
+): WorkflowPhase[] {
+  if (drop.length === 0) return phases;
+  return phases.map((p) => {
+    const gone = new Set(drop.filter((d) => d.phaseId === p.id).map((d) => d.branchId));
+    if (gone.size === 0 || !p.branches) return p;
+    return { ...p, branches: p.branches.filter((b) => !gone.has(b.id)) };
+  });
+}
 
 /**
  * Entries never copied, at any depth: VCS/dependency dirs, and agent instruction
@@ -305,17 +326,18 @@ export class ExternalSkillsService {
   /** Workflows whose phases name external skill `id`; an own/unknown id → SkillNotFoundError. */
   async usages(id: string): Promise<ExternalSkillUsage[]> {
     if (!(await this.store.get(id))) throw new SkillNotFoundError(id);
-    return (await this.usingWorkflows(id)).map(({ workflow, phaseIds }) => ({
+    return (await this.usingWorkflows(id)).map(({ workflow, phaseIds, branches }) => ({
       workflowId: workflow.id,
       name: workflow.name ?? workflow.id,
-      phaseIds,
+      phaseIds: [...new Set([...phaseIds, ...branches.map((b) => b.phaseId)])],
     }));
   }
 
   /**
    * Uninstall external skill `id`. Every using workflow needs a decision (else
    * SkillInUseError): `"workflow"` deletes it, `"step"` drops the phases using the
-   * skill. Every edited workflow is validated before anything is written, so an
+   * skill (and the inline parallel branches using it — a parallel phase left with
+   * fewer than 2 branches fails validation). Every edited workflow is validated before anything is written, so an
    * InvalidWorkflowError (→ 422) leaves workflows, folder and record intact.
    */
   async uninstall(
@@ -330,8 +352,8 @@ export class ExternalSkillsService {
 
       const edits = usages
         .filter((u) => decisions[u.workflow.id] === "step")
-        .map(({ workflow, phaseIds }) => {
-          const phases = phaseIds.reduce(removePhase, workflow.phases);
+        .map(({ workflow, phaseIds, branches }) => {
+          const phases = phaseIds.reduce(removePhase, dropBranches(workflow.phases, branches));
           if (phases.length === 0)
             throw new InvalidWorkflowError(
               `Workflow "${workflow.id}" would have no phases left; delete the workflow instead`,
@@ -354,13 +376,18 @@ export class ExternalSkillsService {
     });
   }
 
-  private async usingWorkflows(id: string): Promise<{ workflow: Workflow; phaseIds: string[] }[]> {
+  private async usingWorkflows(id: string): Promise<SkillUsage[]> {
     return (await this.workflows.list())
       .map((workflow) => ({
         workflow,
         phaseIds: workflow.phases.filter((p) => p.skills?.includes(id)).map((p) => p.id),
+        branches: workflow.phases.flatMap((p) =>
+          (p.branches ?? [])
+            .filter((b) => b.skills?.includes(id))
+            .map((b) => ({ phaseId: p.id, branchId: b.id })),
+        ),
       }))
-      .filter((u) => u.phaseIds.length > 0);
+      .filter((u) => u.phaseIds.length > 0 || u.branches.length > 0);
   }
 
   /** Upsert a failure record; a write error is logged, never thrown (syncAll keeps going). */
