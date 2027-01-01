@@ -1223,6 +1223,23 @@ describe("ZibbyHost — composer & voice", () => {
     expect(tap).toHaveAccessibleName("Ťukni a mluv");
   });
 
+  it("hands-free listening without speech lets the orb show thinking; speech shows listen", async () => {
+    voice = makeVoice({ mode: "handsfree", listening: true, hearing: false });
+    const view = renderHost();
+    await openOverlay();
+    await waitFor(() => expect(live.orbState).toBe("ready"));
+    voice = makeVoice({ mode: "handsfree", listening: true, hearing: true });
+    view.rerender(
+      <ChatProvider>
+        <ZibbyLiveProvider>
+          <Probe />
+          <ZibbyHost />
+        </ZibbyLiveProvider>
+      </ChatProvider>,
+    );
+    await waitFor(() => expect(live.orbState).toBe("listen"));
+  });
+
   it("auto-speaks a completed reply while open and voice is on", async () => {
     renderHost();
     await openOverlay();

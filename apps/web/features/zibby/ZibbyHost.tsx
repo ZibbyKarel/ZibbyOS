@@ -174,8 +174,9 @@ const TRANSIENT_MS = 1500;
  *   utterance is sent as a message at once — through the composer, so pending attachments ride
  *   along (when the composer's submit is blocked, e.g. a turn is in flight, the words land in its
  *   draft instead of being lost). Completed replies are read aloud unless voice is off; Space /
- *   PTT interrupts. Hands-free does NOT re-arm the mic after Zibby finishes speaking — listening
- *   is always an explicit act.
+ *   PTT interrupts. Hands-free listens continuously: it starts when the overlay opens in hands-free and re-arms
+ *   after every utterance and after every spoken reply (the mic is off only while Zibby speaks).
+ *   Switching to push-to-talk or closing the overlay stops it.
  */
 export function ZibbyHost() {
   const t = useTranslations("zibby");
@@ -629,7 +630,7 @@ export function ZibbyHost() {
   ).some((e) => e.widget?.kind === "approvals");
   const orbState = deriveOrbState({
     phase,
-    listening: voice.listening,
+    listening: voice.listening && (voice.mode === "ptt" || voice.hearing),
     thinking: thinking || voice.transcribing,
     tools: stream.streaming ? stream.toolEvents : [],
     streamingText: stream.streaming && stream.text.length > 0,

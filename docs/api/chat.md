@@ -835,8 +835,10 @@ components still exist for the knowledge `NoteDock` window.
 - **Voice:** bare Space (outside text fields) talks while the overlay is open; hold mode or hands-free; the
   utterance is sent as a message at once — through the composer, so pending attachments ride along (if the
   composer's submit is blocked, e.g. a turn is in flight, the words land in its draft). Completed replies are
-  read aloud unless voice is off; talking interrupts (the cut reply gets a trailing "…"). Hands-free never
-  re-arms the mic after Zibby speaks.
+  read aloud unless voice is off; talking interrupts (the cut reply gets a trailing "…"). Hands-free listens continuously: it starts when the overlay opens and re-arms after every utterance,
+  after every spoken reply and after a give-up (the mic is off only while Zibby speaks); push-to-talk or closing
+  the overlay stops it, and the orb shows the turn state (not "listen") until speech is actually heard. While voice
+  is on and a reply is being read, a stop square beside the voice toggle cuts it off.
 - **Thread:** the same message pieces as before (`ChatTranscript`/`ChatMessage`, now in the `ZibbyBubble` look):
   markdown replies, tool rows, the living run card, widget cards (`ChatWidgetCard`, follow-up prompts are sent as
   messages), the briefing card, mentions/attachments on the user's bubble, per-message read-aloud, and
