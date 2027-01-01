@@ -5,6 +5,7 @@
     "output": "release",
     "buildResources": "build"
   },
+  "afterPack": "scripts/check-bundle.cjs",
   "afterSign": "scripts/sign.cjs",
   "files": ["dist/**/*", "package.json"],
   "extraResources": [
