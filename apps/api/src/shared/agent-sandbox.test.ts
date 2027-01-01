@@ -17,7 +17,7 @@ import { dataDir } from "./data-dir";
 describe("agent sandbox (lead 3)", () => {
   let dir: string | undefined;
   afterEach(() => {
-    if (dir) rmSync(dir, { recursive: true, force: true });
+    if (dir) rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     dir = undefined;
   });
 

@@ -39,7 +39,7 @@ describe("AiProvidersSpendService", () => {
   });
 
   it("is zero when there are no runs", async () => {
-    await fs.rm(dir, { recursive: true });
+    await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     expect((await new AiProvidersSpendService().spend()).openai.spentUsd).toBe(0);
   });
 });

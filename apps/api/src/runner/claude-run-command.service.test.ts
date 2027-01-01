@@ -444,7 +444,7 @@ describe("ClaudeRunCommandService.buildClaudeCommand", () => {
       const written = await fs.readFile(file as string, "utf8");
       expect(written).toBe(`${OPERATING_CONTRACT}Jsi Kodér.`);
     } finally {
-      await fs.rm(dir, { recursive: true, force: true });
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
   });
 
@@ -903,7 +903,7 @@ describe("ClaudeRunCommandService.buildClaudeCommand", () => {
       const mode = (await fs.stat(file as string)).mode & 0o777;
       expect(mode).toBe(0o600);
     } finally {
-      await fs.rm(dir, { recursive: true, force: true });
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
   });
 
@@ -1028,7 +1028,7 @@ describe("ClaudeRunCommandService.buildClaudeCommand", () => {
     });
     afterEach(async () => {
       delete process.env.TEST_CLAUDE_PLUGINS_DIR;
-      await fs.rm(pluginsDir, { recursive: true, force: true });
+      await fs.rm(pluginsDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     });
 
     const pluginDirsOf = (args: string[]) =>
@@ -1082,7 +1082,7 @@ describe("buildOpencodeCommand", () => {
     dir = await fs.mkdtemp(path.join(os.tmpdir(), "oc-cmd-"));
   });
   afterEach(async () => {
-    await fs.rm(dir, { recursive: true, force: true });
+    await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
 
   it("spawns a standalone gated run with no --auto and the config in a 0600 sandbox file", async () => {
@@ -1535,7 +1535,7 @@ describe("ClaudeRunCommandService — registry usage counters (B11)", () => {
     dir = await fs.mkdtemp(path.join(os.tmpdir(), "run-usage-"));
   });
   afterEach(async () => {
-    await fs.rm(dir, { recursive: true, force: true });
+    await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
 
   const hook = (id: string, extra: Partial<Hook> = {}): Hook => ({

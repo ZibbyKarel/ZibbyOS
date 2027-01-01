@@ -91,7 +91,7 @@ describe("MonitorWatcherService", () => {
     activity = { record: vi.fn(async () => {}) };
   });
   afterEach(async () => {
-    await fs.rm(dir, { recursive: true, force: true });
+    await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
 
   it("a new alert is persisted, recorded, and dispatched with the owning project", async () => {

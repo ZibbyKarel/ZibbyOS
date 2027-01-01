@@ -59,7 +59,7 @@ describe("CommsService", () => {
   });
   afterEach(async () => {
     delete process.env.TEST_COMMS_GRADUATION_THRESHOLD;
-    await fs.rm(dir, { recursive: true, force: true });
+    await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
 
   /** Seed `n` already-approved entries + one pending entry, return the pending one. */
