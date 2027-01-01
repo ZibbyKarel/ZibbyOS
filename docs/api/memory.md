@@ -305,7 +305,6 @@ real path, and does not follow symlinked folders. The default is no:
 Not covered:
 
 - Unmarked MOCs and shelves are treated as work. Mark personal ones `domain: personal`.
-- A lesson line the operator merges into prose or a table grounds bare.
 - Recall does not know a personal run's domain: such a run recalls like a run without a project.
 
 ## RunRecorderModule
@@ -338,7 +337,8 @@ For a run with a project, the recorder also copies the bullets under `**Decided:
 - Every loop iteration is a run of its own, so a loop can add up to five entries per iteration.
 - Deleting a project deletes its note, lessons included. Copy out what should stay.
 
-Grounding lifts every entry line out of the project note, wherever the operator moved it, and adds the newest entries that fit
+Grounding lifts every line that carries an entry (`<day> · <runId> · `) out of the project note,
+whole, wherever the operator moved it (a prose line or a table row included), and adds the newest entries that fit
 1,000 characters right after it, inside a data envelope ("Decisions and lessons").
 
 The module also provides `RUN_PROJECT_RESOLVER` (`projectIdForRun`), used by run-facing

@@ -999,6 +999,25 @@ describe("GroundingService — the project note's links", () => {
     expect(block).not.toContain("FOREIGN-NOTE");
   });
 
+  it("grounds a lesson merged into a table row enveloped, not bare", async () => {
+    const made = await makeVault(async (vault) => {
+      await vault.createNote({
+        id: "acme",
+        tier: "knowledge",
+        title: "ACME Project",
+        body: "| when | what |\n| --- | --- |\n| 2026-12-01 · run-1 · x | y |\n",
+        frontmatter: { type: "project", id: "acme" },
+      });
+    });
+    dir = made.dir;
+    const block = await made.grounding.compose({ task: "x", projectId: "acme" });
+    const [bare = "", lessons = ""] = block.split("### Decisions and lessons");
+    expect(bare).toContain("| when | what |");
+    expect(bare).not.toContain("run-1 · x");
+    expect(lessons).toContain("run-1 · x");
+    expect(lessons).toContain("<<<zibby-data-");
+  });
+
   it("puts the project note before every matched MOC", async () => {
     const made = await makeVault(async (vault) => {
       await vault.createNote({
