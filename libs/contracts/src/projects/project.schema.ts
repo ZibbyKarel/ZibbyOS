@@ -160,6 +160,12 @@ export const ProjectBudgetSchema = z
     dailyCostCapUsd: z.number().positive().optional(),
     weeklyCostCapUsd: z.number().positive().optional(),
     monthlyCostCapUsd: z.number().positive().optional(),
+    /** Roadmap gate: at most this many of the project's tickets are in flight. */
+    wipLimit: z.number().int().positive().optional(),
+    /** Roadmap gate: at most this many runs (attempts) on one ticket. */
+    ticketMaxAttempts: z.number().int().positive().optional(),
+    /** Roadmap gate: USD spent on one ticket's runs at which no new attempt starts. */
+    ticketCostCapUsd: z.number().positive().optional(),
   })
   .strict();
 export type ProjectBudget = z.infer<typeof ProjectBudgetSchema>;

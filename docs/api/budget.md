@@ -166,6 +166,11 @@ uses it for a cycle's `budget.maxCostUsd` (`docs/api/goals.md`). `BudgetModule` 
 directly (`BudgetLedgerStore.recordCost`, `kind: "goal-plan"`, `taskId` = `runRef` = the run
 id, `projectId` only for a project instance), so the cycle's cost sum includes planning.
 
+`BudgetLedgerStore.ticketSpendUsd(taskIds, since, now)` is what the roadmap gate's
+`ticketCostCapUsd` reads: the cost lines of a ticket's tasks, taking the **largest** line
+per `runRef` (a continued run records its cumulative cost again) and summing those. An
+unreadable ledger throws, and the gate holds the ticket.
+
 ### Live concurrency
 
 `countRunning(projectId)` counts top-level runs currently active for a project — agent runs in `running`/`awaiting-approval`/`paused-limit` labelled
