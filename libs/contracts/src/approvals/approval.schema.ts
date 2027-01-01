@@ -21,10 +21,10 @@ export const ApprovalRunKindSchema = z.enum([
   // `proposed-task` approval re-parses on read but is now unresolvable (no
   // handler dispatches it) — a logged no-op if one is ever approved/rejected.
   "proposed-task",
-  // A workflow-level `pr` output sink awaiting sign-off before it opens the PR.
-  // The runId is the workflowRunId itself (no live child — the chain already
-  // finished); approving it runs the gated push, rejecting it leaves the branch
-  // work without a PR. Structural "PR is the gate", system-owned, no agent.
+  // LEGACY: nothing produces it now — a `pr` output opens its PR immediately
+  // (Tier-2). Kept read-compat so a run parked before that change can still be
+  // decided. The runId is the workflowRunId itself (no live child); approving it
+  // opens the PR, rejecting it leaves the branch work without a PR.
   "workflow-output",
   // P1-02/P1-03: a workflow run parked at a phase boundary — a phase's
   // `approval: ask` checkpoint (action `stage-approval`) or its spend cap

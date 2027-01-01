@@ -72,10 +72,10 @@ hlavou o zeď zaparkuje pro lidskou poznámku.
    Kodérovi s kontextem, eskalace zvedá model/thinking, vyčerpání → park. Review je poslední
    kontrola před PR.
 4. **dokumentator** — `review.md` → `docs.md`: changelog a poznámky pro PR.
-5. **pr-autor** — `docs.md` → `pr-draft.md`: složí titulek + tělo PR, pak se
-   pokusí o jediný gated řetězec `git push -u origin <branch> && gh pr create …`.
-   Push i otevření PR jsou Tier-3: hook ohlásí `pr.open`, běh zaparkuje na
-   schválení. **PR je brána** — vše před ním se už stalo na větvi `zibby/*`.
+
+PR se neotevírá fází: sink `outputs: pr` ho otevře automaticky (Tier-2, akce a
+report) po dokončení fází. **Bránou je kontrola a merge otevřeného PR** — vše před
+ním se stalo na větvi `zibby/*`.
 
 Handoff je vždy jeden soubor; selhání předává ocas logu jako kontext dalšímu
 pokusu (plus případnou poznámku operátora po resume).

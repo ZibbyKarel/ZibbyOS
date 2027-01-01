@@ -477,10 +477,11 @@ export class WorkspaceService {
 
   /**
    * Open the run's PR: `git push -u origin <branch>` then `gh pr create`, run in
-   * `cwd`. This is the outward, Tier-3 action the deleted `pr-autor` agent used to
-   * perform — now a system step a `pr` output runs, but ONLY after the operator
-   * approved the gate (`workflow-output` / `task-output`; the runner never calls this
-   * before approval). The title/body come from the gate's draft.
+   * `cwd`. This is the one sanctioned autonomous push (Tier-2, act-then-report) the
+   * deleted `pr-autor` agent used to perform — now a system step a `pr` output runs:
+   * called when the output is delivered, or when a legacy parked gate
+   * (`workflow-output` / `task-output`) is approved. The operator's gate is the review
+   * and merge of the opened PR. The title/body come from the PR draft.
    *
    * `branch` may be passed explicitly — a task-output gate captures it at terminal and
    * pushes from the REPO dir, because a worktree's commits live in the shared object
