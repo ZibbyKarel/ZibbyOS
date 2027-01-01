@@ -70,6 +70,13 @@ describe("useTaskSubmit", () => {
     expect(createTask.mock.calls[0]?.[0].body).toMatchObject({ immediate: true });
   });
 
+  it("sends the prior workflow run as fromRunRef", () => {
+    createTask.mockClear();
+    const { result } = renderHook(() => useTaskSubmit({ ...BASE_ARGS, fromRunRef: "release_1" }));
+    act(() => result.current.handleSubmit(null));
+    expect(createTask.mock.calls[0]?.[0].body).toMatchObject({ fromRunRef: "release_1" });
+  });
+
   it("carries todoId and immediate through the loop entry task", () => {
     const loop = {
       ...INITIAL_LOOP_STATE,

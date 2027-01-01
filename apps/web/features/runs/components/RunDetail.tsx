@@ -61,7 +61,7 @@ import {
 } from "./RunFeedBanners";
 import { RunInputView } from "./RunInputView";
 import { RunLiveFeed } from "./RunLiveFeed";
-import { RunOutputView, useContinueTaskContext } from "./RunOutputView";
+import { RunOutputView, continueFromRun, useContinueTaskContext } from "./RunOutputView";
 import { RunReviewPasses } from "./RunReviewPasses";
 import { RunStageRail } from "./RunStageRail";
 
@@ -136,7 +136,7 @@ export function RunHeaderActions({
         agentId={run.kind === "agent" ? run.owner : undefined}
         currentStageName={current?.name}
         mode={mode}
-        onContinueTask={() => openNewTask({ context: continueContext })}
+        onContinueTask={() => openNewTask({ context: continueContext, ...continueFromRun(run) })}
         onDelete={() => actions.remove(run.runId, run.kind)}
         onHandover={() => setHandoverOpen(true)}
         onOpenFolder={
@@ -226,7 +226,7 @@ export function RunDetail({
       : undefined;
   const { open: openNewTask } = useNewTask();
   const continueContext = useContinueTaskContext(run);
-  const continueTask = () => openNewTask({ context: continueContext });
+  const continueTask = () => openNewTask({ context: continueContext, ...continueFromRun(run) });
 
   const { data: workflows } = useWorkflowsQuery();
   const workflowDef =
