@@ -107,8 +107,9 @@ export function assertDuplicateTarget(
  *
  * **Concurrency is deliberately NOT this gate's job.** The gate releases everything
  * unblocked; how much actually runs is decided by run slots
- * (`RunSlots`: global `maxConcurrentRuns` + the project's `budget.maxConcurrent`). `TaskSchedulerService.createTask` owns it — it decides
- * whether a release dispatches immediately or gets `queued`/held, and it is what
+ * (`RunSlots`: global `maxConcurrentRuns` + the project's `budget.maxConcurrent`).
+ * `TaskSchedulerService.createTask` owns it — it decides whether a release dispatches
+ * immediately or gets `queued`/held, and it is what
  * keeps an `autoImplement` project from starting a whole twenty-task epic at once. Either
  * way the roadmap item is `running` the moment its task exists; the task's own
  * queued-vs-dispatched fate is the scheduler's business.

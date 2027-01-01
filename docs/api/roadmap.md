@@ -200,8 +200,8 @@ per-stage staffing.)
 
 The visible consequence: a released item is `running` the moment its
 `ScheduledTask` exists, even while the scheduler holds that task `queued`. So a
-bulk play of twenty puts twenty cards in IN PROGRESS while at most `maxConcurrentRuns` actually
-execute. That is the scheduler's business, not the gate's — the board reflects
+bulk play of twenty puts twenty cards in IN PROGRESS while the run slots (global `maxConcurrentRuns` and the
+project's `budget.maxConcurrent`) cap how many actually execute. That is the scheduler's business, not the gate's — the board reflects
 "dispatched", the scheduler decides "started".
 
 ### Play → task (release)
