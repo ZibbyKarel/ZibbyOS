@@ -138,7 +138,15 @@ describe("coloring-book workflow (e2e, mock providers)", () => {
       reason: "gate",
     });
     const approvals = app.get(ApprovalsService);
-    const [gate] = (await approvals.list("pending")).filter((a) => a.runId === start.workflowRunId);
+    // The run is parked a moment before its approval is stored.
+    const pendingGate = async () =>
+      (await approvals.list("pending")).find((a) => a.runId === start.workflowRunId);
+    let gate = await pendingGate();
+    for (let t = Date.now(); !gate && Date.now() - t < 20_000; ) {
+      await sleep(100);
+      gate = await pendingGate();
+    }
+    expect(gate).toBeDefined();
     await approvals.approve(gate!.id);
     for (let t = Date.now(); run.status !== "done" && Date.now() - t < 20_000; ) {
       await sleep(100);
