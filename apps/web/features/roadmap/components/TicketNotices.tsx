@@ -14,6 +14,7 @@ export enum TicketNoticesTestId {
   Origin = "ticket-notices-origin",
   Recommendation = "ticket-notices-recommendation",
   RequestedChange = "ticket-notices-requested-change",
+  Goal = "ticket-notices-goal",
   HeldBy = "ticket-notices-held-by",
   LimitHold = "ticket-notices-limit-hold",
 }
@@ -35,7 +36,7 @@ export function TicketNotices({ item }: TicketNoticesProps) {
   const asked = requestedClose(item);
   const td = useTranslations("roadmap.dialog");
   const hold = item.lifecycle === "enqueued" ? item.limitHold : undefined;
-  if (!filed && !advice && !asked && !hold) return null;
+  if (!filed && !advice && !asked && !item.goalId && !hold) return null;
 
   return (
     <Stack data-testid={TicketNoticesTestId.Root} gap="100">
@@ -48,6 +49,15 @@ export function TicketNotices({ item }: TicketNoticesProps) {
             cap: hold.cap ?? 0,
           })}
         />
+      )}
+      {item.goalId && (
+        <TextLink
+          data-testid={TicketNoticesTestId.Goal}
+          href={`/work/goals/${encodeURIComponent(item.goalId)}`}
+          linkComponent={AppLink}
+        >
+          {t("goalOwned")}
+        </TextLink>
       )}
       {filed && (
         <Stack wrap align="center" direction="row" gap="100">

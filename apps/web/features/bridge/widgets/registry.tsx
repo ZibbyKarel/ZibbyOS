@@ -13,6 +13,7 @@ import { GoalsWidget, GoalsWidgetSettings } from "./GoalsWidget";
 import { IndicatorsWidget } from "./IndicatorsWidget";
 import { IssuesFilterControls, IssuesWidget } from "./IssuesWidget";
 import { MentionsWidget } from "./MentionsWidget";
+import { NeedsYouWidget } from "./NeedsYouWidget";
 import { NotesWidget } from "./NotesWidget";
 import { PinsWidget } from "./PinsWidget";
 import { PrFilterControls } from "./PrFilterControls";
@@ -316,6 +317,14 @@ export const WIDGETS: Record<WidgetType, WidgetDefinition> = {
     species: "meters",
     skeleton: "num",
     Component: BoardWidget,
+  },
+  needsYou: {
+    labelKey: "bridge.widget.needsYou.label",
+    descKey: "bridge.widget.needsYou.desc",
+    icon: "bell",
+    species: "feed",
+    skeleton: "lines",
+    Component: NeedsYouWidget,
   },
 };
 

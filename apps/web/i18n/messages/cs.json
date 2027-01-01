@@ -3639,7 +3639,8 @@
       "columns": {
         "ready": "To Do",
         "inProgress": "In Progress",
-        "done": "Done"
+        "done": "Done",
+        "triage": "K posouzení"
       },
       "empty": "prázdno",
       "columnsAria": "Sloupce nástěnky",
@@ -3733,7 +3734,8 @@
       },
       "filedByAgent": "Založil agent",
       "filedRun": "Běh, který ho založil",
-      "filedOrigin": "Původní tiket"
+      "filedOrigin": "Původní tiket",
+      "goalOwned": "Řídí cíl"
     },
     "closeDialog": {
       "title": "Uzavřít: {name}",
@@ -3743,7 +3745,9 @@
       "duplicateOf": "Duplikuje ticket",
       "duplicatePlaceholder": "Vyberte ticket…",
       "confirm": "Uzavřít ticket",
-      "error": "Ticket se nepodařilo uzavřít"
+      "error": "Ticket se nepodařilo uzavřít",
+      "rejectTitle": "Odmítnout: {name}",
+      "rejectConfirm": "Odmítnout ticket"
     },
     "assignee": {
       "label": "Řešitel",
@@ -3904,7 +3908,9 @@
         "goal-message": "Zpráva k cíli",
         "goal-decision": "Rozhodnutí o cíli",
         "download-batch": "Stahování",
-        "chat": "Chat"
+        "chat": "Chat",
+        "roadmap-plan": "Plán roadmapy",
+        "self-api-edit": "Změna z chatu"
       },
       "columns": {
         "id": "ID",
@@ -5093,6 +5099,19 @@
           "time": "čas"
         },
         "gone": "Tento cíl už neexistuje."
+      },
+      "needsYou": {
+        "empty": "Nic na tebe nečeká.",
+        "group": {
+          "question": "Otázky agentů",
+          "approval": "Schválení",
+          "pr-merge": "PR čekající na merge",
+          "parked": "Zaparkované běhy",
+          "goal": "Cíle",
+          "ci-red": "Červené CI",
+          "proposal": "Návrhy",
+          "todo": "Ruční úkoly"
+        }
       }
     },
     "you": "{n} na tebe",
@@ -5179,6 +5198,10 @@
       "board": {
         "label": "Nástěnka",
         "desc": "Tickety všech projektů podle fáze."
+      },
+      "needsYou": {
+        "label": "Potřebuje tě",
+        "desc": "Jediné místo rozhodnutí: schválení, otázky agentů, zaparkované běhy a PR čekající na merge"
       }
     },
     "sheet": {
@@ -6251,7 +6274,10 @@
         "high": "Vysoké",
         "medium": "Střední",
         "low": "Nízké"
-      }
+      },
+      "triageTickets": "Rozhodovat o ticketech od agentů",
+      "triageTicketsHint": "Cíl smí přijmout nebo odmítnout ticket, který v jeho projektu založil agent. V Poloautomatu jen doporučí. Zapnutí potřebuje operátorský token.",
+      "triageTicketsLocked": "Cíl nesmí nic jiného než třídit tickety, takže to tady vypnout nejde."
     },
     "settings": {
       "maxRuns": "{count, plural, one {# běh} few {# běhy} other {# běhů}} na cyklus",
@@ -6262,7 +6288,10 @@
       "noBudget": "Bez limitu",
       "engine": "Engine",
       "engineDirector": "Director · {model} · {effort}",
-      "enginePlanner": "Planner"
+      "enginePlanner": "Planner",
+      "triage": "Tickety od agentů",
+      "triageOn": "Rozhoduje",
+      "triageOff": "Nerozhoduje"
     },
     "steps": {
       "noProject": "Bez projektu",

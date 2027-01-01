@@ -3,12 +3,8 @@
 import type { RoadmapItem, RoadmapItemLifecycle } from "@zibby/contracts";
 import { Button, Chip, Stack, Typography } from "@zibby/design-system";
 import { useTranslations } from "next-intl";
-import { type MouseEvent, useState } from "react";
-import {
-  useAcceptRoadmapItemMutation,
-  useCloseRoadmapItemMutation,
-  useReopenRoadmapItemMutation,
-} from "../mutations";
+import { type MouseEvent, useEffect, useRef, useState } from "react";
+import { useAcceptRoadmapItemMutation, useReopenRoadmapItemMutation } from "../mutations";
 import { CloseItemDialog } from "./CloseItemDialog";
 
 export enum TicketActionsTestId {
@@ -21,7 +17,7 @@ export enum TicketActionsTestId {
   Error = "ticket-actions-error",
 }
 
-/** The states the dialog closes from; `triage` rejects in one click, `archived` offers Reopen. */
+/** The states Close is offered in; `triage` has Reject (same dialog), `archived` offers Reopen. */
 const CLOSABLE: readonly RoadmapItemLifecycle[] = ["todo", "failed", "external", "enqueued"];
 
 export interface TicketActionsProps {
@@ -40,8 +36,16 @@ export function TicketActions({ item }: TicketActionsProps) {
   const t = useTranslations("roadmap.ticket");
   const reopenMut = useReopenRoadmapItemMutation(item.projectId);
   const acceptMut = useAcceptRoadmapItemMutation(item.projectId);
-  const rejectMut = useCloseRoadmapItemMutation(item.projectId);
-  const [closing, setClosing] = useState<"manual" | "requested">();
+  const [closing, setClosing] = useState<"manual" | "requested" | "reject">();
+  // Focus hand-over for a reject, and whether it went through. It has to run after the dialog
+  // closed: the dialog gives the focus back to the Reject button, which is about to go away.
+  const handOver = useRef<() => void>(undefined);
+  const rejected = useRef(false);
+  useEffect(() => {
+    if (closing || !rejected.current) return;
+    rejected.current = false;
+    handOver.current?.();
+  }, [closing]);
   const triage = item.lifecycle === "triage";
   const archived = item.lifecycle === "archived";
   const asked = requestedClose(item);
@@ -86,15 +90,17 @@ export function TicketActions({ item }: TicketActionsProps) {
           <Button
             data-testid={TicketActionsTestId.Reject}
             intent="ghost"
-            loading={rejectMut.isPending}
-            onClick={click((button) =>
-              rejectMut.mutate({ params, body: { resolution: "wont-do" } }, keepFocus(button)),
-            )}
+            // Not through `click`: a ref may only be written from the handler itself.
+            onClick={(e) => {
+              e.stopPropagation();
+              handOver.current = keepFocus(e.currentTarget).onSuccess;
+              setClosing("reject");
+            }}
             size="sm"
           >
             {t("reject")}
           </Button>
-          {(acceptMut.isError || rejectMut.isError) && (
+          {acceptMut.isError && (
             <Typography data-testid={TicketActionsTestId.Error} size="sm" tone="bad" type="note">
               {t("error")}
             </Typography>
@@ -135,7 +141,11 @@ export function TicketActions({ item }: TicketActionsProps) {
         <CloseItemDialog
           initial={closing === "requested" ? asked : undefined}
           item={item}
+          mode={closing === "reject" ? "reject" : "close"}
           onClose={() => setClosing(undefined)}
+          onClosed={() => {
+            rejected.current = closing === "reject";
+          }}
         />
       )}
     </Stack>

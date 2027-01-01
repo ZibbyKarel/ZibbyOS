@@ -24,8 +24,17 @@ export interface SelfApiOperation {
   forceBody?: Readonly<Record<string, unknown>>;
   /** Top-level body keys the executor shallow-merges onto the current value (from {@link currentOp}) — the update services replace them whole. */
   mergeOnto?: readonly string[];
-  /** Read op (same router, same path params) returning the current entity for {@link mergeOnto}. */
+  /** Read op (same router) returning the current entity: for {@link mergeOnto}, and the
+   *  snapshot and re-check of a gated change. */
   currentOp?: string;
+  /** Top-level body keys that apply at once only in the operator's interactive turn; from any
+   *  other turn the whole call waits for a `self-api-edit` approval. */
+  proposeKeys?: readonly string[];
+  /** A create: from a non-interactive turn it waits for approval. The id is `body.id`. */
+  create?: true;
+  /** The explicit opt-in for a DELETE route: snapshotted first, and from a non-interactive
+   *  turn always behind approval. */
+  destructive?: true;
   /** The route's raw zod schemas (or ts-rest plain types) for `api_describe_operation`. */
   schemas: { query?: unknown; body?: unknown };
 }
@@ -40,6 +49,9 @@ export type SelfApiEntry =
       forceBody?: Readonly<Record<string, unknown>>;
       mergeOnto?: readonly string[];
       currentOp?: string;
+      proposeKeys?: readonly string[];
+      create?: true;
+      destructive?: true;
     };
 
 export type SelfApiAllowlist = Readonly<Record<string, Readonly<Record<string, SelfApiEntry>>>>;
@@ -55,10 +67,31 @@ const PROJECT_SAFE_KEYS = [
   "teamId",
 ] as const;
 
+/** Every key of a workflow but its id: what a chat create may set (engine pins are refused by value). */
+const WORKFLOW_BODY_KEYS = [
+  "phases",
+  "outputs",
+  "instructions",
+  "budget",
+  "complexity",
+  "advisor",
+  "requires",
+  "project",
+] as const;
+
+/** Removes an entity: see {@link SelfApiOperation.destructive}. */
+const remove = (currentOp: string): SelfApiEntry => ({
+  tier: "write",
+  destructive: true,
+  currentOp,
+});
+
 /**
  * Everything the chat may do to ZIBBY's own API. Explicit on purpose: a new endpoint
- * is NOT reachable until it is listed here with a tier. Only non-destructive routes —
- * no DELETE, nothing that starts/stops execution (dispatch stays `create_task`, which
+ * is NOT reachable until it is listed here with a tier. A DELETE route needs the explicit
+ * `destructive` opt-in, and is only listed when the proposal record can keep a copy of all it
+ * removes or it removes only the entity's own files (so not projects: secrets and vault note;
+ * not integrations: credentials). Nothing that starts/stops execution (dispatch stays `create_task`, which
  * carries the mention/attachment routing), nothing that touches secrets.
  */
 export const SELF_API_ALLOWLIST: SelfApiAllowlist = {
@@ -82,9 +115,72 @@ export const SELF_API_ALLOWLIST: SelfApiAllowlist = {
   workflows: {
     listWorkflows: "read",
     getWorkflow: "read",
-    // No createWorkflow: a new workflow's phases carry approval gates and shell commands.
-    // Metadata only; phases/outputs/instructions/budget stay out of the chat's reach.
-    updateWorkflow: { tier: "write", allowKeys: ["name", "avatar", "desc", "department"] },
+    createWorkflow: {
+      tier: "write",
+      create: true,
+      currentOp: "workflows.getWorkflow",
+      allowKeys: ["id", "name", "avatar", "desc", "department", ...WORKFLOW_BODY_KEYS],
+    },
+    // The body (phases carry shell commands and checkpoints, budget is a spend cap) waits for
+    // approval unless the turn is interactive.
+    updateWorkflow: {
+      tier: "write",
+      allowKeys: ["name", "avatar", "desc", "department"],
+      proposeKeys: WORKFLOW_BODY_KEYS,
+      currentOp: "workflows.getWorkflow",
+    },
+    deleteWorkflow: remove("workflows.getWorkflow"),
+  },
+  // `tools`/`optionalTools`/`plugins` are permission grants (never from chat), `status` is the
+  // agent-proposal gate's, engine pins need the operator token, `risk` is the operator's.
+  agents: {
+    listAgents: "read",
+    searchAgents: "read",
+    getAgent: "read",
+    createAgent: {
+      tier: "write",
+      create: true,
+      currentOp: "agents.getAgent",
+      allowKeys: [
+        "id",
+        "name",
+        "displayName",
+        "title",
+        "description",
+        "glyph",
+        "avatar",
+        "category",
+        "departments",
+        "instructions",
+        "model",
+        "thinking",
+      ],
+    },
+    updateAgent: {
+      tier: "write",
+      allowKeys: ["name", "description", "glyph", "avatar", "category", "departments"],
+      proposeKeys: ["instructions", "model", "thinking"],
+      currentOp: "agents.getAgent",
+    },
+    deleteAgent: remove("agents.getAgent"),
+  },
+  skills: {
+    listSkills: "read",
+    searchSkills: "read",
+    getSkill: "read",
+    createSkill: {
+      tier: "write",
+      create: true,
+      currentOp: "skills.getSkill",
+      allowKeys: ["id", "name", "desc", "glyph", "category", "instructions"],
+    },
+    updateSkill: {
+      tier: "write",
+      allowKeys: ["name", "desc", "glyph", "category"],
+      proposeKeys: ["instructions"],
+      currentOp: "skills.getSkill",
+    },
+    deleteSkill: remove("skills.getSkill"),
   },
   workflowRuns: { listWorkflowRuns: "read" },
   companies: {
@@ -103,6 +199,7 @@ export const SELF_API_ALLOWLIST: SelfApiAllowlist = {
       // `people` is replaced whole on update, so an edit would wipe vip flags: operator-only.
       denyPaths: ["people"],
     },
+    deleteCompany: remove("companies.getCompany"),
   },
   teams: {
     listTeams: "read",
@@ -110,6 +207,8 @@ export const SELF_API_ALLOWLIST: SelfApiAllowlist = {
     getTeam: "read",
     createTeam: "write",
     updateTeam: "write",
+    // Only a team without a knowledge base (the proposal service refuses the rest).
+    deleteTeam: remove("teams.getTeam"),
   },
   projects: {
     listProjects: "read",
@@ -147,22 +246,25 @@ export const SELF_API_ALLOWLIST: SelfApiAllowlist = {
     createAutomation: {
       tier: "write",
       forceBody: { approval: "ask", enabled: false },
-      denyPaths: ["target.toolGrants"],
+      denyPaths: ["target.toolGrants", "engine", "engineModel"],
     },
     updateAutomation: {
       tier: "write",
       forceBody: { approval: "ask", enabled: false },
-      denyPaths: ["target.toolGrants"],
+      denyPaths: ["target.toolGrants", "engine", "engineModel"],
     },
+    deleteAutomation: remove("automations.getAutomation"),
   },
   goals: {
     listGoals: "read",
     getGoal: "read",
     // Goals start work on their own, so a chat-created goal is forced off until the operator
     // enables it in the UI; `ceiling` (the autonomy filter) is the operator's. Update may not
-    // flip `enabled` either. No merge grant (denied above), no delete.
+    // flip `enabled` either. No merge grant (denied above); a delete keeps a copy of
+    // the definition, state, timeline and director data (see the proposal service).
     createGoal: { tier: "write", forceBody: { enabled: false }, denyPaths: ["ceiling"] },
     updateGoal: { tier: "write", denyPaths: ["ceiling", "enabled"] },
+    deleteGoal: remove("goals.getGoal"),
   },
   integrations: {
     listIntegrations: "read",
@@ -207,6 +309,22 @@ export const SELF_API_ALLOWLIST: SelfApiAllowlist = {
     },
   },
   machine: { getMachineConfig: "read", updateMachineConfig: "write" },
+  // Read and file tickets only. Starting them from the chat goes through a `roadmap-plan`
+  // approval (`propose_roadmap_plan`); play/restart/decide routes are denied below.
+  roadmap: {
+    getRoadmapBoard: "read",
+    listRoadmapItems: "read",
+    getRoadmapItem: "read",
+    getRoadmapConfig: "read",
+    createRoadmapItem: {
+      tier: "write",
+      allowKeys: ["level", "name", "description", "parentId", "dependsOn", "assignee", "priority"],
+    },
+    updateRoadmapItem: {
+      tier: "write",
+      allowKeys: ["name", "description", "level", "parentId", "dependsOn", "assignee", "priority"],
+    },
+  },
 };
 
 /**
@@ -255,6 +373,16 @@ const DENIED_ROUTES = new Set([
   "automations.triggerAutomation",
   "taskRuns.stopTaskRun",
   "taskRuns.resumeTaskRun",
+  // Starting, overriding or deciding roadmap work, and its automation switches.
+  "roadmap.playRoadmapItem",
+  "roadmap.playRoadmapItems",
+  "roadmap.overrideRoadmapItem",
+  "roadmap.restartRoadmapItem",
+  "roadmap.resumeRoadmapItem",
+  "roadmap.acceptRoadmapItem",
+  "roadmap.closeRoadmapItem",
+  "roadmap.reopenRoadmapItem",
+  "roadmap.putRoadmapConfig",
 ]);
 
 interface RouteShape {
@@ -308,7 +436,8 @@ function assertForceBody(name: string, body: unknown, force: Readonly<Record<str
   }
 }
 
-/** Resolve the allowlist against the contract; throws on any denied/unknown/DELETE entry. */
+/** Resolve the allowlist against the contract; throws on any denied or unknown entry, and on a
+ *  DELETE route that is not marked `destructive`. */
 export function buildSelfApiCatalog(
   contract: Record<string, unknown> = appContract,
   allow: SelfApiAllowlist = SELF_API_ALLOWLIST,
@@ -323,6 +452,9 @@ export function buildSelfApiCatalog(
         forceBody,
         mergeOnto,
         currentOp,
+        proposeKeys,
+        create,
+        destructive,
       }: Exclude<SelfApiEntry, SelfApiTier> & {
         tier: SelfApiTier;
       } = typeof entry === "string" ? { tier: entry } : entry;
@@ -336,7 +468,20 @@ export function buildSelfApiCatalog(
           ? (routerDef as Record<string, unknown>)[route]
           : undefined;
       if (!isRouteShape(def)) throw new Error(`self-api: unknown route ${name}`);
-      if (def.method === "DELETE") throw new Error(`self-api: ${name} is a DELETE route`);
+      if (def.method === "DELETE" && !destructive)
+        throw new Error(`self-api: ${name} is a DELETE route`);
+      if (destructive && def.method !== "DELETE")
+        throw new Error(`self-api: ${name} is marked destructive but is not a DELETE route`);
+      if (destructive && !currentOp)
+        throw new Error(`self-api: ${name} destructive requires currentOp`);
+      if (create && !currentOp) throw new Error(`self-api: ${name} create requires currentOp`);
+      if (proposeKeys) {
+        if (!currentOp) throw new Error(`self-api: ${name} proposeKeys requires currentOp`);
+        assertPathsExist(name, def.body, proposeKeys, "proposeKeys entry");
+        const both = proposeKeys.find((k) => allowKeys?.includes(k));
+        if (both)
+          throw new Error(`self-api: ${name} "${both}" is in both allowKeys and proposeKeys`);
+      }
       if (allowKeys) assertPathsExist(name, def.body, allowKeys, "allowKeys entry");
       if (forceBody) assertForceBody(name, def.body, forceBody);
       if (denyPaths) assertPathsExist(name, def.body, denyPaths, "denyPaths entry");
@@ -354,6 +499,9 @@ export function buildSelfApiCatalog(
         ...(forceBody && { forceBody }),
         ...(mergeOnto && { mergeOnto }),
         ...(currentOp && { currentOp }),
+        ...(proposeKeys && { proposeKeys }),
+        ...(create && { create }),
+        ...(destructive && { destructive }),
         method: def.method,
         path: def.path,
         summary: def.summary ?? name,

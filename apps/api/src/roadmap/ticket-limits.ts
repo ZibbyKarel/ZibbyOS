@@ -1,4 +1,9 @@
-import type { ProjectBudget, RoadmapItem, ScheduledTask } from "@zibby/contracts";
+import {
+  type ProjectBudget,
+  type RoadmapItem,
+  type ScheduledTask,
+  isGoalOwned,
+} from "@zibby/contracts";
 
 export type TicketLimitVerdict =
   | { ok: true }
@@ -25,13 +30,15 @@ export function ticketLimitVerdict(input: {
 
 /**
  * Tickets that hold a WIP slot: `running`, and `awaiting-merge` with a readable PR number. A
- * merge releases by number, so a ticket without one would hold its slot for ever.
+ * merge releases by number, so a ticket without one would hold its slot for ever. Goal-owned
+ * items are the goal's work, which the gate neither plays nor reconciles: they hold no slot.
  */
 export function inFlightCount(items: RoadmapItem[]): number {
   return items.filter(
     (i) =>
-      i.lifecycle === "running" ||
-      (i.lifecycle === "awaiting-merge" && i.runs.at(-1)?.prNumber !== undefined),
+      !isGoalOwned(i) &&
+      (i.lifecycle === "running" ||
+        (i.lifecycle === "awaiting-merge" && i.runs.at(-1)?.prNumber !== undefined)),
   ).length;
 }
 

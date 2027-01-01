@@ -50,6 +50,7 @@ describe("GoalEngineService", () => {
   let runs: { taskId: string; runId: string; status: string; startedAt: string }[];
   let getArtifact: ReturnType<typeof vi.fn>;
   let paused: boolean;
+  const roadmapMirror = { sync: vi.fn(async () => undefined) };
   /** The effective `autoDecideGoals` per instance key (what `goalStartLevel` resolves). */
   let startLevel: (key: string) => Promise<AutomationLevel>;
 
@@ -107,6 +108,7 @@ describe("GoalEngineService", () => {
         verifier as never,
         undefined,
         taskRuns as never,
+        roadmapMirror as never,
       );
     engine = makeEngine();
   });
@@ -510,6 +512,34 @@ describe("GoalEngineService", () => {
     expect(timeline.map((e) => e.text)).toContain(
       "Tick result dropped: the instance was parked meanwhile.",
     );
+  });
+
+  it("mirrors steps after a stored tick, not after a dropped one", async () => {
+    projectList = [{ id: "acme" }];
+    await create({ scope: { kind: "projects", projectIds: ["acme"] } });
+    const steps = [{ id: "s1", title: "Jedna", status: "pending" as const }];
+    planner.plan.mockResolvedValueOnce({ plan: "", feasibility: "ok", steps, actions: [] });
+    roadmapMirror.sync.mockClear();
+    await engine.tick(NOW);
+    const stored = (await state()).instances.acme;
+    expect(roadmapMirror.sync).toHaveBeenLastCalledWith(
+      expect.objectContaining({ id: "g" }),
+      "acme",
+      stored,
+    );
+
+    roadmapMirror.sync.mockClear();
+    planner.plan.mockImplementationOnce(async () => {
+      await store.update("g", NOW.toISOString(), (s) => {
+        const inst = s.instances.acme;
+        if (inst) inst.status = "parked";
+      });
+      return { plan: "", feasibility: "ok", steps, actions: [] };
+    });
+    await store.wakeInstance("g", "acme", NOW.toISOString());
+    await engine.tick(later(1));
+    expect(planner.plan).toHaveBeenCalledTimes(2);
+    expect(roadmapMirror.sync).not.toHaveBeenCalled();
   });
 
   it("resume overrides a deadline park for the rest of the cycle", async () => {

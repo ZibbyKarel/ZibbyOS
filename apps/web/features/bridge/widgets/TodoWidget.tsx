@@ -10,6 +10,7 @@ import {
   PaperLine,
   PaperSheet,
   Stack,
+  type SubNavLinkComponent,
   TextLink,
   Typography,
 } from "@zibby/design-system";
@@ -136,7 +137,7 @@ export function TodoWidget({ widget, onEmptyChange, onCountChange }: BridgeWidge
                 <TextLink
                   data-testid={TodoWidgetTestId.HandledTask}
                   href={`/work/tasks/${item.handled.taskId}`}
-                  linkComponent={Link}
+                  linkComponent={Link as SubNavLinkComponent}
                 >
                   <Typography as="span" type="micro">
                     {t("handledTask")}

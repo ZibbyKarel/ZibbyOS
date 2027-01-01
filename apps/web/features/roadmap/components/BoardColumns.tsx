@@ -25,7 +25,7 @@ export interface BoardColumnView {
 
 export interface BoardColumnsProps {
   columns: BoardColumnView[];
-  /** `grid`: three equal columns (a project's board). `scroll`: a row that scrolls sideways. */
+  /** `grid`: equal columns, three or four (a project's board). `scroll`: a row that scrolls sideways. */
   layout: "grid" | "scroll";
 }
 
@@ -114,7 +114,7 @@ export function BoardColumns({ columns, layout }: BoardColumnsProps) {
 
   if (layout === "grid") {
     return (
-      <Grid cols={3} gap="150">
+      <Grid cols={columns.length === 4 ? 4 : 3} gap="150">
         {panels}
       </Grid>
     );

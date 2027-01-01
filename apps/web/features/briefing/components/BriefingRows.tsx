@@ -98,7 +98,9 @@ export function NeedsYouRow({ item }: { item: BriefingNeedsYouItem }) {
       style={{ display: "block" }}
     >
       <Stack align="center" direction="row" gap="100">
-        <Tag tone={item.kind === "approval" ? "warn" : "neutral"}>{item.kind}</Tag>
+        <Tag tone={item.kind === "approval" || item.kind === "question" ? "warn" : "neutral"}>
+          {item.kind}
+        </Tag>
         <Container grow minW0>
           <Typography truncate size="sm" type="note" variant="secondary">
             {item.summary}

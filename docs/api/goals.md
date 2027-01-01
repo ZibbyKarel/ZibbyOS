@@ -24,8 +24,10 @@ as an internal way to execute work (`run-loop`).
   goal without `verbs` never triages tickets. The list is an allowlist, so to add triage and keep
   everything else, list all seven:
   `verbs: [start-task, run-loop, pr-action, message, propose, merge, triage-ticket]` (listing
-  `merge` grants nothing without a merge grant). There is no UI for `verbs`; set it through
-  `PATCH /goals/:id` with the operator token. The bookkeeping kinds (`note`,
+  `merge` grants nothing without a merge grant). The goal form has one switch for it,
+  "Rozhodovat o ticketech od agentů": switching it on adds `triage-ticket` to a stored list, or
+  lists all seven when the goal had none, and switching it off removes only `triage-ticket`. The
+  other verbs have no UI; set them through `PATCH /goals/:id` with the operator token. The bookkeeping kinds (`note`,
   `report`, `wait`, `done`, `park`, `update-checklist`) are always allowed and cannot be listed
   (422). A `propose` whose winner starts work goes through `start-task`, so starting a decided
   candidate needs both verbs.
@@ -381,8 +383,10 @@ Autonomy, error) records no id.
   nothing itself, but with the project's `autoImplement` on the next roadmap tick may start an
   accepted ticket.
 - **What `auto` may not accept** (it records a recommendation instead, so the ticket waits for the
-  operator): a ticket filed by the work on a ticket that an agent itself filed (one generation, so
-  accepted tickets cannot feed themselves without end), a ticket whose text was truncated, and any
+  operator): a ticket filed by the work on a ticket that an agent itself filed, or on a ticket in
+  an epic an agent filed (the origin is `discoveredFrom.itemId`, or else the filing task's ticket;
+  a filing task, origin or epic that no longer exists counts too; one generation, so accepted
+  tickets cannot feed themselves without end), a ticket whose text was truncated, and any
   ticket once the cycle's budget is used up. The recommendation says which as `heldBy` (`chain`,
   `truncated`, `budget`); the ticket page shows it. A `semi` recommendation to accept carries
   `chain` or `truncated` too.
@@ -895,3 +899,21 @@ Guarantees, all enforced server-side:
   clears it after the run.
 - The PreToolUse hook does not classify `mcp__zibby-run__*` calls (builtin server), so these
   tools are not opaque `mcp.write` asks; their gates are the ones above.
+
+## Steps on the roadmap
+
+After every stored tick (and director turn or action), a project-bound instance's `steps` are
+written to that project's roadmap (`GoalRoadmapMirrorService`, `goal-roadmap-mirror.ts`):
+
+- One epic per goal and project, id `goal-<goalId>` (`done` once the instance is done), and one
+  task per step, id `goal-<goalId>-<slug(stepId)>`. A `-<8 hex of sha1(stepId)>` suffix is added
+  when the slug differs from the step id. All carry `goalId` and `source.kind: "manual"`.
+- Status map: `pending`, `blocked` → `todo`; `running` → `running`; `done` → `done`; `failed` →
+  `failed`; `skipped` → `archived` with resolution `wont-do`. The step's task is a run on the item.
+- A step that left the plan is archived as `wont-do`, never deleted. A `done` one stays `done`,
+  so a new cycle's plan does not rewrite finished work. An instance without `steps` (for example
+  right after a cycle rollover) leaves the items alone.
+- The `_` instance (a goal without a project) is not mirrored.
+- `GoalInstance.steps` stays the engine's gating record. The items are a view: the roadmap gate
+  never starts them (`docs/api/roadmap.md`, "Goal-owned items"), and a sync overwrites edits.
+  A write failure is logged and never fails the tick.

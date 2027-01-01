@@ -182,6 +182,60 @@ describe("RoadmapGateService", () => {
     await fs.rm(dir, { recursive: true, force: true });
   });
 
+  describe("goal-owned items", () => {
+    it.each(["play", "restart", "resume"] as const)("%s refuses a goal-owned item", async (op) => {
+      await store.put(item({ goalId: "g1", lifecycle: op === "play" ? "todo" : "failed" }));
+      const run = makeGate()[op]("acme", "item-1");
+      await expect(run).rejects.toThrow(RoadmapItemLifecycleError);
+      await expect(run).rejects.toThrow("driven by goal g1");
+      expect(taskScheduler.createTask).not.toHaveBeenCalled();
+    });
+
+    it("playBulk skips a goal-owned todo item", async () => {
+      await store.put(item({ goalId: "g1" }));
+      await makeGate().playBulk("acme", ["item-1"]);
+      expect((await store.get("acme", "item-1")).lifecycle).toBe("todo");
+      expect(taskScheduler.createTask).not.toHaveBeenCalled();
+    });
+
+    it("autoPickup never plays a goal-owned todo item", async () => {
+      await store.put(item());
+      await store.put(item({ id: "goal-g1-a", goalId: "g1" }));
+      await makeGate().autoPickup("acme");
+      expect(taskScheduler.createTask).toHaveBeenCalledTimes(1);
+      expect((await store.get("acme", "goal-g1-a")).lifecycle).toBe("todo");
+    });
+
+    it("reconcileRunning leaves a goal-owned running item alone", async () => {
+      scheduledTasks.get.mockResolvedValue(
+        task({ outcome: { status: "error", summary: "boom" } } as never),
+      );
+      await store.put(
+        item({
+          goalId: "g1",
+          lifecycle: "running",
+          runs: [{ taskId: "task-1", startedAt: NOW, outcome: "running" }],
+        }),
+      );
+      await makeGate().reconcileRunning("acme");
+      expect((await store.get("acme", "item-1")).lifecycle).toBe("running");
+    });
+
+    it("reconcileAwaitingMerge leaves a goal-owned item alone", async () => {
+      projectPr.isMerged.mockResolvedValue(true);
+      await store.put(
+        item({
+          goalId: "g1",
+          lifecycle: "awaiting-merge",
+          runs: [{ taskId: "task-1", prNumber: 3, startedAt: NOW, outcome: "awaiting-merge" }],
+        }),
+      );
+      await makeGate().reconcileAwaitingMerge("acme");
+      expect((await store.get("acme", "item-1")).lifecycle).toBe("awaiting-merge");
+      expect(projectPr.isMerged).not.toHaveBeenCalled();
+    });
+  });
+
   describe("ticket context", () => {
     const earlier = {
       taskId: "old-task",

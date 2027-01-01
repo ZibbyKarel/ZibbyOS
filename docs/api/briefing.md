@@ -83,8 +83,14 @@ of `generate`:
    drops the `departments` section, a failed limits read only drops Ledger's note).
 3. Hand all of it to `assembleBriefing` (the pure function in
    `briefing-assembly.ts`), which builds five sections:
-   - **`needsYou`** — pending approvals, parked workflow/loop runs, dead-lettered
-     tasks, and red-CI state lines, newest first. A currently-red CI is a _state_
+   - **`needsYou`** — one item per pending decision, newest first, in eight kinds:
+     `approval` (pending approvals except agent questions), `question` (pending approvals
+     with action `operator.question`; the summary is the question text, cut to 300 chars),
+     `parked` (parked workflow/loop runs and dead-lettered tasks), `ci-red` (monitor
+     statuses), `goal` (parked goal instances), `todo` (finished runs with manual steps),
+     `proposal` (open system proposals) and `pr-merge` (roadmap items in `awaiting-merge`,
+     read from disk; id `<projectId>:<itemId>`, refs `{ projectId, itemId }`, dated by the
+     last run's `finishedAt`). A currently-red CI is a _state_
      line (present while red, gone once green) rather than a one-time alert — the
      one-time notification is a separate monitor alert (`docs/api/monitors.md`).
      Every parked goal instance (any `parkedReason`) is a `kind: "goal"` item with id

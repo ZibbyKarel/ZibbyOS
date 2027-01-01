@@ -67,7 +67,9 @@ export function epicStatus(
 }
 
 /**
- * The board's three columns — the design mock's `TO DO | IN PROGRESS | DONE`.
+ * The board's columns — the design mock's `TO DO | IN PROGRESS | DONE`, with a `triage` column
+ * ahead of them for tickets an agent filed that nobody has decided about (the board hides it
+ * while it is empty).
  *
  * `blocked` is deliberately absent: it WAS a fourth column (D-001), and the
  * operator reversed that call — a blocked item now lives in TO DO carrying its
@@ -78,16 +80,16 @@ export function epicStatus(
  * Both are still `readiness()` values; only the board's rendering changed, so
  * nothing downstream of the contract had to move.
  */
-export const BOARD_COLUMNS: readonly Exclude<RoadmapReadiness, "archived" | "blocked">[] = [
-  "ready",
-  "in-progress",
-  "done",
-];
+export const BOARD_COLUMNS: readonly (
+  | Exclude<RoadmapReadiness, "archived" | "blocked">
+  | "triage"
+)[] = ["triage", "ready", "in-progress", "done"];
 
 export type BoardColumn = (typeof BOARD_COLUMNS)[number];
 
 /**
- * Group an epic's children onto the three board columns via `readiness()`,
+ * Group an epic's children onto the board columns via `readiness()` (a `triage` item goes to
+ * its own column, which `readiness()` would call ready),
  * dropping `archived` items entirely (D-004) — they are kept on disk but never
  * rendered on the board, in any column.
  *
@@ -101,12 +103,17 @@ export function groupByColumn(
   get: (id: string) => RoadmapItem | undefined,
 ): Record<BoardColumn, RoadmapItem[]> {
   const groups: Record<BoardColumn, RoadmapItem[]> = {
+    triage: [],
     ready: [],
     "in-progress": [],
     done: [],
   };
   const blocked: RoadmapItem[] = [];
   for (const item of children) {
+    if (item.lifecycle === "triage") {
+      groups.triage.push(item);
+      continue;
+    }
     const state = readiness(item, get);
     if (state === "archived") continue;
     if (state === "blocked") blocked.push(item);

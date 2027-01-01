@@ -26,6 +26,13 @@ function item(partial: Partial<RoadmapItem>): RoadmapItem {
 }
 
 describe("TicketNotices", () => {
+  it("links a goal-owned item to its goal", () => {
+    render(<TicketNotices item={item({ lifecycle: "todo", goalId: "g1" })} />);
+    const link = screen.getByTestId(TicketNoticesTestId.Goal);
+    expect(link).toHaveAttribute("href", "/work/goals/g1");
+    expect(link).toHaveTextContent("Řídí cíl");
+  });
+
   it("says an agent filed it, with links to the run and the origin ticket", () => {
     render(
       <TicketNotices

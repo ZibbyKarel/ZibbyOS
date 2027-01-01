@@ -26,6 +26,18 @@ describe("presets", () => {
       expect(w.x + w.w, w.id).toBeLessThanOrEqual(COLS);
     }
   });
+  it("DEFAULT puts needsYou under the hero and board under it", () => {
+    const at = (type: string) => DEFAULT_LAYOUT.find((w) => w.type === type);
+    expect(at("needsYou")).toMatchObject({ x: 0, y: 3, w: 12, h: 5 });
+    expect(at("board")).toMatchObject({ x: 0, y: 8, w: 12, h: 3 });
+    const cells = new Set<string>();
+    for (const w of DEFAULT_LAYOUT)
+      for (let x = w.x; x < w.x + w.w; x++)
+        for (let y = w.y; y < w.y + w.h; y++) {
+          expect(cells.has(`${x}:${y}`), w.id).toBe(false);
+          cells.add(`${x}:${y}`);
+        }
+  });
   it("REVIEW is already compact", () => {
     expect(presetLayout("REVIEW", {})).toEqual(REVIEW_LAYOUT);
   });

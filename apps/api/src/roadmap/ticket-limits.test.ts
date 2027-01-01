@@ -46,6 +46,12 @@ describe("inFlightCount", () => {
       ]),
     ).toBe(2);
   });
+
+  it("does not count goal-owned tickets", () => {
+    const of = (lifecycle: RoadmapItem["lifecycle"], goalId?: string) =>
+      ({ lifecycle, goalId, runs: [{ prNumber: 1 }] }) as RoadmapItem;
+    expect(inFlightCount([of("running", "g"), of("awaiting-merge", "g"), of("running")])).toBe(1);
+  });
 });
 
 describe("reviewPassTaskIds", () => {

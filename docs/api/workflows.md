@@ -458,7 +458,8 @@ Only agent phases may set `engine` / `engineModel`; neither combines with `opena
 (422 at the schema). Creating or updating a workflow whose phases' `engine` /
 `engineModel` differ from the stored ones (per phase id; a new phase counts as unpinned)
 needs the operator token (401 without it); other workflow edits stay open. The chat
-self-API can't write `phases` at all.
+self-API never sets or changes a phase's `engine`, `engineModel` or `openaiModel`; it writes
+`phases` under the rules in `docs/api/chat.md` ("The chat self-API").
 
 A run's start preflights each engine its agent phases resolve to, every escalation rung
 included (claude once, each distinct opencode model once). An opencode stage is

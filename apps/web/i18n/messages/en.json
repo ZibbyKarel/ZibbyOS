@@ -3639,7 +3639,8 @@
       "columns": {
         "ready": "To Do",
         "inProgress": "In Progress",
-        "done": "Done"
+        "done": "Done",
+        "triage": "To triage"
       },
       "empty": "empty",
       "columnsAria": "Board columns",
@@ -3733,7 +3734,8 @@
       },
       "filedByAgent": "Filed by an agent",
       "filedRun": "Filing run",
-      "filedOrigin": "Origin ticket"
+      "filedOrigin": "Origin ticket",
+      "goalOwned": "Driven by goal"
     },
     "closeDialog": {
       "title": "Close: {name}",
@@ -3743,7 +3745,9 @@
       "duplicateOf": "Duplicate of",
       "duplicatePlaceholder": "Pick a ticket…",
       "confirm": "Close ticket",
-      "error": "Couldn't close the ticket"
+      "error": "Couldn't close the ticket",
+      "rejectTitle": "Reject: {name}",
+      "rejectConfirm": "Reject ticket"
     },
     "assignee": {
       "label": "Assignee",
@@ -3904,7 +3908,9 @@
         "goal-message": "Goal message",
         "goal-decision": "Goal decision",
         "download-batch": "Downloads",
-        "chat": "Chat"
+        "chat": "Chat",
+        "roadmap-plan": "Roadmap plan",
+        "self-api-edit": "Change from chat"
       },
       "columns": {
         "id": "ID",
@@ -5093,6 +5099,19 @@
           "time": "time"
         },
         "gone": "This goal no longer exists."
+      },
+      "needsYou": {
+        "empty": "Nothing needs you.",
+        "group": {
+          "question": "Agent questions",
+          "approval": "Approvals",
+          "pr-merge": "PRs awaiting merge",
+          "parked": "Parked runs",
+          "goal": "Goals",
+          "ci-red": "Red CI",
+          "proposal": "Proposals",
+          "todo": "Manual to-dos"
+        }
       }
     },
     "you": "{n} for you",
@@ -5179,6 +5198,10 @@
       "board": {
         "label": "Board",
         "desc": "Tickets of every project by stage."
+      },
+      "needsYou": {
+        "label": "Needs you",
+        "desc": "One place to decide: approvals, agent questions, parked runs and PRs awaiting merge"
       }
     },
     "sheet": {
@@ -6251,7 +6274,10 @@
         "high": "High",
         "medium": "Medium",
         "low": "Low"
-      }
+      },
+      "triageTickets": "Decide on tickets filed by agents",
+      "triageTicketsHint": "The goal may accept or reject a ticket an agent filed in its project. At Semi-auto it only recommends. Switching it on needs the operator token.",
+      "triageTicketsLocked": "Triaging tickets is all this goal may do, so it cannot be switched off here."
     },
     "settings": {
       "maxRuns": "{count, plural, one {# run} other {# runs}} per cycle",
@@ -6262,7 +6288,10 @@
       "noBudget": "No limit",
       "engine": "Engine",
       "engineDirector": "Director · {model} · {effort}",
-      "enginePlanner": "Planner"
+      "enginePlanner": "Planner",
+      "triage": "Tickets from agents",
+      "triageOn": "Decides",
+      "triageOff": "Does not decide"
     },
     "steps": {
       "noProject": "No project",
