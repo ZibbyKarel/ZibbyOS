@@ -6,8 +6,8 @@ const API = "http://localhost:3333";
 /**
  * ZB-14 — Information Architecture "Flow B: Approving a gate", steps 02-04 and
  * half of 06 (`design/ZibbyCorp/Information Architecture.dc.html`): a gated
- * run surfaces a pending approval in the NEEDS YOU rail, opening it shows the
- * approval sheet, and denying with a reason removes it from the rail and
+ * run surfaces a pending approval in the approvals queue, opening it shows the
+ * approval sheet, and denying with a reason removes it from the queue and
  * records the decision.
  *
  * Seeded the same way `e2e/global-setup.ts` seeds its own gated-agent
@@ -35,23 +35,26 @@ test("an approval is denied with a reason from the sheet, and the denial is reco
     baseURL: API,
     extraHTTPHeaders: { "x-zibby-instance-token": INSTANCE_TOKEN },
   });
-  await ctx.post("/api/agents", {
+  // Both seeds are asserted: a fixture the API rejects must fail here, with its reason.
+  const agent = await ctx.post("/api/agents", {
     data: {
       id: agentId,
       name: agentName,
       instructions: "needs approval, for the Flow B smoke spec",
       requires_approval: true,
       risk: "high",
-      department: "dev",
+      departments: ["dev"],
     },
   });
-  await ctx.post("/api/tasks", {
+  expect(agent.ok(), await agent.text()).toBe(true);
+  const task = await ctx.post("/api/tasks", {
     data: {
       text: "do something risky (flow b)",
       paths: [],
       target: { kind: "agent", id: agentId, name: agentName, glyph: "bot" },
     },
   });
+  expect(task.ok(), await task.text()).toBe(true);
 
   // Poll until the seeded run actually pauses on its approval (async — the
   // demo runner produces it, same as `global-setup.ts`'s own wait).
@@ -69,13 +72,8 @@ test("an approval is denied with a reason from the sheet, and the denial is reco
   await ctx.dispose();
   expect(approvalId, "the seeded gated task never produced a pending approval").toBeTruthy();
 
-  // The NEEDS YOU rail, on any page.
-  await page.goto("/dashboard");
-  // The activity dock starts collapsed: open the "Needs you" panel first.
-  await page
-    .getByTestId("activity-dock-button")
-    .and(page.getByRole("button", { name: /^(Potřebuje tě|Needs you)/ }))
-    .click();
+  // The approvals queue.
+  await page.goto("/activity/approvals");
   const card = page
     .getByTestId("approval-card-root")
     .filter({ has: page.getByTestId("approval-card-name").getByText(agentName) });
@@ -89,7 +87,7 @@ test("an approval is denied with a reason from the sheet, and the denial is reco
   await expect(page).toHaveURL(new RegExp(`\\?approval=${approvalId}$`));
 
   // Deny with a reason (step 04) — never approve/merge by default in this spec.
-  // Scoped to the sheet's own footer: the shared rail can carry other pending
+  // Scoped to the sheet's own footer: the shared queue can carry other pending
   // approvals (other specs, other runs against the same `.e2e-data`), each
   // with its own card-level "Deny" button, so an unscoped role query is
   // ambiguous.
@@ -99,7 +97,7 @@ test("an approval is denied with a reason from the sheet, and the denial is reco
   await page.getByLabel("Reason (optional)").fill(reason);
   await sheetFooter.getByRole("button", { name: "Confirm deny" }).click();
 
-  // The durable outcome: the card leaves the rail...
+  // The durable outcome: the card leaves the queue...
   await expect(card).toHaveCount(0, { timeout: 20000 });
 
   // ...and the decision is recorded in the approvals history. The history
