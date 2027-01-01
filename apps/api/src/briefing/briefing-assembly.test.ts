@@ -3,6 +3,7 @@ import type {
   ActivityEntry,
   Approval,
   ChannelItem,
+  RoadmapItem,
   ScheduledTask,
   WorkflowRun,
 } from "@zibby/contracts";
@@ -765,5 +766,71 @@ describe("proposals in needs-you", () => {
       ],
     });
     expect(b.needsYou.map((n) => n.kind)).toEqual(["approval"]);
+  });
+});
+
+describe("needs-you: agent questions and PRs awaiting merge", () => {
+  const base = {
+    now: NOW,
+    since: SINCE,
+    approvals: [],
+    parkedRuns: [],
+    channelItems: [],
+    activity: [],
+  };
+
+  const awaiting = (over: Partial<RoadmapItem> = {}): RoadmapItem =>
+    ({
+      id: "r1",
+      projectId: "acme",
+      name: "Login",
+      lifecycle: "awaiting-merge",
+      updatedAt: "2027-01-01T09:00:00.000Z",
+      runs: [
+        {
+          taskId: "t",
+          prNumber: 12,
+          prUrl: "https://github.com/o/r/pull/12",
+          startedAt: "2027-01-01T07:00:00.000Z",
+          finishedAt: "2027-01-01T08:00:00.000Z",
+          outcome: "awaiting-merge",
+        },
+      ],
+      ...over,
+    }) as RoadmapItem;
+
+  it("lists an agent question as kind question with its text, not as approval", () => {
+    const briefing = assembleBriefing({
+      ...base,
+      approvals: [
+        approval({ action: "operator.question", detail: "Který branch?", skill: "agent-x" }),
+      ],
+    });
+    expect(briefing.needsYou).toHaveLength(1);
+    expect(briefing.needsYou[0]).toMatchObject({
+      kind: "question",
+      summary: "Který branch?",
+      refs: { approvalId: "ap1" },
+    });
+  });
+
+  it("lists an awaiting-merge roadmap item as pr-merge", () => {
+    const briefing = assembleBriefing({ ...base, awaitingMerge: [awaiting()] });
+    const item = briefing.needsYou[0]!;
+    expect(item).toMatchObject({
+      kind: "pr-merge",
+      id: "acme:r1",
+      projectId: "acme",
+      refs: { projectId: "acme", itemId: "r1" },
+      at: "2027-01-01T08:00:00.000Z",
+    });
+    expect(item.summary).toContain("#12");
+    expect(item.summary).toContain("Login");
+    expect(briefing.headline).toContain("1 PR to merge");
+  });
+
+  it("pr-merge items count into the engagement needsYou", () => {
+    const briefing = assembleBriefing({ ...base, awaitingMerge: [awaiting()] });
+    expect(briefing.engagements.find((e) => e.projectId === "acme")?.needsYou).toBe(1);
   });
 });
