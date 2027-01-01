@@ -25,6 +25,16 @@ async function change<T>(fn: () => Promise<T>) {
   }
 }
 
+/** {@link change} for a folder change, where a refused folder → 422. */
+async function move<T>(fn: () => Promise<T>) {
+  try {
+    return await change(fn);
+  } catch (error) {
+    if (error instanceof DownloadInvalidError) return reply(422, error);
+    throw error;
+  }
+}
+
 /** 201 + the batch; refused → 422, wrong state → 409. */
 async function add(fn: () => Promise<DownloadBatch>) {
   try {
@@ -98,6 +108,8 @@ export class DownloadsController {
       resumeItem: ({ params }) => change(() => downloads.resumeItem(params.id, params.itemId)),
       cancelItem: ({ params }) => change(() => downloads.cancelItem(params.id, params.itemId)),
       retryItem: ({ params }) => change(() => downloads.retryItem(params.id, params.itemId)),
+      setItemDestination: ({ params, body }) =>
+        move(() => downloads.setItemDestination(params.id, params.itemId, body.destination)),
     });
   }
 }

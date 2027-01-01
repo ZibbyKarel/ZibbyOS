@@ -51,6 +51,14 @@ In the web: the `downloads` chat card, `/work/downloads` and the approval sheet 
   refused folder, 409 when the torrent is already in the queue. See "`.torrent` files".
 - `POST /api/downloads/batches/:id/cancel`, and per item
   `POST /api/downloads/batches/:id/items/:itemId/{pause,resume,cancel,retry}`.
+- `POST /api/downloads/batches/:id/items/:itemId/destination` `{ destination }` -> 200 with the item: change one item's
+  folder (`destination` on the item, same folder policy as a batch). An item with no file yet only gets the folder. A
+  finished file or folder, and a partial file, are **copied** there under the first free name (never overwriting) and
+  the item points at the copy; the originals stay. A running item goes back to the queue, its part is copied and it
+  resumes in the new folder (a provider that cannot resume has no part left to copy and starts again). The folder the
+  item already has is a no-op. 409 for a proposal, a started unfinished torrent, a finished file that is gone, not
+  enough free space, a failed copy, or a second change while one is copying (pause, resume, retry, skip and cancel of
+  that item too); 422 for a refused folder.
 - `GET /api/downloads/control` -> `{ stopped }` (also on a secondary instance, from the file) and
   `POST /api/downloads/control` `{ stopped }` -> 200 `{ stopped }`: the global stop / play of the whole queue
   (idempotent, 409 on a secondary instance). The flag is persisted in `<data>/downloads/queue.control.json`, so a stop

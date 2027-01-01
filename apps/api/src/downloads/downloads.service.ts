@@ -1,5 +1,5 @@
 import { type FSWatcher, mkdirSync, watch } from "node:fs";
-import { lstat } from "node:fs/promises";
+import { cp, lstat, rm } from "node:fs/promises";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { homedir } from "node:os";
 import * as path from "node:path";
@@ -39,7 +39,13 @@ import { collisionResistantId } from "../shared/file-storage";
 import { isPrimaryInstance } from "../shared/instance-role";
 import { KbRegistryService } from "../memory/kb-registry.service";
 import { SystemConfigStore } from "../system/system-config.store";
-import { assertWritableFile, prepareFolder, resolveFolder, sanitizeFileName } from "./destination";
+import {
+  assertWritableFile,
+  numberedName,
+  prepareFolder,
+  resolveFolder,
+  sanitizeFileName,
+} from "./destination";
 import { DownloadAccountsService } from "./accounts/download-accounts.service";
 import { linkKey } from "./collector-url";
 import { DownloadError } from "./download-error";
@@ -77,11 +83,14 @@ import { magnetOf } from "./torrent/uploaded-torrent";
 import { urlFileName } from "./remote-file";
 import {
   type FreeBytes,
+  MAX_NAME_TRIES,
   ResumeRejectedError,
+  assertSpace,
   diskFreeBytes,
   removePart,
   transfer,
 } from "./transfer";
+import { quarantineFile, quarantineTree } from "./quarantine";
 import { unverifiedNote } from "./unverified-magnet";
 
 export interface DownloadsOptions {
@@ -248,6 +257,8 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
   private readonly logger = new Logger(DownloadsService.name);
   private readonly batches = new Map<string, DownloadBatch>();
   private readonly active = new Map<DownloadItem, Attempt>();
+  /** Items whose file is being copied to another folder: nothing starts or changes them. */
+  private readonly moving = new Set<DownloadItem>();
   /** Provider id -> times at which slots of ended transfers become free again. */
   private readonly cooling = new Map<string, number[]>();
   private readonly holds = new Map<string, SlotHold>();
@@ -1199,6 +1210,123 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     });
   }
 
+  /**
+   * Change an item's folder. A finished file and a partial one are copied there (the originals
+   * stay) and the item then points at the copy; a running item goes back to the queue meanwhile.
+   */
+  async setItemDestination(id: string, itemId: string, folder: string): Promise<DownloadItem> {
+    return this.mutation(async () => {
+      const batch = this.owned(id);
+      const item = this.itemOf(batch, itemId);
+      this.assertNotMoving(item);
+      if (item.acceptedAt === null)
+        throw new DownloadConflictError("A proposal's folder is chosen when you approve it");
+      const resolved = await this.folder(folder);
+      if (this.folderOf(batch, item) === resolved) return structuredClone(item);
+      this.assertMovable(item);
+      await prepareFolder(resolved, this.options.home, await this.deniedRoots()).catch(
+        rethrowInvalid,
+      );
+      this.assertNotMoving(item);
+      this.moving.add(item);
+      try {
+        await this.moveItem(batch, item, resolved);
+      } finally {
+        this.moving.delete(item);
+        // Also after a failed copy: a running item went back to the queue and starts again.
+        this.save(batch);
+        this.pump();
+      }
+      await this.commit(batch);
+      return structuredClone(item);
+    });
+  }
+
+  private async moveItem(batch: DownloadBatch, item: DownloadItem, folder: string) {
+    const attempt = this.active.get(item);
+    if (attempt) {
+      if (item.state === "resolving" || item.state === "downloading")
+        this.set(item, { state: "queued", wait: null, bytesPerSec: null });
+      attempt.abort.abort("moved");
+      await attempt.settled;
+      // The attempt may have created a staging folder or finished before it stopped.
+      this.assertMovable(item);
+    }
+    const isTorrent = item.providerId === "torrent";
+    const done = item.state === "done" && item.path !== null;
+    const source = done ? item.path : item.partPath;
+    const present = source !== null && (await lstat(source).catch(() => null)) !== null;
+    if (done && !present) throw new DownloadConflictError("The downloaded file is no longer there");
+    const copy = present
+      ? await this.copyInto(item, source as string, folder, done && isTorrent)
+      : null;
+    // Cancelled or cleared while the copy ran: nobody would own the copy.
+    if (this.batches.get(batch.id) !== batch || (!done && item.state === "cancelled")) {
+      if (copy) await rm(copy, { recursive: true, force: true });
+      throw new DownloadConflictError("The download was cancelled");
+    }
+    if (done && copy)
+      await (isTorrent ? quarantineTree : quarantineFile)(copy).catch((error: unknown) =>
+        this.logger.warn(`Could not mark a copy as downloaded: ${String(error)}`),
+      );
+    this.set(item, {
+      destination: folder,
+      ...(done ? { path: copy } : { partPath: copy }),
+      // A part that is gone starts again from zero.
+      ...(!done && !copy ? { receivedBytes: 0 } : {}),
+    });
+  }
+
+  /** Copy `source` under the first free name in `folder`; never overwrites. */
+  private async copyInto(
+    item: DownloadItem,
+    source: string,
+    folder: string,
+    recursive: boolean,
+  ): Promise<string> {
+    await assertSpace(
+      {
+        folder,
+        freeBytes: this.options.freeBytes,
+        reservedBytes: this.outstandingBytes(item),
+      },
+      item.state === "done" ? (item.size ?? item.receivedBytes) : item.receivedBytes,
+    ).catch((error: unknown) => {
+      if (error instanceof DownloadError) throw new DownloadConflictError(error.message);
+      throw error;
+    });
+    const denied = await this.deniedRoots();
+    for (let n = 0; n < MAX_NAME_TRIES; n++) {
+      const target = path.join(folder, numberedName(path.basename(source), n));
+      await assertWritableFile(target, this.options.home, denied).catch(rethrowInvalid);
+      if ((await lstat(target).catch(() => null)) !== null) continue;
+      try {
+        await cp(source, target, { recursive, errorOnExist: true, force: false });
+        return target;
+      } catch (error) {
+        const code = (error as NodeJS.ErrnoException).code ?? "error";
+        if (code === "EEXIST" || code === "ERR_FS_CP_EEXIST") continue;
+        // Half a copy is ours to remove; the source is never touched.
+        await rm(target, { recursive: true, force: true }).catch(() => undefined);
+        throw new DownloadConflictError(`The file could not be copied (${code})`);
+      }
+    }
+    throw new DownloadConflictError("No free file name found");
+  }
+
+  /** A started torrent's staging folder belongs to the engine until it is done. */
+  private assertMovable(item: DownloadItem): void {
+    if (item.providerId === "torrent" && item.partPath !== null && item.state !== "done")
+      throw new DownloadConflictError(
+        "A started torrent cannot change its folder until it is done",
+      );
+  }
+
+  private assertNotMoving(item: DownloadItem): void {
+    if (this.moving.has(item))
+      throw new DownloadConflictError("The file is being copied to another folder");
+  }
+
   private async changeItem(
     id: string,
     itemId: string,
@@ -1208,6 +1336,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     return this.mutation(async () => {
       const batch = this.owned(id);
       const item = this.itemOf(batch, itemId);
+      this.assertNotMoving(item);
       if (!(typeof allowed === "function" ? allowed(item) : allowed.has(item.state)))
         throw new DownloadConflictError(`Not possible while the item is "${item.state}"`);
       await change(item);
@@ -1511,7 +1640,12 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
           changed = true;
           continue;
         }
-        if (item.state === "queued" && item.acceptedAt !== null && !this.active.has(item))
+        if (
+          item.state === "queued" &&
+          item.acceptedAt !== null &&
+          !this.active.has(item) &&
+          !this.moving.has(item)
+        )
           queued.push({ batch, item });
       }
       if (changed) this.announce(batch);

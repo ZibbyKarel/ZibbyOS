@@ -39,6 +39,13 @@ describe("downloads contract", () => {
     expect(DownloadReasonSchema.options).toContain("downloads-stopped");
   });
 
+  it("changes an item's folder with a POST", () => {
+    expect(downloadsContract.setItemDestination).toMatchObject({
+      method: "POST",
+      path: "/api/downloads/batches/:id/items/:itemId/destination",
+    });
+  });
+
   it("has no start route: approving is the only way to start", () => {
     expect(Object.keys(downloadsContract).filter((k) => /start|approve/i.test(k))).toEqual([]);
     const body = appContract.approvals.approveApproval.body;

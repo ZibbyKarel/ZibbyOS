@@ -27,7 +27,8 @@ import { DownloadAccountsService } from "./accounts/download-accounts.service";
 import type { DownloadApprovalService } from "./download-approval.service";
 import { DownloadEventsService } from "./download-events.service";
 import { DownloadToolsService } from "./download-tools.service";
-import { sanitizeFileName } from "./destination";
+import { numberedName, sanitizeFileName } from "./destination";
+import { DownloadConflictError, DownloadInvalidError } from "./downloads.errors";
 import { DownloadHttp, type DownloadTransport } from "./download-http";
 import {
   DEFAULT_DOWNLOADS_OPTIONS,
@@ -374,6 +375,95 @@ describe("DownloadsService", () => {
       await service.reload();
       const item = await first(service, id);
       expect([item.state, item.error?.reason]).toEqual(["failed", "destination-denied"]);
+    });
+  });
+
+  describe("setItemDestination", () => {
+    const other_ = () => path.join(home, "Other");
+    const exists = (file: string) =>
+      readFile(file).then(
+        () => true,
+        () => false,
+      );
+
+    it("only changes the folder of an item with no file yet", async () => {
+      const { service } = await boot();
+      await service.setStopped(true);
+      const id = await startAll(service, [fake.add("a")]);
+      const item = await service.setItemDestination(id, "1", other_());
+      expect([item.destination, item.partPath]).toEqual([other_(), null]);
+      await service.setStopped(false);
+      await untilStates(service, id, ["done"]);
+      expect(path.dirname((await first(service, id)).path ?? "")).toBe(other_());
+    });
+
+    it("copies a finished file and keeps the original", async () => {
+      const { service } = await boot();
+      const id = await startAll(service, [fake.add("a")]);
+      await untilStates(service, id, ["done"]);
+      const old = (await first(service, id)).path ?? "";
+      const item = await service.setItemDestination(id, "1", other_());
+      expect(path.dirname(item.path ?? "")).toBe(other_());
+      expect(await readFile(item.path ?? "")).toEqual(fake.files.get("a")?.body);
+      expect(await readFile(old)).toEqual(fake.files.get("a")?.body);
+    });
+
+    it("numbers the copy when the name is taken", async () => {
+      const { service } = await boot();
+      const id = await startAll(service, [fake.add("a")]);
+      await untilStates(service, id, ["done"]);
+      const name = path.basename((await first(service, id)).path ?? "");
+      await mkdir(other_());
+      await writeFile(path.join(other_(), name), "mine");
+      const item = await service.setItemDestination(id, "1", other_());
+      expect(item.path).toBe(path.join(other_(), numberedName(name, 1)));
+      expect(await readFile(path.join(other_(), name), "utf8")).toBe("mine");
+    });
+
+    it("copies a running item's part and resumes it in the new folder", async () => {
+      const { service } = await boot();
+      const id = await startAll(service, [other("a", "hold")]);
+      await until(async () => expect((await first(service, id)).receivedBytes).toBeGreaterThan(0));
+      const oldPart = (await first(service, id)).partPath ?? "";
+      const item = await service.setItemDestination(id, "1", other_());
+      expect(item.partPath?.startsWith(other_() + path.sep)).toBe(true);
+      expect(item.partPath?.endsWith(".part")).toBe(true);
+      expect(await exists(oldPart)).toBe(true);
+      fake.add("a");
+      fake.release("a");
+      await untilStates(service, id, ["done"]);
+      const done = await first(service, id);
+      expect(path.dirname(done.path ?? "")).toBe(other_());
+      expect(await readFile(done.path ?? "")).toEqual(fake.files.get("a")?.body);
+    });
+
+    it("is a no-op for the folder the item already has", async () => {
+      const { service } = await boot();
+      const id = await startAll(service, [fake.add("a")]);
+      await untilStates(service, id, ["done"]);
+      const before = (await first(service, id)).path;
+      expect((await service.setItemDestination(id, "1", dir)).path).toBe(before);
+      expect(await readdir(dir)).toEqual([path.basename(before ?? "")]);
+    });
+
+    it("refuses a proposal", async () => {
+      const { service } = await boot();
+      const batch = await service.propose({ urls: [fake.add("a")] });
+      await expect(service.setItemDestination(batch.id, "1", other_())).rejects.toThrow(
+        DownloadConflictError,
+      );
+    });
+
+    it("refuses a denied folder and leaves the item alone", async () => {
+      const kbs = { list: async () => [{ path: path.join(home, "team-kb") }] } as KbRegistryService;
+      const { service } = await boot(3, {}, { kbs });
+      const id = await startAll(service, [fake.add("a")]);
+      await untilStates(service, id, ["done"]);
+      const before = await first(service, id);
+      await expect(service.setItemDestination(id, "1", path.join(home, "team-kb"))).rejects.toThrow(
+        DownloadInvalidError,
+      );
+      expect(await first(service, id)).toEqual(before);
     });
   });
 
@@ -2193,6 +2283,25 @@ describe("DownloadsService", () => {
           otherProvider(fake),
         ],
       });
+
+    it("refuses to move a started torrent, and copies a finished one", async () => {
+      engine.add(HASH, { ...film, download: "hold" });
+      const { service } = await bootTorrents();
+      const id = await startAll(service, [magnet]);
+      await until(async () => expect((await first(service, id)).receivedBytes).toBeGreaterThan(0));
+      const target = path.join(home, "Other");
+      await expect(service.setItemDestination(id, "1", target)).rejects.toThrow(/started torrent/);
+      await service.cancelItem(id, "1");
+      engine.add(HASH, film);
+      await service.retryItem(id, "1");
+      await untilStates(service, id, ["done"]);
+      const item = await service.setItemDestination(id, "1", target);
+      expect(item.path).toBe(path.join(target, "Real Film"));
+      expect(await readFile(path.join(target, "Real Film", "subs", "en.srt"), "utf8")).toBe(
+        "s".repeat(1_000),
+      );
+      expect(await readdir(dir)).toEqual(["Real Film"]);
+    });
 
     it("asks the engine nothing before the start", async () => {
       engine.add(HASH, film);
