@@ -2,7 +2,7 @@ import { sandboxAgentCommand } from "../shared/agent-sandbox";
 import { type ChildProcess, spawn } from "node:child_process";
 import { closeSync, openSync } from "node:fs";
 import { agentBaseEnv } from "../shared/agent-env";
-import { recipesDir, resolveVaultDir } from "../shared/data-dir";
+import { recipesDir } from "../shared/data-dir";
 import { isPrimaryInstance } from "../shared/instance-role";
 import { promises as fs } from "node:fs";
 import * as os from "node:os";
@@ -1330,8 +1330,6 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
   protected claudeTurnEnv(profile: ChatTurnProfile): NodeJS.ProcessEnv {
     return agentBaseEnv({
       ...(profile === "interactive" ? {} : CHAT_CLAUDE_ENV),
-      // ZIBBY_VAULT: where the zibby:todo script finds `projects/<id>/TODO.md` (same vault ZibbyOS uses).
-      ZIBBY_VAULT: resolveVaultDir(),
     });
   }
 
@@ -1357,7 +1355,6 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
       detached: true,
       // opencode's stderr is never read; an unread pipe could stall it.
       stdio: ["ignore", "pipe", opts ? "ignore" : "pipe"],
-      // ZIBBY_VAULT: where the zibby:todo script finds `projects/<id>/TODO.md` (same vault ZibbyOS uses).
       env: opts?.env ?? this.claudeTurnEnv(profile),
     }) as ChildProcess;
   }

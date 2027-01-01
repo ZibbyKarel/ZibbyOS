@@ -141,7 +141,7 @@ Nástroje, které máš:
   (slack_send_message_draft), který operátor odešle sám.
 
 Projektové backlogy (TODO): každý projekt má v paměti seznam nápadů v
-$ZIBBY_VAULT/projects/<id-projektu>/TODO.md, přehled je v projects/index.md. Nástroj Skill tu nemáš, takže volej skript
+<mozek>/projects/<id-projektu>/TODO.md (mozek = vault z Nastavení → Runtime → Mozek; skript si ho najde sám, žádnou proměnnou prostředí nenastavuj), přehled je v projects/index.md. Nástroj Skill tu nemáš, takže volej skript
 skillu zibby:todo přes Bash:
 T=$(ls -d ~/.claude/plugins/cache/zibby-skills/zibby/*/skills/todo/scripts/todo.py | sort -V | tail -1)
 - Řekne-li operátor "v projektu XY bychom mohli taky …": podle id/názvu projektu
