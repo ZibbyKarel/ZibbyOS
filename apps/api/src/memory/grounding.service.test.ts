@@ -736,11 +736,11 @@ describe("GroundingService — topic pages (fail closed)", () => {
   });
 
   it("reads the project's own note, not another file with the project's id", async () => {
-    const made = await makeVault(async (vault) => {
-      await write(vault.root, "areas/acme.md", "PRIVATE-BODY");
-      await write(vault.root, "projects/acme/acme.md", "---\nproject: acme\n---\nPROJECT-BODY");
-    });
+    const made = await makeVault(async () => undefined);
     dir = made.dir;
+    // Written after `place()`, which would move both files onto one `projects/acme.md`.
+    await write(dir, "areas/acme.md", "PRIVATE-BODY");
+    await write(dir, "projects/acme/acme.md", "---\nproject: acme\n---\nPROJECT-BODY");
     const block = await made.grounding.compose({ task: "fix dns", projectId: "acme" });
     expect(block).toContain("PROJECT-BODY");
     expect(block).not.toContain("PRIVATE-BODY");
