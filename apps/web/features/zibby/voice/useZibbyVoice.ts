@@ -249,7 +249,15 @@ export function useZibbyVoice({ enabled, onUtterance }: ZibbyVoiceOptions): Zibb
     abortRef.current(kind === "mic-denied" ? "mic-denied" : "unavailable");
   }, []);
 
-  const speech = useSpeechRecognition({ lang, onFinal: handleFinal, onError: handleError });
+  const giveUpRef = useRef<() => void>(() => undefined);
+  const handleGiveUp = useCallback(() => giveUpRef.current(), []);
+
+  const speech = useSpeechRecognition({
+    lang,
+    onFinal: handleFinal,
+    onError: handleError,
+    onGiveUp: handleGiveUp,
+  });
   const { data: speechStatus, isPending: statusPending } = useSpeechStatusQuery();
   const recorder = useDictationRecorder({
     lang,
@@ -446,7 +454,11 @@ export function useZibbyVoice({ enabled, onUtterance }: ZibbyVoiceOptions): Zibb
         // Hands-free: a passive session (nothing heard yet) makes way for the reply;
         // otherwise the operator is talking — never speak over.
         const passive =
-          L.mode === "handsfree" && s.phase === "listening" && !s.hasSpeech && !s.finalText;
+          L.mode === "handsfree" &&
+          s.phase === "listening" &&
+          !s.hasSpeech &&
+          !s.finalText &&
+          !L.interim;
         if (!passive) return;
       }
       if (spokenId.current === messageId) return;
@@ -585,6 +597,20 @@ export function useZibbyVoice({ enabled, onUtterance }: ZibbyVoiceOptions): Zibb
     beginEngine();
   }, [beginEngine, endTalk, interrupt, resetTranscript, setPhase]);
 
+  // Web Speech gave up a session on its own (restart budget spent): the mic is dead while
+  // the phase still says "listening". Nothing heard → drop it (hands-free re-arms a fresh
+  // one); words already heard → finish as a normal end so none are lost.
+  const giveUp = useCallback(() => {
+    const s = session.current;
+    if (s.engine !== "speech" || s.phase !== "listening") return;
+    const passive = !s.hasSpeech && !s.finalText && !latest.current.interim;
+    if (passive) cancelTalk();
+    else endTalk(true);
+  }, [cancelTalk, endTalk]);
+  useEffect(() => {
+    giveUpRef.current = giveUp;
+  }, [giveUp]);
+
   const stopTalk = useCallback(() => endTalk(false), [endTalk]);
   const pressTalk = useCallback(() => startTalk(), [startTalk]);
   const releaseTalk = useCallback(() => {
@@ -619,7 +645,9 @@ export function useZibbyVoice({ enabled, onUtterance }: ZibbyVoiceOptions): Zibb
   useEffect(() => {
     if (!enabled || mode !== "handsfree" || !supported || error !== null) return;
     if (phase !== "idle" || speakingNow) return;
-    const timer = setTimeout(() => startTalk(), REARM_DELAY_MS);
+    const timer = setTimeout(() => {
+      if (session.current.phase === "idle") startTalk();
+    }, REARM_DELAY_MS);
     return () => clearTimeout(timer);
   }, [enabled, mode, supported, error, phase, speakingNow, startTalk]);
 

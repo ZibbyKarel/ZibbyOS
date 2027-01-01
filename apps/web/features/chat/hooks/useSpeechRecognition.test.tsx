@@ -114,6 +114,23 @@ describe("useSpeechRecognition", () => {
     expect(rec.startCount).toBe(6);
   });
 
+  it("reports giving up once the restart budget is spent, not on an intentional stop", () => {
+    const onGiveUp = vi.fn();
+    const { result } = renderHook(() => useSpeechRecognition(options({ onGiveUp })));
+    act(() => result.current.start());
+    const rec = latestRecognition();
+    for (let i = 0; i < 5; i += 1) act(() => rec.emitEnd());
+    expect(onGiveUp).not.toHaveBeenCalled();
+    act(() => rec.emitEnd());
+    expect(onGiveUp).toHaveBeenCalledTimes(1);
+    act(() => rec.emitEnd());
+    expect(onGiveUp).toHaveBeenCalledTimes(1);
+
+    act(() => result.current.start());
+    act(() => result.current.stop());
+    expect(onGiveUp).toHaveBeenCalledTimes(1);
+  });
+
   it("a healthy result resets the restart budget", () => {
     const { result } = renderHook(() => useSpeechRecognition(options()));
     act(() => result.current.start());

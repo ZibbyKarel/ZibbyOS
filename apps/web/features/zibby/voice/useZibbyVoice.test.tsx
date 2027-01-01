@@ -13,6 +13,7 @@ import { ZIBBY_VOICE_MODE_KEY, ZIBBY_VOICE_MUTED_KEY, writeStoredPauseMs } from 
 interface EngineOpts {
   onFinal: (text: string) => void;
   onError: (kind: "mic-denied" | "unsupported" | "network" | "aborted") => void;
+  onGiveUp?: () => void;
 }
 const speech = vi.hoisted(() => ({
   supported: true,
@@ -385,6 +386,41 @@ describe("useZibbyVoice — hands-free", () => {
     act(() => result.current.setMode("ptt"));
     await tick(REARM_DELAY_MS);
     expect(result.current.listening).toBe(false);
+  });
+
+  it("re-arms a fresh session when the browser gives up a silent one", async () => {
+    const { result } = setup();
+    act(() => result.current.setMode("handsfree"));
+    await tick(REARM_DELAY_MS);
+    expect(speech.start).toHaveBeenCalledTimes(1);
+    // The wrapper's sixth consecutive silent drop exhausts its restart budget.
+    act(() => opts.speech?.onGiveUp?.());
+    expect(result.current.listening).toBe(false);
+    await tick(REARM_DELAY_MS);
+    expect(result.current.listening).toBe(true);
+    expect(speech.start).toHaveBeenCalledTimes(2);
+  });
+
+  it("a give-up after words were heard finishes and sends them", async () => {
+    const { result, onUtterance } = setup();
+    act(() => result.current.setMode("handsfree"));
+    await tick(REARM_DELAY_MS);
+    act(() => opts.speech?.onFinal("rozpracovaná věta"));
+    act(() => opts.speech?.onGiveUp?.());
+    await tick(FLUSH_GRACE_MS);
+    expect(onUtterance).toHaveBeenCalledWith("rozpracovaná věta");
+  });
+
+  it("does not read a reply over interim words", async () => {
+    const { result, rerender } = setup();
+    act(() => result.current.setMode("handsfree"));
+    await tick(REARM_DELAY_MS);
+    speech.interim = "moment";
+    rerender({ enabled: true });
+    act(() => result.current.speak("m1", "Ahoj."));
+    await tick(0);
+    expect(synth).not.toHaveBeenCalled();
+    expect(result.current.listening).toBe(true);
   });
 
   it("closing the overlay stops the loop; reopening restarts it", async () => {
