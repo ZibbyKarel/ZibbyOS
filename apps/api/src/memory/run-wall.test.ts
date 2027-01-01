@@ -5,7 +5,7 @@ import type { Note, NoteDomain } from "@zibby/contracts";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { GroundingService } from "./grounding.service";
 import { recallMemory } from "./recall.helper";
-import { mayReachRun, notesForRun, sectionProject } from "./run-wall";
+import { kbsForRun, mayReachRun, notesForRun, sectionProject } from "./run-wall";
 import { VaultService } from "./vault.service";
 
 /**
@@ -440,5 +440,44 @@ describe("mayReachRun", () => {
     expect(mayReachRun(note("pack", { type: "review-pack" }), run)).toBe(false);
     expect(mayReachRun(note("goal-prs-web-plan", {}), run)).toBe(false);
     expect(mayReachRun(note("dns", {}), run)).toBe(true);
+  });
+});
+
+describe("kbsForRun", () => {
+  const entry = (id: string, domain: "work" | "personal") =>
+    `  - { id: ${id}, name: ${id}, path: /kb, readOnly: true, domain: ${domain}, description: d }`;
+  const registry = [
+    "---",
+    "kbs:",
+    entry("devrel", "work"),
+    entry("diary", "personal"),
+    "---",
+    "x",
+  ].join("\n");
+
+  async function vaultWith(file: string): Promise<{ vault: VaultService; dir: string }> {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "kbs-"));
+    await fs.mkdir(path.dirname(path.join(dir, file)), { recursive: true });
+    await fs.writeFile(path.join(dir, file), registry, "utf8");
+    return { vault: new VaultService(dir), dir };
+  }
+  const ids = async (vault: VaultService, scope: Parameters<typeof kbsForRun>[1]) =>
+    (await kbsForRun(vault, scope)).map((k) => k.id);
+
+  it("reads the KB registry by its file, not its id", async () => {
+    const planted = await vaultWith("wiki/topics/knowledge-bases.md");
+    expect(await ids(planted.vault, {})).toEqual([]);
+    const real = await vaultWith("wiki/meta/knowledge-bases.md");
+    expect(await ids(real.vault, {})).toEqual(["devrel"]);
+    await fs.rm(planted.dir, { recursive: true, force: true });
+    await fs.rm(real.dir, { recursive: true, force: true });
+  });
+
+  it("gives a personal run personal KBs and a project run work KBs", async () => {
+    const { vault, dir } = await vaultWith("wiki/meta/knowledge-bases.md");
+    expect(await ids(vault, { domain: "personal" })).toEqual(["diary"]);
+    expect(await ids(vault, { projectId: "p", domain: "personal" })).toEqual(["devrel"]);
+    expect(await ids(vault, {})).toEqual(["devrel"]);
+    await fs.rm(dir, { recursive: true, force: true });
   });
 });

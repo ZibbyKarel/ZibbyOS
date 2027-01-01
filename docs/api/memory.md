@@ -226,6 +226,9 @@ Called at the start of every run (fail-open — a vault outage never blocks a ru
    with their title inside ("Department shelf", "Index", "Topic page"; at most `DATA_NOTE_BUDGET`,
    1500 chars), and only when the whole envelope still fits the block
 
+   Then the connected knowledge bases the run may see ([`kbsForRun`](#what-a-run-may-read)) follow
+   as one enveloped list, "Mozek → knowledge bases", only when it fits the block whole
+
 7. Team knowledge base (work runs only): when the project's team has a
    `knowledgeBase`, its `team-context.md` and `wiki/INDEX.md` (each capped at 1500
    chars, enveloped — Law 4, read in place, symlinks/escapes refused; template-only
@@ -293,15 +296,15 @@ it. The default is no:
   (`runDomainOf`). A run that names a project is always project work, even when the project did not
   resolve. For a workflow stage the workflow's own project, the run's task and the runs that
   started it count too, and a task or parent run that cannot be read counts as naming one.
-- Outside this rule: the knowledge base list (see below), the team knowledge base (the project's
-  own team) and the Git host note.
+- The knowledge base list goes through `kbsForRun`: the registry is read from
+  `wiki/meta/knowledge-bases.md` only (not by note id), a personal run without a project gets the
+  personal entries and every other run the work ones, and an entry with no `domain:` counts as work.
+- Outside this rule: the team knowledge base (the project's own team) and the Git host note.
 
 Not covered:
 
 - Unmarked MOCs and shelves are treated as work. Mark personal ones `domain: personal`.
 - A lesson line the operator merges into prose or a table grounds bare.
-- The knowledge base list reads the `knowledge-bases` note by its id, treats a missing domain as
-  work and shows names and descriptions bare.
 - Recall does not know a personal run's domain: such a run recalls like a run without a project.
 - A symlinked `.md` file is read even when it points outside the vault.
 - A re-registered project name or path can resolve a run to a different project.
