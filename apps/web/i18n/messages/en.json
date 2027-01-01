@@ -5702,6 +5702,8 @@
       "checkpointOffTitle": "Add a checkpoint here",
       "forkBadge": "Parallel ×{n}",
       "branchAria": "Branch {id}: expand workflow {workflow}",
+      "branchInlineAria": "Branch {id}: {target}, select the phase",
+      "branchTool": "Tool",
       "groupCollapse": "Collapse",
       "groupCollapseAria": "Collapse {phase}",
       "groupOpen": "Open workflow",

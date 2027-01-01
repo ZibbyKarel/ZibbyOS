@@ -107,6 +107,14 @@ describe("RegistriesService.getDepartmentUsage", () => {
         phases: [
           { id: "build", agent: "dev-1", skills: ["tdd"] },
           { id: "check", agent: "qa-1", skills: ["tdd", "review"] },
+          {
+            id: "par",
+            type: "parallel",
+            branches: [
+              { id: "b1", type: "agent", agent: "dev-2", skills: ["fanout"] },
+              { id: "b2", workflow: "child" },
+            ],
+          },
         ],
       },
       { id: "other", department: "qa", phases: [{ id: "x", agent: "qa-1", skills: ["qa"] }] },
@@ -140,6 +148,7 @@ describe("RegistriesService.getDepartmentUsage", () => {
 
     const usage = await service.getDepartmentUsage("dev");
     expect(usage.skills).toEqual([
+      { id: "fanout", agentIds: ["dev-2"], workflowIds: ["ship"] },
       { id: "review", agentIds: ["qa-1"], workflowIds: ["ship"] },
       { id: "tdd", agentIds: ["dev-1", "qa-1"], workflowIds: ["ship"] },
     ]);

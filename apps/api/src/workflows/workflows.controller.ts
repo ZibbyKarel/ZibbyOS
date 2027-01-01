@@ -44,7 +44,8 @@ export class WorkflowsController {
    * pinning a step to an engine / exact model (or changing / dropping a pin) is
    * operator-only (401), like an agent's engine: an agent must not move a step
    * to another engine or a paid model (Law 4). Compared per phase id against the
-   * stored workflow; a phase without a stored twin counts as unpinned.
+   * stored workflow (and per branch id for a parallel phase's inline branches); a
+   * phase or branch without a stored twin counts as unpinned.
    */
   async engineGuard(
     id: string | null,
@@ -55,7 +56,13 @@ export class WorkflowsController {
     const stored = id ? ((await this.storage.get(id).catch(() => null))?.phases ?? []) : [];
     const changed = phases.some((p) => {
       const cur = stored.find((s) => s.id === p.id);
-      return p.engine !== cur?.engine || p.engineModel !== cur?.engineModel;
+      if (p.engine !== cur?.engine || p.engineModel !== cur?.engineModel) return true;
+      // Inline agent branches carry their own engine pin: compared per branch id
+      // within the same phase id; a branch without a stored twin counts as unpinned.
+      return (p.branches ?? []).some((b) => {
+        const curB = cur?.branches?.find((s) => s.id === b.id);
+        return b.engine !== curB?.engine || b.engineModel !== curB?.engineModel;
+      });
     });
     requireOperatorTokenIf(
       changed,

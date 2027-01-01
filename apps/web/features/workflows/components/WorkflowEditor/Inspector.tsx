@@ -48,6 +48,7 @@ import { LoopFields } from "./LoopFields";
 import { PhaseAvatar } from "./PhaseAvatar";
 import type { SetGraph } from "./useGraphHistory";
 import { usePhaseLabel } from "./usePhaseLabel";
+import { branchTarget } from "../../branchLabel";
 import { useWdT } from "./useWdT";
 import type { WorkflowDraft } from "./workflowDraft";
 
@@ -233,6 +234,7 @@ const CLAUDE_LABEL = "Claude Code";
 function PhaseSections({ node, ...p }: InspectorProps & { node: GraphNode }) {
   const t = useWdT("workflowDetail.inspector");
   const tp = useWdT("workflowDetail.parity");
+  const tc = useWdT("workflowDetail.canvas");
   const label = usePhaseLabel(p.agents);
   const { data: skills = [], isSuccess: skillsReady } = useSkillsQuery();
   // Bumped when the skill LIST edits the node, so the prompt composer re-seeds its `/` tags.
@@ -288,6 +290,7 @@ function PhaseSections({ node, ...p }: InspectorProps & { node: GraphNode }) {
   const childOptions = p.workflows
     .filter((w) => w.id !== p.workflow.id)
     .map((w) => ({ value: w.id, label: w.name }));
+  const workflowNames = new Map(p.workflows.map((w) => [w.id, w.name ?? w.id]));
   const setAdvisor = (advisor: PhaseExtra["advisor"]) => {
     const rest = { ...node.extra };
     delete rest.advisor;
@@ -457,7 +460,7 @@ function PhaseSections({ node, ...p }: InspectorProps & { node: GraphNode }) {
             </Typography>
             {(node.branches ?? []).map((b) => (
               <Typography mono key={b.id} size="xs" type="note" variant="secondary">
-                {`${b.id} → ${b.workflow}${b.produces ? ` (${b.produces})` : ""}`}
+                {`${b.id} → ${branchTarget(b, tc("branchTool"), workflowNames)}${b.produces ? ` (${b.produces})` : ""}`}
               </Typography>
             ))}
           </Stack>

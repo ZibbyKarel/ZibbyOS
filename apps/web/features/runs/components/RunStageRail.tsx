@@ -22,6 +22,7 @@ import { useTierLabel } from "../../ai-providers";
 import { ModelBadge } from "../../../components/RuntimeBadges/RuntimeBadges";
 import { stepEngineChoice } from "../../../utils/engine";
 import { toClientTarget } from "../../tasks";
+import { branchTarget } from "../../workflows/branchLabel";
 import { useWorkflowsQuery } from "../../workflows/queries";
 import { toolOpenAiImageModel } from "../../workflows/openaiImageModel";
 import { formatCostUsd } from "../../../utils/cost";
@@ -44,6 +45,9 @@ export enum RunStageRailTestId {
   /** Suffixed with `<phaseId>-<branchId>`: a parallel stage's branch sub-row. */
   Branch = "run-stage-rail-branch",
 }
+
+/** The synthetic workflow id an inline parallel branch runs as (`<parent>.branch-<p>-<b>`). */
+const SYNTHETIC_BRANCH = /\.branch-\d+-\d+$/;
 
 export interface RunStageRailProps {
   run: RunView;
@@ -90,6 +94,7 @@ export function RunStageRail({
 }: RunStageRailProps) {
   const t = useTranslations("runs.detail");
   const tr = useTranslations("runs");
+  const tc = useTranslations("workflowDetail.canvas");
   const router = useRouter();
   const route = useRouteTrace(run);
   const symbolOf = useAgentSymbol();
@@ -234,8 +239,17 @@ export function RunStageRail({
       </RailItem>
     );
     // A parallel stage's branches: indented sub-rows, each opening its child run.
+    const branchDefs = phaseOf(row.phaseId)?.branches ?? [];
     const branchItems = (row.branches ?? []).map((b) => {
       const status = tr(`branchState.${b.status}`);
+      // An inline branch runs a synthetic `<wf>.branch-<p>-<b>` workflow: name it by its
+      // definition (agent / tool), and never show that id when the definition is gone.
+      const def = branchDefs.find((d) => d.id === b.id);
+      const target = def
+        ? branchTarget(def, tc("branchTool"))
+        : SYNTHETIC_BRANCH.test(b.workflow)
+          ? null
+          : b.workflow;
       const tone = BRANCH_TONE[b.status];
       return (
         <RailItem
@@ -245,7 +259,7 @@ export function RunStageRail({
           disabled={!b.childRunId}
           key={`${row.phaseId}/branch/${b.id}`}
           markerTone={tone}
-          meta={<span>{b.workflow}</span>}
+          meta={target ? <span>{target}</span> : undefined}
           onClick={() => router.push(`/activity/runs/${encodeURIComponent(b.childRunId ?? "")}`)}
           running={tone === "working"}
           tense={tone === "done" ? "past" : b.status === "queued" ? "future" : "present"}

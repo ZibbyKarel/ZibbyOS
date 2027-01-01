@@ -95,6 +95,31 @@ describe("owner-seed (NS2 F1b, pure)", () => {
       expect(agentOwnersFromWorkflows(workflows).size).toBe(0);
     });
 
+    it("collects agents of inline agent branches of a parallel phase", () => {
+      const workflows = [
+        workflowFixture(
+          "delivery",
+          [
+            {
+              id: "par",
+              type: "parallel",
+              consumes: "in.md",
+              produces: "out.md",
+              branches: [
+                { id: "rev", type: "agent", agent: "code-reviewer" },
+                { id: "lint", type: "tool", commands: ["true"] },
+                { id: "sub", workflow: "child" },
+              ],
+            },
+          ],
+          "dev",
+        ),
+      ];
+      const owners = agentOwnersFromWorkflows(workflows);
+      expect(owners.get("code-reviewer")).toBe("dev");
+      expect(owners.size).toBe(1);
+    });
+
     it("knowledge and finance are never assigned any entity (no rule maps to them)", () => {
       expect(workflowOwnerSeed("knw")).toBeUndefined();
       expect(workflowOwnerSeed("fin")).toBeUndefined();

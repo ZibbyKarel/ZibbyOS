@@ -149,3 +149,84 @@ describe("Inspector resize handle", () => {
     expect(screen.getByTestId(InspectorTestId.Settings)).toBeInTheDocument();
   });
 });
+
+describe("Inspector parallel branches", () => {
+  it("lists each branch by what it runs (workflow name, agent, tool)", async () => {
+    const { Inspector } = await import("./Inspector");
+    render(
+      <Inspector
+        editing
+        agents={AGENTS}
+        departments={[]}
+        draft={{
+          name: "W",
+          desc: "",
+          department: "",
+          complexity: "standard",
+          maxCostUsd: null,
+          warnAtPct: 70,
+          project: "",
+          requiresWeb: false,
+          advisor: undefined,
+          instructions: "",
+          outputs: [],
+        }}
+        graph={{
+          nodes: [
+            {
+              id: "par",
+              type: "parallel",
+              agent: "",
+              produces: "joined.md",
+              commands: "",
+              model: "sonnet",
+              thinking: "medium",
+              x: 0,
+              y: 0,
+              branches: [
+                { id: "rev", type: "agent", agent: "reviewer" },
+                { id: "lint", type: "tool", commands: ["pnpm lint"] },
+                { id: "kdp", workflow: "kdp-publish" },
+              ],
+            },
+          ],
+          flow: [],
+          rework: [],
+        }}
+        onClose={vi.fn()}
+        onDraftChange={vi.fn()}
+        onWidthChange={vi.fn()}
+        problems={[]}
+        selectedId="par"
+        setGraph={vi.fn()}
+        width={360}
+        workflow={{
+          id: "w",
+          name: "W",
+          lastRun: "",
+          lastState: "done",
+          desc: "",
+          file: "f",
+          outputs: [],
+          phases: [],
+        }}
+        workflows={[
+          {
+            id: "kdp-publish",
+            name: "KDP publish",
+            lastRun: "",
+            lastState: "done",
+            desc: "",
+            file: "k",
+            outputs: [],
+            phases: [],
+          },
+        ]}
+      />,
+    );
+    expect(screen.getByText("rev → reviewer")).toBeInTheDocument();
+    expect(screen.getByText("lint → Nástroj")).toBeInTheDocument();
+    expect(screen.getByText("kdp → KDP publish")).toBeInTheDocument();
+    expect(screen.queryByText(/undefined/)).toBeNull();
+  });
+});

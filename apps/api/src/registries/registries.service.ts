@@ -95,10 +95,12 @@ export class RegistriesService {
 
     const skills = new Map<string, { agentIds: Set<string>; workflowIds: Set<string> }>();
     for (const workflow of ownWorkflows) {
-      for (const phase of workflow.phases) {
-        for (const skillId of phase.skills ?? []) {
+      // A phase and each of its inline parallel branches are steps in their own right.
+      const steps = workflow.phases.flatMap((p) => [p, ...(p.branches ?? [])]);
+      for (const step of steps) {
+        for (const skillId of step.skills ?? []) {
           const ref = skills.get(skillId) ?? { agentIds: new Set(), workflowIds: new Set() };
-          if (phase.agent) ref.agentIds.add(phase.agent);
+          if (step.agent) ref.agentIds.add(step.agent);
           ref.workflowIds.add(workflow.id);
           skills.set(skillId, ref);
         }

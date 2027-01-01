@@ -59,6 +59,39 @@ describe("ForkColumn", () => {
     expect(screen.getAllByTestId(/^fork-branch-publish-/)).toHaveLength(2);
   });
 
+  it("labels an inline branch by its agent / tool and selects the phase on click", async () => {
+    const inline: GraphNode = {
+      ...node,
+      branches: [
+        { id: "rev", type: "agent", agent: "reviewer", model: "haiku", thinking: "low" },
+        { id: "lint", type: "tool", commands: ["pnpm lint"] },
+        { id: "kdp", workflow: "kdp-publish" },
+      ],
+    };
+    const ip = placeChain([inline], false);
+    const onToggle = vi.fn();
+    const onSelect = vi.fn();
+    render(
+      <ForkColumn
+        branches={ip.branches.get("publish")!}
+        column={ip.cards.get("publish")!}
+        node={inline}
+        onSelect={onSelect}
+        onToggle={onToggle}
+        problem={false}
+        selected={false}
+      />,
+    );
+    expect(screen.getByTestId("fork-branch-publish-rev")).toHaveTextContent("reviewer");
+    expect(screen.getByTestId("fork-branch-publish-lint")).toHaveTextContent("↳ Nástroj");
+    expect(screen.getByTestId("fork-branch-publish-lint")).toHaveAccessibleName(
+      "Větev lint: Nástroj, vybrat fázi",
+    );
+    await userEvent.click(screen.getByTestId("fork-branch-publish-rev"));
+    expect(onToggle).not.toHaveBeenCalled();
+    expect(onSelect).toHaveBeenCalledWith("publish");
+  });
+
   it("selects the phase from the badge, which shows the branch count", async () => {
     const onSelect = view();
     const badge = screen.getByTestId(ForkColumnTestId.Badge);

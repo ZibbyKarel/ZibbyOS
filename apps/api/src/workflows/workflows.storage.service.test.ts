@@ -461,4 +461,58 @@ describe("WorkflowsStorageService", () => {
       ).rejects.toBeInstanceOf(InvalidWorkflowIdError);
     }
   });
+
+  describe("synthetic inline-branch workflows", () => {
+    const parallelParent = {
+      id: "par",
+      instructions: "fan out",
+      outputs: [],
+      complexity: "standard" as const,
+      phases: [
+        {
+          id: "fan",
+          type: "parallel" as const,
+          consumes: "in.md",
+          produces: "out.md",
+          branches: [
+            {
+              id: "a",
+              type: "agent" as const,
+              agent: "writer",
+              model: "sonnet" as const,
+              thinking: "medium" as const,
+            },
+            { id: "t", type: "tool" as const, commands: ["echo hi"] },
+          ],
+        },
+      ],
+    };
+
+    it("resolves a synthetic workflow from its parent", async () => {
+      await service.create(parallelParent);
+      const wf = await service.get("par.branch-0-0");
+      expect(wf.id).toBe("par.branch-0-0");
+      expect(wf.phases).toHaveLength(1);
+      expect((await service.get("par.branch-0-1")).phases[0]?.type).toBe("tool");
+    });
+
+    it("rejects unknown branch index and missing parent", async () => {
+      await service.create(parallelParent);
+      await expect(service.get("par.branch-0-9")).rejects.toBeInstanceOf(WorkflowNotFoundError);
+      await expect(service.get("gone.branch-0-0")).rejects.toBeInstanceOf(WorkflowNotFoundError);
+    });
+
+    it("returns a real file with a branch-like id as is", async () => {
+      await service.create({ ...sample, id: "x.branch-0-0" });
+      expect((await service.get("x.branch-0-0")).instructions).toBe("ship it");
+    });
+
+    it("never writes a synthetic id", async () => {
+      await service.create(parallelParent);
+      await expect(service.update("par.branch-0-0", { desc: "x" })).rejects.toBeInstanceOf(
+        WorkflowNotFoundError,
+      );
+      await expect(fs.access(fileFor(dir, "par.branch-0-0"))).rejects.toThrow();
+    });
+  });
 });

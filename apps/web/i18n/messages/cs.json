@@ -5702,6 +5702,8 @@
       "checkpointOffTitle": "Přidat sem kontrolní bod",
       "forkBadge": "Paralelně ×{n}",
       "branchAria": "Větev {id}: rozbalit workflow {workflow}",
+      "branchInlineAria": "Větev {id}: {target}, vybrat fázi",
+      "branchTool": "Nástroj",
       "groupCollapse": "Sbalit",
       "groupCollapseAria": "Sbalit {phase}",
       "groupOpen": "Otevřít workflow",

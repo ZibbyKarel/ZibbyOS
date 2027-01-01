@@ -390,6 +390,129 @@ describe("workflow phase type `parallel` (fan-out)", () => {
     expect(parse(par({ branches: phaseCollision })).success).toBe(false);
   });
 
+  describe("inline branches", () => {
+    const agentB = {
+      id: "a",
+      type: "agent",
+      agent: "reviewer",
+      model: "haiku",
+      thinking: "low",
+      skills: ["s1"],
+      prompt: "p",
+    };
+    const toolB = { id: "t", type: "tool", commands: ["echo hi > t.md"] };
+    const wfB = { id: "w", workflow: "wa" };
+    const issues = (branches: Record<string, unknown>[]) => {
+      const r = parse(par({ branches }));
+      return r.success ? [] : r.error.issues;
+    };
+
+    it("rejects an inline branch whose synthetic workflow id would exceed 128 characters", () => {
+      const longId = "w".repeat(120);
+      const r = WorkflowSchema.safeParse({
+        id: longId,
+        instructions: "x",
+        phases: [par({ branches: [wfB, agentB] })],
+      });
+      expect(r.success).toBe(false);
+      if (r.success) return;
+      const issue = r.error.issues.find((i) => i.message.includes("too long for an inline branch"));
+      expect(issue?.path).toEqual(["phases", 0, "branches", 1, "type"]);
+      expect(issue?.message).toContain(`${longId}.branch-0-1`);
+      // a workflow branch never gets a synthetic id
+      expect(
+        WorkflowSchema.safeParse({
+          id: longId,
+          instructions: "x",
+          phases: [par()],
+        }).success,
+      ).toBe(true);
+    });
+
+    it("accepts an inline agent branch and a tool branch; legacy has no type key", () => {
+      const r = parse(par({ branches: [agentB, toolB, wfB] }));
+      expect(r.success).toBe(true);
+      if (!r.success) return;
+      const bs = (r.data.phases[0] as { branches: Record<string, unknown>[] }).branches;
+      expect(bs[0]?.type).toBe("agent");
+      expect("type" in (bs[2] ?? {})).toBe(false);
+    });
+
+    it.each(["agent", "model", "thinking"])("rejects an agent branch missing %s", (key) => {
+      const b: Record<string, unknown> = { ...agentB };
+      delete b[key];
+      const found = issues([b, wfB]).find((x) => x.message === `an agent branch requires "${key}"`);
+      expect(found?.path).toEqual(["phases", 0, "branches", 0, key]);
+    });
+
+    it.each([
+      ["workflow", "wa"],
+      ["commands", ["ls"]],
+    ])("rejects %s on an agent branch", (key, value) => {
+      const found = issues([{ ...agentB, [key]: value }, wfB]).find(
+        (x) => x.message === `an agent branch must not set "${key}"`,
+      );
+      expect(found?.path).toEqual(["phases", 0, "branches", 0, key]);
+    });
+
+    it("rejects a tool branch without commands", () => {
+      const found = issues([{ id: "t", type: "tool" }, wfB]).find(
+        (x) => x.message === 'a tool branch requires "commands"',
+      );
+      expect(found?.path).toEqual(["phases", 0, "branches", 0, "commands"]);
+    });
+
+    it.each([
+      ["agent", "reviewer"],
+      ["model", "haiku"],
+      ["thinking", "low"],
+      ["prompt", "p"],
+      ["skills", ["s1"]],
+      ["workflow", "wa"],
+    ])("rejects %s on a tool branch", (key, value) => {
+      expect(
+        issues([{ ...toolB, [key]: value }, wfB]).some(
+          (x) => x.message === `a tool branch must not set "${key}"`,
+        ),
+      ).toBe(true);
+    });
+
+    it("rejects a workflow branch without workflow", () => {
+      expect(
+        issues([{ id: "w" }, agentB]).some(
+          (x) => x.message === 'a workflow branch requires "workflow"',
+        ),
+      ).toBe(true);
+    });
+
+    it.each([
+      ["agent", "reviewer"],
+      ["commands", ["ls"]],
+    ])("rejects %s on a workflow branch", (key, value) => {
+      expect(
+        issues([{ ...wfB, [key]: value }, toolB]).some(
+          (x) => x.message === `a workflow branch must not set "${key}"`,
+        ),
+      ).toBe(true);
+    });
+
+    it("rejects engineModel without engine opencode on an agent branch", () => {
+      expect(
+        issues([{ ...agentB, engineModel: "x/y" }, wfB]).some(
+          (x) => x.message === 'engineModel requires engine: "opencode"',
+        ),
+      ).toBe(true);
+    });
+
+    it("rejects openaiModel combined with engine on an agent branch", () => {
+      expect(
+        issues([{ ...agentB, engine: "opencode", openaiModel: "gpt-6-luna" }, wfB]).some((x) =>
+          x.message.includes("can't be combined with openaiModel"),
+        ),
+      ).toBe(true);
+    });
+  });
+
   it("rejects an unknown key on a branch", () => {
     const branches = [
       { id: "a", workflow: "wa", extra: 1 },
