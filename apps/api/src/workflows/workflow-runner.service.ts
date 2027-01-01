@@ -99,6 +99,7 @@ import { WorkspaceService, WorkspaceSetupError } from "../workspace/workspace.se
 import { QUALIFY_VERDICT_RIDER, buildStageTask } from "./build-stage-task";
 import { stageReviewPacks } from "./review-packs";
 import { WorkflowsStorageService } from "./workflows.storage.service";
+import { branchLabel, branchWorkflowId, isInlineBranch } from "./inline-branch";
 import { type WorkflowStageRecord, workflowStageStrategy } from "./workflow-stage.record";
 import { renderProgress } from "./progress";
 import {
@@ -2134,6 +2135,7 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
           settled ??
           (await this.startBranches(
             run,
+            workflow,
             phase,
             stageDir,
             attempt,
@@ -4072,6 +4074,7 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
    */
   private async startBranches(
     run: WorkflowRun,
+    workflow: Workflow,
     phase: WorkflowPhase,
     stageDir: string,
     attempt: number,
@@ -4081,17 +4084,22 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
     project: Project | null,
   ): Promise<null> {
     const branches = phase.branches ?? [];
-    const pending = {
+    const phaseIndex = workflow.phases.findIndex((p) => p.id === phase.id);
+    // An inline (agent/tool) branch runs as a child of its synthetic one-phase workflow.
+    const inline = new Set(branches.filter(isInlineBranch).map((b) => b.id));
+    const pending: NonNullable<WorkflowRun["pendingBranches"]> = {
       phaseId: phase.id,
       attempt,
       stageDir,
       handoffSource,
       startedAt: new Date().toISOString(),
-      branches: branches.map((b) => ({
+      branches: branches.map((b, j) => ({
         id: b.id,
-        workflow: b.workflow,
+        workflow: isInlineBranch(b)
+          ? branchWorkflowId(workflow.id, phaseIndex, j)
+          : (b.workflow ?? ""),
         produces: b.produces ?? `${b.id}.md`,
-      })) as NonNullable<WorkflowRun["pendingBranches"]>["branches"],
+      })),
     };
     run.pendingBranches = pending;
     run.retries = Object.fromEntries(retries);
@@ -4111,7 +4119,7 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
           .catch(() => {});
         b.status = "failed";
       };
-      if (ancestry.includes(b.workflow)) {
+      if (!inline.has(b.id) && ancestry.includes(b.workflow)) {
         await refuse(`cycle: ${[...ancestry, b.workflow].join(" → ")}`);
         continue;
       }
@@ -4214,13 +4222,14 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
       const stageCwd = path.join(parent.cwd, pending.stageDir);
       const sections: string[] = [`# ${pending.phaseId}`];
       for (const b of pending.branches) {
+        const def = phase?.branches?.find((x) => x.id === b.id);
         const dest = this.resolveInside(stageCwd, b.produces);
         const content = b.artifact && dest ? await fs.readFile(dest, "utf8").catch(() => "") : "";
         const startError = b.childRunId
           ? ""
           : await fs.readFile(path.join(stageCwd, `${b.id}.error.txt`), "utf8").catch(() => "");
         sections.push(
-          `## ${b.id} — ${b.workflow} (${b.status})`,
+          `## ${b.id} — ${def ? branchLabel(def) : b.workflow} (${b.status})`,
           ...(b.childRunId ? [`Run: ${b.childRunId}`] : []),
           content.trim() ||
             (startError ? `Could not start: ${startError.trim()}` : "_no artifact_"),

@@ -4104,6 +4104,85 @@ describe("parallel phases — branch settle + restart", () => {
     expect(joined).toContain("## a — wf-a (done)");
     expect(joined).toContain("## b — wf-b (done)");
   });
+
+  const inlineWorkflow = {
+    ...parallelWorkflow,
+    phases: [
+      {
+        ...parallelWorkflow.phases[0],
+        branches: [
+          { id: "a", type: "agent", agent: "x", model: "haiku", thinking: "low" },
+          { id: "b", workflow: "wf-b" },
+        ],
+      },
+    ],
+  };
+
+  it("starts an inline agent branch as a child of the synthetic workflow", async () => {
+    internals().workflows.get = vi.fn(async () => inlineWorkflow);
+    const parent = h.runs.get("release_100");
+    if (!parent) throw new Error("seeded run missing");
+    parent.workflowId = "par-parent";
+    await fs.mkdir(path.join(parent.cwd, "01_fan"), { recursive: true });
+    const start = vi.spyOn(h.service, "start").mockImplementation(async (workflowId: string) => ({
+      workflowRunId: `child_${workflowId}`,
+      workflowId,
+      parentRunId: parent.workflowRunId,
+      status: "running",
+      currentStage: null,
+      stageRuns: [],
+      startedAt: new Date().toISOString(),
+      cwd: path.join(dir, `child_${workflowId}`),
+    }));
+    const svc = h.service as unknown as {
+      startBranches(...a: unknown[]): Promise<null>;
+    };
+    await svc.startBranches(
+      parent,
+      inlineWorkflow,
+      inlineWorkflow.phases[0],
+      "01_fan",
+      1,
+      null,
+      new Map<string, number>(),
+      ["fan"],
+      null,
+    );
+    expect(start.mock.calls.map((c) => c[0])).toEqual(["par-parent.branch-0-0", "wf-b"]);
+    expect(parent.pendingBranches?.branches[0]?.workflow).toBe("par-parent.branch-0-0");
+    expect(parent.pendingBranches?.branches[0]?.childRunId).toBe("child_par-parent.branch-0-0");
+  });
+
+  it("labels an inline branch by its agent in the joined artifact", async () => {
+    internals().workflows.get = vi.fn(async () => inlineWorkflow);
+    const drive = driveSpy();
+    const parent = h.runs.get("release_100");
+    if (!parent) throw new Error("seeded run missing");
+    const pending = pendingBranches(["c_a", "c_b"]);
+    const first = pending.branches[0];
+    if (!first) throw new Error("branch missing");
+    first.workflow = "par-parent.branch-0-0";
+    Object.assign(parent, { workflowId: "par-parent", pendingBranches: pending });
+    await fs.mkdir(path.join(parent.cwd, "01_fan"), { recursive: true });
+    const child = (id: string, wf: string): WorkflowRun => ({
+      workflowRunId: id,
+      workflowId: wf,
+      parentRunId: parent.workflowRunId,
+      status: "done",
+      currentStage: null,
+      stageRuns: [{ phaseId: "p", runId: `${id}.p`, attempt: 1, status: "done", costUsd: 0.1 }],
+      startedAt: new Date().toISOString(),
+      cwd: path.join(dir, id),
+    });
+    h.runs.set("c_a", child("c_a", "par-parent.branch-0-0"));
+    h.runs.set("c_b", child("c_b", "wf-b"));
+    await internals().onChildStatus(h.runs.get("c_a") as WorkflowRun);
+    await internals().onChildStatus(h.runs.get("c_b") as WorkflowRun);
+    await vi.waitFor(() => expect(drive).toHaveBeenCalledTimes(1));
+    const joined = await fs.readFile(path.join(parent.cwd, "01_fan", "fan.out"), "utf8");
+    expect(joined).toContain("## a — agent x (done)");
+    expect(joined).toContain("## b — wf-b (done)");
+  });
 });
 
 describe("withProducesWrite", () => {
