@@ -36,3 +36,11 @@ export const Empty: Story = {
     </PaperSheet>
   ),
 };
+
+export const Checked: Story = {
+  render: () => (
+    <PaperSheet>
+      <PaperLine checked checkLabel="done" onCheck={() => {}} text="ask @anna to review" />
+    </PaperSheet>
+  ),
+};

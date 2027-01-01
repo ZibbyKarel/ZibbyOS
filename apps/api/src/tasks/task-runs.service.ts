@@ -19,6 +19,7 @@ import {
   type SendRunMessageInput,
   type TaskRun,
   type TaskRunChanges,
+  type TaskRunReviewPass,
   type TaskRunSourcePr,
   type TaskTarget,
   type Workflow,
@@ -962,7 +963,9 @@ export class TaskRunsService {
     const projectCompany = new Map(
       projects.flatMap((p) => (p.companyId ? [[p.id, p.companyId] as const] : [])),
     );
-    return { runs, childRunIds, workflowDefsById, projectCompany };
+    const folded = foldReviewPasses(runs, tasksById);
+    for (const id of folded.passRunIds) childRunIds.add(id);
+    return { runs: folded.runs, childRunIds, workflowDefsById, projectCompany };
   }
 
   /** Attach the processor metadata for an agent/workflow/loop run view. */
@@ -1032,6 +1035,60 @@ function sortArchive(
 /** Newest-first comparator for the archive feed, by {@link archiveSortKey}. */
 function byNewestRun(a: TaskRun, b: TaskRun): number {
   return archiveSortKey(b).localeCompare(archiveSortKey(a));
+}
+
+/**
+ * Bind each PR review pass to the run that opened its PR (`ScheduledTask.reworkOfTaskId`): the
+ * origin lists it in `reviewPasses`, the pass links back, and `passRunIds` takes it out of the
+ * feed. A pass whose origin has no run stays a row of its own.
+ */
+export function foldReviewPasses(
+  runs: TaskRun[],
+  tasksById: ReadonlyMap<string, ScheduledTask>,
+): { runs: TaskRun[]; passRunIds: Set<string> } {
+  const originRuns = new Map<string, TaskRun>();
+  for (const run of runs) {
+    if (!run.taskId || run.kind === "scheduled") continue;
+    const other = originRuns.get(run.taskId);
+    if (!other || other.startedAt < run.startedAt) originRuns.set(run.taskId, run);
+  }
+  const passRunIds = new Set<string>();
+  const passes = new Map<string, TaskRunReviewPass[]>();
+  const links = new Map<string, NonNullable<TaskRun["reworkOf"]>>();
+  for (const run of runs) {
+    const task = run.taskId ? tasksById.get(run.taskId) : undefined;
+    if (!task?.reworkOfTaskId) continue;
+    const origin = originRuns.get(task.reworkOfTaskId);
+    links.set(run.runId, {
+      taskId: task.reworkOfTaskId,
+      ...(origin ? { runId: origin.runId } : {}),
+    });
+    if (!origin) continue;
+    passRunIds.add(run.runId);
+    passes.set(origin.runId, [
+      ...(passes.get(origin.runId) ?? []),
+      {
+        runId: run.runId,
+        taskId: task.id,
+        status: run.status,
+        startedAt: run.startedAt,
+        ...(task.prAddressComments ? { state: task.prAddressComments.state } : {}),
+      },
+    ]);
+  }
+  return {
+    passRunIds,
+    runs: runs.map((run) => {
+      const reworkOf = links.get(run.runId);
+      const reviewPasses = passes
+        .get(run.runId)
+        ?.sort((a, b) => a.startedAt.localeCompare(b.startedAt))
+        .slice(-100);
+      return reworkOf || reviewPasses
+        ? { ...run, ...(reworkOf ? { reworkOf } : {}), ...(reviewPasses ? { reviewPasses } : {}) }
+        : run;
+    }),
+  };
 }
 
 // ── Pure converters (ported from apps/web/features/runs/run.ts) ──────────────

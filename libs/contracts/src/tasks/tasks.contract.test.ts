@@ -566,3 +566,47 @@ describe("task priority", () => {
     expect([priorityRank("high"), priorityRank(undefined), priorityRank("low")]).toEqual([0, 1, 2]);
   });
 });
+
+describe("reworkOfTaskId", () => {
+  it("parses a server-stamped reworkOfTaskId and never accepts it as input", () => {
+    const task = {
+      id: "task_1",
+      title: "",
+      text: "x",
+      status: "queued",
+      scheduledAt: 1,
+      createdAt: "2027-01-01T00:00:00.000Z",
+      reworkOfTaskId: "task_0",
+    };
+    expect(ScheduledTaskSchema.parse(task).reworkOfTaskId).toBe("task_0");
+    expect("reworkOfTaskId" in CreateTaskInputSchema.shape).toBe(false);
+  });
+});
+
+describe("projectTodo", () => {
+  const ref = { projectId: "p", number: 3 };
+
+  it("accepts only {projectId, number} on create and a text on the stored task", () => {
+    const input = { text: "x" };
+    expect(CreateTaskInputSchema.parse({ ...input, projectTodo: ref }).projectTodo).toEqual(ref);
+    for (const bad of [
+      { ...ref, text: "y" },
+      { ...ref, number: 0 },
+    ]) {
+      expect(CreateTaskInputSchema.safeParse({ ...input, projectTodo: bad }).success).toBe(false);
+    }
+    const stored = ScheduledTaskSchema.shape.projectTodo.parse({ ...ref, text: "fix x" });
+    expect(stored?.text).toBe("fix x");
+  });
+});
+
+describe("fromRunRef", () => {
+  it("accepts a run id and refuses anything that could leave the runs folder", () => {
+    const parse = (fromRunRef: string) =>
+      CreateTaskInputSchema.safeParse({ text: "x", fromRunRef }).success;
+    expect(parse("release_100")).toBe(true);
+    for (const bad of ["", "..", "../x", "a/b", ".hidden", "a".repeat(201)]) {
+      expect(parse(bad)).toBe(false);
+    }
+  });
+});

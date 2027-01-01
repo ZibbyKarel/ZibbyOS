@@ -49,6 +49,7 @@ export enum RunDetailHeaderTestId {
   ProjectLink = "run-detail-project-link",
   GoalLink = "run-detail-goal-link",
   SourcePrLink = "run-detail-source-pr-link",
+  OriginRunLink = "run-detail-origin-run-link",
   SourceIssueLink = "run-detail-source-issue-link",
   OutputPrLink = "run-detail-output-pr-link",
   AssignProject = "run-detail-assign-project",
@@ -279,6 +280,17 @@ export function RunDetailHeader({
         label={t("detail.about.source")}
         onClick={() => openPr(sourcePr.url)}
         text={sourcePrRef}
+      />
+    ) : null,
+    run.reworkOf?.runId ? (
+      <AboutCard
+        aria-label={t("detail.originRun")}
+        data-testid={RunDetailHeaderTestId.OriginRunLink}
+        icon="run"
+        key="origin-run"
+        label={t("detail.about.origin")}
+        onClick={() => router.push(`/activity/runs/${run.reworkOf?.runId}` as Route)}
+        text={t("detail.originRun")}
       />
     ) : null,
     outputPr ? (

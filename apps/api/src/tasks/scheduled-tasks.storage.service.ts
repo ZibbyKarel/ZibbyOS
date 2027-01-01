@@ -19,6 +19,8 @@ type CreateTaskInputWithAttachments = Omit<CreateTaskInput, "source"> & {
   source?: TaskSource;
   attachments?: Attachment[];
   baseBranch?: string;
+  /** Server-stamped by the scheduler from `projectTodo`; never client input. */
+  projectTodoStamp?: ScheduledTask["projectTodo"];
   /** Server-set stacked PR base (todo-1); never client input. */
   prBaseBranch?: string;
 };
@@ -44,7 +46,15 @@ function provenanceFields(
   input: CreateTaskInputWithAttachments,
 ): Pick<
   ScheduledTask,
-  "source" | "immediate" | "automationId" | "goalId" | "engine" | "engineModel" | "priority"
+  | "source"
+  | "immediate"
+  | "automationId"
+  | "goalId"
+  | "engine"
+  | "engineModel"
+  | "priority"
+  | "projectTodo"
+  | "fromRunRef"
 > {
   return {
     ...(input.source ? { source: input.source } : {}),
@@ -52,6 +62,8 @@ function provenanceFields(
     ...(input.automationId ? { automationId: input.automationId } : {}),
     ...(input.goalId ? { goalId: input.goalId } : {}),
     ...(input.priority ? { priority: input.priority } : {}),
+    ...(input.projectTodoStamp ? { projectTodo: input.projectTodoStamp } : {}),
+    ...(input.fromRunRef ? { fromRunRef: input.fromRunRef } : {}),
     ...(input.engine ? { engine: input.engine, engineModel: input.engineModel } : {}),
   };
 }
@@ -299,6 +311,19 @@ export class ScheduledTasksStorageService extends EntityFileStore<ScheduledTask>
       ...existing,
       roadmapItemId,
       roadmapItemLabel,
+    }));
+  }
+
+  /** Bind a PR review pass to the task that opened the PR, and to that task's ticket. */
+  async setReworkOf(
+    id: string,
+    origin: { taskId: string; roadmapItemId?: string; roadmapItemLabel?: string },
+  ): Promise<ScheduledTask> {
+    const { taskId, roadmapItemId, roadmapItemLabel } = origin;
+    return this.updateEntity(id, (existing) => ({
+      ...existing,
+      reworkOfTaskId: taskId,
+      ...(roadmapItemId ? { roadmapItemId, roadmapItemLabel } : {}),
     }));
   }
 

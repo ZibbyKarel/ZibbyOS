@@ -53,6 +53,7 @@ import { WorkflowsStorageService } from "../workflows/workflows.storage.service"
 import { ProjectsStorageService } from "../projects/projects.storage.service";
 import { matchProject } from "../projects/project-matcher";
 import { outsideLocks, withPathLock } from "../shared/file-storage";
+import { ProjectTodoService } from "../todo/project-todo.service";
 import { TodoStore } from "../todo/todo.store";
 import { MachineConfigStore } from "../machine/machine-config.store";
 import { LoggerService, type ScopedLogger } from "../shared/logging/logger.service";
@@ -85,6 +86,9 @@ import { sumStageCosts } from "./task-runs.service";
 import { taskTargetId } from "./task-target";
 import { isPrimaryInstance } from "../shared/instance-role";
 
+/** Cap on a prior run's output pasted into an agent prompt. */
+const FROM_RUN_MAX_CHARS = 20_000;
+
 /** A create input with its attachment set resolved once (Task 6 — resolve, then thread). */
 /**
  * A create input as server-side callers may pass it: the public contract plus
@@ -95,6 +99,8 @@ export type ServerCreateTaskInput = Omit<CreateTaskInput, "source"> & {
   baseBranch?: string;
   /** Server-set stacked PR base (todo-1); never client input. */
   prBaseBranch?: string;
+  /** Server-stamped by `createTask` from `projectTodo`. */
+  projectTodoStamp?: ScheduledTask["projectTodo"];
   source: Exclude<TaskSource, "chain" | "handoff">;
 };
 
@@ -293,7 +299,7 @@ export class TaskSchedulerService
     @Optional()
     @Inject(ATTACHMENT_SET_REF_PROVIDER)
     private readonly attachmentRefProviders: AttachmentSetRefProvider[] = [],
-    /** The TODO notes — a task created with `todoId` removes its note. Optional like the above. */
+    /** The TODO notes — a task created with `todoId` marks its note handled. Optional like the above. */
     @Optional() private readonly todoStore?: TodoStore,
     /** Multi-company arming filter for boot recovery; absent = every company armed. */
     @Optional() private readonly machineConfig?: MachineConfigStore,
@@ -301,6 +307,8 @@ export class TaskSchedulerService
     @Optional() private readonly mcpLocks?: McpExclusiveLocksService,
     /** The budget guard's place (`actionAt`: the company may come through the team). */
     @Optional() private readonly autonomy?: AutonomyService,
+    /** Vault TODO lines a task was played from. Optional like the above. */
+    @Optional() private readonly projectTodo?: ProjectTodoService,
   ) {
     super();
     this.log = logger.child(TaskSchedulerService.name);
@@ -500,26 +508,43 @@ export class TaskSchedulerService
     background = false,
   ): Promise<CreateTaskResult> {
     if (!input.source) throw new Error("createTask: the creator must stamp a task source (O-18)");
+    const projectTodoStamp = await this.stampProjectTodo(input.projectTodo);
     const result = await this.createTaskInner(
-      input,
+      // Always overwritten: the stamp is the server's word, never the caller's.
+      { ...input, projectTodoStamp },
       now,
       trustedProjectId,
       explicitTarget,
       background,
     );
     // The task exists — whatever state it started in (queued, running, scheduled, held
-    // for approval) — so the TODO note it came from is spent. Never fails the create.
-    if (input.todoId) await this.removeTodoNote(input.todoId);
+    // for approval) — so the TODO note it came from is handled. Never fails the create.
+    if (input.todoId) await this.markTodoNoteHandled(input.todoId, result.task.id);
     return result;
   }
 
-  /** Delete the TODO note a task was created from; a missing note is fine, a failure is only logged. */
-  private async removeTodoNote(todoId: string): Promise<void> {
+  /** The TODO line as it reads now, or nothing when it is not open. Never fails the create. */
+  private async stampProjectTodo(
+    ref: CreateTaskInput["projectTodo"],
+  ): Promise<ScheduledTask["projectTodo"]> {
+    if (!ref) return undefined;
+    const line = await this.projectTodo?.findOpen(ref.projectId, ref.number).catch(() => null);
+    if (!line) {
+      this.log.warn(
+        `TODO line ${ref.projectId}#${ref.number} is not open; the task carries no link`,
+      );
+      return undefined;
+    }
+    return { ...ref, text: line.text };
+  }
+
+  /** Leave the task's trace on the TODO note it came from; a missing note is fine. */
+  private async markTodoNoteHandled(todoId: string, taskId: string): Promise<void> {
     try {
-      await this.todoStore?.remove(todoId);
+      await this.todoStore?.markHandled(todoId, taskId);
     } catch (error) {
       this.log.warn(
-        `Could not remove TODO note ${todoId} after creating its task: ${
+        `Could not mark TODO note ${todoId} handled after creating its task: ${
           error instanceof Error ? error.message : String(error)
         }`,
       );
@@ -1127,6 +1152,7 @@ export class TaskSchedulerService
       input.immediate,
       input.baseBranch,
       engineOverrideOf(input),
+      input.fromRunRef,
     );
     if (!dispatched) throw new EmptyCatalogError();
     if (isQueued(dispatched)) {
@@ -1200,6 +1226,7 @@ export class TaskSchedulerService
             task.immediate,
             task.baseBranch,
             engineOverrideOf(task),
+            task.fromRunRef,
           );
           if (!dispatched) {
             await this.failPending(
@@ -1321,6 +1348,7 @@ export class TaskSchedulerService
         task.immediate,
         task.baseBranch,
         engineOverrideOf(task),
+        task.fromRunRef,
       ));
     if (!dispatched) {
       await this.storage.markFailed(task.id, "No agents or workflows available to route to");
@@ -1554,6 +1582,8 @@ export class TaskSchedulerService
     baseBranch?: string,
     /** The firing automation's engine override — applied to an agent target's run only. */
     engineOverride?: EngineOverride,
+    /** "Use the output of run X": handed to the new run as data. */
+    fromRunRef?: string,
   ): Promise<Dispatched | QueuedDispatch | null> {
     // Build the run-attachments reference ONCE: an absolute dir (from storage) plus
     // the filenames, or undefined when the task carries no attachment set.
@@ -1629,6 +1659,11 @@ export class TaskSchedulerService
         return { queued: true, target, classification };
       }
     }
+    // A workflow copies the prior output into its context/; every other runner gets it inline.
+    const prompt =
+      fromRunRef && target.kind !== "workflow"
+        ? await this.withPriorOutput(text, fromRunRef)
+        : text;
     if (target.kind === "agent") {
       // An old agent id from persisted data runs as its generic agent + the old id's skill.
       const legacy = await resolveLegacyAgent(this.agentsStore, target.id, target.skills);
@@ -1646,7 +1681,7 @@ export class TaskSchedulerService
           try {
             return await this.agentRunner.start(
               agentId,
-              text,
+              prompt,
               projectId ?? "",
               paths,
               title,
@@ -1695,7 +1730,11 @@ export class TaskSchedulerService
             undefined,
             runAttachments,
             // Only when set, so every non-handover call keeps its exact arity.
-            ...(baseBranch ? ([baseBranch] as const) : ([] as const)),
+            ...(fromRunRef
+              ? ([baseBranch, fromRunRef] as const)
+              : baseBranch
+                ? ([baseBranch] as const)
+                : ([] as const)),
           ),
         (r) => r.workflowRunId,
         (r) =>
@@ -1713,7 +1752,7 @@ export class TaskSchedulerService
         () =>
           this.loopRunner.start(
             loopId,
-            text,
+            prompt,
             projectId ?? "",
             paths,
             title,
@@ -1745,7 +1784,7 @@ export class TaskSchedulerService
       slot,
       () =>
         this.agentRunner.startOrchestrator(
-          text,
+          prompt,
           paths,
           title,
           taskId,
@@ -1758,6 +1797,13 @@ export class TaskSchedulerService
       (r) => TERMINAL_AGENT.has(this.liveStatus(() => this.agentRunner.get(r.runId), r)),
     );
     return { runRef: run.runId, target, classification };
+  }
+
+  /** The task text plus the prior run's latest artifact, capped; unchanged when there is none. */
+  private async withPriorOutput(text: string, fromRunRef: string): Promise<string> {
+    const artifact = await this.workflowRunner.readLatestArtifact(fromRunRef).catch(() => null);
+    if (!artifact) return text;
+    return `${text}\n\n---\n## Výstup běhu ${fromRunRef}\n${artifact.content.slice(0, FROM_RUN_MAX_CHARS)}`;
   }
 
   /** Whether a dispatched run still holds its run slot (in memory: lost on restart). */
@@ -2320,6 +2366,7 @@ export class TaskSchedulerService
           finishedAt: new Date().toISOString(),
           ...(pr ? { pr } : {}),
         });
+        if (status === "done") await this.projectTodo?.closeForTask(task, pr?.url);
         this.log.info("task outcome written", { taskId, runRef: run.runId, status: run.status });
         void this.activity.record({
           kind: "task-outcome",
@@ -2551,6 +2598,9 @@ export class TaskSchedulerService
           }
         }
         const task = await this.storage.writeOutcome(taskId, outcome);
+        if (outcome.status === "done") {
+          await this.projectTodo?.closeForTask(task, outcome.pr?.url);
+        }
         this.log.info("task outcome written", {
           taskId,
           runRef: run.workflowRunId,

@@ -2416,7 +2416,8 @@
       "about": {
         "goal": "Cíl",
         "source": "Zdroj",
-        "result": "Výsledek"
+        "result": "Výsledek",
+        "origin": "Navazuje na"
       },
       "artifact": {
         "folder": "Výstupní složka",
@@ -2426,7 +2427,8 @@
         "copyPath": "Kopírovat cestu",
         "preview": "Náhled",
         "modelUnavailable": "3D náhled není v tomto prohlížeči dostupný"
-      }
+      },
+      "originRun": "Původní běh"
     },
     "artifacts": {
       "title": "Artefakty",
@@ -2497,6 +2499,9 @@
       "filesTruncated": "Zobrazeny jsou jen první soubory.",
       "unreadable": "Tento soubor tady zobrazit nejde",
       "unreadableHint": "Najdete ho ve složce běhu."
+    },
+    "reviewPasses": {
+      "title": "Kola review"
     }
   },
   "gates": {
@@ -4871,7 +4876,9 @@
         "openSources": "Zdrojové zprávy ({count})",
         "emptyPaper": "Prázdný papír.",
         "doneLabel": "Hotovo: „{name}“",
-        "deleteLabel": "Smazat „{name}“"
+        "deleteLabel": "Smazat „{name}“",
+        "handledTask": "Úkol",
+        "handledLabel": "Odbaveno: {name}"
       },
       "quickActions": {
         "edit": "Upravit",

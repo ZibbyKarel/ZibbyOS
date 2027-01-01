@@ -211,6 +211,23 @@ describe("TodoWidget", () => {
     expect(p.onEmptyChange).toHaveBeenLastCalledWith(false);
   });
 
+  it("shows a handled note checked, linking its task, without Implement and uncounted", async () => {
+    const handled = { taskId: "task_9", at: "2027-01-01T00:00:00.000Z" };
+    d.items = [item("todo_1", "Open"), { ...item("todo_2", "Done"), handled }];
+    const p = props();
+    renderWithProviders(<TodoWidget {...p} />);
+    const row = screen.getByRole("checkbox", { name: "Odbaveno: Done" });
+    expect(row).toBeChecked();
+    expect(screen.getByTestId(TodoWidgetTestId.HandledTask)).toHaveAttribute(
+      "href",
+      "/work/tasks/task_9",
+    );
+    expect(screen.getAllByTestId(TodoWidgetTestId.Implement)).toHaveLength(1);
+    expect(p.onCountChange).toHaveBeenLastCalledWith({ count: 1, you: 0, loading: false });
+    await userEvent.click(row);
+    expect(d.remove).toHaveBeenCalledWith({ params: { id: "todo_2" } });
+  });
+
   it("ticking the checkbox completes the note (same DELETE as the trash button)", async () => {
     d.items = [item("todo_1", "First"), item("todo_2", "Second")];
     const user = userEvent.setup();

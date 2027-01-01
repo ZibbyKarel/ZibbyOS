@@ -1,9 +1,9 @@
 import { promises as fs } from "node:fs";
 import * as path from "node:path";
-import { Inject, Injectable } from "@nestjs/common";
-import type { ProjectTodoItem } from "@zibby/contracts";
+import { Inject, Injectable, Logger } from "@nestjs/common";
+import type { ProjectTodoItem, ScheduledTask } from "@zibby/contracts";
 import { VAULT_DIR } from "../memory/vault.service";
-import { isErrnoException, writeFileAtomic } from "../shared/file-storage";
+import { isErrnoException, withPathLock, writeFileAtomic } from "../shared/file-storage";
 
 // Same grammar as the zibby:todo skill's todo.py (ITEM_RE / SUBITEM_RE).
 const ITEM_RE = /^((?:[-*]|\d+\.) \[)([ xX])(\] )(.*)$/;
@@ -61,6 +61,16 @@ export function pruneTodoLines(lines: string[]): string[] | null {
   return drop.size === 0 ? null : renumber(lines.filter((_l, i) => !drop.has(i)));
 }
 
+/** The skill's ref suffix (todo.py `_ref_suffix`). */
+function refSuffix(ref: string | undefined): string {
+  if (!ref) return "";
+  if (!/^https?:\/\//.test(ref)) return ` (${ref})`;
+  return ` ([${ref.replace(/\/+$/, "").split("/").pop()}](${ref}))`;
+}
+
+/** Only a ref-shaped tail (link, URL or `#n`) is stripped: other parentheses are part of the task. */
+const REF_TAIL = / \((?:\[[^\]]*\]\([^)]*\)|https?:\/\/[^)]*|#\d+)\)$/;
+
 // ponytail: CRLF files keep a trailing CR that fails the item regex; LF only for now
 const split = (raw: string): string[] => raw.split("\n");
 
@@ -68,6 +78,8 @@ const split = (raw: string): string[] => raw.split("\n");
 @Injectable()
 export class ProjectTodoService {
   private readonly projectsDir: string;
+
+  private readonly logger = new Logger(ProjectTodoService.name);
 
   constructor(@Inject(VAULT_DIR) vaultDir: string) {
     this.projectsDir = path.join(path.resolve(vaultDir), "projects");
@@ -102,15 +114,73 @@ export class ProjectTodoService {
   async setDone(projectId: string, n: number, done: boolean): Promise<ProjectTodoItem | null> {
     const file = this.file(projectId);
     if (!file) return null;
-    const lines = await this.read(file);
-    const top = parse(lines)[n - 1];
-    if (!top) return null;
-    lines[top.line] = (lines[top.line] ?? "").replace(
-      ITEM_RE,
-      (_m, a, _mark, c, text) => `${a}${done ? "x" : " "}${c}${text}`,
-    );
-    await writeFileAtomic(file, lines.join("\n"));
-    return { number: n, text: top.text, done };
+    return withPathLock(file, async () => {
+      const lines = await this.read(file);
+      const top = parse(lines)[n - 1];
+      if (!top) return null;
+      lines[top.line] = (lines[top.line] ?? "").replace(
+        ITEM_RE,
+        (_m, a, _mark, c, text) => `${a}${done ? "x" : " "}${c}${text}`,
+      );
+      await writeFileAtomic(file, lines.join("\n"));
+      return { number: n, text: top.text, done };
+    });
+  }
+
+  /** Item `n` when it exists and is not done. */
+  async findOpen(projectId: string, n: number): Promise<ProjectTodoItem | null> {
+    const item = (await this.list(projectId))[n - 1];
+    return item && !item.done ? item : null;
+  }
+
+  /**
+   * Ticks the first open item with this text (numbers move under pruning and manual edits), with
+   * its open sub-items; null, writing nothing, when no open line still reads that way.
+   */
+  async closeByText(
+    projectId: string,
+    text: string,
+    ref?: string,
+  ): Promise<ProjectTodoItem | null> {
+    const file = this.file(projectId);
+    if (!file) return null;
+    return withPathLock(file, async () => {
+      const lines = await this.read(file);
+      const tops = parse(lines);
+      const n = tops.findIndex(
+        (t) => !t.checked && (t.text === text || t.text.replace(REF_TAIL, "") === text),
+      );
+      const top = tops[n];
+      if (!top) return null;
+      const suffix = refSuffix(ref);
+      const closed = `${top.text.replace(REF_TAIL, "")}${suffix}`;
+      lines[top.line] = (lines[top.line] ?? "").replace(
+        ITEM_RE,
+        (_m, a, _mark, c) => `${a}x${c}${closed}`,
+      );
+      for (const s of top.subs) {
+        if (s.checked) continue;
+        lines[s.line] = (lines[s.line] ?? "").replace(
+          SUBITEM_RE,
+          (_m, a, _mark, rest) => `${a}x${rest}${suffix}`,
+        );
+      }
+      await writeFileAtomic(file, lines.join("\n"));
+      return { number: n + 1, text: closed, done: true };
+    });
+  }
+
+  /** Tick the line a finished task was played from. Never throws: it is bookkeeping. */
+  async closeForTask(task: Pick<ScheduledTask, "id" | "projectTodo">, ref?: string): Promise<void> {
+    const line = task.projectTodo;
+    if (!line) return;
+    try {
+      if (!(await this.closeByText(line.projectId, line.text, ref))) {
+        this.logger.warn(`Task ${task.id}: its TODO line is no longer open, nothing ticked`);
+      }
+    } catch (error) {
+      this.logger.warn(`Task ${task.id}: could not tick its TODO line: ${String(error)}`);
+    }
   }
 
   /** Removes done items from every project's TODO.md and renumbers; returns the lines dropped. */
@@ -120,11 +190,13 @@ export class ProjectTodoService {
     for (const d of dirs) {
       if (!d.isDirectory()) continue;
       const file = path.join(this.projectsDir, d.name, "TODO.md");
-      const lines = await this.read(file);
-      const kept = pruneTodoLines(lines);
-      if (!kept) continue;
-      await writeFileAtomic(file, kept.join("\n"));
-      dropped += lines.length - kept.length;
+      dropped += await withPathLock(file, async () => {
+        const lines = await this.read(file);
+        const kept = pruneTodoLines(lines);
+        if (!kept) return 0;
+        await writeFileAtomic(file, kept.join("\n"));
+        return lines.length - kept.length;
+      });
     }
     return dropped;
   }

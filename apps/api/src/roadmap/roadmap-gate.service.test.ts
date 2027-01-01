@@ -58,6 +58,7 @@ describe("RoadmapGateService", () => {
     get: ReturnType<typeof vi.fn>;
     setRoadmapRef: ReturnType<typeof vi.fn>;
     setClassification: ReturnType<typeof vi.fn>;
+    list: ReturnType<typeof vi.fn>;
   };
   let taskRuns: {
     resume: ReturnType<typeof vi.fn>;
@@ -144,6 +145,7 @@ describe("RoadmapGateService", () => {
       get: vi.fn(async () => task()),
       setRoadmapRef: vi.fn(async () => task()),
       setClassification: vi.fn(async () => task()),
+      list: vi.fn(async () => []),
     };
     taskRuns = {
       resume: vi.fn(async () => ({ runId: "run-2" })),
@@ -836,6 +838,16 @@ describe("RoadmapGateService", () => {
       expect(taskScheduler.createTask).not.toHaveBeenCalled();
       expect((await store.get("acme", "a")).limitHold?.reason).toBe("attempts");
       expect(heldActivity()).toHaveLength(1);
+    });
+
+    it("counts the ticket's PR review passes against ticketMaxAttempts", async () => {
+      resolvedProjects.resolveBudgetStrict.mockResolvedValue({ ticketMaxAttempts: 2 });
+      scheduledTasks.list.mockResolvedValue([
+        { id: "pass", projectId: "acme", roadmapItemId: "a", reworkOfTaskId: "t0" },
+      ]);
+      await store.put(enqueued("a", { runs: [spent] }));
+      await makeGate().drainProject("acme");
+      expect((await store.get("acme", "a")).limitHold).toMatchObject({ used: 2, cap: 2 });
     });
 
     it("holds at the cost cap on the ticket's ledger spend", async () => {

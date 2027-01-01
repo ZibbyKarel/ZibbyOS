@@ -59,7 +59,7 @@ describe("TODO API (e2e)", () => {
     expect((await request(http).delete("/api/todo/" + a.body.id)).status).toBe(404);
   });
 
-  it("a task created with todoId removes that note", async () => {
+  it("a task created with todoId marks that note handled", async () => {
     const http = app.getHttpServer();
     const note = await request(http).post("/api/todo").send({ text: "ship the thing" });
     expect(note.status).toBe(201);
@@ -70,9 +70,12 @@ describe("TODO API (e2e)", () => {
       .send({ title: "Ship", text: "ship the thing", todoId: note.body.id });
     expect(task.status).toBe(201);
 
-    const ids = (await request(http).get("/api/todo")).body.items.map((i: { id: string }) => i.id);
-    expect(ids).not.toContain(note.body.id);
-    expect(ids).toContain(keep.body.id);
+    const items = (await request(http).get("/api/todo")).body.items as {
+      id: string;
+      handled?: { taskId: string };
+    }[];
+    expect(items.find((i) => i.id === note.body.id)?.handled?.taskId).toBeDefined();
+    expect(items.find((i) => i.id === keep.body.id)?.handled).toBeUndefined();
   });
 
   it("rejects blank text with 400", async () => {
@@ -82,7 +85,8 @@ describe("TODO API (e2e)", () => {
 
   it("answers 409 past the 200-note cap", async () => {
     const http = app.getHttpServer();
-    const have = (await request(http).get("/api/todo")).body.items.length as number;
+    const listed = (await request(http).get("/api/todo")).body.items as { handled?: unknown }[];
+    const have = listed.filter((i) => !i.handled).length;
     for (let i = have; i < 200; i++)
       await request(http)
         .post("/api/todo")

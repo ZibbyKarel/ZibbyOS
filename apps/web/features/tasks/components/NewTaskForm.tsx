@@ -46,6 +46,8 @@ export interface NewTaskPreset {
    * "context added" panel and folded into the dispatched description.
    */
   context?: string;
+  /** The prior workflow run: the server copies its output into the new run's `context/`. */
+  fromRun?: string;
   /**
    * Automation run: the sheet shows only the one-off prompt and submits to the automation's trigger
    * endpoint (keeps the fire record) instead of creating a task. Every other field is ignored.
@@ -198,6 +200,7 @@ export function NewTaskForm({ onClose, preset, onDraftChange }: NewTaskFormProps
         context={initialContext}
         disabled={!outputReady}
         fallbackTarget={entryTarget}
+        fromRunRef={preset?.fromRun}
         hideProject={Boolean(issue)}
         immediate={preset?.immediate}
         initialProjectId={initialProjectId}

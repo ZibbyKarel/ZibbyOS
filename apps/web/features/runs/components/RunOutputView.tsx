@@ -76,6 +76,11 @@ function useOutputText(run: RunView): string | undefined {
  * capped at {@link CONTINUE_CONTEXT_MAX}. Shared by the OUTPUT view, the header action
  * and the done-mode composer (same query keys, so one fetch).
  */
+export function continueFromRun(run: RunView): { fromRun?: string } {
+  // Only a workflow run leaves an artifact the server can hand over.
+  return run.kind === "workflow" ? { fromRun: run.runId } : {};
+}
+
 export function useContinueTaskContext(run: RunView): string {
   const t = useTranslations("runs");
   const raw = useOutputText(run) ?? "";

@@ -310,6 +310,57 @@ describe("TaskRunsService", () => {
     });
   });
 
+  describe("PR review passes fold into the run that opened the PR", () => {
+    const run = (runId: string, taskId: string, day: number): AgentRun => ({
+      ...agentA,
+      runId,
+      taskId,
+      status: "done",
+      startedAt: `2026-06-0${day}T00:00:00.000Z`,
+    });
+    const passTask = (id: string): ScheduledTask => ({
+      ...scheduledS,
+      id,
+      status: "dispatched",
+      reworkOfTaskId: "task_o",
+      prAddressComments: {
+        state: "awaiting-approval",
+      } as ScheduledTask["prAddressComments"],
+    });
+    const origin: ScheduledTask = { ...scheduledS, id: "task_o", status: "dispatched" };
+    const arrange = (runs: AgentRun[]) => {
+      const ctx = build();
+      ctx.agentRunner.listAll.mockResolvedValue(runs);
+      ctx.scheduled.list.mockResolvedValue([origin, passTask("task_p1"), passTask("task_p2")]);
+      return ctx.service;
+    };
+    const all = [run("wr_o", "task_o", 1), run("wr_p2", "task_p2", 3), run("wr_p1", "task_p1", 2)];
+
+    it("lists passes oldest first on the origin and hides them from feed and archive", async () => {
+      const service = arrange(all);
+      const feed = await service.listTaskRuns();
+      expect(feed.map((r) => r.runId)).not.toContain("wr_p1");
+      expect(feed.find((r) => r.runId === "wr_o")?.reviewPasses).toEqual([
+        expect.objectContaining({ runId: "wr_p1", taskId: "task_p1", state: "awaiting-approval" }),
+        expect.objectContaining({ runId: "wr_p2" }),
+      ]);
+      const archive = await service.listArchivedTaskRuns({});
+      expect(archive.items.map((r) => r.runId)).not.toContain("wr_p1");
+    });
+
+    it("serves a folded pass by id with a link back to the origin run", async () => {
+      expect((await arrange(all).getTaskRun("wr_p1")).reworkOf).toEqual({
+        taskId: "task_o",
+        runId: "wr_o",
+      });
+    });
+
+    it("keeps a pass in the feed when its origin run is gone", async () => {
+      const feed = await arrange([run("wr_p1", "task_p1", 2)]).listTaskRuns();
+      expect(feed.find((r) => r.runId === "wr_p1")?.reworkOf).toEqual({ taskId: "task_o" });
+    });
+  });
+
   describe("workflowRunToView — outputArtifactName (P2-T1)", () => {
     it("appears when outputsOverride contains a file output, carrying its `from`", async () => {
       const { service, workflowRunner } = build();

@@ -1,7 +1,7 @@
 # TODO notes (Bridge TODO widget)
 
 The **todo** module backs the Bridge TODO widget: the operator's own quick notes, each
-`{ id, text, createdAt, sources? }`. `sources` (max 20) is server-set, never accepted by
+`{ id, text, createdAt, sources?, handled? }`. `sources` (max 20) is server-set, never accepted by
 `POST /api/todo`: each is `{ url, author?, channel?, at? }` (Slack link, who wrote, where, when).
 The Slack digest adds the operator's own next steps with such a source; the widget shows one
 "Open in Slack" entry per source (a menu when there are several). A legacy `sourceUrl` on disk is
@@ -35,8 +35,8 @@ original file to `items.json.pre-merge-<ms>` (fail-open).
 
 ## Endpoints
 
-- `GET /api/todo` → 200 `{ items }`, oldest `createdAt` first. A missing file is `[]`; invalid records are skipped.
-- `POST /api/todo` `{ text }` → 201 `TodoItem` (id `todo_<hex>`); blank text → 400; past 200 notes → 409.
+- `GET /api/todo` → 200 `{ items }`: open notes oldest `createdAt` first, then the handled ones. A missing file is `[]`; invalid records are skipped.
+- `POST /api/todo` `{ text }` → 201 `TodoItem` (id `todo_<hex>`); blank text → 400; past 200 open notes → 409.
 - `DELETE /api/todo/:id` → 204, or 404 when the note does not exist.
 
 ## Project backlog (`projects/<id>/TODO.md` in the vault)
@@ -57,8 +57,22 @@ The chat `todo` widget (`{ kind: "todo", projectId? }`) reads these; see `docs/a
 ## Task link
 
 `POST /api/tasks` accepts an optional `todoId`. After the task is created (whatever state it
-starts in) `TaskSchedulerService` calls `TodoStore.remove(todoId)`; a missing note is ignored and
-a failure is logged, never thrown. See `docs/api/tasks.md`.
+starts in) `TaskSchedulerService` calls `TodoStore.markHandled(todoId, taskId)`: the note stays as
+a trace, stamped `handled: { taskId, at }` (server-set; the first task wins). A handled note sorts
+last, does not count toward the 200 cap, never absorbs a new sourced note, and is pruned on the
+first write 7 days after `handled.at` (`TODO_HANDLED_KEEP_MS`). Deleting it removes it at once. A
+missing note is ignored and a failure is logged, never thrown. See `docs/api/tasks.md`.
+
+## Closing a line from a task
+
+`POST /api/tasks` accepts `projectTodo: { projectId, number }` (the chat TODO card's play sends
+it). If the line is open the server stores `{ projectId, number, text }` on the task; otherwise the
+task is created without the link (logged). When the run ends `done`,
+`ProjectTodoService.closeByText` ticks the first open top-level line with that text (numbers move
+under pruning, so the stored number is not used), plus its open sub-items, and appends the PR as
+` ([<n>](<url>))`. Only a link, URL or `#n` tail is ignored when matching. A line that is gone,
+reworded or already ticked means nothing is written. Failed and loop runs never tick. A TODO tick
+is bookkeeping in the operator's vault, not a merge or any outside commitment.
 
 ## Damaged file
 

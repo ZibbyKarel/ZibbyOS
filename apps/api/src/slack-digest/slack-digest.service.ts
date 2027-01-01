@@ -220,7 +220,7 @@ export class SlackDigestService {
       try {
         const block = openTodosPromptBlock(
           (await this.todos.list().catch(() => []))
-            .filter((i) => i.sources?.length)
+            .filter((i) => i.sources?.length && !i.handled)
             .map((i) => i.text.replace(/\s*\(do \d{4}-\d{2}-\d{2}\)/g, "")),
         );
         const prompt = `${

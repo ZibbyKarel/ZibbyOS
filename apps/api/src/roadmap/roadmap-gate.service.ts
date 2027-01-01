@@ -42,7 +42,7 @@ import {
 import { InvalidDuplicateError, RoadmapItemLifecycleError } from "./roadmap.errors";
 import { RoadmapStore } from "./roadmap.store";
 import { RoutingProposalStore } from "./routing-proposal.store";
-import { inFlightCount, ticketLimitVerdict } from "./ticket-limits";
+import { inFlightCount, reviewPassTaskIds, ticketLimitVerdict } from "./ticket-limits";
 import { TICKET_CONTEXT_FILE, type TicketRun, buildTicketContext } from "./ticket-context";
 
 /**
@@ -909,18 +909,23 @@ export class RoadmapGateService {
     let hold: Omit<RoadmapLimitHold, "at"> | undefined = { reason: "unreadable" };
     if (limits) {
       try {
+        const { ticketMaxAttempts, ticketCostCapUsd } = limits.budget ?? {};
+        const passes =
+          ticketMaxAttempts === undefined && ticketCostCapUsd === undefined
+            ? []
+            : reviewPassTaskIds(await this.scheduledTasks.list(), item.projectId, item.id);
         const spendUsd =
-          limits.budget?.ticketCostCapUsd === undefined
+          ticketCostCapUsd === undefined
             ? 0
             : await this.ledger.ticketSpendUsd(
-                item.runs.map((r) => r.taskId),
+                [...item.runs.map((r) => r.taskId), ...passes],
                 // Not the first run's `startedAt`: a resume overwrites it.
                 new Date(item.createdAt),
               );
         const verdict = ticketLimitVerdict({
           budget: limits.budget,
           inFlight,
-          attempts: item.runs.length,
+          attempts: item.runs.length + passes.length,
           spendUsd,
         });
         hold = verdict.ok

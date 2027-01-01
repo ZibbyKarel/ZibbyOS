@@ -6,6 +6,7 @@ import type {
   Integration,
   JiraConfig,
   OperatorThreadReply,
+  Project,
   ReceiptActor,
   ReviewInboxPrResult,
   ScheduledTask,
@@ -42,6 +43,11 @@ import { type HostCliLink, glabWrites, hostCli } from "./host-cli";
 import { InboxService, isDeadTask } from "./inbox.service";
 import { PrRefusedError, type RebaseBrief, errMsg, readPushablePr } from "./inbox-rebase.service";
 import { ReviewRepoMismatchError, githubReason } from "./inbox-review.service";
+import { ActivityLogService } from "../activity/activity-log.service";
+import { BudgetLedgerStore } from "../budget/ledger.store";
+import { reviewPassTaskIds, ticketLimitVerdict } from "../roadmap/ticket-limits";
+import { RoadmapStore } from "../roadmap/roadmap.store";
+import { findPrOriginTask } from "./pr-origin";
 
 const GITHUB_API = "https://api.github.com";
 const ISSUE_PLACEHOLDER = "{{ISSUE}}";
@@ -128,6 +134,8 @@ export class InboxAddressCommentsService implements OnModuleInit {
   private readonly log?: ScopedLogger;
   private readonly gitlab: GitlabClient;
 
+  private readonly reportedHolds = new Set<string>();
+
   constructor(
     private readonly projects: ProjectsStorageService,
     private readonly resolvedProjects: ResolvedProjectService,
@@ -141,6 +149,10 @@ export class InboxAddressCommentsService implements OnModuleInit {
     @Optional() logger?: LoggerService,
     @Optional() fetchImpl?: typeof fetch,
     @Optional() gitlabClient?: GitlabClient,
+    // Optional for bare unit tests; without them an automatic pass on a ticket is refused.
+    @Optional() private readonly roadmap?: RoadmapStore,
+    @Optional() private readonly ledger?: BudgetLedgerStore,
+    @Optional() private readonly activity?: ActivityLogService,
   ) {
     this.fetchImpl = fetchImpl ?? fetch;
     this.gitlab = gitlabClient ?? new GitlabClient();
@@ -178,7 +190,8 @@ export class InboxAddressCommentsService implements OnModuleInit {
       throw new ReviewRepoMismatchError(project.id, input.repo);
     }
     const ref = hostCli(link).ref(input.number);
-    const latest = (await this.tasks.list())
+    const all = await this.tasks.list();
+    const latest = all
       .filter(
         (t) =>
           t.prAddressComments?.repo.toLowerCase() === link.repo.toLowerCase() &&
@@ -203,6 +216,15 @@ export class InboxAddressCommentsService implements OnModuleInit {
         : await readPushablePr(this.fetchImpl, link, input.number);
     const ownPr = !!link.username && author.toLowerCase() === link.username.toLowerCase();
     const url = prWebUrl(link, input.number);
+    const origin = findPrOriginTask(all, {
+      projectId: project.id,
+      repo: link.repo,
+      number: input.number,
+    });
+    // Nobody clicked: an automatic pass is an attempt on the ticket and obeys its caps.
+    if (opts.auto && origin?.roadmapItemId) {
+      await this.assertTicketCaps(project, origin.roadmapItemId, all, ref);
+    }
     const title = input.title?.trim() ?? "";
     const result = await this.scheduler.createTask(
       {
@@ -239,13 +261,77 @@ export class InboxAddressCommentsService implements OnModuleInit {
       ...(opts.auto ? { auto: true as const } : {}),
       ...(opts.autonomyAt ? { autonomyAt: opts.autonomyAt } : {}),
     }));
+    if (origin) {
+      try {
+        await this.tasks.setReworkOf(result.task.id, {
+          taskId: origin.id,
+          roadmapItemId: origin.roadmapItemId,
+          roadmapItemLabel: origin.roadmapItemLabel,
+        });
+      } catch (error) {
+        this.log?.warn("pr address-comments origin link failed", {
+          taskId: result.task.id,
+          err: errMsg(error),
+        });
+      }
+    }
     this.log?.info("pr address-comments task started", {
+      originTaskId: origin?.id,
       taskId: result.task.id,
       repo: link.repo,
       head,
       auto: opts.auto === true,
     });
     return { taskId: result.task.id };
+  }
+
+  /**
+   * Refuse an automatic pass on a ticket that has used up its attempts or budget. Fails closed:
+   * limits or spend that cannot be read also refuse. The operator can still start the pass by hand.
+   */
+  private async assertTicketCaps(
+    project: Project,
+    itemId: string,
+    tasks: readonly ScheduledTask[],
+    ref: string,
+  ): Promise<void> {
+    let why: string;
+    try {
+      const budget = await this.resolvedProjects.resolveBudgetStrict(project);
+      const { ticketMaxAttempts, ticketCostCapUsd } = budget ?? {};
+      if (ticketMaxAttempts === undefined && ticketCostCapUsd === undefined) return;
+      if (!this.roadmap || !this.ledger) throw new Error("ticket store unavailable");
+      const item = await this.roadmap.get(project.id, itemId);
+      const passes = reviewPassTaskIds(tasks, project.id, itemId);
+      const verdict = ticketLimitVerdict({
+        // The ticket already holds its WIP slot; only its own caps apply.
+        budget: { ticketMaxAttempts, ticketCostCapUsd },
+        inFlight: 0,
+        attempts: item.runs.length + passes.length,
+        spendUsd:
+          ticketCostCapUsd === undefined
+            ? 0
+            : await this.ledger.ticketSpendUsd(
+                [...item.runs.map((r) => r.taskId), ...passes],
+                new Date(item.createdAt),
+              ),
+      });
+      if (verdict.ok) return;
+      why = `the ticket's ${verdict.reason} cap is used up (${verdict.used}/${verdict.cap})`;
+    } catch (error) {
+      why = `the ticket's limits cannot be read (${errMsg(error)})`;
+    }
+    const message = `not addressing review comments on ${ref} by itself: ${why}`;
+    // The automation retries on every tick; tell the operator once per reason.
+    if (!this.reportedHolds.has(message)) {
+      this.reportedHolds.add(message);
+      void this.activity?.record({
+        kind: "ticket-held",
+        summary: message.slice(0, 300),
+        refs: { projectId: project.id, itemId },
+      });
+    }
+    throw new PrRefusedError(message);
   }
 
   /**
