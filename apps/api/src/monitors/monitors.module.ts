@@ -17,7 +17,7 @@ import { SentryMonitor } from "./sentry.monitor";
 
 /** Default monitor events dir, anchored to the data root. */
 export function resolveMonitorEventsDir(): string {
-  return process.env.MONITOR_EVENTS_DIR ?? dataDir("monitors");
+  return dataDir("monitors");
 }
 
 /**

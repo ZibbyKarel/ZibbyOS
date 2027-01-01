@@ -87,8 +87,7 @@ logged error per distinct problem, `watchlist.error` on the endpoint and a `deta
 ## Curiosity budget
 
 `maxObservationsPerDay` (default 20, set by the operator in the note) caps item runs per
-Europe/Prague day. The ledger is `<data>/initiative/<YYYY-MM-DD>.jsonl` (`INITIATIVE_DIR`
-overrides the dir), the budget ledger's mechanics:
+Europe/Prague day. The ledger is `<data>/initiative/<YYYY-MM-DD>.jsonl`, the budget ledger's mechanics:
 
 - before an item is observed, a reservation line `{ itemId, source, at }` is appended. No line,
   no request: an unwritable ledger stops the tick;

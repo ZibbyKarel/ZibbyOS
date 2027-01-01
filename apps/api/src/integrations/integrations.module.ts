@@ -16,7 +16,7 @@ import {
 
 /** Default integrations dir, anchored to `apps/api/data/integrations`. */
 export function resolveIntegrationsDir(): string {
-  return process.env.INTEGRATIONS_DIR ?? dataDir("integrations");
+  return dataDir("integrations");
 }
 
 /**
@@ -25,12 +25,12 @@ export function resolveIntegrationsDir(): string {
  * stamped on every poll, so the versioned integration config never churns.
  */
 export function resolveIntegrationStateDir(): string {
-  return process.env.INTEGRATION_STATE_DIR ?? dataDir("integration-state");
+  return dataDir("integration-state");
 }
 
 /** Default credentials dir (gitignored), anchored to `apps/api/data/credentials`. */
 export function resolveCredentialsDir(): string {
-  return process.env.CREDENTIALS_DIR ?? dataDir("credentials");
+  return dataDir("credentials");
 }
 
 /**

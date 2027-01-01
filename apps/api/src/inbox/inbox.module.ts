@@ -24,7 +24,7 @@ import { PrAutomationService } from "./pr-automation.service";
 import { PrReplyRewriteService } from "./pr-reply-rewrite.service";
 
 export function resolveInboxStateFile(): string {
-  return process.env.INBOX_STATE_FILE ?? dataDir("inbox-state.json");
+  return dataDir("inbox-state.json");
 }
 
 /** Inbox (docs/api/inbox.md). `RoadmapStore`/`RoadmapGateService` come from the @Global RoadmapModule. */

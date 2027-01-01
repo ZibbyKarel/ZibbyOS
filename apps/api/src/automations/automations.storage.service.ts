@@ -312,9 +312,7 @@ export class AutomationsStorageService extends EntityFileStore<Automation> {
     @Optional() @Inject(AUTOMATIONS_STATE_FILE) stateFile?: string,
   ) {
     super(dir);
-    this.stateFile = path.resolve(
-      stateFile ?? process.env.AUTOMATIONS_STATE_FILE ?? dataDir("automations-state.json"),
-    );
+    this.stateFile = path.resolve(stateFile ?? dataDir("automations-state.json"));
   }
 
   /** Tolerant read: missing or corrupt → empty. */

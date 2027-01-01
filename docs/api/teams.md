@@ -76,8 +76,8 @@ translated to `undefined` before the merge).
 > `knowledgeBase` writes or clears that entry. See `docs/plans/mozek-kb-registry.md` (M4, M5).
 
 `TeamsStorageService` is a byte-for-byte mirror of `CompaniesStorageService`,
-minus the person-roster backfill: a single JSON manifest (`_teams.json`) in a
-configurable directory (`TEAMS_DIR`, default `apps/api/data/teams`), sorted by
+minus the person-roster backfill: a single JSON manifest (`_teams.json`) in
+`<recipes>/zibbyos/teams`, sorted by
 id, atomic writes (temp file + rename). A fresh install starts empty; the
 manifest is created on the first `create`.
 
@@ -130,7 +130,7 @@ The three read endpoints are served by `KbReaderService.notes/readPath/tailLines
 only ever MATCH a requested path against the walk-validated entries (same containment +
 symlink refusal as every other KB read) — nothing is resolved on disk from user input.
 `kb/ingest` looks the project up through a `ProjectsStorageService` that `TeamsModule`
-re-provides over the same `PROJECTS_DIR` (importing `ProjectsModule` would cycle through
+re-provides over the same projects directory (importing `ProjectsModule` would cycle through
 `ResolvedProjectModule`). The UI starts the `team-kb-ingest` workflow on that project via
 the existing `POST /api/tasks` (explicit workflow target + the project path); no extra
 run endpoint exists. A team KB stays read-only for ZIBBY (Law 1).

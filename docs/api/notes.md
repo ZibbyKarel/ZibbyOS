@@ -6,12 +6,12 @@ on vault-relative paths so folders are visible.
 
 ## Pieces
 
-| Piece      | File                                         | Role                                                                        |
-| ---------- | -------------------------------------------- | --------------------------------------------------------------------------- |
-| Contract   | `libs/contracts/src/notes/notes.contract.ts` | `notesContract` — tree, file read/save, pins under `/api/notes`             |
-| Service    | `apps/api/src/notes/notes.service.ts`        | `NotesService` — tree walk, guarded read/write, pins file                   |
-| Controller | `apps/api/src/notes/notes.controller.ts`     | implements `notesContract`, maps errors to 404 / 422                        |
-| Module     | `apps/api/src/notes/notes.module.ts`         | `VAULT_DIR` + `NOTE_PINS_FILE` (`$NOTE_PINS_FILE` or `data/note-pins.json`) |
+| Piece      | File                                         | Role                                                            |
+| ---------- | -------------------------------------------- | --------------------------------------------------------------- |
+| Contract   | `libs/contracts/src/notes/notes.contract.ts` | `notesContract` — tree, file read/save, pins under `/api/notes` |
+| Service    | `apps/api/src/notes/notes.service.ts`        | `NotesService` — tree walk, guarded read/write, pins file       |
+| Controller | `apps/api/src/notes/notes.controller.ts`     | implements `notesContract`, maps errors to 404 / 422            |
+| Module     | `apps/api/src/notes/notes.module.ts`         | `VAULT_DIR` + `NOTE_PINS_FILE` (`<data>/note-pins.json`)        |
 
 ## Endpoints (`/api/notes`)
 

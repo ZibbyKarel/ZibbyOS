@@ -253,7 +253,7 @@ text isn't worth it yet). Failures are swallowed: the registry write always wins
 ## Secrets (`ProjectSecretsStore`)
 
 One `<projectId>.json` per project under a separate gitignored directory
-(`PROJECT_SECRETS_DIR`), **write-only over HTTP** — the API only ever exposes
+(`<data>/project-secrets`), **write-only over HTTP** — the API only ever exposes
 `hasSecrets`, never the values, and the store does no logging at all so a
 token can't leak through a debug line. Same flat-dir containment
 (`resolveSafeFile` + the agent id regex) and atomic write as the integrations

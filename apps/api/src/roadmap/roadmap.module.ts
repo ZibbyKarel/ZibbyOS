@@ -20,7 +20,7 @@ import { TicketToolsService } from "./ticket-tools.service";
 
 /** Default roadmap dir, anchored to `<data>/roadmap`. */
 export function resolveRoadmapDir(): string {
-  return process.env.ROADMAP_DIR ?? dataDir("roadmap");
+  return dataDir("roadmap");
 }
 
 /**
@@ -32,7 +32,7 @@ export function resolveRoadmapDir(): string {
  * every project-wide sweep.
  */
 export function resolveRoutingProposalsDir(): string {
-  return process.env.ROUTING_PROPOSALS_DIR ?? dataDir("routing-proposals");
+  return dataDir("routing-proposals");
 }
 
 /**

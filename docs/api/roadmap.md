@@ -32,7 +32,7 @@ toggle, now the Autonomy `autoImplement` toggle in the Autonomy dialog's automat
 | Pure fn    | `apps/api/src/roadmap/decomposition-ingest.ts`                | `ingestDecomposition()` (125g) — a validated artifact → child `RoadmapItem[]`, no I/O                                                          |
 | Skill      | `<recipes>/skills/roadmap-decomposer/SKILL.md`                | The decomposition skill, run by `builder` and explicitly routed (125g)                                                                         |
 | Controller | `apps/api/src/roadmap/roadmap.controller.ts`                  | implements `roadmapContract`                                                                                                                   |
-| Module     | `apps/api/src/roadmap/roadmap.module.ts`                      | resolves `ROADMAP_DIR` (`$ROADMAP_DIR` env or `<data>/roadmap`); `@Global()` (125e, see below)                                                 |
+| Module     | `apps/api/src/roadmap/roadmap.module.ts`                      | resolves `ROADMAP_DIR` (`<data>/roadmap`); `@Global()` (125e, see below)                                                                       |
 
 `ProjectPrService` (`apps/api/src/projects/project-pr.service.ts`) also grows
 two 125e pieces: `getPr`/`isMerged` (the merge-state poll read) and a

@@ -4,7 +4,7 @@ import { QuickActionsController } from "./quick-actions.controller";
 import { QUICK_ACTIONS_FILE, QuickActionsStore } from "./quick-actions.store";
 
 export function resolveQuickActionsFile(): string {
-  return process.env.QUICK_ACTIONS_FILE ?? dataDir("quick-actions.json");
+  return dataDir("quick-actions.json");
 }
 
 @Module({

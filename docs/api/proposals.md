@@ -57,8 +57,7 @@ Contract: `libs/contracts/src/proposals/` (`proposalsContract`, mounted as
 
 ## Store
 
-One JSON array at `<data>/proposals/proposals.json` (`PROPOSALS_DIR` overrides the
-directory). Writes are atomic (tmp + rename) and serialized in-process.
+One JSON array at `<data>/proposals/proposals.json` . Writes are atomic (tmp + rename) and serialized in-process.
 
 - **Reads fail open.** A missing, unreadable or corrupt file reads as `[]`, never a 500.
   A file counts as corrupt when it is unparseable or not an array. A valid array with

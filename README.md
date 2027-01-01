@@ -171,27 +171,9 @@ Copy `apps/api/.env.example` → `apps/api/.env` and `apps/web/.env.example` →
 
 ### Data storage
 
-| Variable         | Default                                      | Description                                                                                                                                                                                                                                              |
-| ---------------- | -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ZIBBY_DATA_DIR` | `~/Library/Application Support/ZibbyOS/data` | Root for runtime state (`<data>`). Recipes (agents, workflows, …) resolve separately via `ZIBBY_RECIPES_DIR`. Every `*_DIR` variable below can still override an individual store on top of this. The `:test` scripts set this to an isolated temp root. |
-
-Individual store directories default to the corresponding subfolder of `ZIBBY_DATA_DIR` but can each be overridden independently:
-
-| Variable            | Default (relative to `ZIBBY_DATA_DIR`)                                                     |
-| ------------------- | ------------------------------------------------------------------------------------------ |
-| `AGENTS_DIR`        | `agents`                                                                                   |
-| `AGENT_RUNS_DIR`    | `agents/runs`                                                                              |
-| `SKILLS_DIR`        | `skills`                                                                                   |
-| `SKILL_RUNS_DIR`    | `skills/runs`                                                                              |
-| `WORKFLOWS_DIR`     | `workflows`                                                                                |
-| `WORKFLOW_RUNS_DIR` | `workflows/runs`                                                                           |
-| `APPROVALS_DIR`     | `approvals`                                                                                |
-| `AUTOMATIONS_DIR`   | `automations`                                                                              |
-| `PROJECTS_DIR`      | `projects`                                                                                 |
-| `GATE_RULES_DIR`    | `.` (holds `gate-rules.json`)                                                              |
-| `POLICY_DIR`        | `.` (holds `POLICY.md`)                                                                    |
-| `TEST_VAULT_DIR`    | `vault` (tests only; the real vault is set in Settings → Runtime → Mozek)                  |
-| `GENERATED_DIR`     | `generated` (live: `~/Documents/AI/Generated`; per-machine override in Settings → Machine) |
+| Variable         | Default                                      | Description                                                                                                                                                                                                                                   |
+| ---------------- | -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ZIBBY_DATA_DIR` | `~/Library/Application Support/ZibbyOS/data` | Root for runtime state (`<data>`). Recipes (agents, workflows, …) resolve separately via `ZIBBY_RECIPES_DIR`. It is the only path switch: every store lives at a fixed place under it. The `:test` scripts set this to an isolated temp root. |
 
 #### Obsidian vault
 

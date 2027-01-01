@@ -136,7 +136,7 @@ iteration whose `check()` itself throws — see
 Once a dispatch actually starts, the caller awaits
 `BudgetService.recordDispatch(entry, now)`, which appends one line
 (`{ at, projectId?, taskId?, runRef, kind }`) to the **enforcement ledger** — a
-`<YYYY-MM-DD>.jsonl` file per day under `BUDGET_LEDGER_DIR`, cut on the
+`<YYYY-MM-DD>.jsonl` file per day under `<data>/budget-ledger`, cut on the
 **Europe/Prague** calendar day. This is deliberately separate from the best-effort,
 never-throws accountability activity log (`docs/api/activity.md`): the ledger is the
 data the next `check()` counts against, so its writes are awaited, not fire-and-forget.

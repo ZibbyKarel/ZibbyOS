@@ -27,7 +27,7 @@ import { SchedulerService } from "./scheduler.service";
 
 /** Default automations dir, anchored to `apps/api/data/automations`. */
 export function resolveAutomationsDir(): string {
-  return process.env.AUTOMATIONS_DIR ?? recipesDir("automations");
+  return recipesDir("automations");
 }
 
 /**
@@ -83,12 +83,12 @@ export function resolveAutomationsDir(): string {
     AutomationsStorageService,
     {
       provide: AUTOMATION_FIRES_DIR,
-      useFactory: () => process.env.AUTOMATION_FIRES_DIR ?? dataDir("automation-fires"),
+      useFactory: () => dataDir("automation-fires"),
     },
     AutomationFiresStore,
     {
       provide: SCHEDULER_HEARTBEAT_FILE,
-      useFactory: () => process.env.SCHEDULER_HEARTBEAT_FILE ?? dataDir("scheduler-heartbeat.json"),
+      useFactory: () => dataDir("scheduler-heartbeat.json"),
     },
     SchedulerHeartbeatStore,
     SchedulerService,

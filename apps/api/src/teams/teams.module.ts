@@ -7,14 +7,9 @@ import { TeamKbSyncService } from "./team-kb-sync.service";
 import { TeamsController } from "./teams.controller";
 import { TEAMS_DIR, TeamsStorageService } from "./teams.storage.service";
 
-/**
- * Default registry directory when `TEAMS_DIR` is not set. Anchored to the api
- * app's own `apps/api/data/teams` (gitignored) via this file's location
- * rather than the process cwd (same rationale as `resolveCompaniesDir`), so
- * dev and the test runner resolve to the same place.
- */
+/** The teams registry: `<recipes>/zibbyos/teams`. */
 export function resolveTeamsDir(): string {
-  return process.env.TEAMS_DIR ?? recipesDir("teams");
+  return recipesDir("teams");
 }
 
 @Module({

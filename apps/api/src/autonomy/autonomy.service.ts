@@ -46,7 +46,7 @@ const FILE = "autopilot.json";
 
 /**
  * DI token for the directory holding `gate-rules.json`, the one-shot migration's input. Provided
- * by `AutonomyModule` (the `GATE_RULES_DIR` env) so autonomy never imports gate-rules.
+ * by `AutonomyModule` (the data root) so autonomy never imports gate-rules.
  */
 export const AUTONOMY_GATE_RULES_DIR = "AUTONOMY_GATE_RULES_DIR";
 

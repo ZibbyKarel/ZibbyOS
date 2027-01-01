@@ -392,6 +392,13 @@ describe("ChatGateService", () => {
       else process.env.ZIBBY_RECIPES_DIR = prevRecipes;
     });
 
+    it("protects the data root's approvals and ignores APPROVALS_DIR", () => {
+      vi.stubEnv("APPROVALS_DIR", path.join(dir, "elsewhere"));
+      expect(protectedDirs()).toContain(dataDir("approvals").toLowerCase());
+      expect(protectedDirs()).not.toContain(path.join(dir, "elsewhere").toLowerCase());
+      vi.unstubAllEnvs();
+    });
+
     it("is protected for the gate, not for the operator's file panel", () => {
       expect(recipes.startsWith(dataDir())).toBe(false);
       expect(protectedDirs()).toContain(recipes.toLowerCase());

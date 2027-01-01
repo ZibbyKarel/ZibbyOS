@@ -14,7 +14,7 @@ pins). Both are a small, operator-owned list persisted as a single file
 | Contract   | `libs/contracts/src/pins/pins.contract.ts` | `pinsContract` — `getPins` / `putPins` under `/api/pins`                                                                                                                                                                                 |
 | Store      | `apps/api/src/pins/pins.store.ts`          | `PinsStore` — synchronous load at construction, atomic writes, dedupe on write                                                                                                                                                           |
 | Controller | `apps/api/src/pins/pins.controller.ts`     | implements `pinsContract`                                                                                                                                                                                                                |
-| Module     | `apps/api/src/pins/pins.module.ts`         | resolves `PINS_FILE` (`$PINS_FILE` env or `data/pins.json`)                                                                                                                                                                              |
+| Module     | `apps/api/src/pins/pins.module.ts`         | resolves `PINS_FILE` (`<data>/pins.json`)                                                                                                                                                                                                |
 
 An **entity pin** carries only `{ kind, id }` — no display name or icon. Those
 are read live from the matching catalog (agents / workflows) at

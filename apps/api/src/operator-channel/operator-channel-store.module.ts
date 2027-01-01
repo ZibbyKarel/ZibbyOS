@@ -4,7 +4,7 @@ import { OPERATOR_CHANNEL_DIR, OperatorChannelStore } from "./operator-channel.s
 
 /** Default dir, anchored to `<data>/operator-channel` (gitignored). */
 export function resolveOperatorChannelDir(): string {
-  return process.env.OPERATOR_CHANNEL_DIR ?? dataDir("operator-channel");
+  return dataDir("operator-channel");
 }
 
 /**

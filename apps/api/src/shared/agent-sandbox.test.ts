@@ -12,6 +12,7 @@ import {
   sandboxAgentCommand,
   storedSecretDirs,
 } from "./agent-sandbox";
+import { dataDir } from "./data-dir";
 
 describe("agent sandbox (lead 3)", () => {
   let dir: string | undefined;
@@ -136,7 +137,7 @@ describe("agent sandbox (lead 3)", () => {
   it("keeps the roadmap (tickets and automation toggles) read-only for agents", () => {
     expect(agentReadOnlyDirs().some((d) => d.endsWith(`${path.sep}roadmap`))).toBe(true);
     vi.stubEnv("ROADMAP_DIR", "/x/board");
-    expect(agentReadOnlyDirs()).toContain("/x/board");
+    expect(agentReadOnlyDirs()).not.toContain("/x/board");
     vi.unstubAllEnvs();
   });
 
@@ -174,4 +175,15 @@ describe("agent sandbox (lead 3)", () => {
       expect(run(`echo ok > ${dir}/elsewhere`).status).toBe(0);
     },
   );
+});
+
+describe("per-store env overrides are gone", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("secret dirs come from the data root even when CREDENTIALS_DIR is set", () => {
+    vi.stubEnv("CREDENTIALS_DIR", "/tmp/elsewhere");
+    const dirs = storedSecretDirs();
+    expect(dirs).toContain(dataDir("credentials"));
+    expect(dirs).not.toContain("/tmp/elsewhere");
+  });
 });

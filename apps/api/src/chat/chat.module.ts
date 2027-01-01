@@ -42,9 +42,9 @@ import { InstanceTokenService } from "../instance-auth/instance-token.service";
 import { CHAT_DIR, ChatTranscriptStore } from "./chat-transcript.store";
 import { ChatTurnStore } from "./chat-turn.store";
 
-/** Default chat dir, anchored to `apps/api/data/chat` (gitignored), overridable by env. */
+/** The chat dir: `<data>/chat`. */
 export function resolveChatDir(): string {
-  return process.env.CHAT_DIR ?? dataDir("chat");
+  return dataDir("chat");
 }
 
 /**

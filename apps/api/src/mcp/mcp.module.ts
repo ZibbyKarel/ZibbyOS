@@ -10,17 +10,17 @@ import { MCP_DIR, McpServersStorageService } from "./mcp.storage.service";
 
 /** Default MCP servers dir, anchored to `apps/api/data/mcp-servers` (committed config). */
 export function resolveMcpDir(): string {
-  return process.env.MCP_DIR ?? recipesDir("mcp-servers");
+  return recipesDir("mcp-servers");
 }
 
 /** Default MCP credentials dir (gitignored), anchored to `apps/api/data/mcp-credentials`. */
 export function resolveMcpCredentialsDir(): string {
-  return process.env.MCP_CREDENTIALS_DIR ?? dataDir("mcp-credentials");
+  return dataDir("mcp-credentials");
 }
 
 /** Last probe results (gitignored runtime state, like the integrations sync sidecar). */
 export function resolveMcpStateDir(): string {
-  return process.env.MCP_STATE_DIR ?? dataDir("mcp-state");
+  return dataDir("mcp-state");
 }
 
 /**

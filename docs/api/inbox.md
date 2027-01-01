@@ -419,7 +419,7 @@ anywhere (web, autonomy, operator channel) shows up without a reload.
 
 ## State (`/api/inbox/state`)
 
-`<data>/inbox-state.json` (override `INBOX_STATE_FILE`), gitignored —
+`<data>/inbox-state.json`, gitignored —
 operator-personal. Keyed `(integrationId, externalId)`; hide/unhide is idempotent.
 Hidden is permanent until unhidden. A missing/garbage file reads as `{ hidden: [] }`.
 

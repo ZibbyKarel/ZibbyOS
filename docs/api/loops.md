@@ -59,7 +59,7 @@ Loop-run children get their env from `agentBaseEnv()`, which strips the operator
 
 `LoopRunnerService.start(loopId, prompt, project, files, title, taskId, matchedTerms, attachments)`
 reads the loop definition, resolves the target project, and creates a run root under
-`LOOP_RUNS_DIR/<loopId>_<startedAtMs>` holding a forensic `objective.md`. If the
+`<data>/loops/runs/<loopId>_<startedAtMs>` holding a forensic `objective.md`. If the
 project is a git repo, the run gets **one worktree for its whole lifetime** (Phase
 3.1), cut from the freshly fetched `origin/<project.baseBranch>`
 (fallback: the remote default branch) — every iteration's maker spawns there so its commits land on the same branch;
@@ -123,7 +123,7 @@ standing guidance handed to every maker iteration. A loop missing a valid
 maker/verifier is treated as corrupt (`CorruptLoopFileError`) rather than silently
 dropped, since it cannot loop without them.
 
-A loop _run_ is the JSON aggregate at `<LOOP_RUNS_DIR>/<loopRunId>/run.json`
+A loop _run_ is the JSON aggregate at `<data>/loops/runs/<loopRunId>/run.json`
 (`LoopRunSchema`) — a clone of the workflow run's shape with `iterations[]` in place
 of `stageRuns[]`. Each `LoopIteration` records its maker's run ref, the verifier
 verdict (`kind`, `satisfied`, `output`), and status. Restart rebuilds the whole

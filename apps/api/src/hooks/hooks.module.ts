@@ -7,7 +7,7 @@ import { HOOKS_DIR, HooksStorageService } from "./hooks.storage.service";
 
 /** Default hooks dir, anchored to `apps/api/data/hooks` (committed config). */
 export function resolveHooksDir(): string {
-  return process.env.HOOKS_DIR ?? recipesDir("hooks");
+  return recipesDir("hooks");
 }
 
 /**
