@@ -59,6 +59,34 @@ describe("ForkColumn", () => {
     expect(screen.getAllByTestId(/^fork-branch-publish-/)).toHaveLength(2);
   });
 
+  it("labels an inline branch by its agent and does not expand it", async () => {
+    const inline: GraphNode = {
+      ...node,
+      branches: [
+        { id: "rev", type: "agent", agent: "reviewer", model: "haiku", thinking: "low" },
+        { id: "lint", type: "tool", commands: ["pnpm lint"] },
+        { id: "kdp", workflow: "kdp-publish" },
+      ],
+    };
+    const ip = placeChain([inline], false);
+    const onToggle = vi.fn();
+    render(
+      <ForkColumn
+        branches={ip.branches.get("publish")!}
+        column={ip.cards.get("publish")!}
+        node={inline}
+        onSelect={vi.fn()}
+        onToggle={onToggle}
+        problem={false}
+        selected={false}
+      />,
+    );
+    expect(screen.getByTestId("fork-branch-publish-rev")).toHaveTextContent("reviewer");
+    expect(screen.getByTestId("fork-branch-publish-lint")).toHaveTextContent("tool");
+    await userEvent.click(screen.getByTestId("fork-branch-publish-rev"));
+    expect(onToggle).not.toHaveBeenCalled();
+  });
+
   it("selects the phase from the badge, which shows the branch count", async () => {
     const onSelect = view();
     const badge = screen.getByTestId(ForkColumnTestId.Badge);

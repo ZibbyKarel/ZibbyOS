@@ -618,12 +618,21 @@ own workflow.
 
 ### Phase: parallel (fan-out)
 
-`type: parallel` starts one child run per `branches` entry (`{ id, workflow, produces? }`,
-min 2, `produces` defaults to `<id>.md`), waits for all of them and joins the results.
+`type: parallel` starts one child run per `branches` entry (`{ id, workflow, produces? }`
+or an inline branch, see below; min 2, `produces` defaults to `<id>.md`), waits for all of them and joins the results.
 Needs `consumes` and `produces`; `approval` and `when` work as for any phase; no `loop`
 may target it. `drive()` stays serial — concurrency lives only in the child runs, and
 branches may themselves contain parallel phases (same depth/cycle guards as sub-runs).
 
+- **Branch `type`:** `workflow` (default, absent; needs `workflow: <id>`), `agent` (inline
+  agent phase: `agent`, `model`, `thinking`, `prompt`, `skills`, …) or `tool` (inline
+  `commands`). An inline branch runs as a child run of a synthetic one-phase workflow
+  `<workflow>.branch-<phaseIndex>-<branchIndex>`, resolved from the parent by
+  `WorkflowsStorageService.get` (never stored: not updatable/deletable, so restart-safe).
+  The synthetic phase consumes the parallel phase's `consumes` and inherits the parent's
+  instructions, complexity, department and advisor. Cycle check applies to workflow
+  branches only; the depth check to all. Join section header: `## <id> — agent <agentId>
+(<status>)` / `— tool (<status>)` / `— <workflow> (<status>)`.
 - **Start:** `pendingBranches` (all branches) is persisted before any child starts; each
   child gets the handoff as input and an even share (`remaining / N`) of the parent's cap.
   A branch that cannot start (cycle, depth, missing workflow) is `failed` at once

@@ -49,9 +49,13 @@ export function ForkColumn({
       {branches.map((rect, i) => {
         const b = defs[i];
         if (!b || expanded?.has(`${node.id}:${b.id}`)) return null;
-        // Inline (agent/tool) branches have no child workflow yet: the web task renders them; fall back to the id.
-        const workflowId = b.workflow ?? b.id;
-        const name = workflowNames?.get(workflowId) ?? workflowId;
+        // Workflow branch: child workflow name (expandable); inline branch: its agent, or "tool" (nothing to expand).
+        const workflowId = b.type === "agent" || b.type === "tool" ? undefined : b.workflow;
+        const name = workflowId
+          ? (workflowNames?.get(workflowId) ?? workflowId)
+          : b.type === "agent"
+            ? (b.agent ?? b.id)
+            : "tool";
         return (
           <Pressable
             aria-label={t("branchAria", { id: b.id, workflow: name })}
@@ -60,7 +64,7 @@ export function ForkColumn({
             key={b.id}
             onClick={(e) => {
               e.stopPropagation();
-              onToggle?.(`${node.id}:${b.id}`, workflowId);
+              if (workflowId) onToggle?.(`${node.id}:${b.id}`, workflowId);
             }}
             style={{
               position: "absolute",
