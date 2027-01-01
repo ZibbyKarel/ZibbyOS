@@ -57,7 +57,7 @@ export interface UseTaskSubmitArgs {
    * one-shot task override. Paths, attachments, output, grants and loops don't apply.
    */
   issue?: InboxRoadmapItem;
-  /** A TODO note id: rides the create body so the server removes the note once the task exists. */
+  /** A TODO note id: rides the create body so the server marks the note handled once the task exists. */
   todoId?: string;
   /** Run past the concurrency cap (a quick action flagged `immediate`). */
   immediate?: boolean;

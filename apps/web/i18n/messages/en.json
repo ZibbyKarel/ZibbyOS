@@ -4876,7 +4876,9 @@
         "openSources": "Source messages ({count})",
         "emptyPaper": "Empty paper.",
         "doneLabel": "Done: “{name}”",
-        "deleteLabel": "Delete “{name}”"
+        "deleteLabel": "Delete “{name}”",
+        "handledTask": "Task",
+        "handledLabel": "Handled: {name}"
       },
       "quickActions": {
         "edit": "Edit",

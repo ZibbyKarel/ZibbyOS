@@ -10,8 +10,10 @@ import {
   PaperLine,
   PaperSheet,
   Stack,
+  TextLink,
   Typography,
 } from "@zibby/design-system";
+import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
 import { type MouseEvent, useMemo, useState } from "react";
 import { useNow } from "../../../hooks/useNow";
@@ -30,6 +32,7 @@ export enum TodoWidgetTestId {
   Sources = "todo-widget-sources",
   Implement = "todo-widget-implement",
   Delete = "todo-widget-delete",
+  HandledTask = "todo-widget-handled-task",
 }
 
 /** `#` offers the same scope kinds as the chat composer. */
@@ -64,7 +67,7 @@ function sourceLabel(s: TodoSource, locale: string): string {
  * TODO: the operator's quick notes (`/api/todo`) — rows (oldest first); the header `+` toggle
  * shows a chat-style composer below them (`@` agents/workflows/departments, `#` company/team/project, `/` skills). The mention
  * tokens stay in the note's text. Implement opens the new-task sheet prefilled; the task created
- * there removes the note server-side.
+ * there marks the note handled server-side, so it stays as a checked row linking that task.
  */
 export function TodoWidget({ widget, onEmptyChange, onCountChange }: BridgeWidgetProps) {
   const t = useTranslations("bridge.widgets.todo");
@@ -79,7 +82,7 @@ export function TodoWidget({ widget, onEmptyChange, onCountChange }: BridgeWidge
 
   const items = useMemo(() => query.data?.items ?? [], [query.data]);
   const loading = query.isPending;
-  const count = loading ? undefined : items.length;
+  const count = loading ? undefined : items.filter((i) => !i.handled).length;
   // `failed`: the inline add row is always there, so the widget must never collapse as empty.
   useWidgetReport({ loading, count, you: 0, failed: true }, { onEmptyChange, onCountChange });
 
@@ -101,14 +104,16 @@ export function TodoWidget({ widget, onEmptyChange, onCountChange }: BridgeWidge
         <PaperLine
           action={
             <>
-              <Button
-                aria-label={t("implementLabel", { name: item.text })}
-                data-testid={TodoWidgetTestId.Implement}
-                icon="play"
-                intent="ghost"
-                onClick={(e) => implement(e, item)}
-                size="sm"
-              />
+              {item.handled ? null : (
+                <Button
+                  aria-label={t("implementLabel", { name: item.text })}
+                  data-testid={TodoWidgetTestId.Implement}
+                  icon="play"
+                  intent="ghost"
+                  onClick={(e) => implement(e, item)}
+                  size="sm"
+                />
+              )}
               <Button
                 aria-label={t("deleteLabel", { name: item.text })}
                 data-testid={TodoWidgetTestId.Delete}
@@ -122,10 +127,22 @@ export function TodoWidget({ widget, onEmptyChange, onCountChange }: BridgeWidge
               />
             </>
           }
-          checkLabel={t("doneLabel", { name: item.text })}
+          checkLabel={t(item.handled ? "handledLabel" : "doneLabel", { name: item.text })}
+          checked={Boolean(item.handled)}
           key={item.id}
           meta={
             <>
+              {item.handled ? (
+                <TextLink
+                  data-testid={TodoWidgetTestId.HandledTask}
+                  href={`/work/tasks/${item.handled.taskId}`}
+                  linkComponent={Link}
+                >
+                  <Typography as="span" type="micro">
+                    {t("handledTask")}
+                  </Typography>
+                </TextLink>
+              ) : null}
               <Typography mono type="micro">
                 {compactAgo(item.createdAt, now)}
               </Typography>

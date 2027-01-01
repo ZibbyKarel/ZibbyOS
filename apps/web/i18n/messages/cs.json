@@ -4876,7 +4876,9 @@
         "openSources": "Zdrojové zprávy ({count})",
         "emptyPaper": "Prázdný papír.",
         "doneLabel": "Hotovo: „{name}“",
-        "deleteLabel": "Smazat „{name}“"
+        "deleteLabel": "Smazat „{name}“",
+        "handledTask": "Úkol",
+        "handledLabel": "Odbaveno: {name}"
       },
       "quickActions": {
         "edit": "Upravit",
