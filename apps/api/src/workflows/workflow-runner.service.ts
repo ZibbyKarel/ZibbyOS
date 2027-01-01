@@ -1775,6 +1775,11 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
     return st?.isFile() ? real : null;
   }
 
+  /** The log file of one stage attempt (the stuck-run watcher reads its mtime). */
+  stageLogPath(stageRunId: string): string {
+    return this.core.logPath(stageRunId);
+  }
+
   /**
    * Read a stage's log by phase id (the most recent attempt of that phase), or —
    * with `stageRunId` — one specific recorded execution of it. The id is only ever

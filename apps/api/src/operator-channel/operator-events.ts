@@ -188,6 +188,17 @@ export async function toOperatorEvent(
         path: `/activity/runs/${refs.loopRunId}`,
       });
     }
+    case "run-stuck": {
+      if (!refs.runRef) return null;
+      return event({
+        kind: "run-parked",
+        target: refs.runRef,
+        state: "stuck",
+        title: entry.summary,
+        runId: refs.runRef,
+        path: `/activity/runs/${refs.runRef}`,
+      });
+    }
     case "monitor-alert":
       return event({
         kind: "ci-red",

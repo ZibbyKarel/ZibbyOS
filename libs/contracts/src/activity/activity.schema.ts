@@ -148,6 +148,13 @@ export const ActivityKindSchema = z.enum([
   // artifact's successful run) or `failed` (no artifact / an errored run), riding
   // `status`.
   "roadmap-item-outcome",
+  // Tier-3 (surface and wait): the gate holds an enqueued ticket over its attempt or cost
+  // cap, or because its limits cannot be read. `status` = the reason. Recorded on change only.
+  "ticket-held",
+  // Tier-1: a run with no log activity was stopped and continued.
+  "run-restarted-stuck",
+  // Tier-2: a stuck run was stopped for good and needs the operator.
+  "run-stuck",
   // ZB-10 / O-08 (Ledger, Tier-1 — silent + recorded). The account's rolling-5h or
   // weekly utilization crossed the operator's `warnAtRollingPct`/`warnAtWeeklyPct`
   // (below the hard `pauseAt*` — dispatches keep flowing). Non-blocking, so it never

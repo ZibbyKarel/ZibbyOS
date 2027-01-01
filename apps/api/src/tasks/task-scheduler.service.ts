@@ -25,7 +25,12 @@ import type {
   Workflow,
   WorkflowRun,
 } from "@zibby/contracts";
-import { WORKFLOW_COMPLEXITY_ORDER, isCompanyArmed } from "@zibby/contracts";
+import {
+  type StuckState,
+  WORKFLOW_COMPLEXITY_ORDER,
+  isCompanyArmed,
+  priorityRank,
+} from "@zibby/contracts";
 import { ORCHESTRATOR_TARGET } from "@zibby/contracts";
 import { ActivityLogService } from "../activity/activity-log.service";
 import { AutonomyService, actionPlace } from "../autonomy/autonomy.service";
@@ -92,6 +97,20 @@ export type ServerCreateTaskInput = Omit<CreateTaskInput, "source"> & {
   prBaseBranch?: string;
   source: Exclude<TaskSource, "chain" | "handoff">;
 };
+
+/** Whether a continue of `runRef` waits for a run slot (its old terminal is stale). */
+function queuedContinueOf(task: ScheduledTask | null, runRef: string): boolean {
+  return (
+    task?.status === "queued" &&
+    task.continueRun?.runRef === runRef &&
+    task.continueRun.parked !== true
+  );
+}
+
+/** The outcome of a run the stuck-run watcher gave up on. */
+function stuckSummary(stuck: StuckState): string {
+  return `stopped: no activity for ${stuck.idleMinutes} min after ${stuck.restarts} restarts`;
+}
 
 /** The operator's own task: `department` for an explicit `@department` target, else `operator`. */
 export function operatorTaskSource(target: TaskTarget | undefined): "operator" | "department" {
@@ -292,6 +311,11 @@ export class TaskSchedulerService
     return this.workflowRunner;
   }
 
+  private markRecovered: () => void = () => {};
+  private readonly recovered = new Promise<void>((resolve) => {
+    this.markRecovered = resolve;
+  });
+
   onModuleInit(): void {
     this.workflowRunner.setGatePresenter((ctx) => this.presentAddressCommentsGate(ctx));
     // Fast path of the outcome write-back + the concurrency-queue drain: a terminal
@@ -401,8 +425,14 @@ export class TaskSchedulerService
     if (!isPrimaryInstance()) return;
     void this.sweepOutcomes()
       .then(() => this.holdSurvivorSlots())
+      .then(() => this.markRecovered())
       .then(() => this.drainQueues())
       .then(() => this.recoverPending());
+  }
+
+  /** Resolves once boot recovery has re-taken the surviving runs' slots (primary only). */
+  whenRecovered(): Promise<void> {
+    return this.recovered;
   }
 
   /**
@@ -1405,7 +1435,7 @@ export class TaskSchedulerService
   }
 
   /**
-   * Drain the queue: dispatch queued tasks while run slots have room,
+   * Drain the queue: dispatch queued tasks while run slots have room, by priority, then
    * round-robin across projects (each project's 1st task, then each project's 2nd, …),
    * FIFO inside one. A normal queued task re-runs the full guard (budget first — it can become held if
    * the budget filled meanwhile); a released (budget-approved) task skips only the
@@ -1421,14 +1451,20 @@ export class TaskSchedulerService
       const queued = (await this.storage.list().catch((): ScheduledTask[] => []))
         .filter((t) => t.status === "queued")
         .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-      const seen = new Map<string | undefined, number>();
+      // The round-robin turn is counted inside each priority tier.
+      const seen = new Map<string, number>();
       const ordered = queued
         .map((task) => {
-          const turn = seen.get(task.projectId) ?? 0;
-          seen.set(task.projectId, turn + 1);
-          return { task, turn };
+          const rank = priorityRank(task.priority);
+          const key = `${rank}:${task.projectId ?? ""}`;
+          const turn = seen.get(key) ?? 0;
+          seen.set(key, turn + 1);
+          return { task, rank, turn };
         })
-        .sort((a, b) => a.turn - b.turn || a.task.createdAt.localeCompare(b.task.createdAt));
+        .sort(
+          (a, b) =>
+            a.rank - b.rank || a.turn - b.turn || a.task.createdAt.localeCompare(b.task.createdAt),
+        );
       for (const { task } of ordered) {
         // A capped non-immediate task is skipped, not `return`ed past: an immediate
         // continue sorted after it must still be reached (it ignores both caps).
@@ -2246,13 +2282,22 @@ export class TaskSchedulerService
         // Already resolved, or parked at the PR output gate (the gate writes the outcome
         // on the operator's decision) — don't re-process / re-park.
         if (existing.outcome || existing.status === "awaiting-output") return;
+        // A continue of this very run is already queued: a late terminal must not settle it.
+        if (queuedContinueOf(existing, run.runId)) return;
+        // The stuck-run watcher stopped it to continue it: no outcome, but keep the cost.
+        if (run.status === "interrupted" && existing.stuck?.pendingRestart) {
+          await this.recordRunCost(existing.projectId, taskId, run.runId, "agent", run.costUsd);
+          return;
+        }
         // An interrupted run's last log line is just whatever it was doing when killed —
         // say why it stopped instead.
         const agentSummary = await this.agentRunSummary(run.runId, existing.text);
         const summary =
-          run.status === "interrupted"
-            ? await this.interruptedRunSummary(run.runId)
-            : agentSummary.line;
+          run.status !== "interrupted"
+            ? agentSummary.line
+            : existing.stuck?.gaveUpAt
+              ? stuckSummary(existing.stuck)
+              : await this.interruptedRunSummary(run.runId);
         // A successful run with a chosen `pr`/`file` output runs its terminal sink first.
         // A `pr` sink opens the PR immediately (Tier-2, no gate) and hands back the PR
         // note + structured result to fold into the outcome we write here.
@@ -2304,7 +2349,10 @@ export class TaskSchedulerService
       // but only for review tasks so ordinary interrupted workflows stay untouched).
       if (run.status !== "interrupted") return;
       const stopped = await this.storage.get(taskId).catch(() => null);
+      // The stuck-run watcher: a restart writes no outcome; a give-up always writes one.
+      if (stopped?.stuck?.pendingRestart || queuedContinueOf(stopped, run.workflowRunId)) return;
       if (
+        !stopped?.stuck?.gaveUpAt &&
         stopped?.prReview?.state !== "running" &&
         stopped?.prRebase?.state !== "running" &&
         stopped?.prAddressComments?.state !== "running" &&
@@ -2314,7 +2362,7 @@ export class TaskSchedulerService
       ) {
         return;
       }
-      if (stopped.prCiTriage?.state === "running") {
+      if (stopped?.prCiTriage?.state === "running") {
         await this.storage
           .setPrCiTriage(taskId, (c) =>
             c?.state === "running" ? { ...c, state: "failed", note: "interrupted" } : c,
@@ -2347,6 +2395,10 @@ export class TaskSchedulerService
     // consistency.
     await withPathLock(`task:${taskId}`, async () => {
       try {
+        if (run.status === "interrupted") {
+          const stuck = (await this.storage.get(taskId)).stuck;
+          if (stuck?.gaveUpAt) outcome.summary = stuckSummary(stuck);
+        }
         // todo-4 — a PR-inbox review run as a workflow (level thorough/tested) parks
         // its final phase's `produces` (zibby-pr-review.md) exactly like the agent
         // path's handleTerminal — or, when the operator already approved the final

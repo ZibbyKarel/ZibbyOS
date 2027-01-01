@@ -269,6 +269,22 @@ describe("LedgerBudgetsScreen (ZB-10)", () => {
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     });
 
+    it("editing the daily cap keeps the ticket caps", async () => {
+      const ticketCaps = { wipLimit: 2, ticketMaxAttempts: 3, ticketCostCapUsd: 4 };
+      hooks.projects = [
+        { id: "p_1", name: "Website", budget: { dailyRuns: 10, ...ticketCaps } } as Project,
+      ];
+      render(<LedgerBudgetsScreen />);
+      await userEvent.click(capCell("daily"));
+      const input = screen.getByTestId(`${LedgerBudgetsScreenTestId.Cap}-p_1-daily-input`);
+      await userEvent.clear(input);
+      await userEvent.type(input, "5{Enter}");
+      expect(update.mutateAsync).toHaveBeenCalledWith({
+        params: { id: "p_1" },
+        body: { budget: { dailyRuns: 5, ...ticketCaps } },
+      });
+    });
+
     it("Escape cancels without saving", async () => {
       render(<LedgerBudgetsScreen />);
       await userEvent.click(capCell("daily"));

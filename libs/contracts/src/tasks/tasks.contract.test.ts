@@ -11,6 +11,7 @@ import {
   TaskRoutingSchema,
   TaskRunChangesSchema,
   TaskTargetSchema,
+  priorityRank,
   taskRunsContract,
   tasksContract,
 } from "../index";
@@ -543,5 +544,25 @@ describe("taskRuns.getTaskRunChanges", () => {
       truncated: false,
     });
     expect(() => TaskRunChangesSchema.parse({ diff: "" })).toThrow();
+  });
+});
+
+describe("task priority", () => {
+  const base = {
+    id: "t1",
+    text: "x",
+    status: "queued",
+    scheduledAt: 1,
+    createdAt: "2027-01-01T00:00:00.000Z",
+  };
+
+  it("is carried on a scheduled task and rejects an unknown tier", () => {
+    expect(ScheduledTaskSchema.parse({ ...base, priority: "high" }).priority).toBe("high");
+    expect(ScheduledTaskSchema.safeParse({ ...base, priority: "urgent" }).success).toBe(false);
+    expect(CreateTaskInputSchema.parse({ text: "x", priority: "low" }).priority).toBe("low");
+  });
+
+  it("ranks an absent priority as normal", () => {
+    expect([priorityRank("high"), priorityRank(undefined), priorityRank("low")]).toEqual([0, 1, 2]);
   });
 });

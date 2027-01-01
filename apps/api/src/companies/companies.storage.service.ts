@@ -11,6 +11,7 @@ import { backfillPersonIds } from "../shared/backfill-person-ids";
 import {
   AvatarAssetStore,
   ensureDir,
+  isErrnoException,
   safeJson,
   searchByText,
   writeFileAtomic,
@@ -65,6 +66,22 @@ export class CompaniesStorageService {
     const company = (await this.list()).find((c) => c.id === id);
     if (!company) throw new CompanyNotFoundError(id);
     return company;
+  }
+
+  /**
+   * {@link get} for callers that enforce limits: an unreadable or corrupt manifest (or
+   * entry) throws instead of reading as "no such company".
+   */
+  async getStrict(id: string): Promise<Company> {
+    const raw = await fs.readFile(this.file, "utf8").catch((error: unknown) => {
+      if (isErrnoException(error) && error.code === "ENOENT") return "[]";
+      throw error;
+    });
+    const parsed = safeJson(raw);
+    if (!Array.isArray(parsed)) throw new Error(`corrupt manifest: ${this.file}`);
+    const entry = (parsed as ({ id?: unknown } | null)[]).find((e) => e?.id === id);
+    if (!entry) throw new CompanyNotFoundError(id);
+    return CompanySchema.parse(this.logoAssets.inlineEntryLogo(entry));
   }
 
   /** Free-text search over the registry by id, name and desc. */

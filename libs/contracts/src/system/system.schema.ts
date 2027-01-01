@@ -205,6 +205,15 @@ export const SystemConfigSchema = z
   .object({
     /** Task scheduler heartbeat (ms). `0` disables the loop (drive `tick()` directly). */
     taskTickMs: z.number().int().min(0).default(30_000),
+    /**
+     * An agent or workflow run with no log activity for this many minutes is stuck: it is
+     * restarted (the wait doubles each time). `0` turns the detection off.
+     */
+    stuckRunMinutes: z.number().int().min(0).default(30),
+    /** Automatic restarts of a stuck run before it is handed to the operator. */
+    stuckRunMaxRestarts: z.number().int().min(0).default(2),
+    /** Stuck-run watcher heartbeat (ms). `0` disables. */
+    stuckRunTickMs: z.number().int().min(0).default(60_000),
     /** Channel watcher poll interval (ms). `0` disables. */
     channelTickMs: z.number().int().min(0).default(30_000),
     /** Monitor watcher poll interval (ms) — CI status alerts (N3). `0` disables. */

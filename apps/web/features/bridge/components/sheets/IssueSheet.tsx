@@ -170,7 +170,11 @@ export function IssueSheet({ id, anchor, onClose, onOpen, frame }: SheetProps) {
         status === "waiting" && item.lastFailureReason ? (
           <SheetBanner
             icon="warn"
-            text={item.lastFailureReason}
+            text={
+              item.failureKind === "stuck"
+                ? t("roadmap.dialog.failureStuck")
+                : item.lastFailureReason
+            }
             title={`${t("bridge.sheet.needsYou", { kind: item.lifecycle })} · ${t("bridge.sheet.waiting", { wait: updated })}`}
             tone="blocked"
           />

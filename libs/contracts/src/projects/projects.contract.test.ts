@@ -1,3 +1,4 @@
+import { ProjectBudgetSchema } from "./project.schema";
 import { describe, expect, it } from "vitest";
 import { EmptyBodySchema } from "../common.schema";
 import {
@@ -559,5 +560,14 @@ describe("removed autonomy_policy", () => {
     };
     expect("autonomy_policy" in ProjectSchema.parse(stored)).toBe(false);
     expect("autonomy_policy" in UpdateProjectSchema.parse(stored)).toBe(false);
+  });
+});
+
+describe("ticket limit knobs", () => {
+  it("accepts WIP and per-ticket caps, rejects zero, and keeps {} empty", () => {
+    const budget = { wipLimit: 2, ticketMaxAttempts: 3, ticketCostCapUsd: 4.5 };
+    expect(ProjectBudgetSchema.parse(budget)).toEqual(budget);
+    expect(ProjectBudgetSchema.safeParse({ wipLimit: 0 }).success).toBe(false);
+    expect(ProjectBudgetSchema.parse({})).toEqual({});
   });
 });

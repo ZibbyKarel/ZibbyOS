@@ -45,6 +45,7 @@ describe("activityIcon", () => {
     expect(activityIcon("task-created")).toBe("run");
     expect(activityIcon("run-started")).toBe("run");
     expect(activityIcon("workflow-parked")).toBe("wait");
+    expect(activityIcon("run-stuck")).toBe("wait");
     expect(activityIcon("approval-requested")).toBe("wait");
     expect(activityIcon("gate-decision")).toBe("wait");
     expect(activityIcon("run-finished")).toBe("ok");

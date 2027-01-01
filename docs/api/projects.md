@@ -71,7 +71,11 @@ int — this project's own cap on runs in flight at once, on top of the global
 `maxConcurrentRuns`; see [tasks.md](./tasks.md) → _Run slots_), and
 (Phase 12) `dailyCostCapUsd`/`weeklyCostCapUsd`/`monthlyCostCapUsd` — priced
 off accumulated `costUsd`, not a run count. See `docs/api/budget.md` for the
-enforcement side. `maxConcurrent` is live again (it was dropped for a while under
+enforcement side. `wipLimit` and `ticketMaxAttempts` (positive ints) and
+`ticketCostCapUsd` (positive USD) are the roadmap gate's limits
+([roadmap.md](./roadmap.md) → _WIP limit and ticket caps_). They merge with the company
+default like every other knob, and raising or removing one needs the operator token.
+`maxConcurrent` is live again (it was dropped for a while under
 staffing-driven capacity; that design was superseded by `docs/plans/remove-employees.md`).
 
 `isValidGitRemote` (also re-exported as `apps/api/src/shared/git-exec.ts`'s

@@ -141,6 +141,7 @@ export class RoadmapController {
           lifecycle: "todo",
           runs: [],
           assignee: body.assignee,
+          ...(body.priority ? { priority: body.priority } : {}),
           syncNotes: [],
           createdAt: now,
           updatedAt: now,
@@ -164,6 +165,7 @@ export class RoadmapController {
             // survive JSON transport) — same convention as `UpdateAgentSchema.avatar`.
             if (body.parentId === null) delete merged.parentId;
             if (body.assignee === null) delete merged.assignee;
+            if (body.priority === null) delete merged.priority;
             // Any operator edit clears the "navrhla ZIBBY" badge (125g), whether
             // or not this item actually carries an origin today.
             delete merged.origin;

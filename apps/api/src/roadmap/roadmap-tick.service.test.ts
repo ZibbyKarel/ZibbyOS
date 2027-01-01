@@ -25,10 +25,12 @@ describe("RoadmapTickService", () => {
     reconcileRunning: ReturnType<typeof vi.fn>;
     reconcileAwaitingMerge: ReturnType<typeof vi.fn>;
     autoPickup: ReturnType<typeof vi.fn>;
+    drainProject: ReturnType<typeof vi.fn>;
   };
   let activity: { record: ReturnType<typeof vi.fn> };
   let company: Company | undefined;
   let autonomyOn: boolean;
+  let paused: boolean;
   let globalToggles: Partial<AutomationToggles>;
   let companyToggles: Record<string, Partial<AutomationToggles>>;
   let teamToggles: Record<string, Partial<AutomationToggles>>;
@@ -38,6 +40,7 @@ describe("RoadmapTickService", () => {
   };
   const resolvedProjects = { resolveCompany: async () => company };
   const autonomy = {
+    isPaused: () => paused,
     automationFor: ({
       companyId,
       teamId,
@@ -68,6 +71,7 @@ describe("RoadmapTickService", () => {
       projects as never,
       resolvedProjects as never,
       autonomy as never,
+      { whenRecovered: async () => {} } as never,
       fakeLogger as never,
     );
 
@@ -85,12 +89,40 @@ describe("RoadmapTickService", () => {
       reconcileRunning: vi.fn(async () => {}),
       reconcileAwaitingMerge: vi.fn(async () => {}),
       autoPickup: vi.fn(async () => {}),
+      drainProject: vi.fn(async () => {}),
     };
+    paused = false;
     activity = { record: vi.fn(async () => {}) };
   });
 
   afterEach(async () => {
     await fs.rm(dir, { recursive: true, force: true });
+  });
+
+  it("calls drainProject for every project on boot and on each tick", async () => {
+    await store.writeConfig("acme", {});
+    await store.writeConfig("globex", {});
+    const tick = makeTick();
+
+    tick.onApplicationBootstrap();
+    await vi.waitFor(() => expect(gate.drainProject).toHaveBeenCalledTimes(2));
+
+    await tick.tick();
+    expect(gate.drainProject.mock.calls.map((c) => c[0]).sort()).toEqual([
+      "acme",
+      "acme",
+      "globex",
+      "globex",
+    ]);
+  });
+
+  it("does not drain while ZIBBY is paused", async () => {
+    await store.writeConfig("acme", {});
+    paused = true;
+
+    await makeTick().tick();
+
+    expect(gate.drainProject).not.toHaveBeenCalled();
   });
 
   it("polls the gate for a project, with every toggle off", async () => {
@@ -327,6 +359,8 @@ describe("RoadmapTickService", () => {
         {} as never,
         // Attachment storage: the blocker has a run, so the release saves a ticket context.
         attachments as never,
+        { resolveBudgetStrict: async () => undefined } as never,
+        {} as never,
         fakeLogger as never,
       );
 
@@ -337,7 +371,8 @@ describe("RoadmapTickService", () => {
         { register: () => {} } as never,
         projects as never,
         resolvedProjects as never,
-        { automationFor: () => ({ autoImplement: false }) } as never,
+        { automationFor: () => ({ autoImplement: false }), isPaused: () => false } as never,
+        { whenRecovered: async () => {} } as never,
         fakeLogger as never,
       );
 
