@@ -57,6 +57,7 @@ const { hooks } = vi.hoisted(() => ({
     update: vi.fn(),
     del: vi.fn(),
     trigger: vi.fn(),
+    machine: { data: undefined as unknown },
   },
 }));
 
@@ -65,6 +66,7 @@ vi.mock("./queries", () => ({
   getAutomationsQueryKey: () => ["automations"],
   useAutomationFiresQuery: () => ({ data: [], isPending: false }),
 }));
+vi.mock("../machine", () => ({ useMachineConfigQuery: () => hooks.machine }));
 vi.mock("./mutations", () => ({
   useUpdateAutomationMutation: () => ({ mutate: hooks.update, isPending: false }),
   useDeleteAutomationMutation: () => ({ mutateAsync: hooks.del, isPending: false }),
@@ -76,6 +78,7 @@ describe("automations DetailScreen (N4f grammar)", () => {
     hooks.update.mockClear();
     hooks.del.mockClear();
     hooks.trigger.mockClear();
+    hooks.machine = { data: undefined };
     hooks.automation = {
       data: legacyAutomation,
       isPending: false,
@@ -192,7 +195,7 @@ describe("automations DetailScreen (N4f grammar)", () => {
         ...taskAutomation.target,
         text: "## Zkontroluj i draft PR",
       });
-      expect(call.body.enabled).toBe(true);
+      expect(call.body).not.toHaveProperty("enabled");
       expect(call.body.trigger).toEqual({ type: "cron", expr: expect.any(String) });
       expect(screen.getByTestId(MarkdownEditorTestId.Control)).toHaveValue(
         "## Zkontroluj i draft PR",
@@ -211,6 +214,67 @@ describe("automations DetailScreen (N4f grammar)", () => {
       const call = hooks.update.mock.calls[0]![0];
       expect(call.body.name).toBe("Revize PR");
       expect(call.body.description).toBe("Denní revize");
+    });
+  });
+
+  describe("enable toggle (todo-35)", () => {
+    it("toggles a task automation off with its own PATCH { enabled } only", async () => {
+      hooks.automation = { ...hooks.automation, data: taskAutomation };
+      render(<DetailScreen automationId="check-prs" />);
+      const toggle = screen.getByTestId(AutomationDetailScreenTestId.Toggle);
+      expect(toggle).toBeChecked();
+      expect(screen.getByText("aktivní")).toBeInTheDocument();
+      await userEvent.click(toggle);
+      expect(hooks.update).toHaveBeenCalledTimes(1);
+      expect(hooks.update.mock.calls[0]![0]).toEqual({
+        params: { id: "check-prs" },
+        body: { enabled: false },
+      });
+    });
+
+    it("a disabled automation shows vypnuto and toggles on", async () => {
+      hooks.automation = { ...hooks.automation, data: { ...taskAutomation, enabled: false } };
+      render(<DetailScreen automationId="check-prs" />);
+      expect(screen.getByTestId(AutomationDetailScreenTestId.Toggle)).not.toBeChecked();
+      expect(screen.getByText("vypnuto")).toBeInTheDocument();
+      await userEvent.click(screen.getByTestId(AutomationDetailScreenTestId.Toggle));
+      expect(hooks.update.mock.calls[0]![0].body).toEqual({ enabled: true });
+    });
+
+    it("a system automation can be toggled too — body carries enabled only", async () => {
+      hooks.automation = { ...hooks.automation, data: systemAutomation };
+      render(<DetailScreen automationId="memory-distill" />);
+      await userEvent.click(screen.getByTestId(AutomationDetailScreenTestId.Toggle));
+      expect(Object.keys(hooks.update.mock.calls[0]![0].body)).toEqual(["enabled"]);
+    });
+
+    it("locks the toggle for an automation of a company not armed on this machine", () => {
+      hooks.automation = { ...hooks.automation, data: { ...taskAutomation, companyId: "acme" } };
+      hooks.machine = { data: { companies: ["other"] } };
+      render(<DetailScreen automationId="check-prs" />);
+      expect(screen.getByTestId(AutomationDetailScreenTestId.Toggle)).toBeDisabled();
+    });
+
+    it("keeps the toggle enabled when the machine arms the automation's company", () => {
+      hooks.automation = { ...hooks.automation, data: { ...taskAutomation, companyId: "acme" } };
+      hooks.machine = { data: { companies: ["acme"] } };
+      render(<DetailScreen automationId="check-prs" />);
+      expect(screen.getByTestId(AutomationDetailScreenTestId.Toggle)).not.toBeDisabled();
+    });
+
+    it("toggling does not dirty the Save draft (enabled is not in the task body)", () => {
+      hooks.automation = { ...hooks.automation, data: taskAutomation };
+      // Same wrapper + same element types at every level: a rerender (fresh element, so
+      // React does not bail out), not a remount — the mount-time baseline stays in force.
+      const { rerender } = render(<DetailScreen automationId="check-prs" />);
+      hooks.automation = { ...hooks.automation, data: { ...taskAutomation, enabled: false } };
+      rerender(
+        <NewTaskProvider>
+          <DetailScreen automationId="check-prs" />
+        </NewTaskProvider>,
+      );
+      expect(screen.getByTestId(AutomationDetailScreenTestId.Toggle)).not.toBeChecked();
+      expect(screen.queryByTestId(DetailLayoutTestId.SaveState)).not.toBeInTheDocument();
     });
   });
 });

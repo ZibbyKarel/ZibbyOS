@@ -16,6 +16,7 @@ import {
   Tag,
   TextAreaField,
   TextInputField,
+  Toggle,
   Typography,
 } from "@zibby/design-system";
 import { DetailLayout } from "../../components/DetailLayout/DetailLayout";
@@ -24,7 +25,13 @@ import { SCHEDULE_TIME_ZONE, nextRuns, relativeLabel } from "./schedule";
 import { useNow } from "../../hooks/useNow";
 import { useCronLabel } from "./useCronLabel";
 import { useUndoableDelete } from "../../components/Toaster/undoableDelete";
-import { type AiEngine, type Automation, automationTakesPrompt } from "@zibby/contracts";
+import {
+  type AiEngine,
+  type Automation,
+  automationTakesPrompt,
+  isCompanyArmed,
+} from "@zibby/contracts";
+import { useMachineConfigQuery } from "../machine";
 import { QueryError } from "../../components/LoadError/QueryError";
 import { QueryLoading } from "../../components/LoadingState/QueryLoading";
 import { AutomationFormFields, useAutomationFormState } from "./components/AutomationFormFields";
@@ -49,6 +56,7 @@ export enum AutomationDetailScreenTestId {
   Pin = "automation-detail-pin",
   Name = "automation-detail-name",
   Description = "automation-detail-description",
+  Toggle = "automation-detail-toggle",
 }
 
 /** How many upcoming cron fires the "next runs" card lists. */
@@ -73,7 +81,8 @@ export interface AutomationDetailScreenProps {
  * Every action sits top-right: Run now (the trigger mutation) and Delete, a
  * light delete: no dialog, back to the list with a 5 s "Undo" pill, the DELETE only sent when it expires.
  * A system automation offers no Delete (the server
- * 409s it anyway).
+ * 409s it anyway). The enable toggle sits in the status slot, is independent of
+ * Save and saves straight away (`{ enabled }` only).
  */
 export function DetailScreen({ automationId }: AutomationDetailScreenProps) {
   const query = useAutomationQuery(automationId);
@@ -97,6 +106,8 @@ function AutomationEditor({ automation }: { automation: Automation }) {
   const triggerAutomation = useTriggerAutomationMutation();
   const removeWithUndo = useUndoableDelete();
   const { open: openNewTask } = useNewTask();
+  const { data: machineConfig } = useMachineConfigQuery();
+  const otherMachine = !isCompanyArmed(automation.companyId, machineConfig);
   const quickActions = useQuickActionsQuery().data;
   const { update: updateQuickActions, pending: pinPending } = useUpdateQuickActions(
     quickActions ?? [],
@@ -162,7 +173,6 @@ function AutomationEditor({ automation }: { automation: Automation }) {
           name: nameDraft.trim(),
           description: descriptionDraft.trim(),
           target: { ...target, text: taskText.trim() },
-          enabled: automation.enabled,
           approval: form.buildApproval(),
           ...engineBody,
         }
@@ -307,10 +317,21 @@ function AutomationEditor({ automation }: { automation: Automation }) {
           <Stack align="center" direction="row" gap="75">
             <StatusDot tone={automation.enabled ? "done" : "idle"} />
             <Typography type="bodySm" variant="secondary">
-              {automation.enabled
-                ? tk("registries.status.enabled")
-                : tk("registries.status.disabled")}
+              {automation.enabled ? t("active") : t("off")}
             </Typography>
+            <Toggle
+              checked={automation.enabled}
+              data-testid={AutomationDetailScreenTestId.Toggle}
+              disabled={otherMachine}
+              label={t("toggleLabel", { name })}
+              onChange={() =>
+                updateAutomation.mutate({
+                  params: { id: automation.id },
+                  body: { enabled: !automation.enabled },
+                })
+              }
+              size="md"
+            />
           </Stack>
         }
         tags={cronExpr ? <Tag mono>{cronExpr}</Tag> : undefined}
