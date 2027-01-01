@@ -4816,7 +4816,7 @@ describe("WorkflowRunnerService — active work (#19)", () => {
   });
 
   const start = async (list: () => Promise<unknown[]>): Promise<void> => {
-    (h.service as unknown as { tasks: unknown }).tasks = { list };
+    (h.service as unknown as { tasks: unknown }).tasks = { listActive: vi.fn(list) };
     const run = h.runs.get(WORKFLOW_RUN_ID)!;
     run.taskId = "own";
     run.workspace = {
@@ -4857,7 +4857,7 @@ describe("WorkflowRunnerService — active work (#19)", () => {
     const run = h.runs.get(WORKFLOW_RUN_ID)!;
     run.parentRunId = "release_parent";
     (h.service as unknown as { tasks: unknown }).tasks = {
-      list: async () => [task("parent", { runRef: "release_parent" })],
+      listActive: async () => [task("parent", { runRef: "release_parent" })],
     };
     await (
       h.service as unknown as { runStageUnlocked(...a: unknown[]): Promise<unknown> }
@@ -4926,7 +4926,19 @@ describe("WorkflowRunnerService — active work (#19)", () => {
     expect(existsSync(path.join(stageCwd, "active-work.md"))).toBe(false);
   });
 
-  it("a failing tasks.list leaves the stage running without the file", async () => {
+  it("reads the project's live tasks from the index, not the whole task list", async () => {
+    const listActive = vi.fn(async () => [task("other")]);
+    (h.service as unknown as { tasks: unknown }).tasks = { listActive };
+
+    await (
+      h.service as unknown as { runStageUnlocked(...a: unknown[]): Promise<unknown> }
+    ).runStageUnlocked(h.runs.get(WORKFLOW_RUN_ID), phase, stageCwd, 1, project);
+
+    expect(listActive).toHaveBeenCalledWith("p1");
+    expect(existsSync(path.join(stageCwd, "active-work.md"))).toBe(true);
+  });
+
+  it("a failing tasks.listActive leaves the stage running without the file", async () => {
     await start(() => Promise.reject(new Error("boom")));
 
     expect(h.core.start).toHaveBeenCalled();

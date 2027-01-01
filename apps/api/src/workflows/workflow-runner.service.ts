@@ -4552,7 +4552,7 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
         selfRuns.add(id);
         id = (this.runs.get(id) ?? (await this.readAggregate(id)))?.parentRunId;
       }
-      const live = (await this.tasks.list()).filter(
+      const live = (await this.tasks.listActive(project.id)).filter(
         (t) =>
           t.projectId === project.id &&
           t.status === "dispatched" &&

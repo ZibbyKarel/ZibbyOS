@@ -977,6 +977,7 @@ Limits:
   can show up as the other run's files.
 - The first phase of a run has touched nothing yet, so it lists but cannot overlap.
 - Lists are cut at 50 files; best effort, a failure means no file.
+- The list comes from the task store's live-task index ([tasks.md](./tasks.md#task-lifecycle)).
 - A task counts as live while it is `dispatched` with no outcome. A workflow run that is `done`,
   `failed` or `interrupted` is skipped (an interrupted one writes no outcome), and so is an agent or
   loop run that is `done`, `error`, `failed` or `interrupted`. A run the scheduler does not know
