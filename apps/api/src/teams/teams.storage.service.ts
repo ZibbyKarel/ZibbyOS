@@ -16,6 +16,7 @@ import { KbRegistryService } from "../memory/kb-registry.service";
 import {
   AvatarAssetStore,
   ensureDir,
+  isErrnoException,
   safeJson,
   searchByText,
   writeFileAtomic,
@@ -143,6 +144,22 @@ export class TeamsStorageService implements OnModuleInit {
     const team = (await this.list()).find((t) => t.id === id);
     if (!team) throw new TeamNotFoundError(id);
     return team;
+  }
+
+  /**
+   * {@link get} for callers that enforce limits: an unreadable or corrupt manifest (or
+   * entry) throws instead of reading as "no such team".
+   */
+  async getStrict(id: string): Promise<Team> {
+    const raw = await fs.readFile(this.file, "utf8").catch((error: unknown) => {
+      if (isErrnoException(error) && error.code === "ENOENT") return "[]";
+      throw error;
+    });
+    const parsed = safeJson(raw);
+    if (!Array.isArray(parsed)) throw new Error(`corrupt manifest: ${this.file}`);
+    const entry = (parsed as ({ id?: unknown } | null)[]).find((e) => e?.id === id);
+    if (!entry) throw new TeamNotFoundError(id);
+    return TeamSchema.parse(this.logoAssets.inlineEntryLogo(entry));
   }
 
   /** Free-text search over the registry by id, name and desc. */

@@ -6,14 +6,11 @@ name: E2E
 # (workers: 1), and carries the usual browser-flake surface. Keep it OUT of required
 # branch-protection checks until it has a green CI track record, then promote it.
 #
-# Phase 15 (2026-06-14): the ubuntu `playwright` job is ENABLED on pull_request +
-# workflow_dispatch (not push — the self-hosted macOS job below covers push to main,
-# so there's no double-run). Phase 14.3 removed the two original blockers: the suite is
-# now token-free (playwright.config.ts apiEnv points CLAUDE_BIN at the committed
-# fake-claude.mjs stub — no real `claude` on the runner), and the cold-start path is
-# deterministic (global-setup drains + presence-gates the approvals queue). The cold
-# `CI=true pnpm e2e` path was proven green 3/3 locally before flipping the gate. Guard:
-# apps/api/test/e2e-workflow.test.ts.
+# The one ubuntu `playwright` job runs on push to main, pull_request and workflow_dispatch.
+# The macOS job on the operator's own runner, which used to cover push, was dropped (todo-13):
+# it sat unpicked and cancelled every push run. The suite is token-free (playwright.config.ts
+# apiEnv points CLAUDE_BIN at the committed fake-claude.mjs stub) and global-setup drains and
+# presence-gates the approvals queue. Guard: apps/api/test/e2e-workflow.test.ts.
 
 on:
   push:
@@ -31,9 +28,6 @@ permissions:
 
 jobs:
   playwright:
-    # Runs on pull_request + workflow_dispatch (NOT push — the self-hosted macOS job
-    # covers push to main). Token-free + cold-start-deterministic since Phase 14.3.
-    if: ${{ github.event_name != 'push' }}
     runs-on: ubuntu-24.04 # Playwright has no chromium for ubuntu-latest (26.04) yet
     timeout-minutes: 20
     steps:
@@ -70,37 +64,6 @@ jobs:
           name: playwright-report
           # Phase 16: also upload test-results/ — that's where the trace .zip / video /
           # screenshot land on a retry/failure, so a CI flake is debuggable, not just summarized.
-          path: |
-            playwright-report/
-            test-results/
-          retention-days: 7
-          if-no-files-found: ignore
-
-  # Phase 8.3: the operator's own macOS machine runs the suite on push to main only.
-  # NEVER on pull_request — self-hosted + untrusted fork PRs is the classic foot-gun,
-  # and guarding a single-operator repo costs nothing. CI=1 turns off
-  # reuseExistingServer so the config boots fresh, isolated servers. The suite is
-  # token-free (demo knobs in playwright.config.ts apiEnv); prove it locally with
-  # CLAUDE_BIN unset before relying on it. Runner registration: docs/ops.md.
-  playwright-selfhosted:
-    if: ${{ github.event_name == 'push' }}
-    runs-on: [self-hosted, macOS, zibby]
-    timeout-minutes: 30
-    env:
-      CI: "1"
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: ./.github/actions/setup
-      - name: Install Playwright browsers
-        run: pnpm exec playwright install chromium
-      - name: Run e2e
-        run: pnpm exec playwright test
-      - name: Upload Playwright report
-        if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: playwright-report-selfhosted
-          # Phase 16: include test-results/ for the on-retry trace/video/screenshot bundle.
           path: |
             playwright-report/
             test-results/

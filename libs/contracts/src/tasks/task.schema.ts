@@ -750,6 +750,30 @@ export type TaskOutcome = z.infer<typeof TaskOutcomeSchema>;
  * A task whose dispatch was deferred to a future `scheduledAt`. Persisted as one
  * JSON file per id; the scheduler tick fires it when due (classify → start a run).
  */
+/** How urgently a task or ticket is drained from its queue; absent = `normal`. */
+export const TaskPrioritySchema = z.enum(["high", "normal", "low"]);
+export type TaskPriority = z.infer<typeof TaskPrioritySchema>;
+
+/** Sort key of a {@link TaskPriority}: lower drains first. */
+export function priorityRank(priority?: TaskPriority): 0 | 1 | 2 {
+  if (priority === "high") return 0;
+  return priority === "low" ? 2 : 1;
+}
+
+/** The stuck-run watcher's state for a task's run (no log activity). */
+export const StuckStateSchema = z.object({
+  /** Automatic restarts made so far. */
+  restarts: z.number().int().nonnegative(),
+  lastRestartAt: IsoDateTimeSchema.optional(),
+  /** The run was stopped and its continue is still owed. */
+  pendingRestart: z.literal(true).optional(),
+  /** Set when the watcher stopped the run for good: it waits for the operator. */
+  gaveUpAt: IsoDateTimeSchema.optional(),
+  /** How long the run had been silent. */
+  idleMinutes: z.number().int().nonnegative(),
+});
+export type StuckState = z.infer<typeof StuckStateSchema>;
+
 export const ScheduledTaskSchema = z.object({
   id: z.string().min(1),
   /** Optional short human name; `""` when the user left it blank. */
@@ -782,6 +806,10 @@ export const ScheduledTaskSchema = z.object({
   scheduledAt: z.number().int().positive(),
   status: ScheduledTaskStatusSchema,
   createdAt: IsoDateTimeSchema,
+  /** Drain order among queued tasks; absent = `normal`. */
+  priority: TaskPrioritySchema.optional(),
+  /** Server-set by the stuck-run watcher. */
+  stuck: StuckStateSchema.optional(),
   /**
    * The engagement this task was attributed to (Phase 8), resolved
    * deterministically by `matchProject` before dispatch. Drives the budget guard,
@@ -1242,6 +1270,8 @@ export const CreateTaskInputSchema = z.object({
    * it takes a slot and queues like an operator task. Triage never sets it.
    */
   immediate: z.boolean().optional(),
+  /** Drain order among queued tasks; absent = `normal`. */
+  priority: TaskPrioritySchema.optional(),
   /** The automation firing this task — set only by the automation scheduler. */
   automationId: z.string().min(1).optional(),
   /** The goal starting this task — set only by the goal engine. */

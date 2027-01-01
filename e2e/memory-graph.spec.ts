@@ -1,50 +1,62 @@
-import { expect, test } from "@playwright/test";
+import { type Page, expect, test } from "@playwright/test";
 
 /**
- * Throughline: the Vault screen (ZB-09, moved from `/memory`) lists the real
- * vault grouped by tier → department shelf and opens a note's reader on
- * selection, with its wikilinks navigable as chips. Exercises the memory graph
- * + note query wiring reused from the pre-ZibbyOS `/memory` screen — the
- * force-directed graph visualization itself was dropped (not part of the
- * `Knowledge Screens.dc.html` mock, which shows a folder list).
+ * Throughline: the Brain screen (`/knowledge/brain`) shows the real vault as a graph
+ * plus a read-only file tree and a note reader; selecting a row opens the note. The
+ * assertions go through the tree, the graph's text twin (the canvas has no DOM nodes).
  */
+const row = (page: Page, id: string) => page.getByTestId(`tree-view-row-${id}`);
+
+/** The tree starts folded into a rail. */
+async function openTree(page: Page): Promise<void> {
+  await page.goto("/knowledge/brain");
+  await page.getByTestId("brain-tree-rail").click();
+}
+
 test("the vault lists seeded notes and opens one on selection", async ({ page }) => {
-  await page.goto("/knowledge/vault");
+  await openTree(page);
 
-  // Nodes from the seeded vault (MEMORY → rohlik → zibby), grouped memory/knowledge/daily.
-  await expect(page.getByTestId("list-item-memory-general-MEMORY")).toBeVisible();
-  await expect(page.getByTestId("list-item-knowledge-general-rohlik")).toBeVisible();
+  // Nodes from the seeded vault (MEMORY → rohlik → zibby).
+  await expect(row(page, "vault:MEMORY")).toBeVisible();
+  await row(page, "tree:vault:knowledge").click();
+  await expect(row(page, "vault:rohlik")).toBeVisible();
 
-  await page.getByTestId("list-item-knowledge-general-zibby").click();
-  await expect(page).toHaveURL(/\?note=zibby$/);
+  await row(page, "vault:zibby").click();
+  await expect(page).toHaveURL(/[?&]note=vault%3Azibby(&|$)/);
 
   // The reader shows the selected note's body.
-  await expect(page.getByText("The orchestrator note.")).toBeVisible();
+  await expect(page.getByTestId("brain-zone-note")).toContainText("The orchestrator note.");
 });
 
-test("vault search filters the shelf to matching notes", async ({ page }) => {
-  await page.goto("/knowledge/vault");
-  await page.getByTestId("vault-search-input").fill("orchestrator");
-  // zibby's body contains "orchestrator" → its shelf row survives the filter.
-  await expect(page.getByTestId("list-item-knowledge-general-zibby")).toBeVisible();
-  await expect(page.getByTestId("list-item-knowledge-general-rohlik")).toHaveCount(0);
+test("vault search marks the matching notes", async ({ page }) => {
+  await openTree(page);
+  await page.getByRole("textbox", { name: "Search the brain" }).fill("orchestrator");
+
+  // zibby's body contains "orchestrator": one hit; a search opens every branch and fades
+  // the notes that do not match.
+  await expect(page.getByTestId("search-input-count")).toHaveText("1");
+  await expect(row(page, "vault:zibby")).not.toHaveClass(/opacity-40/);
+  await expect(row(page, "vault:rohlik")).toHaveClass(/opacity-40/);
 });
 
-test("the daily tier lists today's daily note", async ({ page }) => {
-  await page.goto("/knowledge/vault");
+test("the tree lists today's daily note", async ({ page }) => {
+  await openTree(page);
   const today = new Date().toISOString().slice(0, 10);
-  await expect(page.getByTestId(`list-item-daily-general-${today}`)).toBeVisible();
+  await row(page, "tree:vault:daily").click();
+  await expect(row(page, `vault:${today}`)).toBeVisible();
 });
 
-test("creating a note via the dialog adds it to its tier shelf", async ({ page }) => {
-  await page.goto("/knowledge/vault");
+test("a note written in the note dock shows up in the brain", async ({ page }) => {
+  await openTree(page);
   await page.getByTestId("vault-note-new").click();
-  await expect(page.getByTestId("note-editor-dialog")).toBeVisible();
 
-  // The title auto-slugs the id; save creates the note and selects it.
-  await page.getByTestId("note-editor-title").fill("Spec Created Note");
-  await page.getByTestId("note-editor-save").click();
+  // The first line is the title; the id is its slug plus a suffix.
+  await page.getByRole("textbox", { name: "Note", exact: true }).fill("Spec Created Note");
+  await page.getByTestId("note-dock-save").click();
+  await expect(page.getByTestId("note-dock-save")).toHaveCount(0);
 
-  await expect(page.getByTestId("note-editor-dialog")).toHaveCount(0);
-  await expect(page).toHaveURL(/\?note=spec-created-note$/);
+  await page.getByRole("textbox", { name: "Search the brain" }).fill("Spec Created Note");
+  await expect(
+    page.locator('[data-testid^="tree-view-row-vault:spec-created-note-"]').first(),
+  ).toBeVisible();
 });

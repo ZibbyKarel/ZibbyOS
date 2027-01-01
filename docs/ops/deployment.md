@@ -241,27 +241,14 @@ Restarting the API is safe thanks to reconciliation on boot:
 No data loss across a restart — everything lives on disk (sidecar JSON, JSONL
 activity, vault markdown).
 
-## CI — Playwright on a self-hosted runner
+## CI — Playwright
 
-`.github/workflows/e2e.yml` has a `playwright-selfhosted` job (`runs-on:
-[self-hosted, macOS, zibby]`) that runs on **push to `main` only** — never on
-`pull_request` (self-hosted + untrusted fork PRs is a foot-gun, and it costs
-nothing to guard a single-operator repo). Register this machine as a runner:
-
-```sh
-# GitHub → repo Settings → Actions → Runners → New self-hosted runner (macOS)
-# Use labels: self-hosted, macOS, zibby
-```
-
-The suite is token-free: `playwright.config.ts` boots both servers with isolated
-`.e2e-data` dirs and demo knobs (`AGENT_DEMO_STEPS=3`, `CHANNEL_FAKE_DIR` set → fake
-channel adapter). Prove it locally first with `CLAUDE_BIN` unset; if a spec truly
-needs the binary, point `CLAUDE_BIN` at `e2e/fake-claude.mjs` in the config's
-`apiEnv`. Keep the runner user's environment free of real credentials (the suite
-sets its own isolated dirs; verify `CLAUDE_CONFIG_DIR` doesn't leak the operator's
-real rate-limits/keychain into the API under test). The ubuntu `workflow_dispatch`
-job stays as the manual fallback. Promotion to a required check stays deferred
-until it's been green for a while.
+The `playwright` job in `.github/workflows/e2e.yml` runs on `ubuntu-24.04` on push to
+`main`, on pull requests and on `workflow_dispatch`. The suite is token-free:
+`playwright.config.ts` boots both servers with isolated `.e2e-data` dirs, points
+`CLAUDE_BIN` at the fake-claude stub, and `e2e/global-setup.ts` pins the AI engine to
+`claude` so the stub is what runs. Promotion to a required check stays deferred until
+it has been green for a while.
 
 ## The "rebooted once" rehearsal (manual)
 

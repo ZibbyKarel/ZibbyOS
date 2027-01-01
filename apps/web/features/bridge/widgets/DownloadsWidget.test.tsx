@@ -1,12 +1,14 @@
 import type { DownloadBatch } from "@zibby/contracts";
-import { ProgressRingTestId } from "@zibby/design-system";
+import { DialogTestId, ProgressRingTestId } from "@zibby/design-system";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithProviders, screen } from "../../../test/render";
 import { batch, item } from "../../downloads/testing/fixtures";
+import { AddLinksDialogTestId as Links } from "../../downloads/components/AddLinksDialog";
+import { DownloadQueueControlsTestId as Controls } from "../../downloads/components/DownloadQueueControls";
 import type { BridgeWidget } from "../grid/layout";
 import { DownloadsWidget, DownloadsWidgetTestId as Id } from "./DownloadsWidget";
-import type { BridgeWidgetProps } from "./registry";
+import { type BridgeWidgetProps, WIDGETS } from "./registry";
 
 const api = vi.hoisted(() => ({
   batches: [] as unknown[],
@@ -15,6 +17,7 @@ const api = vi.hoisted(() => ({
   collectorError: false,
   stopped: false,
   refetch: vi.fn(),
+  setControl: vi.fn(),
 }));
 vi.mock("../../downloads/queries", () => ({
   useDownloadBatchesQuery: () => ({
@@ -32,6 +35,15 @@ vi.mock("../../downloads/queries", () => ({
     refetch: api.refetch,
   }),
   useDownloadControlQuery: () => ({ data: { stopped: api.stopped } }),
+  useDownloadProvidersQuery: () => ({ data: [] }),
+}));
+vi.mock("../../downloads/mutations", () => ({
+  useSetDownloadControlMutation: () => ({
+    mutate: api.setControl,
+    isPending: false,
+    error: null,
+  }),
+  useAddCollectorLinksMutation: () => ({ mutate: vi.fn(), reset: vi.fn(), isPending: false }),
 }));
 
 const widget: BridgeWidget = { id: "w-d", type: "downloads", x: 0, y: 0, w: 4, h: 4 };
@@ -56,6 +68,64 @@ describe("DownloadsWidget", () => {
     api.batchesError = false;
     api.collectorError = false;
     api.stopped = false;
+  });
+
+  it("links the ring to the downloads page and drops the separate link", () => {
+    renderWithProviders(<DownloadsWidget {...props} />);
+    const link = screen.getByRole("link");
+    expect(link).toBe(screen.getByTestId(Id.Summary));
+    expect(link).toHaveAttribute("href", "/work/downloads");
+    expect(link).toContainElement(screen.getByTestId(ProgressRingTestId.Root));
+    expect(link).toContainElement(screen.getByTestId(Id.Files));
+    expect(screen.queryByText("Otevřít stahování")).not.toBeInTheDocument();
+  });
+
+  it("plays and stops the queue from the widget", async () => {
+    const { unmount } = renderWithProviders(<DownloadsWidget {...props} />);
+    await userEvent.click(screen.getByTestId(Controls.Stop));
+    expect(api.setControl).toHaveBeenLastCalledWith({ body: { stopped: true } });
+    unmount();
+    api.stopped = true;
+    renderWithProviders(<DownloadsWidget {...props} />);
+    await userEvent.click(screen.getByRole("button", { name: "Spustit stahování" }));
+    expect(api.setControl).toHaveBeenLastCalledWith({ body: { stopped: false } });
+  });
+
+  it("stays open while stopped, so the queue can be started", () => {
+    api.stopped = true;
+    renderWithProviders(<DownloadsWidget {...props} />);
+    expect(onEmptyChange).toHaveBeenLastCalledWith(false);
+  });
+
+  it("opens the add-links dialog from the header +", async () => {
+    const onAddingChange = vi.fn();
+    renderWithProviders(<DownloadsWidget {...props} adding onAddingChange={onAddingChange} />);
+    expect(screen.getByTestId(Links.Links)).toBeInTheDocument();
+    await userEvent.click(screen.getByTestId(DialogTestId.CloseButton));
+    expect(onAddingChange).toHaveBeenCalledWith(false);
+  });
+
+  it.each([
+    [3, 2, "30px"],
+    [4, 4, "44px"],
+  ])("sizes the ring for a %i×%i widget", (w, h, width) => {
+    renderWithProviders(<DownloadsWidget {...props} widget={{ ...widget, w, h }} />);
+    expect(screen.getByTestId(ProgressRingTestId.Root).style.width).toBe(width);
+  });
+
+  it("keeps the ring and controls above the counts", () => {
+    renderWithProviders(<DownloadsWidget {...props} />);
+    const top = screen.getByTestId(Id.Top);
+    expect(top).toContainElement(screen.getByTestId(Id.Summary));
+    expect(top).toContainElement(screen.getByTestId(Controls.Start));
+    for (const below of [Id.Active, Id.Collected])
+      expect(
+        top.compareDocumentPosition(screen.getByTestId(below)) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+  });
+
+  it("offers the header + in the registry", () => {
+    expect(WIDGETS.downloads.addable).toBe(true);
   });
 
   it("says when the operator stopped every download", () => {

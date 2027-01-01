@@ -5,21 +5,25 @@ import type {
   CloseRoadmapItemInput,
   DepartmentId,
   Project,
+  ProjectBudget,
   RoadmapItem,
   RoadmapItemRun,
+  RoadmapLimitHold,
   RoutingProposal,
   TaskOutput,
   TaskRouting,
   TaskTarget,
 } from "@zibby/contracts";
-import { isGated, isGoalOwned, stackParent } from "@zibby/contracts";
+import { isGated, isGoalOwned, priorityRank, stackParent } from "@zibby/contracts";
 import { parsePrNumber } from "../git-host/git-host-url";
 import { ActivityLogService } from "../activity/activity-log.service";
 import { ApprovalsService } from "../approvals/approvals.service";
+import { BudgetLedgerStore } from "../budget/ledger.store";
 import { ProjectLocalService } from "../projects/project-local.service";
 // 125e — see `project-pr.service.ts`'s import comment for why this needs `forwardRef`.
 import { ProjectPrService } from "../projects/project-pr.service";
 import { ProjectsStorageService } from "../projects/projects.storage.service";
+import { ResolvedProjectService } from "../projects/resolved-project.service";
 import { collisionResistantId, withPathLock } from "../shared/file-storage";
 import { LoggerService, type ScopedLogger } from "../shared/logging/logger.service";
 import { AttachmentStorageService } from "../tasks/attachment-storage.service";
@@ -38,6 +42,7 @@ import {
 import { InvalidDuplicateError, RoadmapItemLifecycleError } from "./roadmap.errors";
 import { RoadmapStore } from "./roadmap.store";
 import { RoutingProposalStore } from "./routing-proposal.store";
+import { inFlightCount, ticketLimitVerdict } from "./ticket-limits";
 import { TICKET_CONTEXT_FILE, type TicketRun, buildTicketContext } from "./ticket-context";
 
 /**
@@ -112,8 +117,12 @@ export function assertDuplicateTarget(
  * and answers it for as many items as qualify. A stacked release (todo-1) starts from
  * the parent run's `branch` and opens its PR against it (`baseBranch`/`prBaseBranch`).
  *
- * **Concurrency is deliberately NOT this gate's job.** The gate releases everything
- * unblocked; how much actually runs is decided by run slots
+ * **Limits.** Before a release the gate applies the project's `wipLimit`,
+ * `ticketMaxAttempts` and `ticketCostCapUsd`, and holds the item `enqueued` with
+ * `limitHold` (fail closed when they cannot be read).
+ *
+ * **Run concurrency is NOT this gate's job.** Without those limits the gate releases
+ * everything unblocked; how much actually runs is decided by run slots
  * (`RunSlots`: global `maxConcurrentRuns` + the project's `budget.maxConcurrent`).
  * `TaskSchedulerService.createTask` owns it — it decides whether a release dispatches
  * immediately or gets `queued`/held, and it is what
@@ -176,6 +185,8 @@ export class RoadmapGateService {
     private readonly approvals: ApprovalsService,
     /** Where a release's `ticket-context.md` set is stored — see {@link withTicketContext}. */
     private readonly attachments: AttachmentStorageService,
+    private readonly resolvedProjects: ResolvedProjectService,
+    private readonly ledger: BudgetLedgerStore,
     logger: LoggerService,
   ) {
     this.log = logger.child(RoadmapGateService.name);
@@ -381,6 +392,7 @@ export class RoadmapGateService {
         return {
           ...current,
           requestedChange: undefined,
+          failureKind: undefined,
           lifecycle: "running",
           runs,
           updatedAt: now,
@@ -470,6 +482,7 @@ export class RoadmapGateService {
         taskOverride: undefined,
         requestedChange: undefined,
         triageRecommendation: undefined,
+        limitHold: undefined,
         updatedAt: new Date().toISOString(),
       }));
     });
@@ -494,6 +507,8 @@ export class RoadmapGateService {
         duplicateOf: undefined,
         requestedChange: undefined,
         triageRecommendation: undefined,
+        limitHold: undefined,
+        failureKind: undefined,
         lifecycle: "todo",
         updatedAt: new Date().toISOString(),
       }));
@@ -659,13 +674,13 @@ export class RoadmapGateService {
    */
   async reconcileRunning(projectId: string): Promise<void> {
     const items = await this.roadmap.list(projectId);
-    let anyDone = false;
+    let anyMoved = false;
     for (const item of items) {
       if (item.lifecycle !== "running" || isGoalOwned(item)) continue;
       const last = item.runs[item.runs.length - 1];
       if (!last) continue;
       try {
-        if (await this.reconcileOne(projectId, item, last)) anyDone = true;
+        if (await this.reconcileOne(projectId, item, last)) anyMoved = true;
       } catch (error) {
         this.log.warn("roadmap running-item reconcile failed — stays running", {
           projectId,
@@ -674,14 +689,12 @@ export class RoadmapGateService {
         });
       }
     }
-    // `done` only: of the moves made here it is the one `isCleared` accepts, so a
-    // move to `awaiting-merge` or `failed` unblocks nobody and a drain there would
-    // have nothing to release. (`close` clears an edge too, and drains itself.)
-    if (anyDone) await this.drain(projectId);
+    // Any move: `done` unblocks dependents, and `failed` or `awaiting-merge` may free a
+    // WIP slot. (`close` clears an edge too, and drains itself.)
+    if (anyMoved) await this.drain(projectId);
   }
 
-  /** Returns `true` when the item reached `done` — the only transition that can
-   * unblock a dependent, and so the only one worth a drain. */
+  /** Returns `true` when the item left `running`. */
   private async reconcileOne(
     projectId: string,
     item: RoadmapItem,
@@ -696,8 +709,9 @@ export class RoadmapGateService {
         item.id,
         last,
         task.outcome.summary || "Run errored with no summary captured.",
+        task.stuck?.gaveUpAt ? "stuck" : undefined,
       );
-      return false;
+      return true;
     }
 
     const prUrl = task.outcome.pr?.url;
@@ -729,7 +743,7 @@ export class RoadmapGateService {
       if (prNumber !== undefined && parentPr !== undefined) {
         await this.rebaseOneStacked(projectId, updated, prNumber, parentPr);
       }
-      return false;
+      return true;
     }
     if (task.output?.type === "file") {
       return this.markDone(projectId, item.id, last, "running");
@@ -747,7 +761,7 @@ export class RoadmapGateService {
       last,
       "Run finished without producing an artifact (no PR or file output).",
     );
-    return false;
+    return true;
   }
 
   // ---------------------------------------------------------------------
@@ -849,8 +863,12 @@ export class RoadmapGateService {
       const items = await this.roadmap.list(projectId);
       const get = (id: string) => items.find((i) => i.id === id);
       const enqueued = items
-        .filter((i) => i.lifecycle === "enqueued")
-        .sort((a, b) => (a.enqueuedAt ?? "").localeCompare(b.enqueuedAt ?? ""));
+        .filter((i) => i.lifecycle === "enqueued" && !isGoalOwned(i))
+        .sort(
+          (a, b) =>
+            priorityRank(a.priority) - priorityRank(b.priority) ||
+            (a.enqueuedAt ?? "").localeCompare(b.enqueuedAt ?? ""),
+        );
       // NS2 F10 — one parked routing question per item, by construction. Without
       // this the park would loop: `autoPickup` re-enqueues every unblocked item on
       // each tick, so an `autoImplement` project would stack a fresh approval per tick for
@@ -860,16 +878,97 @@ export class RoadmapGateService {
       // per tick. Staying `enqueued` is the honest state anyway: the item IS in
       // flight, waiting on the operator.
       const parked = await this.pendingRoutingItemIds(projectId);
-      for (const item of enqueued) {
-        if (isGated(item, get)) continue;
-        if (parked.has(item.id)) continue;
+      const ready = enqueued.filter((i) => !isGated(i, get) && !parked.has(i.id));
+      if (ready.length === 0) return;
+      const budget = await this.readLimits(project);
+      let inFlight = inFlightCount(items);
+      for (const item of ready) {
+        if (await this.holdByLimits(item, budget, inFlight)) continue;
         try {
-          await this.release(project, item, items);
+          if (await this.release(project, item, items)) inFlight += 1;
         } catch (error) {
           await this.markReleaseFailed(projectId, item.id, error);
         }
       }
     });
+  }
+
+  /** Run a project's gate now: the tick and boot pick up a raised or removed limit. */
+  async drainProject(projectId: string): Promise<void> {
+    await this.drain(projectId);
+  }
+
+  /** The project's effective limits; `null` when they cannot be read (fail closed). */
+  private async readLimits(project: Project): Promise<{ budget?: ProjectBudget } | null> {
+    try {
+      return { budget: await this.resolvedProjects.resolveBudgetStrict(project) };
+    } catch (error) {
+      this.log.warn("roadmap limits unreadable — tickets held", {
+        projectId: project.id,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return null;
+    }
+  }
+
+  /**
+   * Apply the WIP limit and the ticket caps to one releasable item: writes (or clears) its
+   * `limitHold` and returns `true` when it must stay `enqueued`.
+   */
+  private async holdByLimits(
+    item: RoadmapItem,
+    limits: { budget?: ProjectBudget } | null,
+    inFlight: number,
+  ): Promise<boolean> {
+    let hold: Omit<RoadmapLimitHold, "at"> | undefined = { reason: "unreadable" };
+    if (limits) {
+      try {
+        const spendUsd =
+          limits.budget?.ticketCostCapUsd === undefined
+            ? 0
+            : await this.ledger.ticketSpendUsd(
+                item.runs.map((r) => r.taskId),
+                // Not the first run's `startedAt`: a resume overwrites it.
+                new Date(item.createdAt),
+              );
+        const verdict = ticketLimitVerdict({
+          budget: limits.budget,
+          inFlight,
+          attempts: item.runs.length,
+          spendUsd,
+        });
+        hold = verdict.ok
+          ? undefined
+          : { reason: verdict.reason, used: verdict.used, cap: verdict.cap };
+      } catch (error) {
+        this.log.warn("roadmap ticket spend unreadable — ticket held", {
+          projectId: item.projectId,
+          itemId: item.id,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
+    }
+    const previous = item.limitHold;
+    const unchanged =
+      previous?.reason === hold?.reason &&
+      previous?.used === hold?.used &&
+      previous?.cap === hold?.cap;
+    if (unchanged) return hold !== undefined;
+    const now = new Date().toISOString();
+    await this.roadmap.update(item.projectId, item.id, (current) => ({
+      ...current,
+      limitHold: hold ? { ...hold, at: now } : undefined,
+      updatedAt: now,
+    }));
+    // `wip` is ordinary queueing, not something to report.
+    if (hold && hold.reason !== "wip" && previous?.reason !== hold.reason) {
+      void this.activity.record({
+        kind: "ticket-held",
+        summary: `Ticket held (${hold.reason}): ${bareName(item)}`,
+        refs: { projectId: item.projectId, itemId: item.id, status: hold.reason },
+      });
+    }
+    return hold !== undefined;
   }
 
   /**
@@ -900,6 +999,14 @@ export class RoadmapGateService {
         });
         return;
       }
+      if (await this.holdByLimits(item, await this.readLimits(project), inFlightCount(items))) {
+        // Keep the operator's answer for the drain that releases it once a limit allows.
+        await this.roadmap.update(projectId, itemId, (current) => ({
+          ...current,
+          taskOverride: { ...current.taskOverride, target },
+        }));
+        return;
+      }
       try {
         await this.release(project, item, items, target);
       } catch (error) {
@@ -915,14 +1022,14 @@ export class RoadmapGateService {
    * {@link releaseRouted}; when present, classification is skipped and this target is
    * used verbatim. When absent (the ordinary drain path) stage 1 runs as before, and
    * an AMBIGUOUS verdict diverts to {@link parkForRouting} instead of dispatching —
-   * this method then returns without creating a task and without touching `runs[]`.
+   * this method then returns `false` without creating a task and without touching `runs[]`.
    */
   private async release(
     project: Project,
     item: RoadmapItem,
     allItems: RoadmapItem[],
     approvedTarget?: TaskTarget,
-  ): Promise<void> {
+  ): Promise<boolean> {
     // `project.path` is optional (Phase 98) — most projects live at
     // `<cloneRoot>/<project.id>` instead, and `resolveForRun` already knows how
     // to find that (or auto-clone it from `gitRemote` when it isn't there yet).
@@ -964,7 +1071,7 @@ export class RoadmapGateService {
     // kills it as "Run finished without producing an artifact".
     if (routing?.ambiguous) {
       await this.parkForRouting(item, text, local.path, routing);
-      return;
+      return false;
     }
     const { attachmentSetId, contextFile } = await this.withTicketContext(item, allItems);
     const result = await this.taskScheduler.createTask(
@@ -977,6 +1084,7 @@ export class RoadmapGateService {
         ...(attachmentSetId ? { attachmentSetId } : {}),
         ...(stack && stackBranch ? { baseBranch: stackBranch, prBaseBranch: stackBranch } : {}),
         output,
+        ...(item.priority ? { priority: item.priority } : {}),
       },
       Date.now(),
       // trustedProjectId = item.projectId: the roadmap item's own foreign key,
@@ -1021,6 +1129,7 @@ export class RoadmapGateService {
       ...current,
       taskOverride: undefined,
       requestedChange: undefined,
+      failureKind: undefined,
       lifecycle: "running",
       runs: [...current.runs, run],
       updatedAt: now,
@@ -1030,6 +1139,7 @@ export class RoadmapGateService {
       summary: `Roadmap item dispatched: ${bareName(item)}${stack ? ` (stacked on ${bareName(stack.parent)})` : ""}`,
       refs: { projectId: item.projectId, itemId: item.id, taskId: result.task.id },
     });
+    return true;
   }
 
   /**
@@ -1327,6 +1437,7 @@ export class RoadmapGateService {
       // replay the same (possibly failing) edit the operator has no way to clear.
       taskOverride: undefined,
       lifecycle: "failed",
+      failureKind: undefined,
       lastFailureReason: reason,
       updatedAt: new Date().toISOString(),
     }));
@@ -1355,12 +1466,14 @@ export class RoadmapGateService {
     itemId: string,
     run: RoadmapItemRun,
     reason: string,
+    failureKind?: "stuck",
   ): Promise<void> {
     const now = new Date().toISOString();
     await this.roadmap.update(projectId, itemId, (current) => ({
       ...current,
       lifecycle: "failed",
       lastFailureReason: reason,
+      failureKind,
       runs: current.runs.map((r) =>
         r.taskId === run.taskId ? { ...r, outcome: "failed" as const, finishedAt: now } : r,
       ),

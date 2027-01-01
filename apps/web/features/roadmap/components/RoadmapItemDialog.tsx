@@ -1,6 +1,11 @@
 "use client";
 
-import type { RoadmapItem, RoadmapItemRun, RoadmapRunOutcome } from "@zibby/contracts";
+import {
+  type RoadmapItem,
+  type RoadmapItemRun,
+  type RoadmapRunOutcome,
+  TaskPrioritySchema,
+} from "@zibby/contracts";
 import {
   Button,
   Chip,
@@ -30,6 +35,7 @@ import { TicketNotices } from "./TicketNotices";
 export enum RoadmapItemDialogTestId {
   Root = "roadmap-item-dialog",
   Assignee = "roadmap-item-dialog-assignee",
+  Priority = "roadmap-item-dialog-priority",
   Description = "roadmap-item-dialog-description",
   Attachments = "roadmap-item-dialog-attachments",
   Blockers = "roadmap-item-dialog-blockers",
@@ -169,6 +175,25 @@ export function RoadmapItemDialog({
                 })
               }
               value={item.assignee}
+            />
+          </Stack>
+        )}
+        {item.level !== "epic" && (
+          <Stack data-testid={RoadmapItemDialogTestId.Priority}>
+            <SelectField
+              label={t("dialog.priority")}
+              onValueChange={(value) => {
+                const priority = TaskPrioritySchema.parse(value);
+                updateMut.mutate({
+                  params: { projectId: item.projectId, itemId: item.id },
+                  body: { priority: priority === "normal" ? null : priority },
+                });
+              }}
+              options={TaskPrioritySchema.options.map((value) => ({
+                value,
+                label: t(`priority.${value}`),
+              }))}
+              value={item.priority ?? "normal"}
             />
           </Stack>
         )}
@@ -313,7 +338,7 @@ export function RoadmapItemDialog({
           <Stack data-testid={RoadmapItemDialogTestId.FailureReason} gap="75">
             <Typography type="label">{t("dialog.failureReason")}</Typography>
             <Typography size="sm" tone="bad" type="note">
-              {item.lastFailureReason}
+              {item.failureKind === "stuck" ? t("dialog.failureStuck") : item.lastFailureReason}
             </Typography>
           </Stack>
         )}

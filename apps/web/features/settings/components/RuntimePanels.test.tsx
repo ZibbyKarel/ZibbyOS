@@ -1,7 +1,8 @@
 import { SystemConfigSchema } from "@zibby/contracts";
+import { fireEvent } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { renderSettings as render, screen } from "../testing/renderSettings";
+import { renderSettings as render, screen, within } from "../testing/renderSettings";
 import { RuntimePanels, RuntimePanelsTestId } from "./RuntimePanels";
 
 const config = SystemConfigSchema.parse({});
@@ -36,6 +37,20 @@ describe("RuntimePanels", () => {
     expect(screen.getByText(/Bez účtu: Webshare\.cz 2\./)).toBeInTheDocument();
     expect(screen.getByTestId(RuntimePanelsTestId.MaxDownloads)).toBeInTheDocument();
     expect(screen.getByTestId(RuntimePanelsTestId.DownloadDir)).toHaveValue("~/Downloads");
+  });
+
+  it("saves stuckRunMinutes 45", async () => {
+    save.mockReset();
+    render(<RuntimePanels />);
+    const input = within(screen.getByTestId(RuntimePanelsTestId.StuckMinutes)).getByTestId(
+      "settings-stepper-input",
+    );
+    fireEvent.change(input, { target: { value: "45" } });
+    expect(input).toHaveValue("45");
+    await userEvent.click(screen.getAllByRole("button", { name: /Uložit/ })[0] as HTMLElement);
+    expect(save).toHaveBeenCalledWith({
+      body: expect.objectContaining({ stuckRunMinutes: 45 }),
+    });
   });
 
   it("flags a folder the API would refuse", async () => {

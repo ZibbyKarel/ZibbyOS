@@ -2,7 +2,7 @@ import { promises as fs } from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { VaultIngestService, parsePages } from "./vault-ingest.service";
+import { VaultIngestService, parsePages, sourceFits } from "./vault-ingest.service";
 import { VaultService } from "./vault.service";
 
 const logger = { child: () => ({ info() {}, warn() {}, error() {}, debug() {} }) };
@@ -119,5 +119,91 @@ describe("VaultIngestService", () => {
   it("parsePages unwraps the claude envelope and skips invalid items", () => {
     const inner = `\`\`\`json\n${JSON.stringify([page({}), { id: "Bad Id" }])}\n\`\`\``;
     expect(parsePages(JSON.stringify({ result: inner }))?.map((p) => p.id)).toEqual(["deploy"]);
+  });
+
+  describe("the wall between sources and pages", () => {
+    const owned = "---\nproject: acme\n---\nAcme deploys.\n";
+
+    beforeEach(async () => {
+      await write("wiki/topics/deploy.md", owned);
+      await write("raw/reports/diary-2026-11-02.md", "---\ndomain: personal\n---\nMy diary.\n");
+      await write("raw/reports/beta-2026-11-03.md", "---\nproject: beta\n---\nBeta facts.\n");
+    });
+
+    const runWith = async (over: Record<string, unknown>) => {
+      svc.next = JSON.stringify([page(over)]);
+      await svc.run();
+    };
+
+    it("does not merge a personal source into a page a project owns", async () => {
+      await runWith({ sources: [{ note: "diary-2026-11-02" }] });
+      const body = (await vault.note("deploy")).body;
+      expect(body).toBe("Acme deploys.");
+    });
+
+    it("skips the page when one cited source does not fit: the body may hold its facts", async () => {
+      await runWith({
+        body: "Diary facts.",
+        sources: [{ note: "slack-2026-11-01" }, { note: "diary-2026-11-02" }],
+      });
+      expect((await vault.note("deploy")).body).toBe("Acme deploys.");
+    });
+
+    it("does not merge another project's source into an owned page", async () => {
+      await runWith({ sources: [{ note: "beta-2026-11-03" }] });
+      expect((await vault.note("deploy")).body).toBe("Acme deploys.");
+    });
+
+    it("merges an unowned work source into an owned page", async () => {
+      await runWith({});
+      expect((await vault.note("deploy")).body).toContain("[[slack-2026-11-01]]");
+    });
+
+    it("does not merge a distilled note holding another project's section", async () => {
+      await write(
+        "raw/runs/distilled-2026-11-04.md",
+        "Digest.\n\n## A\n\n<!-- zibby:project=acme -->\n\na\n\n## B\n\n<!-- zibby:project=beta -->\n\nb\n",
+      );
+      await runWith({ sources: [{ note: "distilled-2026-11-04" }] });
+      expect((await vault.note("deploy")).body).toBe("Acme deploys.");
+    });
+
+    it("marks a new page personal when a personal source made it", async () => {
+      await runWith({
+        id: "journal",
+        sources: [{ note: "slack-2026-11-01" }, { note: "diary-2026-11-02" }],
+      });
+      expect((await vault.note("journal")).frontmatter.domain).toBe("personal");
+    });
+  });
+});
+
+describe("sourceFits", () => {
+  const note = (frontmatter: Record<string, unknown>) => ({ id: "n", frontmatter, body: "" });
+  const digest = (...marks: string[]) => ({
+    id: "distilled-2026-11-04",
+    frontmatter: {},
+    body: marks.map((m) => `## t\n\n<!-- zibby:project=${m} -->\n\nx\n`).join(""),
+  });
+  const personal = note({ domain: "personal" });
+  const acme = note({ project: "acme" });
+
+  it.each([
+    ["personal into owned", personal, acme, false],
+    ["same owner", acme, acme, true],
+    ["another owner", note({ project: "beta" }), acme, false],
+    ["owned into personal", acme, personal, false],
+    ["personal into personal", personal, personal, true],
+    ["personal into unowned", personal, note({}), true],
+    ["unreadable owner into owned", note({ project: ["beta"] }), acme, false],
+    ["personal into an owned personal page", personal, note({ project: "a", domain: "x" }), false],
+    ["anything into a new page", personal, undefined, true],
+    ["a digest of the owner's sections", digest("acme", "acme"), acme, true],
+    ["a digest with another project's section", digest("acme", "beta"), acme, false],
+    ["an unmarked digest into owned", digest(), acme, true],
+    ["a marked digest into personal", digest("acme"), personal, false],
+    ["a marked digest into unowned", digest("beta"), note({}), true],
+  ])("%s", (_name, source, target, fits) => {
+    expect(sourceFits(source, target)).toBe(fits);
   });
 });

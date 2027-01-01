@@ -136,6 +136,27 @@ export class BudgetLedgerStore {
     return sum;
   }
 
+  /**
+   * USD spent on a ticket's `taskIds` since `since`: the largest cost line per run, summed.
+   * A continued run records its cumulative cost again under the same `runRef`.
+   */
+  async ticketSpendUsd(
+    taskIds: readonly string[],
+    since: Date,
+    now: Date = new Date(),
+  ): Promise<number> {
+    if (taskIds.length === 0) return 0;
+    const ids = new Set(taskIds);
+    const byRun = new Map<string, number>();
+    for (const date of datesBetween(pragueDate(since), pragueDate(now))) {
+      for (const entry of await this.readDay(date)) {
+        if (entry.type !== "cost" || !entry.taskId || !ids.has(entry.taskId)) continue;
+        byRun.set(entry.runRef, Math.max(byRun.get(entry.runRef) ?? 0, entry.costUsd ?? 0));
+      }
+    }
+    return [...byRun.values()].reduce((sum, cost) => sum + cost, 0);
+  }
+
   /** Count matching *dispatch* lines across the given day-file names (cost lines excluded). */
   private async countAcross(dates: string[], projectId: string): Promise<number> {
     let total = 0;

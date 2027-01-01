@@ -109,6 +109,9 @@ export const ACTIVITY_GROUP_OF: Record<ActivityKind, ActivityGroup> = {
   // group for two kinds.
   "roadmap-item-dispatched": "tasks",
   "roadmap-item-outcome": "tasks",
+  "ticket-held": "tasks",
+  "run-restarted-stuck": "runs",
+  "run-stuck": "runs",
   // ZB-10 / O-08: a warn-threshold crossing on the budget guard — reads with the
   // other dispatch-time run signals (run-paused-limit/run-resumed-limit).
   "budget-warn": "runs",

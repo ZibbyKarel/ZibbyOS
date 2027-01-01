@@ -154,6 +154,37 @@ describe("RoadmapItemDialog", () => {
     });
   });
 
+  it("shows the attempts hold with used/cap", () => {
+    const held = item({
+      id: "t1",
+      lifecycle: "enqueued",
+      limitHold: { reason: "attempts", at: "2026-07-01T00:00:00.000Z", used: 3, cap: 3 },
+    });
+    render(
+      <RoadmapItemDialog itemId="t1" items={[held]} onClose={vi.fn()} onSelectItem={vi.fn()} />,
+    );
+    expect(screen.getByTestId(TicketNoticesTestId.LimitHold)).toHaveTextContent("3/3");
+  });
+
+  it("changing priority calls update with the picked tier", async () => {
+    render(
+      <RoadmapItemDialog
+        itemId="t5"
+        items={[item({ id: "t5" })]}
+        onClose={vi.fn()}
+        onSelectItem={vi.fn()}
+      />,
+    );
+    const field = within(screen.getByTestId(RoadmapItemDialogTestId.Priority));
+    await userEvent.click(field.getByTestId(DropdownTestId.Trigger));
+    await userEvent.click(screen.getAllByTestId(DropdownTestId.Option)[0]!);
+
+    expect(updateRoadmapItem).toHaveBeenCalledWith({
+      params: { projectId: "proj-1", itemId: "t5" },
+      body: { priority: "high" },
+    });
+  });
+
   it("offers no assignee for an epic, and keeps the actions in the header", () => {
     render(
       <RoadmapItemDialog

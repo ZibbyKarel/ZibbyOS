@@ -316,11 +316,11 @@ export const SELF_API_ALLOWLIST: SelfApiAllowlist = {
     getRoadmapConfig: "read",
     createRoadmapItem: {
       tier: "write",
-      allowKeys: ["level", "name", "description", "parentId", "dependsOn", "assignee"],
+      allowKeys: ["level", "name", "description", "parentId", "dependsOn", "assignee", "priority"],
     },
     updateRoadmapItem: {
       tier: "write",
-      allowKeys: ["name", "description", "level", "parentId", "dependsOn", "assignee"],
+      allowKeys: ["name", "description", "level", "parentId", "dependsOn", "assignee", "priority"],
     },
   },
 };

@@ -12,6 +12,7 @@ import {
   MAX_BATCH_ITEMS,
   MAX_LINK_LENGTH,
   MAX_TORRENT_FILE_BYTES,
+  SetItemDestinationSchema,
 } from "./download.schema";
 import { downloadsContract } from "./downloads.contract";
 
@@ -36,6 +37,13 @@ describe("downloads contract", () => {
     expect(DownloadControlSchema.safeParse({ stopped: true }).success).toBe(true);
     expect(DownloadControlSchema.safeParse({}).success).toBe(false);
     expect(DownloadReasonSchema.options).toContain("downloads-stopped");
+  });
+
+  it("changes an item's folder with a POST", () => {
+    expect(downloadsContract.setItemDestination).toMatchObject({
+      method: "POST",
+      path: "/api/downloads/batches/:id/items/:itemId/destination",
+    });
   });
 
   it("has no start route: approving is the only way to start", () => {
@@ -159,6 +167,15 @@ describe("downloads contract", () => {
       expect(DownloadItemSchema.safeParse({ ...item, peers: -1 }).success).toBe(false);
       expect(DownloadReasonSchema.options).toEqual(
         expect.arrayContaining(["no-peers", "invalid-torrent"]),
+      );
+    });
+
+    it("DownloadItem accepts an optional destination", () => {
+      expect(DownloadItemSchema.parse({ ...item, destination: "/x" }).destination).toBe("/x");
+      expect(DownloadItemSchema.parse(item).destination).toBeUndefined();
+      expect(SetItemDestinationSchema.safeParse({ destination: "rel/path" }).success).toBe(false);
+      expect(SetItemDestinationSchema.safeParse({ destination: "/a", extra: 1 }).success).toBe(
+        false,
       );
     });
 

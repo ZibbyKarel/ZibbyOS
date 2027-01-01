@@ -87,6 +87,11 @@ export default defineConfig({
   // Locally `0` — flakes stay loud during development, never silently retried (a retry is a
   // CI safety net + flake detector, not a fix for a real flake).
   retries: process.env.CI ? 2 : 0,
+  // CI fail-fast budget (todo-13): an all-red suite used to burn 16 x 3 attempts, get
+  // cancelled at the job's 20-min limit and upload no report. Playwright ends the run
+  // itself first, so the report and traces are always there.
+  maxFailures: process.env.CI ? 5 : 0,
+  globalTimeout: process.env.CI ? 15 * 60_000 : 0,
   globalSetup: "./e2e/global-setup.ts",
   reporter: [["list"]],
   use: {
@@ -102,7 +107,7 @@ export default defineConfig({
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   webServer: [
     {
-      command: "npm run api:dev",
+      command: "pnpm run api:dev",
       url: "http://localhost:3333/api/health",
       env: apiEnv,
       // Never reuse: a reused server is the operator's dev API on the real `.zibby/data`,
@@ -114,7 +119,7 @@ export default defineConfig({
       stderr: "pipe",
     },
     {
-      command: "npm run web:dev",
+      command: "pnpm run web:dev",
       url: "http://localhost:3000",
       env: { NEXT_PUBLIC_API_URL: "http://localhost:3333" },
       reuseExistingServer: !process.env.CI,

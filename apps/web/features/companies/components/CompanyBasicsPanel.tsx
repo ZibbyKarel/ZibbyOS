@@ -20,6 +20,10 @@ export interface CompanyBasicsBody {
     dailyCostCapUsd?: number;
     weeklyCostCapUsd?: number;
     monthlyCostCapUsd?: number;
+    maxConcurrent?: number;
+    wipLimit?: number;
+    ticketMaxAttempts?: number;
+    ticketCostCapUsd?: number;
   };
 }
 
@@ -55,6 +59,9 @@ type CompanyEditValues = {
   budgetDailyCostCapUsd: string;
   budgetWeeklyCostCapUsd: string;
   budgetMonthlyCostCapUsd: string;
+  budgetWipLimit: string;
+  budgetTicketMaxAttempts: string;
+  budgetTicketCostCapUsd: string;
 };
 
 /**
@@ -90,6 +97,11 @@ export function CompanyBasicsPanel({
         company?.budget?.weeklyCostCapUsd != null ? String(company.budget.weeklyCostCapUsd) : "",
       budgetMonthlyCostCapUsd:
         company?.budget?.monthlyCostCapUsd != null ? String(company.budget.monthlyCostCapUsd) : "",
+      budgetWipLimit: company?.budget?.wipLimit != null ? String(company.budget.wipLimit) : "",
+      budgetTicketMaxAttempts:
+        company?.budget?.ticketMaxAttempts != null ? String(company.budget.ticketMaxAttempts) : "",
+      budgetTicketCostCapUsd:
+        company?.budget?.ticketCostCapUsd != null ? String(company.budget.ticketCostCapUsd) : "",
     },
     onSubmit: (values) => {
       const dailyRuns = toPositiveInt(values.budgetDailyRuns);
@@ -98,22 +110,22 @@ export function CompanyBasicsPanel({
       const dailyCostCapUsd = toPositiveFloat(values.budgetDailyCostCapUsd);
       const weeklyCostCapUsd = toPositiveFloat(values.budgetWeeklyCostCapUsd);
       const monthlyCostCapUsd = toPositiveFloat(values.budgetMonthlyCostCapUsd);
-      const budget =
-        dailyRuns != null ||
-        weeklyRuns != null ||
-        monthlyRuns != null ||
-        dailyCostCapUsd != null ||
-        weeklyCostCapUsd != null ||
-        monthlyCostCapUsd != null
-          ? {
-              ...(dailyRuns != null ? { dailyRuns } : {}),
-              ...(weeklyRuns != null ? { weeklyRuns } : {}),
-              ...(monthlyRuns != null ? { monthlyRuns } : {}),
-              ...(dailyCostCapUsd != null ? { dailyCostCapUsd } : {}),
-              ...(weeklyCostCapUsd != null ? { weeklyCostCapUsd } : {}),
-              ...(monthlyCostCapUsd != null ? { monthlyCostCapUsd } : {}),
-            }
-          : undefined;
+      // `maxConcurrent` has no field here: carried over so a save never drops it.
+      const caps = Object.fromEntries(
+        Object.entries({
+          maxConcurrent: company?.budget?.maxConcurrent,
+          dailyRuns,
+          weeklyRuns,
+          monthlyRuns,
+          dailyCostCapUsd,
+          weeklyCostCapUsd,
+          monthlyCostCapUsd,
+          wipLimit: toPositiveInt(values.budgetWipLimit),
+          ticketMaxAttempts: toPositiveInt(values.budgetTicketMaxAttempts),
+          ticketCostCapUsd: toPositiveFloat(values.budgetTicketCostCapUsd),
+        }).filter(([, value]) => value != null),
+      ) as NonNullable<CompanyBasicsBody["budget"]>;
+      const budget = Object.keys(caps).length > 0 ? caps : undefined;
       onSave({
         name: values.name.trim(),
         desc: values.desc.trim() || undefined,
@@ -214,6 +226,26 @@ export function CompanyBasicsPanel({
               inputMode="decimal"
               label={t("fields.budgetMonthlyCostCapUsd")}
               name="budgetMonthlyCostCapUsd"
+              placeholder="—"
+            />
+          </Stack>
+          <Stack direction="row" gap="150">
+            <FormTextInput<CompanyEditValues>
+              inputMode="numeric"
+              label={t("fields.budgetWipLimit")}
+              name="budgetWipLimit"
+              placeholder="—"
+            />
+            <FormTextInput<CompanyEditValues>
+              inputMode="numeric"
+              label={t("fields.budgetTicketMaxAttempts")}
+              name="budgetTicketMaxAttempts"
+              placeholder="—"
+            />
+            <FormTextInput<CompanyEditValues>
+              inputMode="decimal"
+              label={t("fields.budgetTicketCostCapUsd")}
+              name="budgetTicketCostCapUsd"
               placeholder="—"
             />
           </Stack>

@@ -169,7 +169,11 @@ export class DownloadToolsService {
     const batches = (await this.downloads.list()).slice(0, LIST_LIMIT);
     if (batches.length === 0) return { text: "There are no downloads." };
     const rows = batches.flatMap((batch) =>
-      itemRows(batch).map((row) => ({ batch: batch.id, folder: batch.destination, ...row })),
+      itemRows(batch).map((row, i) => ({
+        batch: batch.id,
+        folder: batch.items[i]?.destination ?? batch.destination,
+        ...row,
+      })),
     );
     return {
       text: `The newest ${batches.length} batch(es); \`proposed\` waits for the operator:\n${listing("downloads", rows)}`,

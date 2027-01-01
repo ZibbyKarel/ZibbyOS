@@ -82,9 +82,6 @@ export enum RegistriesScreenTestId {
 
 export interface RegistriesScreenProps {
   kind: RegistryKindParam;
-  /** `/system/registries/[kind]/new` — pre-opens the (unchanged) creation dialog;
-   *  closing it without creating anything returns to the plain list route. */
-  openCreateOnMount?: boolean;
 }
 
 /** The card footer for an item bound in departments, or none — an empty footer would still draw its divider. */
@@ -148,17 +145,14 @@ function BoundIn({
  * read-only). A row/tile click opens the unchanged `/system/registries/<kind>/[id]` detail; creation
  * reuses each domain's existing create-only dialog.
  */
-export function RegistriesScreen({ kind, openCreateOnMount }: RegistriesScreenProps) {
+export function RegistriesScreen({ kind }: RegistriesScreenProps) {
   const t = useTranslations("registries");
   const tl = useTranslations("registries.list");
   const router = useRouter();
-  const [creating, setCreating] = useState(Boolean(openCreateOnMount));
+  const [creating, setCreating] = useState(false);
   const [search, setSearch] = useUrlSearch();
 
-  const closeCreate = () => {
-    setCreating(false);
-    if (openCreateOnMount) router.replace(registryHref(kind) as Route);
-  };
+  const closeCreate = () => setCreating(false);
 
   const bindings: RegistryBindings | undefined = useRegistryBindingsQuery().data;
   const skillsQuery = useSkillsQuery();

@@ -29,6 +29,10 @@ success | failed | cancelled
 
 `TaskSchedulerService` owns the whole lifecycle.
 
+Tasks are one `<id>.json` each. The store also keeps the live ones (`dispatched` with no outcome) in
+memory (`ScheduledTasksStorageService.listActive`): its own writes update the index at once and
+every full listing rebuilds it, so a task file edited by hand shows up after the next full listing.
+
 ### `pending` — background dispatch (interactive path)
 
 So the New Task dialog doesn't block on the full spawn (Haiku naming, classification,
@@ -651,9 +655,11 @@ above; also lost on an API restart, or the run started uncounted), so the task i
 under a fresh slot.
 
 On every terminal run, slot release or `maxConcurrentRuns` change the scheduler calls
-`drainQueues()`: queued tasks are tried by project round-robin, then oldest first; a task
-whose project cap is full is skipped (other projects still start), and the drain stops
-when the global cap is full. The priority tier is a no-op until tasks carry a priority.
+`drainQueues()`: queued tasks are tried by `priority` (`high`, then `normal` or absent,
+then `low`), then by project round-robin counted inside each priority tier, then oldest
+first; a task whose project cap is full is skipped (other projects still start), and the
+drain stops when the global cap is full. `priority` is set on `POST /api/tasks` or
+inherited from the roadmap item the gate released.
 
 `withCapacityLock` (per project) serializes the budget read-then-dispatch window so two
 concurrent creates cannot both pass the budget check; slots are granted synchronously
@@ -1162,3 +1168,25 @@ evaluates the intent at the task's stamped place only. A task's target agents an
 departments no longer contribute rules: gate decisions come only from the autonomy table.
 
 <!-- reviewed 2026-12-19: source change was comments only (decision tags removed); doc still accurate -->
+
+## Stuck runs
+
+`StuckRunWatcherService` (watcher id `stuck-run`, every `stuckRunTickMs`) looks at each
+`dispatched` task whose agent or workflow run is `running`. Loops, chat turns and runs waiting on
+the operator, the usage limit or a run slot are never judged. While ZIBBY is paused the watcher
+does nothing.
+
+- **Signal.** The newest of the run's log mtime, its current stage start and its start. A workflow
+  is judged by the log of the stage (or sub-runs) executing now. A `system` stage runs in-process
+  and has no log, so it is not judged; later stages are. Time spent waiting is not silence.
+- **Backoff.** Restart number k needs `stuckRunMinutes` (default 30, `0` turns detection off)
+  times 2^(k-1) of silence.
+- **Restart.** The watcher stores `stuck.pendingRestart` on the task, stops the run and continues
+  it (`--resume` for an agent) with a note telling it to check what it already did outside the
+  repository before repeating anything. While `pendingRestart` is set an `interrupted` run writes
+  no task outcome. The flag is durable: after an API restart the next tick finishes the continue.
+- **No session.** An agent run without a captured session is never re-run from scratch; it is
+  given up at once.
+- **Give-up.** After `stuckRunMaxRestarts` (default 2) the run is stopped, the task gets an
+  `error` outcome and `stuck.gaveUpAt`, a roadmap item gets `failureKind: "stuck"`, and the
+  operator is told (`run-stuck`). Resuming it by hand clears the state.

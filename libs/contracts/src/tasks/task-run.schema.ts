@@ -21,6 +21,7 @@ import {
   ClassificationTraceSchema,
   DepartmentTaskTargetSchema,
   PrOutputSchema,
+  StuckStateSchema,
   WorkflowTaskTargetSchema,
 } from "./task.schema";
 import { RunOutcomeSchema } from "../workflows/workflow-run.schema";
@@ -192,6 +193,8 @@ export const TaskRunSchema = z.object({
   goalId: z.string().optional(),
   /** Held tasks: why the budget guard parked it. */
   heldReason: z.string().optional(),
+  /** Set by the stuck-run watcher; see {@link StuckStateSchema}. */
+  stuck: StuckStateSchema.optional(),
   /**
    * Held tasks: the spend-past-cap approval gating the override. Workflow runs parked on a
    * sub-run: the sub-run's pending gate approval (sub-runs are not in the feed).

@@ -263,6 +263,12 @@ export const WorkflowRunSchema = z.object({
    */
   projectPath: z.string().optional(),
   /**
+   * The registry id the project resolved to at start. Memory takes it over `projectPath`, so a
+   * project re-registered under the same path cannot take over the run. Absent on older runs
+   * and when nothing resolved.
+   */
+  projectId: z.string().min(1).optional(),
+  /**
    * The project ref the run was started with (caller-named or the workflow's binding) when it
    * did not resolve. The stage gate then evaluates the autonomy actions at the strictest place
    * (`AutonomyService.actionAt`), never the root.

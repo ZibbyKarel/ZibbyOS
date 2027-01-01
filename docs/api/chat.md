@@ -410,11 +410,11 @@ Server id `zibby`:
 
 `api_call` reaches the roadmap with these operations (`self-api.catalog.ts`):
 
-| Operation                                                                           | Tier  | Body keys                                                 |
-| ----------------------------------------------------------------------------------- | ----- | --------------------------------------------------------- |
-| `roadmap.getRoadmapBoard`, `listRoadmapItems`, `getRoadmapItem`, `getRoadmapConfig` | read  | —                                                         |
-| `roadmap.createRoadmapItem`                                                         | write | `level, name, description, parentId, dependsOn, assignee` |
-| `roadmap.updateRoadmapItem`                                                         | write | `name, description, level, parentId, dependsOn, assignee` |
+| Operation                                                                           | Tier  | Body keys                                                           |
+| ----------------------------------------------------------------------------------- | ----- | ------------------------------------------------------------------- |
+| `roadmap.getRoadmapBoard`, `listRoadmapItems`, `getRoadmapItem`, `getRoadmapConfig` | read  | —                                                                   |
+| `roadmap.createRoadmapItem`                                                         | write | `level, name, description, parentId, dependsOn, assignee, priority` |
+| `roadmap.updateRoadmapItem`                                                         | write | `name, description, level, parentId, dependsOn, assignee, priority` |
 
 Play, restart, resume, override, accept, close, reopen and `putRoadmapConfig` are denied routes
 (Law 1 floor): the chat starts roadmap work only through a `roadmap-plan` approval. An item

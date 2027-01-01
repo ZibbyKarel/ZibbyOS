@@ -91,6 +91,8 @@ requestedChange?    // { change, duplicateOf?, reason, runId, taskId, phaseId?, 
 triageRecommendation? // { decision, reason, heldBy?, goalId, at }: a goal's advice on a `triage` ticket it may not
                     // decide; server-set, cleared by accept, close and reopen
 assignee?           // TaskTarget: who should do it; operator-owned, `null` in a PATCH clears it
+limitHold?          // gate-owned: why an enqueued item is held (see "WIP limit and ticket caps")
+priority?           // "high" | "normal" | "low" (absent = normal): gate and task queue order; `null` in a PATCH clears it
 linkedPr?           // sync-owned: an open PR naming this item's key ({ number, url, title }); set/cleared by the sync while the item is sync-owned; gate-owned lifecycles keep it untouched
 sourceStatus?       // sync-owned: { name, done } — the source's own status ("In Progress", "open"); done = Jira status category
                     // "done" / closed GitHub issue or milestone. Rewritten every sync. Feeds the Inbox (docs/api/inbox.md)
@@ -98,7 +100,7 @@ scopeReasons?       // sync-owned: why it's the operator's — "assigned" | "rep
                     // from GET /rest/api/3/myself vs assignee/reporter + watches.isWatching (never "mentioned");
                     // GitHub: integration `username` vs assignees/author. A failed /myself keeps the stored value
 enqueuedAt?         // 125e: stamped by play/playBulk/restart; the gate drains a project's enqueued
-                    // items strictly FIFO by this timestamp, never `updatedAt`
+                    // items by priority, then FIFO by this timestamp, never `updatedAt`
 runs[]              // { taskId, runRef?, prNumber?, prUrl?, branch?, stackedOn?, artifactPath?, startedAt, finishedAt?, outcome }
                     //   branch: the run's PR head branch, stamped when it reaches awaiting-merge (todo-1)
                     //   stackedOn: the parent item id when the gate released this run stacked on it (todo-1)
@@ -197,25 +199,49 @@ batch. The response carries only the items actually touched.
 ### The gate itself
 
 A **drain** (private, triggered by play/playBulk/restart/override/onMerge/
-reconcile\*) lists a project's `enqueued` items, sorts them **FIFO by
+reconcile\*) lists a project's `enqueued` items, sorts them by **`priority`, then
 `enqueuedAt`**, and releases every one for which `!isGated(item, get)` — the
 pure helper imported from `@zibby/contracts` (`roadmap-readiness.ts`), never
 reimplemented. A drain is locked per project (`withPathLock`, key
 `roadmap-gate:<projectId>`) so two triggers racing (an operator's play and an
 in-flight `onMerge`, say) can never both decide to release the same item.
 
-**Concurrency is deliberately NOT this gate's job.** A drain releases every
-unblocked item it finds, however many that is. How many actually execute is decided
-downstream by capacity: a released task queues until a run slot is free: the global
-`maxConcurrentRuns` (default `3`) and the project's optional `budget.maxConcurrent` — see
-[tasks.md](./tasks.md) → _Run slots_. (A roadmap-only cap was removed; there is no
-per-stage staffing.)
+### WIP limit and ticket caps
 
-The visible consequence: a released item is `running` the moment its
-`ScheduledTask` exists, even while the scheduler holds that task `queued`. So a
-bulk play of twenty puts twenty cards in IN PROGRESS while the run slots (global `maxConcurrentRuns` and the
-project's `budget.maxConcurrent`) cap how many actually execute. That is the scheduler's business, not the gate's — the board reflects
-"dispatched", the scheduler decides "started".
+Three optional knobs on the project budget (company default merged under the project's
+own; raising or removing one needs the operator token): `wipLimit`, `ticketMaxAttempts`,
+`ticketCostCapUsd`. They apply only right before a release, i.e. before a **new attempt**
+on a ticket. PR maintenance tasks (fix CI, address comments, rebase, review) never pass
+through the gate and are not affected; neither is the `resume` of a failed run.
+
+- **WIP** counts the project's `running` tickets plus `awaiting-merge` ones whose last run
+  has a `prNumber` (one without could never be released by a merge).
+- **Attempts** is `runs.length`.
+- **Cost** is the ticket's ledger spend, one largest cost line per run
+  (see [budget.md](./budget.md)).
+
+A held item stays `enqueued` with `limitHold: { reason, at, used?, cap? }`, where `reason`
+is `wip`, `attempts`, `cost` or `unreadable`. It is re-checked on every drain and cleared
+by the release, a close or a reopen. It fails closed: an unreadable company, team or
+ledger holds the ticket as `unreadable`, never as "no limit" or "0 USD". A change of
+reason records a `ticket-held` activity; `wip` is ordinary queueing and records nothing.
+An approved routing question that hits a limit keeps its target in `taskOverride`.
+
+Besides the triggers above, a drain runs for every project on each roadmap tick and once
+at boot (after the scheduler's recovery), so a raised or removed limit takes effect within
+one `roadmapTickMs`. Neither runs while ZIBBY is paused. `reconcileRunning` drains on any
+move out of `running`, since a failure frees a WIP slot too.
+
+**Run concurrency is not this gate's job.** Beyond the limits above a drain releases every
+unblocked item it finds. How many actually execute is decided downstream by capacity: a
+released task queues until a run slot is free: the global `maxConcurrentRuns` (default `3`)
+and the project's optional `budget.maxConcurrent` — see [tasks.md](./tasks.md) → _Run
+slots_. (There is no per-stage staffing.)
+
+The visible consequence: a released item is `running` the moment its `ScheduledTask`
+exists, even while the scheduler holds that task `queued`. That is the scheduler's
+business, not the gate's — the board reflects "dispatched", the scheduler decides
+"started".
 
 ### Stacked branches (todo-1)
 

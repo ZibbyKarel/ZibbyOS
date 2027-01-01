@@ -116,8 +116,8 @@ CI is the only place the full-repository checks run:
 - Full unit/integration suite — `pnpm run test` (all six Vitest projects)
 - Self-knowledge drift check, pinned to the committed fixture data dir
 - Production build — `pnpm run web:build`
-- End-to-end tests — Playwright, PR + `workflow_dispatch` on `ubuntu-latest`, plus a
-  self-hosted macOS run on push to `main` (`.github/workflows/e2e.yml`)
+- End-to-end tests — Playwright on `ubuntu-24.04`, on push to `main`, PRs and
+  `workflow_dispatch` (`.github/workflows/e2e.yml`)
 
 If security scanning or other expensive analysis is added later, it belongs here too
 — never in the on-edit or pre-commit tiers.

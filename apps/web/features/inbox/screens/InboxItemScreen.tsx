@@ -293,7 +293,10 @@ function InboxItemView({
     if (it.lifecycle === "failed" && it.lastFailureReason) {
       entries.push({
         at: it.updatedAt,
-        text: t("detail.log.failure", { reason: it.lastFailureReason }),
+        text: t("detail.log.failure", {
+          reason:
+            it.failureKind === "stuck" ? tRoadmap("dialog.failureStuck") : it.lastFailureReason,
+        }),
         tone: "error",
       });
     }
@@ -308,7 +311,7 @@ function InboxItemView({
       });
     }
     return entries.sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
-  }, [diskOnly, it, t]);
+  }, [diskOnly, it, t, tRoadmap]);
 
   const status = zibbyStatus(it);
   const key = itemKey(it);
@@ -505,7 +508,9 @@ function InboxItemView({
                 <Stack gap="150">
                   <Typography type="body">
                     {waitingFailed
-                      ? (it.lastFailureReason ?? t("detail.waitFailedNoReason"))
+                      ? it.failureKind === "stuck"
+                        ? tRoadmap("dialog.failureStuck")
+                        : (it.lastFailureReason ?? t("detail.waitFailedNoReason"))
                       : prRef
                         ? t("detail.waitMerge", { n: prRef.number })
                         : t("detail.waitMergeNoPr")}

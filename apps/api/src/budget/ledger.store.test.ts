@@ -4,6 +4,7 @@ import * as path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   BudgetLedgerStore,
+  LedgerUnreadableError,
   isoWeekDates,
   monthDates,
   pragueDate,
@@ -297,5 +298,31 @@ describe("BudgetLedgerStore — cost lines (Phase 12)", () => {
     await expect(
       broken.sumCostDaily("alpha", new Date("2026-06-12T08:00:00.000Z")),
     ).rejects.toThrow();
+  });
+
+  it("ticketSpendUsd counts a continued run once (the largest line per run)", async () => {
+    const day1 = new Date("2026-06-11T08:00:00.000Z");
+    const day2 = new Date("2026-06-12T08:00:00.000Z");
+    const line = (taskId: string, runRef: string, costUsd: number) => ({
+      at: day1.toISOString(),
+      taskId,
+      runRef,
+      kind: "agent",
+      costUsd,
+    });
+    await store.recordCost(line("t1", "r1", 1), day1);
+    await store.recordCost(line("t1", "r1", 1.5), day1);
+    await store.recordCost(line("t1", "r2", 2), day2);
+    await store.recordCost(line("t9", "r9", 7), day2);
+    expect(await store.ticketSpendUsd(["t1"], day1, day2)).toBe(3.5);
+  });
+
+  it("ticketSpendUsd fails closed on an unreadable ledger", async () => {
+    const filePath = path.join(dir, "not-a-dir");
+    await fs.writeFile(filePath, "x");
+    const now = new Date("2026-06-12T08:00:00.000Z");
+    await expect(new BudgetLedgerStore(filePath).ticketSpendUsd(["t1"], now, now)).rejects.toThrow(
+      LedgerUnreadableError,
+    );
   });
 });

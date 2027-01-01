@@ -1,5 +1,5 @@
 import { type FSWatcher, mkdirSync, watch } from "node:fs";
-import { lstat } from "node:fs/promises";
+import { cp, lstat, rm } from "node:fs/promises";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { homedir } from "node:os";
 import * as path from "node:path";
@@ -39,7 +39,13 @@ import { collisionResistantId } from "../shared/file-storage";
 import { isPrimaryInstance } from "../shared/instance-role";
 import { KbRegistryService } from "../memory/kb-registry.service";
 import { SystemConfigStore } from "../system/system-config.store";
-import { assertWritableFile, prepareFolder, resolveFolder, sanitizeFileName } from "./destination";
+import {
+  assertWritableFile,
+  numberedName,
+  prepareFolder,
+  resolveFolder,
+  sanitizeFileName,
+} from "./destination";
 import { DownloadAccountsService } from "./accounts/download-accounts.service";
 import { linkKey } from "./collector-url";
 import { DownloadError } from "./download-error";
@@ -77,11 +83,14 @@ import { magnetOf } from "./torrent/uploaded-torrent";
 import { urlFileName } from "./remote-file";
 import {
   type FreeBytes,
+  MAX_NAME_TRIES,
   ResumeRejectedError,
+  assertSpace,
   diskFreeBytes,
   removePart,
   transfer,
 } from "./transfer";
+import { quarantineFile, quarantineTree } from "./quarantine";
 import { unverifiedNote } from "./unverified-magnet";
 
 export interface DownloadsOptions {
@@ -248,6 +257,8 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
   private readonly logger = new Logger(DownloadsService.name);
   private readonly batches = new Map<string, DownloadBatch>();
   private readonly active = new Map<DownloadItem, Attempt>();
+  /** Items whose file is being copied to another folder: nothing starts or changes them. */
+  private readonly moving = new Set<DownloadItem>();
   /** Provider id -> times at which slots of ended transfers become free again. */
   private readonly cooling = new Map<string, number[]>();
   private readonly holds = new Map<string, SlotHold>();
@@ -274,6 +285,11 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
   private running = false;
   /** The operator stopped every download ({@link setStopped}). */
   private stopped = false;
+  /**
+   * Items the operator started by hand while stopped: the stop does not hold them. In memory only,
+   * so a hand edit or a restart never lifts the stop; a new stop or play empties it.
+   */
+  private released = new WeakSet<DownloadItem>();
   private unsubscribe: () => void = () => undefined;
   /** Watches the batch files for hand edits ({@link reload}). */
   private watcher: FSWatcher | undefined;
@@ -405,7 +421,8 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
 
   /**
    * Stop: running transfers go back to the queue and every accepted, unfinished item is held
-   * (`downloads-stopped`). Play: held items go on; items paused one by one stay paused.
+   * (`downloads-stopped`). Play: held items go on; items paused one by one stay paused. What the
+   * operator starts by hand while stopped runs anyway ({@link release}).
    */
   async setStopped(stopped: boolean): Promise<DownloadControl> {
     this.assertOwner();
@@ -419,6 +436,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
 
   private applyStopped(stopped: boolean): void {
     this.stopped = stopped;
+    this.released = new WeakSet();
     if (stopped) {
       this.requeueActive();
       // The time stopped is the operator's, not the provider's: it does not count toward maxWaitMs.
@@ -664,6 +682,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
         if (current.partPath === null && item.partPath !== null)
           Object.assign(item, { partPath: null, receivedBytes: 0 });
         replaceContent(current, item);
+        this.released.delete(current);
         this.waitingSince.delete(current);
         this.engineCrashes.delete(current); // an edit can be a retry by hand
         this.zeroRestarts.delete(current);
@@ -1004,6 +1023,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
         if (items.includes(item)) {
           item.acceptedAt = now;
           this.enqueue(item);
+          this.release(item);
         } else if (item.state === "proposed") {
           const error = { reason: "not-selected" as const, message: "not selected" };
           this.set(item, { state: "cancelled", error, finishedAt: now });
@@ -1050,7 +1070,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
       const batch = this.owned(id);
       const [item] = this.pick(batch, {});
       const partPath = await stageTorrent({
-        folder: batch.destination,
+        folder: item ? this.folderOf(batch, item) : batch.destination,
         home: this.options.home,
         denied: await this.deniedRoots(),
         name,
@@ -1129,7 +1149,13 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
   }
 
   async resumeItem(id: string, itemId: string): Promise<DownloadItem> {
-    return this.changeItem(id, itemId, new Set(["paused"]), (item) => this.enqueue(item));
+    const held = (item: DownloadItem) =>
+      item.state === "paused" ||
+      (item.state === "waiting" && item.wait?.reason === "downloads-stopped");
+    return this.changeItem(id, itemId, held, (item) => {
+      this.enqueue(item);
+      this.release(item);
+    });
   }
 
   async cancelItem(id: string, itemId: string): Promise<DownloadItem> {
@@ -1144,6 +1170,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
       this.engineCrashes.delete(item);
       this.zeroRestarts.delete(item);
       this.enqueue(item);
+      this.release(item);
     });
   }
 
@@ -1199,6 +1226,123 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     });
   }
 
+  /**
+   * Change an item's folder. A finished file and a partial one are copied there (the originals
+   * stay) and the item then points at the copy; a running item goes back to the queue meanwhile.
+   */
+  async setItemDestination(id: string, itemId: string, folder: string): Promise<DownloadItem> {
+    return this.mutation(async () => {
+      const batch = this.owned(id);
+      const item = this.itemOf(batch, itemId);
+      this.assertNotMoving(item);
+      if (item.acceptedAt === null)
+        throw new DownloadConflictError("A proposal's folder is chosen when you approve it");
+      const resolved = await this.folder(folder);
+      if (this.folderOf(batch, item) === resolved) return structuredClone(item);
+      this.assertMovable(item);
+      await prepareFolder(resolved, this.options.home, await this.deniedRoots()).catch(
+        rethrowInvalid,
+      );
+      this.assertNotMoving(item);
+      this.moving.add(item);
+      try {
+        await this.moveItem(batch, item, resolved);
+      } finally {
+        this.moving.delete(item);
+        // Also after a failed copy: a running item went back to the queue and starts again.
+        this.save(batch);
+        this.pump();
+      }
+      await this.commit(batch);
+      return structuredClone(item);
+    });
+  }
+
+  private async moveItem(batch: DownloadBatch, item: DownloadItem, folder: string) {
+    const attempt = this.active.get(item);
+    if (attempt) {
+      if (item.state === "resolving" || item.state === "downloading")
+        this.set(item, { state: "queued", wait: null, bytesPerSec: null });
+      attempt.abort.abort("moved");
+      await attempt.settled;
+      // The attempt may have created a staging folder or finished before it stopped.
+      this.assertMovable(item);
+    }
+    const isTorrent = item.providerId === "torrent";
+    const done = item.state === "done" && item.path !== null;
+    const source = done ? item.path : item.partPath;
+    const present = source !== null && (await lstat(source).catch(() => null)) !== null;
+    if (done && !present) throw new DownloadConflictError("The downloaded file is no longer there");
+    const copy = present
+      ? await this.copyInto(item, source as string, folder, done && isTorrent)
+      : null;
+    // Cancelled or cleared while the copy ran: nobody would own the copy.
+    if (this.batches.get(batch.id) !== batch || (!done && item.state === "cancelled")) {
+      if (copy) await rm(copy, { recursive: true, force: true });
+      throw new DownloadConflictError("The download was cancelled");
+    }
+    if (done && copy)
+      await (isTorrent ? quarantineTree : quarantineFile)(copy).catch((error: unknown) =>
+        this.logger.warn(`Could not mark a copy as downloaded: ${String(error)}`),
+      );
+    this.set(item, {
+      destination: folder,
+      ...(done ? { path: copy } : { partPath: copy }),
+      // A part that is gone starts again from zero.
+      ...(!done && !copy ? { receivedBytes: 0 } : {}),
+    });
+  }
+
+  /** Copy `source` under the first free name in `folder`; never overwrites. */
+  private async copyInto(
+    item: DownloadItem,
+    source: string,
+    folder: string,
+    recursive: boolean,
+  ): Promise<string> {
+    await assertSpace(
+      {
+        folder,
+        freeBytes: this.options.freeBytes,
+        reservedBytes: this.outstandingBytes(item),
+      },
+      item.state === "done" ? (item.size ?? item.receivedBytes) : item.receivedBytes,
+    ).catch((error: unknown) => {
+      if (error instanceof DownloadError) throw new DownloadConflictError(error.message);
+      throw error;
+    });
+    const denied = await this.deniedRoots();
+    for (let n = 0; n < MAX_NAME_TRIES; n++) {
+      const target = path.join(folder, numberedName(path.basename(source), n));
+      await assertWritableFile(target, this.options.home, denied).catch(rethrowInvalid);
+      if ((await lstat(target).catch(() => null)) !== null) continue;
+      try {
+        await cp(source, target, { recursive, errorOnExist: true, force: false });
+        return target;
+      } catch (error) {
+        const code = (error as NodeJS.ErrnoException).code ?? "error";
+        if (code === "EEXIST" || code === "ERR_FS_CP_EEXIST") continue;
+        // Half a copy is ours to remove; the source is never touched.
+        await rm(target, { recursive: true, force: true }).catch(() => undefined);
+        throw new DownloadConflictError(`The file could not be copied (${code})`);
+      }
+    }
+    throw new DownloadConflictError("No free file name found");
+  }
+
+  /** A started torrent's staging folder belongs to the engine until it is done. */
+  private assertMovable(item: DownloadItem): void {
+    if (item.providerId === "torrent" && item.partPath !== null && item.state !== "done")
+      throw new DownloadConflictError(
+        "A started torrent cannot change its folder until it is done",
+      );
+  }
+
+  private assertNotMoving(item: DownloadItem): void {
+    if (this.moving.has(item))
+      throw new DownloadConflictError("The file is being copied to another folder");
+  }
+
   private async changeItem(
     id: string,
     itemId: string,
@@ -1208,6 +1352,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     return this.mutation(async () => {
       const batch = this.owned(id);
       const item = this.itemOf(batch, itemId);
+      this.assertNotMoving(item);
       if (!(typeof allowed === "function" ? allowed(item) : allowed.has(item.state)))
         throw new DownloadConflictError(`Not possible while the item is "${item.state}"`);
       await change(item);
@@ -1227,6 +1372,11 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     if (item.acceptedAt === null) throw new DownloadConflictError("The item was never approved");
     this.waitingSince.delete(item);
     this.set(item, { state: "queued", wait: null, error: null, retries: 0, finishedAt: null });
+  }
+
+  /** The operator asked for this very item: the global stop no longer holds it. */
+  private release(item: DownloadItem): void {
+    if (this.stopped) this.released.add(item);
   }
 
   /** Move an item out of the queue and stop its attempt; returns once its files are settled. */
@@ -1318,12 +1468,29 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
       return changed;
     }
     for (const item of batch.items) {
+      if (item.destination !== undefined) {
+        const own = await resolveFolder(item.destination, this.options.home, denied).catch(
+          () => null,
+        );
+        if (own !== item.destination) {
+          this.logger.warn(
+            `Download batch ${batch.id}, item ${item.id}: its folder is not allowed`,
+          );
+          reject(item, "destination-denied", "the item's folder is not an allowed one");
+          continue;
+        }
+      }
       const problem = this.itemProblem(batch, item);
       if (problem === null) continue;
       this.logger.warn(`Download batch ${batch.id}, item ${item.id}: ${problem}`);
       reject(item, "start-failed", problem);
     }
     return changed;
+  }
+
+  /** Where an item's files live: its own folder, else the batch's. */
+  private folderOf(batch: DownloadBatch, item: DownloadItem): string {
+    return item.destination ?? batch.destination;
   }
 
   /** Why a stored item cannot be one this service wrote, or `null`. */
@@ -1340,12 +1507,10 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
       if (!matches) return "the stored link does not belong to its provider";
     }
     const { partPath, path: finished } = item;
-    if (
-      partPath !== null &&
-      (path.dirname(partPath) !== batch.destination || !partPath.endsWith(".part"))
-    )
+    const folder = this.folderOf(batch, item);
+    if (partPath !== null && (path.dirname(partPath) !== folder || !partPath.endsWith(".part")))
       return "the partial file lies outside the folder";
-    if (finished !== null && path.dirname(finished) !== batch.destination)
+    if (finished !== null && path.dirname(finished) !== folder)
       return "the finished file lies outside the folder";
     return null;
   }
@@ -1478,11 +1643,11 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
   private pump(): void {
     if (!this.running) return;
     const now = Date.now();
-    const hold = this.held();
     const queued: { batch: DownloadBatch; item: DownloadItem }[] = [];
     for (const batch of this.batches.values()) {
       let changed = false;
       for (const item of batch.items) {
+        const hold = this.held(item);
         if (item.state === "waiting" && this.stillWaiting(item, now, hold)) continue;
         if (item.state === "waiting" && !hold) {
           this.set(item, { state: "queued", wait: null });
@@ -1496,7 +1661,12 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
           changed = true;
           continue;
         }
-        if (item.state === "queued" && item.acceptedAt !== null && !this.active.has(item))
+        if (
+          item.state === "queued" &&
+          item.acceptedAt !== null &&
+          !this.active.has(item) &&
+          !this.moving.has(item)
+        )
           queued.push({ batch, item });
       }
       if (changed) this.announce(batch);
@@ -1513,9 +1683,9 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     this.schedule(now);
   }
 
-  /** Why nothing may start now: the operator's global stop or ZIBBY's pause; `null` = nothing holds. */
-  private held(): "downloads-stopped" | "zibby-paused" | null {
-    if (this.stopped) return "downloads-stopped";
+  /** Why the item may not start now: the operator's global stop or ZIBBY's pause; `null` = nothing holds. */
+  private held(item: DownloadItem): "downloads-stopped" | "zibby-paused" | null {
+    if (this.stopped && !this.released.has(item)) return "downloads-stopped";
     return this.autonomy?.isPaused() ? "zibby-paused" : null;
   }
 
@@ -1629,7 +1799,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     const { approxSize: approx, unavailable } = await this.probe(
       item,
       provider,
-      batch.destination,
+      this.folderOf(batch, item),
       signal,
     );
     signal.throwIfAborted();
@@ -1662,7 +1832,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     this.waitingSince.delete(item);
     this.holds.delete(provider.id);
     // Paused or stopped while the link was looked up: the next attempt gets a fresh one.
-    const hold = this.held();
+    const hold = this.held(item);
     if (hold) return this.waitUntil(item, null, hold);
     attempt.transferring = true;
     attempt.resumable = link.resumable;
@@ -1678,7 +1848,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
         provider.capabilities.transferHosts,
       resumable: link.resumable,
       size: item.size,
-      folder: batch.destination,
+      folder: this.folderOf(batch, item),
       home: this.options.home,
       denied: await this.deniedRoots(),
       name: item.name,
@@ -1765,7 +1935,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
       if (!found) return waitForPeers();
       meta = found;
     }
-    const hold = this.held();
+    const hold = this.held(item);
     if (hold) return this.waitUntil(item, null, hold);
     const layout = planLayout(meta);
     if (item.size === null)
@@ -1787,7 +1957,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
         source,
         meta,
         layout,
-        folder: batch.destination,
+        folder: this.folderOf(batch, item),
         home: this.options.home,
         denied: await this.deniedRoots(),
         partPath: item.partPath,

@@ -70,6 +70,12 @@ export default async function globalSetup(): Promise<void> {
     })
     .catch(() => {});
 
+  // Pin the AI engine BEFORE anything is seeded: `opencode` is the schema default and the
+  // config PUT above never changes `aiEngine`, so without this every seeded run dies with
+  // "opencode unavailable" and the fake-claude `CLAUDE_BIN` is never used. Not swallowed:
+  // without the pin no spec that runs something can pass.
+  await pinClaudeEngine(ctx);
+
   // Name this instance (todo-38): an unnamed one opens every page under the
   // non-dismissable "Name this computer" dialog. Through the API, so the store keeps
   // its instance id and any other keys of `.e2e-data/machine/config.json`.
@@ -261,6 +267,24 @@ export default async function globalSetup(): Promise<void> {
   await waitForPendingApproval(ctx, "channel");
 
   await ctx.dispose();
+}
+
+/** Switch the API to the `claude` engine, or fail the setup. A run already active at boot
+ * would only make the switch pending, so the engine itself is checked, not just the status. */
+async function pinClaudeEngine(ctx: Awaited<ReturnType<typeof request.newContext>>): Promise<void> {
+  const res = await ctx.put("/api/system/ai-engine-switch", {
+    headers: { "x-zibby-operator-token": OPERATOR_TOKEN },
+    data: { engine: "claude" },
+  });
+  if (!res.ok()) {
+    throw new Error(`e2e setup: AI engine switch failed (${res.status()} ${await res.text()})`);
+  }
+  const body = (await res.json()) as { engine?: string; pending?: string | null };
+  if (body.engine !== "claude") {
+    throw new Error(
+      `e2e setup: AI engine is ${body.engine} (pending ${body.pending}), expected claude`,
+    );
+  }
 }
 
 /** Reject every currently-pending approval so the suite starts with an empty queue. */

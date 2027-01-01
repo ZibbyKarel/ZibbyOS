@@ -7,6 +7,7 @@ import type { ActivityInput } from "../activity/activity-log.service";
 import type { BudgetCheck } from "../budget/budget.service";
 import { McpExclusiveLocksService } from "../mcp/mcp-exclusive-locks.service";
 import { RunSlots } from "../run-slots/run-slots.service";
+import type { RunStatusProbe } from "../workflows/workflow-runner.service";
 import { fakeSystemConfigStore } from "../system/system-config.fixture";
 import { AttachmentStorageService } from "./attachment-storage.service";
 import { ScheduledTasksStorageService } from "./scheduled-tasks.storage.service";
@@ -781,6 +782,17 @@ describe("TaskSchedulerService — task → run → outcome linkage", () => {
         summary: "Běh přerušen — zastaven ručně nebo restartem API.",
       });
     });
+  });
+
+  it("writeAgentOutcome writes no outcome while stuck.pendingRestart", async () => {
+    const result = await service.createTask({ source: "operator", text: "do" });
+    if (result.outcome !== "dispatched") throw new Error("expected dispatched");
+    await storage.markStuck(result.task.id, { restarts: 1, pendingRestart: true, idleMinutes: 30 });
+
+    agentListener?.(agentRun({ status: "interrupted", taskId: result.task.id }));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect((await storage.get(result.task.id)).outcome).toBeUndefined();
   });
 
   it("names the rejected approval as the reason an interrupted agent run stopped", async () => {
@@ -2454,6 +2466,30 @@ describe("TaskSchedulerService — task → run → outcome linkage", () => {
       expect((await storage.get(id)).outcome).toBeUndefined();
     });
 
+    it("writes an error outcome for an interrupted workflow whose task gaveUp", async () => {
+      const id = storage.newId();
+      await storage.createDispatched(
+        id,
+        { text: "ship it" },
+        "release_1",
+        { kind: "workflow", id: "release", name: "Release" },
+        Date.now(),
+        "alpha",
+      );
+      await storage.markStuck(id, {
+        restarts: 2,
+        gaveUpAt: new Date().toISOString(),
+        idleMinutes: 120,
+      });
+      workflowListener?.(workflowRun({ status: "interrupted", taskId: id }));
+      await vi.waitFor(async () => {
+        expect((await storage.get(id)).outcome).toMatchObject({
+          status: "error",
+          summary: "stopped: no activity for 120 min after 2 restarts",
+        });
+      });
+    });
+
     it("a park that throws marks the review failed", async () => {
       const id = await seedReview();
       taskOutput.parkPrReview.mockRejectedValue(new Error("approvals down"));
@@ -3472,6 +3508,24 @@ describe("run slots (global + per-project cap)", () => {
     });
   });
 
+  it("registers a run status probe that reads the agent and loop runners", () => {
+    const setRunStatusProbe = vi.fn();
+    makeService();
+    service.onModuleDestroy();
+    Object.assign(workflowRunner, { setRunStatusProbe });
+    service.onModuleInit();
+    const probe = setRunStatusProbe.mock.calls[0]?.[0] as RunStatusProbe;
+
+    agentRunner.get.mockReturnValue({ status: "interrupted" });
+    loopRunner.get.mockReturnValue({ status: "failed" });
+    expect(probe("agent", "a")).toBe("interrupted");
+    expect(probe("loop", "l")).toBe("failed");
+    agentRunner.get.mockImplementation(() => {
+      throw new Error("no such run");
+    });
+    expect(probe("agent", "a")).toBeNull();
+  });
+
   describe("a slot is held only by a run that is working", () => {
     /** The slot gate the scheduler registered on the runners. */
     const gate = () =>
@@ -3720,6 +3774,35 @@ describe("run slots (global + per-project cap)", () => {
     await new Promise((r) => setTimeout(r, 50));
     expect(agentRunner.start).toHaveBeenCalledTimes(1);
     expect((await storage.get(secondId)).status).toBe("cancelled");
+  });
+
+  it("drainQueues orders by priority before project round-robin", async () => {
+    makeService(1);
+    const blocker = await dispatched("blocker");
+    const create = async (text: string, projectId: string, priority?: "high" | "low") => {
+      const result = await service.createTask(
+        { source: "operator", text, title: text, ...(priority ? { priority } : {}) },
+        undefined,
+        projectId,
+      );
+      if (result.outcome !== "scheduled") throw new Error(`expected queued: ${result.outcome}`);
+      return result.task.id;
+    };
+    const a = await create("A", "proj_A");
+    const b = await create("B", "proj_B", "low");
+    const c = await create("C", "proj_A", "high");
+    const statuses = () => Promise.all([a, b, c].map(async (id) => (await storage.get(id)).status));
+    const settleAndExpect = async (runRef: string, expected: string[]) => {
+      agentListener?.(agentRun({ runId: runRef, status: "done" }));
+      await vi.waitFor(async () => expect(await statuses()).toEqual(expected));
+    };
+    await settleAndExpect(blocker, ["queued", "queued", "dispatched"]);
+    await settleAndExpect((await storage.get(c)).runRef!, ["dispatched", "queued", "dispatched"]);
+    await settleAndExpect((await storage.get(a)).runRef!, [
+      "dispatched",
+      "dispatched",
+      "dispatched",
+    ]);
   });
 
   describe("operator continue (queueContinue)", () => {

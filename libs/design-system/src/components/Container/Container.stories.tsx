@@ -46,4 +46,8 @@ export const Overview: Story = {
   ),
 };
 
+export const DoneTint: Story = {
+  args: { tint: "done", padding: "150", children: 'tint="done"' },
+};
+
 export const Playground: Story = {};
