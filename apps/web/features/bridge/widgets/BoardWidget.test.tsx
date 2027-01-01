@@ -52,6 +52,11 @@ describe("BoardWidget", () => {
     expect(screen.queryByTestId(CountGridTestId.Root)).toBeInTheDocument();
   });
 
+  it("gives the Czech column names two columns", () => {
+    renderWithProviders(<BoardWidget {...props} />);
+    expect(screen.getByTestId(CountGridTestId.Root)).toHaveClass("grid-cols-2");
+  });
+
   it("counts open tickets and reports the ones that need the operator", () => {
     renderWithProviders(<BoardWidget {...props} />);
     expect(onCountChange).toHaveBeenLastCalledWith(expect.objectContaining({ count: 3, you: 1 }));

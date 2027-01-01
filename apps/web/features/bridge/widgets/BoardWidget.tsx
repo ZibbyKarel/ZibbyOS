@@ -56,6 +56,7 @@ export function BoardWidget({ onEmptyChange, onCountChange }: BridgeWidgetProps)
   return (
     <Container padding="150">
       <CountGrid
+        cols={2}
         items={ORDER.map((column) => ({
           id: column,
           label: tColumns(column),
