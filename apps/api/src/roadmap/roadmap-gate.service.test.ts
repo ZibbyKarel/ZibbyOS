@@ -762,6 +762,28 @@ describe("RoadmapGateService", () => {
     });
   });
 
+  describe("priority", () => {
+    it("drain releases high-priority enqueued items first", async () => {
+      await store.put(
+        item({ id: "x", name: "x", lifecycle: "enqueued", enqueuedAt: "2026-07-01T00:00:00.000Z" }),
+      );
+      await store.put(
+        item({
+          id: "y",
+          name: "y",
+          lifecycle: "enqueued",
+          enqueuedAt: "2026-07-02T00:00:00.000Z",
+          priority: "high",
+        }),
+      );
+      await makeGate().override("acme", "x", false); // any trigger that drains
+      const inputs = taskScheduler.createTask.mock.calls.map((call) => call[0]);
+      expect(inputs.map((i) => i.title)).toEqual(["y", "x"]);
+      expect(inputs[0].priority).toBe("high");
+      expect(inputs[1].priority).toBeUndefined();
+    });
+  });
+
   describe("the gate does not throttle", () => {
     // Guards against reintroducing a roadmap-only concurrency cap. How much
     // actually runs is decided by the machine fuse in

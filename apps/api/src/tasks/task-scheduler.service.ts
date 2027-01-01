@@ -25,7 +25,7 @@ import type {
   Workflow,
   WorkflowRun,
 } from "@zibby/contracts";
-import { WORKFLOW_COMPLEXITY_ORDER, isCompanyArmed } from "@zibby/contracts";
+import { WORKFLOW_COMPLEXITY_ORDER, isCompanyArmed, priorityRank } from "@zibby/contracts";
 import { ORCHESTRATOR_TARGET } from "@zibby/contracts";
 import { ActivityLogService } from "../activity/activity-log.service";
 import { AutonomyService, actionPlace } from "../autonomy/autonomy.service";
@@ -1397,7 +1397,7 @@ export class TaskSchedulerService
   }
 
   /**
-   * Drain the queue: dispatch queued tasks while run slots have room,
+   * Drain the queue: dispatch queued tasks while run slots have room, by priority, then
    * round-robin across projects (each project's 1st task, then each project's 2nd, …),
    * FIFO inside one. A normal queued task re-runs the full guard (budget first — it can become held if
    * the budget filled meanwhile); a released (budget-approved) task skips only the
@@ -1413,14 +1413,20 @@ export class TaskSchedulerService
       const queued = (await this.storage.list().catch((): ScheduledTask[] => []))
         .filter((t) => t.status === "queued")
         .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-      const seen = new Map<string | undefined, number>();
+      // The round-robin turn is counted inside each priority tier.
+      const seen = new Map<string, number>();
       const ordered = queued
         .map((task) => {
-          const turn = seen.get(task.projectId) ?? 0;
-          seen.set(task.projectId, turn + 1);
-          return { task, turn };
+          const rank = priorityRank(task.priority);
+          const key = `${rank}:${task.projectId ?? ""}`;
+          const turn = seen.get(key) ?? 0;
+          seen.set(key, turn + 1);
+          return { task, rank, turn };
         })
-        .sort((a, b) => a.turn - b.turn || a.task.createdAt.localeCompare(b.task.createdAt));
+        .sort(
+          (a, b) =>
+            a.rank - b.rank || a.turn - b.turn || a.task.createdAt.localeCompare(b.task.createdAt),
+        );
       for (const { task } of ordered) {
         // A capped non-immediate task is skipped, not `return`ed past: an immediate
         // continue sorted after it must still be reached (it ignores both caps).

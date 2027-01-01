@@ -43,13 +43,14 @@ function provenanceFields(
   input: CreateTaskInputWithAttachments,
 ): Pick<
   ScheduledTask,
-  "source" | "immediate" | "automationId" | "goalId" | "engine" | "engineModel"
+  "source" | "immediate" | "automationId" | "goalId" | "engine" | "engineModel" | "priority"
 > {
   return {
     ...(input.source ? { source: input.source } : {}),
     ...(input.immediate ? { immediate: true as const } : {}),
     ...(input.automationId ? { automationId: input.automationId } : {}),
     ...(input.goalId ? { goalId: input.goalId } : {}),
+    ...(input.priority ? { priority: input.priority } : {}),
     ...(input.engine ? { engine: input.engine, engineModel: input.engineModel } : {}),
   };
 }

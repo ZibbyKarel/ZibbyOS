@@ -90,6 +90,7 @@ requestedChange?    // { change, duplicateOf?, reason, runId, taskId, phaseId?, 
 triageRecommendation? // { decision, reason, heldBy?, goalId, at }: a goal's advice on a `triage` ticket it may not
                     // decide; server-set, cleared by accept, close and reopen
 assignee?           // TaskTarget: who should do it; operator-owned, `null` in a PATCH clears it
+priority?           // "high" | "normal" | "low" (absent = normal): gate and task queue order; `null` in a PATCH clears it
 linkedPr?           // sync-owned: an open PR naming this item's key ({ number, url, title }); set/cleared by the sync while the item is sync-owned; gate-owned lifecycles keep it untouched
 sourceStatus?       // sync-owned: { name, done } — the source's own status ("In Progress", "open"); done = Jira status category
                     // "done" / closed GitHub issue or milestone. Rewritten every sync. Feeds the Inbox (docs/api/inbox.md)
@@ -97,7 +98,7 @@ scopeReasons?       // sync-owned: why it's the operator's — "assigned" | "rep
                     // from GET /rest/api/3/myself vs assignee/reporter + watches.isWatching (never "mentioned");
                     // GitHub: integration `username` vs assignees/author. A failed /myself keeps the stored value
 enqueuedAt?         // 125e: stamped by play/playBulk/restart; the gate drains a project's enqueued
-                    // items strictly FIFO by this timestamp, never `updatedAt`
+                    // items by priority, then FIFO by this timestamp, never `updatedAt`
 runs[]              // { taskId, runRef?, prNumber?, prUrl?, branch?, stackedOn?, artifactPath?, startedAt, finishedAt?, outcome }
                     //   branch: the run's PR head branch, stamped when it reaches awaiting-merge (todo-1)
                     //   stackedOn: the parent item id when the gate released this run stacked on it (todo-1)
@@ -186,7 +187,7 @@ batch. The response carries only the items actually touched.
 ### The gate itself
 
 A **drain** (private, triggered by play/playBulk/restart/override/onMerge/
-reconcile\*) lists a project's `enqueued` items, sorts them **FIFO by
+reconcile\*) lists a project's `enqueued` items, sorts them by **`priority`, then
 `enqueuedAt`**, and releases every one for which `!isGated(item, get)` — the
 pure helper imported from `@zibby/contracts` (`roadmap-readiness.ts`), never
 reimplemented. A drain is locked per project (`withPathLock`, key

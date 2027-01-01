@@ -1,7 +1,12 @@
 import { z } from "zod";
 import { IsoDateTimeSchema } from "../common.schema";
 import { ProjectIdSchema } from "../projects/project.schema";
-import { AttachmentSchema, TaskOutputSchema, TaskTargetSchema } from "../tasks/task.schema";
+import {
+  AttachmentSchema,
+  TaskOutputSchema,
+  TaskPrioritySchema,
+  TaskTargetSchema,
+} from "../tasks/task.schema";
 
 /**
  * Allowed shape of a roadmap item `id`. The id doubles as the on-disk file
@@ -298,6 +303,8 @@ export const RoadmapItemSchema = z.object({
     .optional(),
   /** Who should do it. Operator-owned; stays on the item, so a restart goes to the same target. */
   assignee: TaskTargetSchema.optional(),
+  /** Operator-owned drain order: the gate releases higher first; absent = `normal`. */
+  priority: TaskPrioritySchema.optional(),
   /**
    * Stamped by `play`/`playBulk`/`restart` at the moment an item becomes
    * `enqueued` — the gate drains a project's enqueued items strictly FIFO by
@@ -368,6 +375,7 @@ export const CreateRoadmapItemSchema = z.object({
   dependsOn: z.array(RoadmapItemIdSchema).optional().default([]),
   overrideBlocked: z.boolean().optional(),
   assignee: TaskTargetSchema.optional(),
+  priority: TaskPrioritySchema.optional(),
 });
 export type CreateRoadmapItemInput = z.infer<typeof CreateRoadmapItemSchema>;
 
@@ -392,6 +400,8 @@ export const UpdateRoadmapItemSchema = z.object({
   output: TaskOutputSchema.optional(),
   /** `null` clears it — same convention as `parentId`. */
   assignee: TaskTargetSchema.nullable().optional(),
+  /** `null` clears it (back to `normal`). */
+  priority: TaskPrioritySchema.nullable().optional(),
 });
 export type UpdateRoadmapItemInput = z.infer<typeof UpdateRoadmapItemSchema>;
 

@@ -3722,6 +3722,35 @@ describe("run slots (global + per-project cap)", () => {
     expect((await storage.get(secondId)).status).toBe("cancelled");
   });
 
+  it("drainQueues orders by priority before project round-robin", async () => {
+    makeService(1);
+    const blocker = await dispatched("blocker");
+    const create = async (text: string, projectId: string, priority?: "high" | "low") => {
+      const result = await service.createTask(
+        { source: "operator", text, title: text, ...(priority ? { priority } : {}) },
+        undefined,
+        projectId,
+      );
+      if (result.outcome !== "scheduled") throw new Error(`expected queued: ${result.outcome}`);
+      return result.task.id;
+    };
+    const a = await create("A", "proj_A");
+    const b = await create("B", "proj_B", "low");
+    const c = await create("C", "proj_A", "high");
+    const statuses = () => Promise.all([a, b, c].map(async (id) => (await storage.get(id)).status));
+    const settleAndExpect = async (runRef: string, expected: string[]) => {
+      agentListener?.(agentRun({ runId: runRef, status: "done" }));
+      await vi.waitFor(async () => expect(await statuses()).toEqual(expected));
+    };
+    await settleAndExpect(blocker, ["queued", "queued", "dispatched"]);
+    await settleAndExpect((await storage.get(c)).runRef!, ["dispatched", "queued", "dispatched"]);
+    await settleAndExpect((await storage.get(a)).runRef!, [
+      "dispatched",
+      "dispatched",
+      "dispatched",
+    ]);
+  });
+
   describe("operator continue (queueContinue)", () => {
     /** Dispatch a task on `target`, fail its run (slot freed); returns the task id + run ref. */
     async function failedRun(target?: TaskTarget): Promise<{ taskId: string; runRef: string }> {

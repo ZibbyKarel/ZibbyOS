@@ -12,7 +12,7 @@ import type {
   TaskRouting,
   TaskTarget,
 } from "@zibby/contracts";
-import { isGated, stackParent } from "@zibby/contracts";
+import { isGated, priorityRank, stackParent } from "@zibby/contracts";
 import { parsePrNumber } from "../git-host/git-host-url";
 import { ActivityLogService } from "../activity/activity-log.service";
 import { ApprovalsService } from "../approvals/approvals.service";
@@ -836,7 +836,11 @@ export class RoadmapGateService {
       const get = (id: string) => items.find((i) => i.id === id);
       const enqueued = items
         .filter((i) => i.lifecycle === "enqueued")
-        .sort((a, b) => (a.enqueuedAt ?? "").localeCompare(b.enqueuedAt ?? ""));
+        .sort(
+          (a, b) =>
+            priorityRank(a.priority) - priorityRank(b.priority) ||
+            (a.enqueuedAt ?? "").localeCompare(b.enqueuedAt ?? ""),
+        );
       // NS2 F10 — one parked routing question per item, by construction. Without
       // this the park would loop: `autoPickup` re-enqueues every unblocked item on
       // each tick, so an `autoImplement` project would stack a fresh approval per tick for
@@ -963,6 +967,7 @@ export class RoadmapGateService {
         ...(attachmentSetId ? { attachmentSetId } : {}),
         ...(stack && stackBranch ? { baseBranch: stackBranch, prBaseBranch: stackBranch } : {}),
         output,
+        ...(item.priority ? { priority: item.priority } : {}),
       },
       Date.now(),
       // trustedProjectId = item.projectId: the roadmap item's own foreign key,

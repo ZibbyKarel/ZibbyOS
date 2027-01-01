@@ -651,9 +651,11 @@ above; also lost on an API restart, or the run started uncounted), so the task i
 under a fresh slot.
 
 On every terminal run, slot release or `maxConcurrentRuns` change the scheduler calls
-`drainQueues()`: queued tasks are tried by project round-robin, then oldest first; a task
-whose project cap is full is skipped (other projects still start), and the drain stops
-when the global cap is full. The priority tier is a no-op until tasks carry a priority.
+`drainQueues()`: queued tasks are tried by `priority` (`high`, then `normal` or absent,
+then `low`), then by project round-robin counted inside each priority tier, then oldest
+first; a task whose project cap is full is skipped (other projects still start), and the
+drain stops when the global cap is full. `priority` is set on `POST /api/tasks` or
+inherited from the roadmap item the gate released.
 
 `withCapacityLock` (per project) serializes the budget read-then-dispatch window so two
 concurrent creates cannot both pass the budget check; slots are granted synchronously
