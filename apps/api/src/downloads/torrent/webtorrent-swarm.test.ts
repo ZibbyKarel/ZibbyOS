@@ -175,7 +175,22 @@ describe("WebTorrent on loopback", () => {
     await writeFile(path.join(staging, BITFIELD_FILE), bits);
     parts.push(staging);
 
+    const checks: number[] = [];
+    const download = engine.download.bind(engine);
+    const spy = vi.spyOn(engine, "download").mockImplementation((source, o) =>
+      download(source, {
+        ...o,
+        onChecking: (checked) => {
+          checks.push(checked);
+          o.onChecking?.(checked);
+        },
+      }),
+    );
     const result = await run();
+    spy.mockRestore();
+    // Both passes report; the counts stay within the torrent.
+    expect(checks.filter((checked) => checked === 0)).toHaveLength(2);
+    expect(Math.max(...checks)).toBeLessThanOrEqual(1_200_000);
     // The library believed the bits at first; the full check then found the bad piece.
     expect(progress[0]?.verified).toBe(1_200_000);
     expect(progress.some((p) => p.verified === 1_200_000 - PIECE)).toBe(true);

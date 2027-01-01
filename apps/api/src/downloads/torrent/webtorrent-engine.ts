@@ -97,7 +97,13 @@ interface ParsedTorrent {
   };
 }
 
-type ChunkStoreConstructor = new (chunkLength: number, options: object) => unknown;
+type ChunkCallback = (error: Error | null, bytes?: Uint8Array) => void;
+
+interface ChunkStore {
+  get(index: number, options?: object | ChunkCallback, cb?: ChunkCallback): void;
+}
+
+type ChunkStoreConstructor = new (chunkLength: number, options: object) => ChunkStore;
 
 /** Metadata only: nothing reaches disk or memory. */
 class NullStore {
@@ -167,16 +173,37 @@ export class WebTorrentEngine implements TorrentEngine {
     parsed.announce = source.trackers.filter(isUdp);
     parsed.urlList = [];
 
+    // What the library's check of the data on disk has read, until the torrent is ready. It is the
+    // sign of life of a long check; a piece read twice counts once.
+    let ready = false;
+    let checked = 0;
+    const seen = new Set<number>();
+    const size = meta.files.reduce((sum, file) => sum + file.length, 0);
+    const count = (index: number) => {
+      if (ready || seen.has(index)) return;
+      seen.add(index);
+      checked = Math.min(size, checked + meta.pieceLength);
+    };
+
     // WebTorrent calls this with `new`, so it must stay a `function`.
     function store(
       chunkLength: number,
       s: { length: number; files: { length: number; offset: number }[] },
     ) {
-      return new FSChunkStore(chunkLength, {
+      const chunks = new FSChunkStore(chunkLength, {
         path: o.dir,
         length: s.length,
         files: s.files.map((f, i) => ({ path: o.paths[i], length: f.length, offset: f.offset })),
       });
+      const get = chunks.get.bind(chunks);
+      chunks.get = (index, options, cb) => {
+        const done = typeof options === "function" ? options : cb;
+        get(index, typeof options === "function" ? {} : options, (...result) => {
+          count(index);
+          done?.(...result);
+        });
+      };
+      return chunks;
     }
 
     // A zero-length file has no piece, so the store may never create it.
@@ -191,6 +218,7 @@ export class WebTorrentEngine implements TorrentEngine {
     const total = selection.size;
     let left = total;
     let timer: NodeJS.Timeout | undefined;
+    let checking: NodeJS.Timeout | undefined;
     // With it the library trusts the set pieces and hashes only a sample of them.
     const bitfield = await readBitfield(o.dir, weights.length);
     let saving: Promise<void> | undefined;
@@ -204,7 +232,16 @@ export class WebTorrentEngine implements TorrentEngine {
             ...(bitfield && { bitfield }),
           });
           this.announce(client, torrent, source, () => Math.max(left, 1), closing);
+          let reported = 0;
+          o.onChecking?.(0);
+          checking = setInterval(() => {
+            if (checked === reported || o.signal.aborted) return;
+            reported = checked;
+            o.onChecking?.(checked);
+          }, POLL_MS);
           torrent.once("ready", () => {
+            ready = true;
+            clearInterval(checking);
             // Kept here: a destroyed torrent empties `torrent.files`.
             const files = torrent.files;
             const report = () => {
@@ -247,6 +284,7 @@ export class WebTorrentEngine implements TorrentEngine {
       });
     } finally {
       clearInterval(timer);
+      clearInterval(checking);
       await saving; // nothing is written into staging once the call is over
     }
   }

@@ -49,6 +49,7 @@ async function run(
     files: request.files,
     signal,
     onProgress: ({ verified, peers }) => send({ type: "progress", verified, peers }),
+    onChecking: (checked) => send({ type: "checking", checked }),
   });
   send({ type: "done" });
 }

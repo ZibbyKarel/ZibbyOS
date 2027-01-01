@@ -50,6 +50,11 @@ export interface TorrentDownloadOptions {
   files: readonly number[];
   signal: AbortSignal;
   onProgress(p: TorrentProgress): void;
+  /**
+   * Bytes of pieces the check of the data on disk has looked at so far, before the first
+   * `onProgress`; only rises. At most the torrent's size, skipped files included.
+   */
+  onChecking?(checked: number): void;
 }
 
 export interface TorrentEngine {

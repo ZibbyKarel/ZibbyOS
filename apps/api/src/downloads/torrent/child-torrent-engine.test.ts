@@ -67,6 +67,29 @@ channel.once("data", (request) => { ${body} });`,
     expect(() => process.kill(pid, 0)).toThrow("ESRCH");
   };
 
+  it("passes the check's progress on", async () => {
+    const onChecking = vi.fn();
+    await download(
+      `send({ type: "checking", checked: 0 }); send({ type: "checking", checked: 1 });
+       send({ type: "progress", verified: 5, peers: 0 }); send({ type: "done" });`,
+      { onChecking },
+    );
+    expect(onChecking.mock.calls).toEqual([[0], [1]]);
+  });
+
+  it("a checked count above the torrent's size is a crash", async () => {
+    await expect(download(`send({ type: "checking", checked: 1e12 })`)).rejects.toThrow(
+      TorrentEngineCrashedError,
+    );
+  });
+
+  it("a check reported during a metadata call is a crash", async () => {
+    const engine = await childRunning(`send({ type: "checking", checked: 0 })`);
+    await expect(
+      engine.metadata({ infoHash: hash, trackers: [] }, new AbortController().signal),
+    ).rejects.toThrow(TorrentEngineCrashedError);
+  });
+
   it("finishes at the selected size, not the torrent's", async () => {
     const pack = Buffer.from(
       "d4:infod5:filesld6:lengthi5e4:pathl1:aeed6:lengthi3e4:pathl1:beee4:name1:p" +

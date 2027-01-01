@@ -49,6 +49,7 @@ const Count = z.number().int().nonnegative().safe();
 const ChildMessageSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("metadata"), torrentFile: z.string() }), // base64
   z.object({ type: z.literal("progress"), verified: Count, peers: Count }),
+  z.object({ type: z.literal("checking"), checked: Count }),
   z.object({ type: z.literal("done") }),
   z.object({ type: z.literal("alive") }),
   z.object({
@@ -94,7 +95,10 @@ export class ChildTorrentEngine implements TorrentEngine {
   }
 
   async download(source: TorrentSource, o: TorrentDownloadOptions): Promise<void> {
-    const { size } = planSelection(await this.parse(o.torrentFile), o.files);
+    const meta = await this.parse(o.torrentFile);
+    const { size } = planSelection(meta, o.files);
+    // The check of the data on disk reads every piece, skipped files included.
+    const total = meta.files.reduce((sum, file) => sum + file.length, 0);
     const request: ChildRequest = {
       kind: "download",
       source,
@@ -109,6 +113,10 @@ export class ChildTorrentEngine implements TorrentEngine {
         // The files are sparse, so later checks of their length would not notice missing data.
         if (verified === size) return { value: undefined };
         throw new TorrentEngineCrashedError("finished without all verified bytes");
+      }
+      if (message.type === "checking" && message.checked <= total) {
+        o.onChecking?.(message.checked);
+        return null;
       }
       if (message.type !== "progress" || message.verified > size)
         throw new TorrentEngineCrashedError("sent a wrong message");
