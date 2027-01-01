@@ -1,7 +1,6 @@
 import { type FSWatcher, mkdirSync, watch } from "node:fs";
 import { cp, lstat, rm } from "node:fs/promises";
 import { AsyncLocalStorage } from "node:async_hooks";
-import { homedir } from "node:os";
 import * as path from "node:path";
 import {
   Inject,
@@ -35,7 +34,6 @@ import {
 import { ActivityLogService } from "../activity/activity-log.service";
 import { ApprovalsService } from "../approvals/approvals.service";
 import { AutonomyService } from "../autonomy/autonomy.service";
-import { agentSandboxActive } from "../shared/agent-sandbox";
 import { collisionResistantId } from "../shared/file-storage";
 import { isPrimaryInstance } from "../shared/instance-role";
 import { KbRegistryService } from "../memory/kb-registry.service";
@@ -57,6 +55,11 @@ import {
   DownloadInvalidError,
   DownloadNotFoundError,
 } from "./downloads.errors";
+import {
+  DEFAULT_DOWNLOADS_OPTIONS,
+  DOWNLOADS_OPTIONS,
+  type DownloadsOptions,
+} from "./downloads-options";
 import { DownloadsStore } from "./downloads.store";
 import {
   DOWNLOAD_PROVIDERS,
@@ -84,59 +87,11 @@ import {
 } from "./torrent/torrent-transfer";
 import { magnetOf } from "./torrent/uploaded-torrent";
 import { urlFileName } from "./remote-file";
-import {
-  type FreeBytes,
-  MAX_NAME_TRIES,
-  ResumeRejectedError,
-  assertSpace,
-  diskFreeBytes,
-  removePart,
-  transfer,
-} from "./transfer";
+import { MAX_NAME_TRIES, ResumeRejectedError, assertSpace, removePart, transfer } from "./transfer";
 import { quarantineFile, quarantineTree } from "./quarantine";
 import { unverifiedNote } from "./unverified-magnet";
 
-export interface DownloadsOptions {
-  /** The home folder every destination must lie in. */
-  home: string;
-  freeBytes: FreeBytes;
-  /** Slots taken although none of our transfers runs (another program): wait this long, step by step. */
-  slotBackoffMs: readonly number[];
-  /** Slots taken by our own transfers: the latest re-check if none of them ends sooner. */
-  slotRecheckMs: number;
-  /** Waits before the automatic retries of a retryable failure; then the item fails. */
-  retryBackoffMs: readonly number[];
-  /** How long a shutdown waits for aborted transfers (the process is killed after 5 s). */
-  shutdownGraceMs: number;
-  /** The longest an item keeps waiting for its link (busy provider, no free slot) before it fails. */
-  maxWaitMs: number;
-  /** How long one attempt looks for a torrent's metadata; it holds a download slot meanwhile. */
-  torrentMetadataMs: number;
-  /** A torrent without a new verified byte for this long gives its slot back. */
-  torrentStallMs: number;
-  /** The first wait before peers of a torrent are looked for again; it doubles with every miss. */
-  torrentRetryMs: number;
-  /** The first wait after a site's free limit; it doubles with every miss, up to 12 times this. */
-  freeLimitRetryMs: number;
-  /** Whether agents are sandboxed, so that they cannot have written the state files. */
-  sandboxed: () => boolean;
-}
-export const DOWNLOADS_OPTIONS = Symbol("DOWNLOADS_OPTIONS");
-export const DEFAULT_DOWNLOADS_OPTIONS: DownloadsOptions = {
-  home: homedir(),
-  freeBytes: diskFreeBytes,
-  slotBackoffMs: [30_000, 60_000, 120_000, 300_000],
-  slotRecheckMs: 300_000,
-  // 3 quick tries, then 12 more 5 minutes apart (about an hour); each attempt probes the file first.
-  retryBackoffMs: [10_000, 30_000, 60_000, ...Array<number>(12).fill(300_000)],
-  shutdownGraceMs: 3_000,
-  maxWaitMs: 24 * 60 * 60_000,
-  torrentMetadataMs: 90_000,
-  torrentStallMs: 300_000,
-  torrentRetryMs: 300_000,
-  freeLimitRetryMs: 300_000,
-  sandboxed: () => agentSandboxActive(),
-};
+export { DEFAULT_DOWNLOADS_OPTIONS, DOWNLOADS_OPTIONS, type DownloadsOptions };
 
 /** Wait for a provider that asked for one without saying how long. */
 const UNSPECIFIED_WAIT_MS = 5 * 60_000;
