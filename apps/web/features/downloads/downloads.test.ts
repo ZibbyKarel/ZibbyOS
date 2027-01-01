@@ -5,6 +5,7 @@ import cs from "../../i18n/messages/cs.json";
 import en from "../../i18n/messages/en.json";
 import {
   activeEntries,
+  canResume,
   formatBytes,
   formatDuration,
   historyEntries,
@@ -153,5 +154,16 @@ describe("sizeLabel", () => {
   it("falls back to pending while running and unknown once finished", () => {
     expect(sizeLabel(item({ size: null, state: "queued" }), "cs", t)).toBe("sizePending");
     expect(sizeLabel(item({ size: null, state: "done" }), "cs", t)).toBe("unknownSize");
+  });
+});
+
+describe("canResume", () => {
+  const held = (reason: "downloads-stopped" | "network") =>
+    item({ state: "waiting", wait: { until: null, reason } });
+  it("offers resume for a paused item and one held by the global stop", () => {
+    expect(canResume(item({ state: "paused" }))).toBe(true);
+    expect(canResume(held("downloads-stopped"))).toBe(true);
+    expect(canResume(held("network"))).toBe(false);
+    expect(canResume(item({ state: "queued" }))).toBe(false);
   });
 });

@@ -274,15 +274,26 @@ describe("transferTorrent", () => {
     it("keeps a planned file that the disk spells differently", async () => {
       const spelled = { name: "Pack", files: [{ path: ["\u00e9.bin"], body: A }, PACK.files[1]!] };
       const { o } = await options(spelled);
+      const composed = at("Pack.torrent.part", "content", "\u00e9.bin");
+      const decomposed = at("Pack.torrent.part", "content", "e\u0301.bin");
       // As HFS+ does: the name comes back decomposed.
-      afterDownload(() =>
-        rename(
-          at("Pack.torrent.part", "content", "\u00e9.bin"),
-          at("Pack.torrent.part", "content", "e\u0301.bin"),
-        ),
-      );
-      await transferTorrent(o);
-      expect(await readFile(at("Pack", "\u00e9.bin"))).toEqual(A);
+      let sameOnThisDisk = false;
+      afterDownload(async () => {
+        await rename(composed, decomposed);
+        sameOnThisDisk = await lstat(composed).then(
+          () => true,
+          () => false,
+        );
+      });
+      const error: unknown = await transferTorrent(o).catch((e: unknown) => e);
+      if (sameOnThisDisk) {
+        expect(await readFile(at("Pack", "\u00e9.bin"))).toEqual(A);
+      } else {
+        // Linux tells the spellings apart: the planned file is missing, but the clean-up of
+        // unplanned files still leaves the other spelling alone.
+        expect(error).toMatchObject({ reason: "size-mismatch" });
+        expect(await readFile(decomposed)).toEqual(A);
+      }
     });
 
     it("an empty file that is not empty fails with size-mismatch", async () => {

@@ -51,6 +51,14 @@ In the web: the `downloads` chat card, `/work/downloads` and the approval sheet 
   refused folder, 409 when the torrent is already in the queue. See "`.torrent` files".
 - `POST /api/downloads/batches/:id/cancel`, and per item
   `POST /api/downloads/batches/:id/items/:itemId/{pause,resume,cancel,retry}`.
+- `POST /api/downloads/batches/:id/items/:itemId/destination` `{ destination }` -> 200 with the item: change one item's
+  folder (`destination` on the item, same folder policy as a batch). An item with no file yet only gets the folder. A
+  finished file or folder, and a partial file, are **copied** there under the first free name (never overwriting) and
+  the item points at the copy; the originals stay. A running item goes back to the queue, its part is copied and it
+  resumes in the new folder (a provider that cannot resume has no part left to copy and starts again). The folder the
+  item already has is a no-op. 409 for a proposal, a started unfinished torrent, a finished file that is gone, not
+  enough free space, a failed copy, or a second change while one is copying (pause, resume, retry, skip and cancel of
+  that item too); 422 for a refused folder.
 - `GET /api/downloads/control` -> `{ stopped }` (also on a secondary instance, from the file) and
   `POST /api/downloads/control` `{ stopped }` -> 200 `{ stopped }`: the global stop / play of the whole queue
   (idempotent, 409 on a secondary instance). The flag is persisted in `<data>/downloads/queue.control.json`, so a stop
@@ -324,6 +332,9 @@ restart. What an edit does:
 - Remove an item from `items`: that item stops (same). A batch must keep at least one item; to remove the last one,
   delete the file.
 - Change `state` (e.g. to `paused` or `cancelled`): the item follows (a running transfer is stopped first).
+- `destination` (optional, on an item): the absolute folder of this item; absent = the batch's `destination`. The same
+  folder policy applies as for the batch: a folder in a ZibbyOS data dir, the vault or a knowledge base makes the item
+  `failed` (`destination-denied`). Its `partPath` and `path` must lie directly in it.
 - Reorder with `position` (a number): the lower runs first; without it the `acceptedAt` time in ms counts; equal
   positions keep the array order. A change of `position` alone does not interrupt a running transfer.
 - Add files: write a new batch file whose items have `acceptedAt: null` (e.g. a copy of a finished batch with a new
@@ -372,8 +383,11 @@ While ZIBBY is paused no transfer starts: accepted items wait with `wait: { unti
 running transfers finish, and the queue continues after the resume.
 
 While the operator has stopped the queue (`POST /api/downloads/control` `{ stopped: true }`) no transfer starts
-either: accepted `queued` and `waiting` items, and items approved while stopped, wait with
-`wait: { until: null, reason: "downloads-stopped" }`. Timed waits (an automatic retry, no free slot, a provider wait)
+either: accepted `queued` and `waiting` items wait with `wait: { until: null, reason: "downloads-stopped" }`.
+The stop holds everything except what the operator starts by hand while it is stopped: links added, a proposal
+approved, an item resumed or retried (also from the chat), `resume` also for an item the stop holds. Those run, and
+only those. A new stop or play resets this, ZIBBY's pause still holds them, a hand edit of an item ends it, and it is
+not kept across an API restart (the queue is held again). Timed waits (an automatic retry, no free slot, a provider wait)
 are held at once too; their next attempt runs on play, and the 24 h wait count (see Queue) starts again.
 Unlike the ZIBBY pause, a stop also aborts running transfers back to the queue (a provider without resume loses the
 partial file). Play (`{ stopped: false }`) lets the held items go on; items paused one by one stay `paused` and

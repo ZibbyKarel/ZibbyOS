@@ -617,4 +617,13 @@ describe("Downloads API (e2e)", () => {
     const list = await request(app.getHttpServer()).get("/api/downloads/batches").expect(200);
     expect((list.body as DownloadBatch[])[0]?.id).toBe(batch.id);
   });
+
+  it("changing an item's folder needs the token and an allowed folder", async () => {
+    const batch = await propose({ urls: [fake.add("dest")] });
+    await approve(batch).expect(200);
+    const url = `/downloads/batches/${batch.id}/items/1/destination`;
+    await agentPost(url, { destination: path.join(home, "Other") }).expect(401);
+    await post(url, { destination: "rel" }).expect(400);
+    await post(url, { destination: path.join(root, "approvals") }).expect(422);
+  });
 });
