@@ -112,6 +112,37 @@ import { extractOperatorTodos } from "./operator-todos";
 import { buildOperatorMessagesBlock, buildResumeContext } from "./resume-context";
 import { parseStageVerdict } from "./stage-verdict";
 import { isPrimaryInstance } from "../shared/instance-role";
+import {
+  RunNotRetriesParkedError,
+  StageBuildError,
+  WorkflowRunNotFoundError,
+  WorkflowRunNotMessageableError,
+  WorkflowRunNotPausableError,
+  WorkflowRunNotStoppableError,
+} from "./workflow-runner.errors";
+import {
+  budgetSnapshot,
+  opencodeThinkingNote,
+  readsStageContext,
+  runSpend,
+  stageWebUrl,
+  unmetRequirement,
+  withProducesWrite,
+} from "./workflow-runner.helpers";
+export {
+  withProducesWrite,
+  unmetRequirement,
+  stageWebUrl,
+  opencodeThinkingNote,
+} from "./workflow-runner.helpers";
+export {
+  WorkflowRunNotFoundError,
+  RunNotRetriesParkedError,
+  WorkflowRunNotStoppableError,
+  WorkflowRunNotPausableError,
+  WorkflowRunNotMessageableError,
+  StageBuildError,
+} from "./workflow-runner.errors";
 
 /** DI token carrying the absolute path of the directory that holds workflow run artifacts. */
 export const WORKFLOW_RUNS_DIR = "WORKFLOW_RUNS_DIR";
@@ -157,58 +188,6 @@ const AGGREGATE_FILE = "run.json";
 /** How deep `workflow` phases may nest sub-runs (parent → child → grandchild …). */
 const MAX_SUB_RUN_DEPTH = 3;
 
-/** Total spend of a run: model + external cost over every stage. */
-/** An agent's tools plus `Write` when the phase `produces` a file (no list = unrestricted). */
-export function withProducesWrite(
-  tools: readonly string[] | undefined,
-  produces: string | undefined,
-): readonly string[] | undefined {
-  if (!tools?.length || !produces || tools.includes("Write")) return tools;
-  return [...tools, "Write"];
-}
-
-function runSpend(run: WorkflowRun): number {
-  return run.stageRuns.reduce((sum, s) => sum + (s.costUsd ?? 0) + (s.externalCostUsd ?? 0), 0);
-}
-
-/**
- * P1-03 snapshot of the spend cap at start. A sub-run shares its parent's cap: it gets
- * at most the parent's remaining spend, even when its own workflow is uncapped.
- */
-function budgetSnapshot(
-  own: Workflow["budget"],
-  parentRemaining: number | undefined,
-): { budget?: NonNullable<WorkflowRun["budget"]> } {
-  if (parentRemaining === undefined) return own ? { budget: { ...own, spentUsd: 0 } } : {};
-  const maxCostUsd = Math.min(own?.maxCostUsd ?? parentRemaining, parentRemaining);
-  return { budget: { maxCostUsd, warnAtPct: own?.warnAtPct ?? 70, spentUsd: 0 } };
-}
-
-/**
- * TODO 13 — the workflow-level precondition on the run's project. Returns the
- * human-readable reason the run must not start, or null when it may.
- */
-export function unmetRequirement(
-  workflow: Pick<Workflow, "requires">,
-  project: Pick<Project, "id" | "web"> | null,
-): string | null {
-  if (!workflow.requires?.includes("web")) return null;
-  if (!project) return "requires a web project, but the run has no project";
-  if (!project.web) return `requires a web project, but project "${project.id}" has no web.url`;
-  return null;
-}
-
-/**
- * The web project's base URL for a stage — only a workflow that declares
- * `requires: ["web"]` is browser-driven, so no other workflow sees it.
- */
-export function stageWebUrl(
-  workflow: Pick<Workflow, "requires"> | null,
-  project: Pick<Project, "id" | "web"> | null,
-): string | undefined {
-  return workflow?.requires?.includes("web") ? project?.web?.url : undefined;
-}
-
 /**
  * Departments whose delivered artifacts are handed on as a signal (TODO 13).
  * Every other owner emits nothing. `title`/`ask` shape the dispatched task text.
@@ -233,76 +212,6 @@ const ARTIFACT_SIGNALS: Partial<
 // Re-exported so the controller can map it to a 404 without importing the core.
 export { RunNotFoundError } from "../runner/runner-core";
 
-/** Raised when a workflow run id is unknown — controllers map it to a 404. */
-export class WorkflowRunNotFoundError extends Error {
-  constructor(id: string) {
-    super(`Workflow run "${id}" not found`);
-    this.name = "WorkflowRunNotFoundError";
-  }
-}
-
-/**
- * Raised when resume-with-note targets a run that is not retries-parked —
- * controllers map it to a 409. Approval-parked runs resume only through the
- * approvals path, so there is exactly one gate per parking machine.
- */
-export class RunNotRetriesParkedError extends Error {
-  constructor(id: string) {
-    super(`Workflow run "${id}" is not retries-parked`);
-    this.name = "RunNotRetriesParkedError";
-  }
-}
-
-/**
- * Phase 43 — raised when {@link WorkflowRunnerService.stop} targets a run with no
- * live stage child to kill (already terminal, parked, or paused-limit) — controllers
- * map it to a 409. Only a truly `running` run owns a process to interrupt.
- */
-export class WorkflowRunNotStoppableError extends Error {
-  constructor(id: string) {
-    super(`Workflow run "${id}" is not running`);
-    this.name = "WorkflowRunNotStoppableError";
-  }
-}
-
-/**
- * Raised when a pause targets a run that is neither running nor parked on a
- * mid-stage approval (there is no next stage boundary to stop at) → 409.
- */
-export class WorkflowRunNotPausableError extends Error {
-  constructor(id: string) {
-    super(`Workflow run "${id}" cannot be paused (not running)`);
-    this.name = "WorkflowRunNotPausableError";
-  }
-}
-
-/**
- * Raised when an operator message targets a finished run (nothing will start again
- * to receive it) or names a phase that is not an agent phase of the workflow → 409.
- */
-export class WorkflowRunNotMessageableError extends Error {
-  constructor(id: string, why = "the run is finished") {
-    super(`Workflow run "${id}" cannot take a message (${why})`);
-    this.name = "WorkflowRunNotMessageableError";
-  }
-}
-
-/**
- * A stage that could not even be built (unknown `/skill`, missing agent). It is
- * deterministic, so the driver fails the run outright — never the loop/retry path,
- * which would re-run real (paid) earlier phases for nothing. Carries the `error`
- * stage record to append.
- */
-export class StageBuildError extends Error {
-  constructor(
-    message: string,
-    readonly stage: StageRun,
-  ) {
-    super(message);
-    this.name = "StageBuildError";
-  }
-}
-
 /**
  * An in-process step of a `system` phase (no child process, no tokens). `output` is written
  * to the phase's `produces`; `{ ok: false }` (or a throw) fails the stage like any other.
@@ -313,11 +222,6 @@ export type SystemAction = (ctx: {
   phase: WorkflowPhase;
   stageDir: string;
 }) => Promise<{ ok: true; output?: string } | { ok: false; error: string }>;
-
-/** Only an agent phase reads the resume-context channel messages ride on. */
-function readsStageContext(phase: WorkflowPhase): boolean {
-  return phase.type === "agent";
-}
 
 /** Caps for {@link WorkflowRunnerService.listRunFiles}. */
 const RUN_FILES_MAX_ENTRIES = 500;
@@ -5325,21 +5229,4 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
     delete run.parked;
     await this.writeAggregate(run);
   }
-}
-
-/**
- * the opencode log line's thinking suffix: nothing when the variant matches the
- * thinking level (or there is none), else why it did not apply.
- */
-export function opencodeThinkingNote(
-  model: string | undefined,
-  thinking: string | undefined,
-): string {
-  if (!thinking) return "";
-  const variant = model?.split("#")[1];
-  if (!variant)
-    return ` (thinking "${thinking}" not supported by this model — no matching variant)`;
-  return variant === thinking
-    ? ""
-    : ` (explicit variant "${variant}" wins over thinking "${thinking}")`;
 }
