@@ -39,6 +39,8 @@ jobs:
           cache: pnpm
 
       - run: pnpm install --frozen-lockfile
+      - name: Electron's Node matches .nvmrc
+        run: node apps/desktop/scripts/electron-node.mjs
 
       - name: Resolve version
         id: version

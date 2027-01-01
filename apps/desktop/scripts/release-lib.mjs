@@ -3,7 +3,13 @@
 const major = (v) => String(v).trim().replace(/^v/, "").split(".")[0];
 
 /** Returns a list of human-readable toolchain mismatches (empty = fine). */
-export function toolchainProblems({ packageManager, pnpmVersion, nvmrc, nodeVersion }) {
+export function toolchainProblems({
+  packageManager,
+  pnpmVersion,
+  nvmrc,
+  nodeVersion,
+  electronNodeVersion,
+}) {
   const problems = [];
   const pm = /^pnpm@(\d+)/.exec(packageManager ?? "");
   if (!pm) problems.push(`package.json packageManager "${packageManager}" is not pnpm@<version>`);
@@ -11,7 +17,16 @@ export function toolchainProblems({ packageManager, pnpmVersion, nvmrc, nodeVers
     problems.push(`pnpm major ${major(pnpmVersion)} locally, packageManager pins ${pm[1]}`);
   if (major(nvmrc) !== major(nodeVersion))
     problems.push(`node major ${major(nodeVersion)} locally, .nvmrc says ${major(nvmrc)}`);
+  if (electronNodeVersion !== undefined)
+    problems.push(...electronNodeProblems({ nvmrc, electronNodeVersion }));
   return problems;
+}
+
+/** The packaged app runs on Electron's Node: its major must be the one tests and CI use. */
+export function electronNodeProblems({ nvmrc, electronNodeVersion }) {
+  return major(electronNodeVersion) === major(nvmrc)
+    ? []
+    : [`Electron ships node major ${major(electronNodeVersion)}, .nvmrc says ${major(nvmrc)}`];
 }
 
 /**

@@ -47,3 +47,20 @@ test("missingAssets", () => {
   );
   assert.deepEqual(missingAssets("1.0.0", [{ name: names[0] }]), names.slice(1));
 });
+
+test("toolchainProblems: electron node major", () => {
+  const ok = {
+    packageManager: "pnpm@11.18.0",
+    pnpmVersion: "11.18.0",
+    nvmrc: "22.13\n",
+    nodeVersion: "v22.13.1",
+  };
+  assert.deepEqual(toolchainProblems({ ...ok, electronNodeVersion: "22.20.0" }), []);
+  assert.deepEqual(toolchainProblems({ ...ok, electronNodeVersion: "20.19.1" }), [
+    "Electron ships node major 20, .nvmrc says 22",
+  ]);
+  assert.deepEqual(
+    toolchainProblems({ ...ok, nvmrc: "v22.13.1 \n", electronNodeVersion: "22.1.0" }),
+    [],
+  );
+});

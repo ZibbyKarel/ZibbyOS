@@ -18,6 +18,7 @@ import { existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } fro
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { electronNodeVersion } from "./electron-node.mjs";
 import { toolchainProblems } from "./release-lib.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -53,6 +54,14 @@ const skipPreflight = args.includes("--skip-preflight");
 const noWatch = args.includes("--no-watch");
 const bumpArg = args.find((a) => !a.startsWith("--"));
 
+function installedElectronNode() {
+  try {
+    return electronNodeVersion();
+  } catch (error) {
+    fail(error.message);
+  }
+}
+
 function preflight() {
   const rootPkg = JSON.parse(readFileSync(path.join(repoRoot, "package.json"), "utf8"));
   const problems = toolchainProblems({
@@ -60,6 +69,7 @@ function preflight() {
     pnpmVersion: execFileSync("pnpm", ["--version"], { cwd: repoRoot, encoding: "utf8" }),
     nvmrc: readFileSync(path.join(repoRoot, ".nvmrc"), "utf8"),
     nodeVersion: process.versions.node,
+    electronNodeVersion: installedElectronNode(),
   });
   if (problems.length) fail(`toolchain mismatch — ${problems.join("; ")}`);
 
