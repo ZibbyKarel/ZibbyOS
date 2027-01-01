@@ -22,8 +22,6 @@ import {
   type DownloadSearchHit,
   type DownloadSelection,
   type TorrentInspection,
-  parseMagnet,
-  trackerHosts,
 } from "@zibby/contracts";
 import { ActivityLogService } from "../activity/activity-log.service";
 import { ApprovalsService } from "../approvals/approvals.service";
@@ -58,6 +56,11 @@ import {
   rethrowInvalid,
   setItem,
 } from "./download-item";
+import {
+  approvalLines as describeForApproval,
+  problemEntry,
+  restartEntry,
+} from "./download-reports";
 import { type LookupContext, lookUpAll, probeItem, proposeItem } from "./download-lookup";
 import {
   canonical,
@@ -103,7 +106,6 @@ import {
 import { magnetOf } from "./torrent/uploaded-torrent";
 import { ResumeRejectedError, removePart, transfer } from "./transfer";
 import { quarantineFile, quarantineTree } from "./quarantine";
-import { unverifiedNote } from "./unverified-magnet";
 
 export { DEFAULT_DOWNLOADS_OPTIONS, DOWNLOADS_OPTIONS, type DownloadsOptions };
 
@@ -1706,22 +1708,8 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
    * A restart from zero is a separate entry ({@link recordRestart}, `action: "downloads.restart"`).
    */
   recordProblem(batch: Pick<DownloadBatch, "id">, item: DownloadItem): void {
-    const message = (item.error?.message ?? "no reason given").slice(0, 200);
-    const reason = item.error?.reason ?? "unknown";
-    const needsOperator = item.state === "needs-operator";
     void this.activity
-      ?.record({
-        kind: "download-batch",
-        summary: `${needsOperator ? "download needs the operator" : "download failed"}: ${item.name}: ${message}`,
-        summaryKey: needsOperator ? "downloads.itemNeedsOperator" : "downloads.itemFailed",
-        summaryParams: { name: item.name.slice(0, 200), message, reason },
-        refs: {
-          runRef: batch.id,
-          itemId: item.id,
-          action: "downloads.item",
-          status: item.state,
-        },
-      })
+      ?.record(problemEntry(batch.id, item))
       .catch((error: unknown) =>
         this.logger.warn(`Could not record a download problem: ${String(error)}`),
       );
@@ -1750,26 +1738,16 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     );
     const logRef =
       (await this.activity
-        ?.record({
-          kind: "download-batch",
-          summary: `download restarted from zero: ${name}: ${reason} (${message}), ${bytesBefore} bytes lost, host ${host}, resume ${resumeAttempted ? "attempted" : "not attempted"}`,
-          summaryKey: "downloads.itemRestarted",
-          summaryParams: {
+        ?.record(
+          restartEntry(batch.id, item.id, {
             name,
             reason,
             message,
             host,
             bytesBefore,
-            lost: formatSize(bytesBefore),
-            resumeAttempted: resumeAttempted ? "yes" : "no",
-          },
-          refs: {
-            runRef: batch.id,
-            itemId: item.id,
-            action: "downloads.restart",
-            status: reason,
-          },
-        })
+            resumeAttempted,
+          }),
+        )
         .catch((error: unknown) => {
           this.logger.warn(`Could not record a download restart: ${String(error)}`);
           return null;
@@ -1790,20 +1768,9 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     return this.providers.find((p) => p.id === id);
   }
 
-  /**
-   * The approval `detail` line(s) of one item. The name of a provider that takes any site says nothing,
-   * so its host goes on a line of its own, above: a file name is remote text and could spell a host.
-   * The same for the trackers of a magnet: the operator approves whom ZIBBY contacts.
-   */
+  /** See {@link describeForApproval}. */
   approvalLines(item: DownloadItem): string[] {
-    const provider = this.provider(item.providerId);
-    const line =
-      `${item.name} · ${formatSize(item.size)} · ${provider?.name ?? item.providerId}` +
-      unverifiedNote(item);
-    if (provider?.anyHost) return [`From ${hostOf(item.url)}:`, line];
-    const { hosts, ignored } = trackerHosts(parseMagnet(item.url)?.trackers ?? []);
-    const rest = ignored > 0 ? ` … (${ignored} more ignored, never contacted)` : "";
-    return hosts.length > 0 ? [`Trackers: ${hosts.join(", ")}${rest}`, line] : [line];
+    return describeForApproval(item, this.provider(item.providerId));
   }
 
   /** Throws `DownloadConflictError` on a secondary instance: what the link collector checks before it changes. */
