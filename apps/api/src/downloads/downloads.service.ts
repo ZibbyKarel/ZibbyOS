@@ -1,6 +1,4 @@
-import { type FSWatcher, mkdirSync, watch } from "node:fs";
 import { cp, lstat, rm } from "node:fs/promises";
-import { AsyncLocalStorage } from "node:async_hooks";
 import * as path from "node:path";
 import {
   Inject,
@@ -39,6 +37,7 @@ import { DownloadAccountsService } from "./accounts/download-accounts.service";
 import { linkKey } from "./collector-url";
 import { DownloadError } from "./download-error";
 import { DownloadEventsService } from "./download-events.service";
+import { DownloadFileSync } from "./download-file-sync";
 import { DownloadHttp, toNetworkError } from "./download-http";
 import {
   DownloadConflictError,
@@ -138,9 +137,6 @@ interface Attempt {
   host?: string;
 }
 
-/** Wait this long after the last file event before reloading. */
-const RELOAD_DEBOUNCE_MS = 150;
-
 /**
  * The download queue. The batch files are the source of truth: the primary instance runs the queue
  * from live objects, writes every transition to the batch file, and watches the files, so a hand
@@ -178,6 +174,12 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
   private readonly writes = new Set<Promise<void>>();
   private readonly limiter = new ProposalLimiter();
   private readonly slots = new ProviderSlots();
+  /** Watches the batch files and keeps reloads and mutations apart. */
+  private readonly sync = new DownloadFileSync(
+    this.logger,
+    () => this.running,
+    () => this.reloadFiles(),
+  );
   private timer: NodeJS.Timeout | undefined;
   private running = false;
   /** The operator stopped every download ({@link setStopped}). */
@@ -188,23 +190,8 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
    */
   private released = new WeakSet<DownloadItem>();
   private unsubscribe: () => void = () => undefined;
-  /** Watches the batch files for hand edits ({@link reload}). */
-  private watcher: FSWatcher | undefined;
-  private reloadTimer: NodeJS.Timeout | undefined;
   /** Batches whose first write is on its way ({@link createBatch}); a reload leaves them alone. */
   private readonly creating = new Set<string>();
-  /** Changes running now ({@link mutation}); a reload waits until none is. */
-  private inflight = 0;
-  private readonly idle: (() => void)[] = [];
-  private reloadActive = false;
-  /**
-   * The mutation the current async context runs in. Continuations it leaves behind (an attempt the
-   * pump started, a timer) inherit the store after it ended: `open` tells them apart.
-   */
-  private readonly mutationContext = new AsyncLocalStorage<{ open: boolean }>();
-  /** The reload running now (reloads run one after another). */
-  private reloading: Promise<void> = Promise.resolve();
-
   constructor(
     private readonly store: DownloadsStore,
     private readonly config: SystemConfigStore,
@@ -273,7 +260,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
       this.autonomy?.onChange(() => this.pump()),
     ];
     this.unsubscribe = () => unsubscribers.forEach((off) => off?.());
-    this.watch();
+    this.sync.watch(this.store.path);
     this.pump();
   }
 
@@ -282,9 +269,8 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     if (!this.running) return;
     this.running = false;
     this.unsubscribe();
-    this.watcher?.close();
-    clearTimeout(this.reloadTimer);
-    await this.reloading;
+    this.sync.close();
+    await this.sync.reloading;
     clearTimeout(this.timer);
     const attempts = this.requeueActive();
     let grace: NodeJS.Timeout | undefined;
@@ -343,94 +329,13 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
 
   // --- the files are the source of truth ---
 
-  private watch(): void {
-    try {
-      mkdirSync(this.store.path, { recursive: true });
-      this.watcher = watch(this.store.path, () => this.scheduleReload());
-      this.watcher.on("error", (error) =>
-        this.logger.warn(`Download state watch failed: ${String(error)}`),
-      );
-      this.watcher.unref();
-    } catch (error) {
-      this.logger.warn(`Cannot watch the download state files: ${String(error)}`);
-    }
-  }
-
-  private scheduleReload(): void {
-    if (!this.running) return;
-    clearTimeout(this.reloadTimer);
-    // Outside any mutation's async context (a leaked one would skip the reload's exclusion).
-    this.reloadTimer = this.mutationContext.exit(() =>
-      setTimeout(() => {
-        this.reloadTimer = undefined;
-        void this.reload();
-      }, RELOAD_DEBOUNCE_MS),
-    );
-    this.reloadTimer.unref();
-  }
-
-  /**
-   * A reload a file event asked for runs now; then waits for the running one. Inside a mutation
-   * (also a nested one, e.g. an approval handler called back from it) it returns at once: the
-   * reload waits for the mutation, so waiting here would deadlock.
-   */
-  private async synced(): Promise<void> {
-    if (this.inMutation()) return;
-    if (this.reloadTimer) {
-      clearTimeout(this.reloadTimer);
-      this.reloadTimer = undefined;
-      void this.reload();
-    }
-    await this.reloading;
-  }
-
-  /** Whether the caller runs inside a mutation that has not ended yet. */
-  private inMutation(): boolean {
-    return this.mutationContext.getStore()?.open === true;
-  }
-
-  /**
-   * Run an operator/approval change exclusive of a reload: a reload never merges a hand edit into
-   * an item a change is working on (both would write the same objects).
-   */
-  private async mutation<T>(fn: () => Promise<T>): Promise<T> {
-    if (this.inMutation()) return fn();
-    do await this.synced();
-    while (this.reloadActive);
-    this.inflight++;
-    const context = { open: true };
-    try {
-      return await this.mutationContext.run(context, fn);
-    } finally {
-      context.open = false;
-      if (--this.inflight === 0) for (const wake of this.idle.splice(0)) wake();
-    }
-  }
-
-  /**
-   * Take in what changed in the batch files by hand (the watcher calls this; tests may too).
-   * ponytail: re-reads every batch file per reload; a per-file reload from the watch events'
-   * file names if the history ever grows into thousands of files.
-   */
+  /** Take in what changed in the batch files by hand; see {@link DownloadFileSync.reload}. */
   reload(): Promise<void> {
-    if (!this.running) return this.reloading;
-    this.reloading = this.reloading
-      .then(() => this.mutationContext.exit(() => this.reloadNow()))
-      .catch((error: unknown) =>
-        this.logger.error(`Could not reload the download state: ${String(error)}`),
-      );
-    return this.reloading;
+    return this.sync.reload();
   }
 
-  private async reloadNow(): Promise<void> {
-    while (this.inflight > 0) await new Promise<void>((wake) => this.idle.push(wake));
-    if (!this.running) return;
-    this.reloadActive = true;
-    try {
-      await this.reloadFiles();
-    } finally {
-      this.reloadActive = false;
-    }
+  private mutation<T>(fn: () => Promise<T>): Promise<T> {
+    return this.sync.mutation(fn);
   }
 
   private async reloadFiles(): Promise<void> {
@@ -602,7 +507,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
   // --- reads ---
 
   async list(): Promise<DownloadBatch[]> {
-    if (this.running && !this.inMutation()) await this.reloading;
+    if (this.running && !this.sync.inMutation()) await this.sync.reloading;
     const all = this.running ? [...this.batches.values()] : await this.store.readAll();
     return structuredClone(all).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   }
@@ -613,7 +518,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
    * this, so it must not clone all of it.
    */
   async listRecent(finished: number = DEFAULT_FINISHED_BATCHES): Promise<DownloadBatch[]> {
-    if (this.running && !this.inMutation()) await this.reloading;
+    if (this.running && !this.sync.inMutation()) await this.sync.reloading;
     const all = this.running ? [...this.batches.values()] : await this.store.readAll();
     const open = (b: DownloadBatch) => b.items.some((i) => !FINISHED.has(i.state));
     const byNewest = (a: DownloadBatch, b: DownloadBatch) => b.createdAt.localeCompare(a.createdAt);
@@ -996,7 +901,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     }
     if (!written) {
       // A hand edit came first: it is reloaded, and the end is claimed on the next change.
-      this.scheduleReload();
+      this.sync.scheduleReload();
       return null;
     }
     return structuredClone(batch);
@@ -1515,7 +1420,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     this.set(item, { state: "resolving", bytesPerSec: null });
     this.announce(batch);
     // Outside any mutation's async context: the attempt outlives the change that started it.
-    attempt.settled = this.mutationContext.exit(() =>
+    attempt.settled = this.sync.outside(() =>
       this.attempt(attempt, provider)
         .catch(async (error: unknown) => {
           const before = item.receivedBytes;
@@ -2065,7 +1970,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
 
   /** Write the batch, tell the clients and let the queue react; returns a snapshot. */
   private async commit(batch: DownloadBatch): Promise<DownloadBatch> {
-    if (!(await this.store.write(batch, this.isLive(batch)))) this.scheduleReload();
+    if (!(await this.store.write(batch, this.isLive(batch)))) this.sync.scheduleReload();
     // The operator cancelled the whole proposal here: its approval has nothing left to decide.
     if (batch.startedAt === null && !batch.items.some((i) => i.state === "proposed"))
       await this.approvals.cancelPendingForRun(batch.id);
@@ -2089,7 +1994,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     const write = this.store
       .write(batch, this.isLive(batch))
       .then((written) => {
-        if (!written && this.batches.get(batch.id) === batch) this.scheduleReload();
+        if (!written && this.batches.get(batch.id) === batch) this.sync.scheduleReload();
       })
       .catch((error: unknown) =>
         this.logger.error(`Could not save download batch ${batch.id}: ${String(error)}`),
