@@ -12,7 +12,7 @@ import type {
   TaskRouting,
   TaskTarget,
 } from "@zibby/contracts";
-import { isGated, stackParent } from "@zibby/contracts";
+import { isGated, isGoalOwned, stackParent } from "@zibby/contracts";
 import { parsePrNumber } from "../git-host/git-host-url";
 import { ActivityLogService } from "../activity/activity-log.service";
 import { ApprovalsService } from "../approvals/approvals.service";
@@ -140,6 +140,17 @@ export function assertDuplicateTarget(
  * Registered at bootstrap by whoever owns the rebase run; the push it ends in waits for
  * approval there, never here.
  */
+/** A goal-owned item is dispatched by the goal engine only; the gate refuses to start it. */
+function assertNotGoalOwned(item: RoadmapItem): void {
+  if (isGoalOwned(item)) {
+    throw new RoadmapItemLifecycleError(
+      item.projectId,
+      item.id,
+      `is driven by goal ${item.goalId}`,
+    );
+  }
+}
+
 export type StackRebaser = (projectId: string, prNumber: number, title: string) => Promise<void>;
 
 @Injectable()
@@ -183,6 +194,7 @@ export class RoadmapGateService {
    */
   async play(projectId: string, itemId: string): Promise<RoadmapItem> {
     const item = await this.roadmap.get(projectId, itemId);
+    assertNotGoalOwned(item);
     if (item.level === "epic") return this.playEpic(projectId, item);
     if (item.lifecycle !== "todo") {
       throw new RoadmapItemLifecycleError(
@@ -255,7 +267,7 @@ export class RoadmapGateService {
     for (let i = 0; i < itemIds.length; i += 1) {
       const itemId = itemIds[i]!;
       const item = await this.roadmap.get(projectId, itemId); // 404s on an unknown/unsafe id
-      if (item.level === "epic" || item.lifecycle !== "todo") continue;
+      if (item.level === "epic" || item.lifecycle !== "todo" || isGoalOwned(item)) continue;
       try {
         await this.enqueue(projectId, itemId, "todo", base + i);
       } catch (error) {
@@ -298,6 +310,7 @@ export class RoadmapGateService {
    */
   async restart(projectId: string, itemId: string): Promise<RoadmapItem> {
     const item = await this.roadmap.get(projectId, itemId);
+    assertNotGoalOwned(item);
     if (item.lifecycle !== "failed") {
       throw new RoadmapItemLifecycleError(
         projectId,
@@ -325,6 +338,7 @@ export class RoadmapGateService {
     // Held across check, resume and write, so a close cannot land in between.
     return withPathLock(`roadmap-gate:${projectId}`, async () => {
       const item = await this.roadmap.get(projectId, itemId);
+      assertNotGoalOwned(item);
       if (item.lifecycle !== "failed") {
         throw new RoadmapItemLifecycleError(
           projectId,
@@ -526,7 +540,7 @@ export class RoadmapGateService {
     // Only ZIBBY's own (manual) items: Jira/GitHub issues are fetched live and no
     // longer mirrored to disk, so a synced copy left over here is stale and must
     // never be started on a timer.
-    const own = items.filter((i) => i.source.kind === "manual");
+    const own = items.filter((i) => i.source.kind === "manual" && !isGoalOwned(i));
 
     const todoTaskIds = own
       .filter((i) => i.level !== "epic" && i.lifecycle === "todo" && !isGated(i, get))
@@ -614,7 +628,7 @@ export class RoadmapGateService {
     const items = await this.roadmap.list(projectId);
     let any = false;
     for (const item of items) {
-      if (item.lifecycle !== "awaiting-merge") continue;
+      if (item.lifecycle !== "awaiting-merge" || isGoalOwned(item)) continue;
       const last = item.runs[item.runs.length - 1];
       if (last?.prNumber == null) continue;
       try {
@@ -647,7 +661,7 @@ export class RoadmapGateService {
     const items = await this.roadmap.list(projectId);
     let anyDone = false;
     for (const item of items) {
-      if (item.lifecycle !== "running") continue;
+      if (item.lifecycle !== "running" || isGoalOwned(item)) continue;
       const last = item.runs[item.runs.length - 1];
       if (!last) continue;
       try {

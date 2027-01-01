@@ -84,6 +84,7 @@ output?             // 125e: the gate's terminal output choice for this item's t
 lifecycle           // "triage" | "todo" | "external" | "enqueued" | "running" | "awaiting-merge" | "done" | "failed" | "archived"
 resolution?         // "wont-do" | "duplicate": why an `archived` item was closed; absent on an old synced copy
 duplicateOf?        // the item (same project) a "duplicate" points to
+goalId?             // server-set: the goal that owns this item (see "Goal-owned items")
 discoveredFrom?     // { runId, taskId, itemId? }: the run that filed this ticket; server-set, no API body accepts it
 requestedChange?    // { change, duplicateOf?, reason, runId, taskId, phaseId?, at }: what the run asked for its own
                     // ticket; server-set, cleared by the next release, resume, close and reopen
@@ -117,6 +118,16 @@ tight enum distinct from `RunStatusSchema` (which describes an agent/skill/
 workflow run in general). It only describes a run record's own point of view
 and deliberately excludes `todo`/`enqueued`/`archived`, which describe the
 **item** before/after a run exists, never a run itself.
+
+### Goal-owned items (`goalId`)
+
+`goalId?` is server-set (no create or update body accepts it). Such an item mirrors a goal's
+step, or is the per-goal epic (`docs/api/goals.md`, "Steps on the roadmap"), and the goal engine
+owns it. The roadmap gate never drives it: `play`, `restart` and `resume` answer 409 ("is driven
+by goal <id>"), and `playBulk`, auto-pickup and both reconcile passes skip it. The board and the
+ticket page offer no start action; the ticket links to the goal. The next sync overwrites
+operator edits to name, description, `dependsOn`, lifecycle and runs. A goal-owned
+`awaiting-merge` PR still shows in needs-you: the merge stays the operator's.
 
 ### `blocked` is derived, never stored
 

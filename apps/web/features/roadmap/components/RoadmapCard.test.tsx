@@ -47,6 +47,25 @@ describe("RoadmapCard", () => {
     resumeRoadmapItem.mockClear();
   });
 
+  it.each(["todo", "failed"] as const)(
+    "offers no start action on a goal-owned %s item",
+    (state) => {
+      render(
+        <RoadmapCard
+          blockers={[]}
+          column="ready"
+          dependents={[]}
+          item={item({ id: "goal-g1-a", goalId: "g1", lifecycle: state })}
+          onHoverChange={vi.fn()}
+          onSelect={vi.fn()}
+          onSelectDependency={vi.fn()}
+        />,
+      );
+      expect(screen.queryByTestId(RoadmapCardTestId.Play)).not.toBeInTheDocument();
+      expect(screen.queryByTestId(MenuButtonTestId.Root)).not.toBeInTheDocument();
+    },
+  );
+
   it("links the external key out to source.url when both are present", () => {
     const jiraItem = item({
       id: "t1",

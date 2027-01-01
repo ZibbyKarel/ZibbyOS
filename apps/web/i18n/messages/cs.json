@@ -3706,7 +3706,8 @@
       },
       "filedByAgent": "Založil agent",
       "filedRun": "Běh, který ho založil",
-      "filedOrigin": "Původní tiket"
+      "filedOrigin": "Původní tiket",
+      "goalOwned": "Řídí cíl"
     },
     "closeDialog": {
       "title": "Uzavřít: {name}",

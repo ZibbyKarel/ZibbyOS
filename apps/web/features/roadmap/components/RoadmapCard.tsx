@@ -218,7 +218,8 @@ export function RoadmapCard({
                 </Typography>
               )}
             </Stack>
-            {triage ? null : item.lifecycle === "failed" ? (
+            {/* A goal's own step: the goal engine starts it, never the board. */}
+            {triage || item.goalId ? null : item.lifecycle === "failed" ? (
               <MenuButton ariaLabel={t("card.actionsLabel")} items={failedActions} size="sm" />
             ) : item.lifecycle === "todo" ? (
               <Tooltip content={t("card.play")}>

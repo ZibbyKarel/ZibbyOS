@@ -829,6 +829,11 @@ describe("needs-you: agent questions and PRs awaiting merge", () => {
     expect(briefing.headline).toContain("1 PR to merge");
   });
 
+  it("a goal-owned awaiting-merge item is listed too", () => {
+    const briefing = assembleBriefing({ ...base, awaitingMerge: [awaiting({ goalId: "g1" })] });
+    expect(briefing.needsYou.map((n) => n.kind)).toEqual(["pr-merge"]);
+  });
+
   it("pr-merge items count into the engagement needsYou", () => {
     const briefing = assembleBriefing({ ...base, awaitingMerge: [awaiting()] });
     expect(briefing.engagements.find((e) => e.projectId === "acme")?.needsYou).toBe(1);

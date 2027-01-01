@@ -14,6 +14,7 @@ export enum TicketNoticesTestId {
   Origin = "ticket-notices-origin",
   Recommendation = "ticket-notices-recommendation",
   RequestedChange = "ticket-notices-requested-change",
+  Goal = "ticket-notices-goal",
   HeldBy = "ticket-notices-held-by",
 }
 
@@ -32,10 +33,19 @@ export function TicketNotices({ item }: TicketNoticesProps) {
   const filed = item.discoveredFrom;
   const advice = item.lifecycle === "triage" ? item.triageRecommendation : undefined;
   const asked = requestedClose(item);
-  if (!filed && !advice && !asked) return null;
+  if (!filed && !advice && !asked && !item.goalId) return null;
 
   return (
     <Stack data-testid={TicketNoticesTestId.Root} gap="100">
+      {item.goalId && (
+        <TextLink
+          data-testid={TicketNoticesTestId.Goal}
+          href={`/work/goals/${encodeURIComponent(item.goalId)}`}
+          linkComponent={AppLink}
+        >
+          {t("goalOwned")}
+        </TextLink>
+      )}
       {filed && (
         <Stack wrap align="center" direction="row" gap="100">
           <Typography type="label">{t("filedByAgent")}</Typography>

@@ -3706,7 +3706,8 @@
       },
       "filedByAgent": "Filed by an agent",
       "filedRun": "Filing run",
-      "filedOrigin": "Origin ticket"
+      "filedOrigin": "Origin ticket",
+      "goalOwned": "Driven by goal"
     },
     "closeDialog": {
       "title": "Close: {name}",

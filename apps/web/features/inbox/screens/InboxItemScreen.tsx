@@ -387,7 +387,7 @@ function InboxItemView({
                 </Button>
               )}
               {it.hasRecord && <TicketActions item={it} />}
-              {it.hasRecord && it.level === "task" && it.lifecycle === "todo" && (
+              {it.hasRecord && it.level === "task" && it.lifecycle === "todo" && !it.goalId && (
                 <Button
                   data-testid={InboxItemScreenTestId.Play}
                   icon="play"
