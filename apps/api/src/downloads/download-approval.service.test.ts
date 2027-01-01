@@ -182,7 +182,7 @@ describe("download-batch approval", () => {
         "wf_1",
       );
       const { detail } = await approvals.get(batch.approvalId ?? "");
-      expect(detail).toContain("x19.local:80 … and 1 more\nBig Film");
+      expect(detail).toContain("x19.local:80 … (1 more ignored, never contacted)\nBig Film");
     });
 
     it("names the host of a direct link in the record", async () => {

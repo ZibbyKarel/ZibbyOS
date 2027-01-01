@@ -2315,8 +2315,8 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
       `${item.name} · ${formatSize(item.size)} · ${provider?.name ?? item.providerId}` +
       unverifiedNote(item);
     if (provider?.anyHost) return [`From ${hostOf(item.url)}:`, line];
-    const { hosts, more } = trackerHosts(parseMagnet(item.url)?.trackers ?? []);
-    const rest = more > 0 ? ` … and ${more} more` : "";
+    const { hosts, ignored } = trackerHosts(parseMagnet(item.url)?.trackers ?? []);
+    const rest = ignored > 0 ? ` … (${ignored} more ignored, never contacted)` : "";
     return hosts.length > 0 ? [`Trackers: ${hosts.join(", ")}${rest}`, line] : [line];
   }
 

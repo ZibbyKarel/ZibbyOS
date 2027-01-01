@@ -593,7 +593,8 @@ gone or nothing in it verifies.
 
 The `udp`, `http` and `https` trackers of the link are used, and none from inside the torrent. `ws` and `wss` are
 dropped: peers from WebSocket trackers skip the peer block. A torrent whose trackers are all dropped relies on the DHT.
-At most 20 trackers are looked at, over all schemes; private and local hosts (`localhost.` with a trailing dot too) are
+At most 20 trackers are looked at, over all schemes (the first 20 readable, unique ones, `trackerCandidates`); the rest
+are never contacted. Of those 20, private and local hosts (`localhost.` with a trailing dot too) are
 dropped (`torrent/trackers.ts`). Peers on private addresses are not dialled (`client.blocked`). The interval a tracker
 asks for is clamped to 60 s to 1 h: a huge one would overflow the timer to 1 ms and open a socket on every tick.
 
@@ -612,7 +613,8 @@ asks for is clamped to 60 s to 1 h: a huge one would overflow the timer to 1 ms 
   contents: every piece is checked against the torrent's hashes.
 
 The operator approves whom ZIBBY contacts: the approval `detail` has a line `Trackers: <host:port>, …` above a magnet's
-name, and the proposal form shows the same (`trackerHosts`, at most 20 hosts, then `… and N more`; the list includes hosts that are blocked and not contacted).
+name, and the proposal form shows the same (`trackerHosts`: the hosts of those 20 candidates, blocked ones included,
+then the count of the other hosts as `(N more ignored, never contacted)`).
 
 ### Not covered
 
