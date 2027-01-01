@@ -2697,7 +2697,10 @@
       "envKey": "Key",
       "envValue": "Value",
       "secretsKey": "Key",
-      "secretsValue": "Value"
+      "secretsValue": "Value",
+      "budgetWipLimit": "Ticket WIP limit",
+      "budgetTicketMaxAttempts": "Max. attempts per ticket",
+      "budgetTicketCostCapUsd": "Spend cap per ticket (USD)"
     },
     "localState": {
       "missingTitle": "Project isn't cloned on this machine",
@@ -2830,7 +2833,10 @@
       "budgetMonthlyRuns": "runs / month",
       "budgetDailyCostCapUsd": "$ / day",
       "budgetWeeklyCostCapUsd": "$ / week",
-      "budgetMonthlyCostCapUsd": "$ / month"
+      "budgetMonthlyCostCapUsd": "$ / month",
+      "budgetWipLimit": "Ticket WIP limit",
+      "budgetTicketMaxAttempts": "Max. attempts per ticket",
+      "budgetTicketCostCapUsd": "Spend cap per ticket (USD)"
     },
     "profile": {
       "basics": {
@@ -3669,7 +3675,14 @@
       "removeDependency": "Remove dependency on {name}",
       "addDependencyLabel": "Add dependency",
       "addDependencyPlaceholder": "Pick an item…",
-      "noDescription": "No description"
+      "noDescription": "No description",
+      "priority": "Priority",
+      "limitHold": {
+        "wip": "Waiting for a free slot in the WIP limit ({used}/{cap}).",
+        "attempts": "Held: the attempt cap is used up ({used}/{cap}). Raise the limit to release it.",
+        "cost": "Held: the spend cap is used up (${used}/${cap}). Raise the limit to release it.",
+        "unreadable": "Held: the project limits cannot be read."
+      }
     },
     "create": {
       "newEpic": "New epic",
@@ -3746,6 +3759,11 @@
         "routing": "Waiting for routing",
         "run": "The run waits for you"
       }
+    },
+    "priority": {
+      "high": "High",
+      "normal": "Normal",
+      "low": "Low"
     }
   },
   "shell": {

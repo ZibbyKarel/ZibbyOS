@@ -2697,7 +2697,10 @@
       "envKey": "Klíč",
       "envValue": "Hodnota",
       "secretsKey": "Klíč",
-      "secretsValue": "Hodnota"
+      "secretsValue": "Hodnota",
+      "budgetWipLimit": "WIP limit ticketů",
+      "budgetTicketMaxAttempts": "Max. pokusů na ticket",
+      "budgetTicketCostCapUsd": "Strop útraty na ticket (USD)"
     },
     "localState": {
       "missingTitle": "Projekt není na tomto stroji naklonovaný",
@@ -2830,7 +2833,10 @@
       "budgetMonthlyRuns": "běhů / měsíc",
       "budgetDailyCostCapUsd": "$ / den",
       "budgetWeeklyCostCapUsd": "$ / týden",
-      "budgetMonthlyCostCapUsd": "$ / měsíc"
+      "budgetMonthlyCostCapUsd": "$ / měsíc",
+      "budgetWipLimit": "WIP limit ticketů",
+      "budgetTicketMaxAttempts": "Max. pokusů na ticket",
+      "budgetTicketCostCapUsd": "Strop útraty na ticket (USD)"
     },
     "profile": {
       "basics": {
@@ -3669,7 +3675,14 @@
       "removeDependency": "Odebrat závislost na {name}",
       "addDependencyLabel": "Přidat závislost",
       "addDependencyPlaceholder": "Vyber položku…",
-      "noDescription": "Bez popisu"
+      "noDescription": "Bez popisu",
+      "priority": "Priorita",
+      "limitHold": {
+        "wip": "Čeká na volné místo ve WIP limitu ({used}/{cap}).",
+        "attempts": "Zadrženo: vyčerpán strop pokusů ({used}/{cap}). Pusť ho zvýšením limitu.",
+        "cost": "Zadrženo: vyčerpán strop útraty ({used} $/{cap} $). Pusť ho zvýšením limitu.",
+        "unreadable": "Zadrženo: limity projektu nejdou přečíst."
+      }
     },
     "create": {
       "newEpic": "Nový epik",
@@ -3746,6 +3759,11 @@
         "routing": "Čeká na přiřazení",
         "run": "Běh čeká na tebe"
       }
+    },
+    "priority": {
+      "high": "Vysoká",
+      "normal": "Normální",
+      "low": "Nízká"
     }
   },
   "shell": {

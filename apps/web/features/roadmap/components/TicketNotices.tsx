@@ -15,6 +15,7 @@ export enum TicketNoticesTestId {
   Recommendation = "ticket-notices-recommendation",
   RequestedChange = "ticket-notices-requested-change",
   HeldBy = "ticket-notices-held-by",
+  LimitHold = "ticket-notices-limit-hold",
 }
 
 export interface TicketNoticesProps {
@@ -25,17 +26,29 @@ function AppLink(props: ComponentProps<"a">) {
   return <Link {...(props as ComponentProps<typeof Link>)} />;
 }
 
-/** What an agent wrote about a ticket: that it filed it, what a planner advises and what a
+/** Why the gate holds an enqueued ticket, and what an agent wrote about it: that it filed it, what a planner advises and what a
  * failed run asked for. All of it is untrusted text and renders as plain text only. */
 export function TicketNotices({ item }: TicketNoticesProps) {
   const t = useTranslations("roadmap.ticket");
   const filed = item.discoveredFrom;
   const advice = item.lifecycle === "triage" ? item.triageRecommendation : undefined;
   const asked = requestedClose(item);
-  if (!filed && !advice && !asked) return null;
+  const td = useTranslations("roadmap.dialog");
+  const hold = item.lifecycle === "enqueued" ? item.limitHold : undefined;
+  if (!filed && !advice && !asked && !hold) return null;
 
   return (
     <Stack data-testid={TicketNoticesTestId.Root} gap="100">
+      {hold && (
+        <Alert
+          data-testid={TicketNoticesTestId.LimitHold}
+          severity={hold.reason === "wip" ? "info" : "warn"}
+          title={td(`limitHold.${hold.reason}`, {
+            used: Math.round((hold.used ?? 0) * 100) / 100,
+            cap: hold.cap ?? 0,
+          })}
+        />
+      )}
       {filed && (
         <Stack wrap align="center" direction="row" gap="100">
           <Typography type="label">{t("filedByAgent")}</Typography>
