@@ -46,6 +46,7 @@ export const agentStrategy: KindStrategy<AgentRunRecord> = {
       title: String(spec.extra.title ?? ""),
       prompt: String(spec.extra.prompt ?? ""),
       project: String(spec.extra.project ?? ""),
+      ...(spec.extra.projectId ? { projectId: String(spec.extra.projectId) } : {}),
       files: Array.isArray(spec.extra.files) ? spec.extra.files.map(String) : [],
       ...(spec.extra.taskId ? { taskId: String(spec.extra.taskId) } : {}),
       ...(spec.extra.traceId ? { traceId: String(spec.extra.traceId) } : {}),

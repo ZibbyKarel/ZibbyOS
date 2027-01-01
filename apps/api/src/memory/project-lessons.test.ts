@@ -133,6 +133,20 @@ describe("splitLessons", () => {
     expect(rest).toBe("## Co jsme se naučili\n\n## Vsuvka\n\n\nmy prose\n");
   });
 
+  it("lifts an entry the operator merged into a prose line", () => {
+    const line = "As we found, 2026-12-01 · run-1 · use pnpm.";
+    const { rest, entries } = splitLessons(`Intro.\n${line}\nOutro.\n`);
+    expect(rest).toBe("Intro.\nOutro.\n");
+    expect(entries).toEqual([line]);
+  });
+
+  it("lifts a table row holding an entry", () => {
+    const row = "| 2026-12-01 · run-1 · x | y |";
+    const { rest, entries } = splitLessons(`| when | what |\n| --- | --- |\n${row}\n`);
+    expect(rest).toBe("| when | what |\n| --- | --- |\n");
+    expect(entries).toEqual([row]);
+  });
+
   it("returns a body without the section unchanged", () => {
     expect(splitLessons("just text\n")).toEqual({ rest: "just text\n", entries: [] });
   });

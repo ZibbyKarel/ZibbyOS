@@ -1,5 +1,10 @@
 import * as path from "node:path";
-import type { Note, NoteDomain } from "@zibby/contracts";
+import {
+  type KnowledgeBaseEntry,
+  KnowledgeBaseRegistrySchema,
+  type Note,
+  type NoteDomain,
+} from "@zibby/contracts";
 import { isGoalPlanNoteId } from "../goals/goal-planner";
 import { GLOBAL_REVIEW_RULES_ID, reviewRulesIdFor } from "./review-rules-note";
 import {
@@ -54,6 +59,8 @@ export const projectRulesFile = (projectId: string): string =>
  * where it was before the wiki layout). It follows the North Star.
  */
 export const SELF_KNOWLEDGE_FILES = ["wiki/meta/self-knowledge.md", "knowledge/self-knowledge.md"];
+/** The registry of connected knowledge bases, where `KbRegistryService` writes it. */
+export const KB_REGISTRY_FILE = "wiki/meta/knowledge-bases.md";
 
 /** True when a note sits exactly at the vault-relative `file` (POSIX). */
 export function isFile(note: Pick<Note, "path">, file: string): boolean {
@@ -190,13 +197,21 @@ function isPinned(note: Checked, run: RunFacts): boolean {
   );
 }
 
+/** The one scan the wall reads from; pass it on to read the vault once for both readers. */
+export const scanVault = (vault: VaultService): Promise<Note[]> =>
+  vault.allNotes({ backlinks: false });
+
 /**
  * Every note `run` may read, bodies included, from one scan. A distilled note comes back with
  * only the sections the run may read. An id held by more than one file is left out (a link to
  * it could mean either), except the pinned notes. `projects/` comes first, so it wins an id.
  */
-export async function notesForRun(vault: VaultService, scope: RunScope): Promise<Note[]> {
-  const all = await vault.allNotes({ backlinks: false });
+export async function notesForRun(
+  vault: VaultService,
+  scope: RunScope,
+  scan: Promise<Note[]> = scanVault(vault),
+): Promise<Note[]> {
+  const all = [...(await scan)];
   const inProjects = (n: Note): number => (posix(n.path).startsWith("projects/") ? 0 : 1);
   all.sort((a, b) => inProjects(a) - inProjects(b));
   const run: RunFacts = { ...scope };
@@ -219,4 +234,21 @@ export async function notesForRun(vault: VaultService, scope: RunScope): Promise
       ? [{ ...note, body: sections.map((s) => `## ${withoutMark(s)}`).join("") }]
       : [];
   });
+}
+
+/**
+ * The knowledge bases a run is told about: the personal ones for a personal run without a
+ * project, else the work ones. Read from the registry's own file, never by its id, so another
+ * file cannot stand in for it. A missing or invalid registry lists nothing.
+ */
+export async function kbsForRun(
+  vault: VaultService,
+  scope: RunScope,
+  scan: Promise<Note[]> = scanVault(vault),
+): Promise<KnowledgeBaseEntry[]> {
+  const note = (await scan).find((n) => isFile(n, KB_REGISTRY_FILE));
+  const parsed = KnowledgeBaseRegistrySchema.safeParse(note?.frontmatter);
+  if (!parsed.success) return [];
+  const domain = !scope.projectId && scope.domain === "personal" ? "personal" : "work";
+  return parsed.data.kbs.filter((k) => k.domain === domain);
 }

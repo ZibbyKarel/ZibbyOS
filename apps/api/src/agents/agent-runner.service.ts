@@ -530,6 +530,10 @@ export class AgentRunnerService implements OnModuleInit, OnModuleDestroy {
       // Phase 108: a re-run doesn't re-thread the original toolGrants (mirrors the
       // documented attachments gap above — a resumed session already holds context).
       undefined,
+      undefined,
+      undefined,
+      undefined,
+      rec.projectId,
     );
   }
 
@@ -576,6 +580,8 @@ export class AgentRunnerService implements OnModuleInit, OnModuleDestroy {
     onRunId?: (mcpRunId: string) => void,
     /** Skills attached by the task target — appended to the task prompt, in order. */
     skills: readonly ResolvedSkill[] = [],
+    /** A re-run's stored registry id: it decides the project, `project` stays the label. */
+    projectId?: string,
   ): Promise<AgentRun> {
     const agentId = agent.id;
     // Phase 108: the FINAL grant set — the ceiling is enforced HERE, server-side,
@@ -607,7 +613,10 @@ export class AgentRunnerService implements OnModuleInit, OnModuleDestroy {
 
     // Resolve the project first so memory grounding can include the project note;
     // the same resolution then drives the Phase 3.1 worktree below.
-    const resolved = await this.resolveProject(project);
+    // A stored id is never re-resolved by name: a deleted project leaves the run without one.
+    const resolved = projectId
+      ? await this.projects.get(projectId).catch(() => null)
+      : await this.resolveProject(project);
     // Memory grounding (Phase 4): North Star + relevant MOCs + the project note,
     // composed from the vault. Fail-open inside the service ("" on any error) so a
     // vault hiccup never blocks the run.
@@ -714,6 +723,7 @@ export class AgentRunnerService implements OnModuleInit, OnModuleDestroy {
         title,
         prompt,
         project,
+        projectId: resolved?.id ?? projectId,
         files,
         taskId,
         traceId: this.trace.getTraceId(),

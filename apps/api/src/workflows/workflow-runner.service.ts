@@ -332,6 +332,12 @@ function readsStageContext(phase: WorkflowPhase): boolean {
  * run left `running` at restart is reconciled to `failed` (same honesty as agent
  * runs being relabelled `interrupted`).
  */
+/** The status of an agent or loop run; null when that run is not known. */
+export type RunStatusProbe = (kind: "agent" | "loop", runRef: string) => string | null;
+
+/** Run statuses that keep a task with no outcome out of the active-work overview. */
+const DEAD_RUN_STATUSES = new Set(["done", "error", "failed", "interrupted"]);
+
 /** Caps for {@link WorkflowRunnerService.listRunFiles}. */
 const RUN_FILES_MAX_ENTRIES = 500;
 const RUN_FILES_MAX_DEPTH = 4;
@@ -369,6 +375,8 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
   private gatePresenter: GatePresenter | null = null;
   /** The scheduler's run-slot gate for decided approvals (see {@link setSlotGate}). */
   private slotGate: SlotGate | null = null;
+  /** The scheduler's view of agent and loop runs (see {@link setRunStatusProbe}). */
+  private runStatusProbe: RunStatusProbe | null = null;
   private readonly systemActions = new Map<string, SystemAction>();
   /** Failure text of system stages (they have no core log), by stage runId. */
   private readonly systemErrors = new Map<string, string>();
@@ -632,7 +640,7 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
       startedAt: new Date(startedMs).toISOString(),
       cwd: root,
       ...(taskId ? { taskId } : {}),
-      ...(project ? { projectPath: project.path } : {}),
+      ...(project ? { projectPath: project.path, projectId: project.id } : {}),
       // todo-32: a named ref that did not resolve is kept, so the stage gate resolves its
       // actions at the strictest place rather than the root.
       ...(!project && (projectRef ?? workflow.project)
@@ -789,11 +797,15 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
-   * Re-resolve a run's project from its persisted `projectPath` (for resume
-   * after restart). A registry record deleted in the meantime degrades to a
+   * Re-resolve a run's project (for resume after restart): its stored `projectId`, else
+   * its persisted `projectPath`. A registry record deleted in the meantime degrades to a
    * synthetic project carrying just the path — cwd still applies.
    */
   private async projectForRun(run: WorkflowRun): Promise<Project | null> {
+    if (run.projectId) {
+      const project = await this.projects.get(run.projectId).catch(() => null);
+      if (project) return project;
+    }
     if (!run.projectPath) return null;
     const all = await this.projects.list().catch((): Project[] => []);
     return (
@@ -1221,6 +1233,15 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
    */
   setSlotGate(fn: SlotGate): void {
     this.slotGate = fn;
+  }
+
+  /**
+   * Tells the active-work overview whether an agent or loop run is still alive. The
+   * scheduler registers it: this runner cannot inject those two (the loop runner
+   * depends on it).
+   */
+  setRunStatusProbe(fn: RunStatusProbe): void {
+    this.runStatusProbe = fn;
   }
 
   /** Run `resume` now, or once the scheduler hands this run a slot back. */
@@ -4531,7 +4552,7 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
         selfRuns.add(id);
         id = (this.runs.get(id) ?? (await this.readAggregate(id)))?.parentRunId;
       }
-      const live = (await this.tasks.list()).filter(
+      const live = (await this.tasks.listActive(project.id)).filter(
         (t) =>
           t.projectId === project.id &&
           t.status === "dispatched" &&
@@ -4542,12 +4563,18 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
       const others: ActiveWork[] = [];
       await Promise.all(
         live.map(async (t) => {
-          // No outcome is not proof of life: an interrupted workflow writes none. Agent and
-          // loop runs have no aggregate here and stay listed.
+          // No outcome is not proof of life: an interrupted run writes none. A workflow run
+          // is read from its aggregate, an agent or loop run through the scheduler's probe.
           const record = t.runRef
             ? (this.runs.get(t.runRef) ?? (await this.readAggregate(t.runRef)))
             : null;
-          if (record && ["done", "failed", "interrupted"].includes(record.status)) return;
+          // A task with no target is an agent task, as the scheduler reads it.
+          const status =
+            record?.status ??
+            (t.runRef && t.target?.kind !== "workflow"
+              ? this.runStatusProbe?.(t.target?.kind === "loop" ? "loop" : "agent", t.runRef)
+              : null);
+          if (status && DEAD_RUN_STATUSES.has(status)) return;
           const worktree = t.runRef ? path.join(resolveWorktreeRoot(), t.runRef) : null;
           // Never list whoever works in this very worktree.
           if (worktree && worktree === own) return;
@@ -5121,10 +5148,14 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
         !adoptable &&
         ((run.status === "running" && !survivingOrphan && !waitsOnChild) || approvalParked)
       ) {
+        const dead = this.deadStageRecord(run);
         run = {
           ...run,
+          stageRuns: dead ? [...run.stageRuns, dead] : run.stageRuns,
           status: "failed",
           currentStage: null,
+          currentStageRunId: undefined,
+          currentStageStartedAt: undefined,
           parkedReason: undefined,
           parked: undefined,
         };
@@ -5173,6 +5204,26 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
       );
     }
     for (const run of adopt) await this.startAdoptedDriver(run);
+  }
+
+  /**
+   * The stage that was in flight when the API died, as an `interrupted` entry for
+   * `stageRuns`: a stage only lands there when it settles, so `continueFailed` would
+   * otherwise re-enter the phase before it (a loop's qualify phase, not its target).
+   * Null with no spawned stage, or when a graceful shutdown already recorded it.
+   */
+  private deadStageRecord(run: WorkflowRun): StageRun | null {
+    const runId = run.currentStageRunId;
+    if (!run.currentStage || !runId || run.stageRuns.some((s) => s.runId === runId)) return null;
+    let phaseId = run.currentStage;
+    let attempt = 1;
+    try {
+      ({ phaseId, attempt } = this.core.get(runId));
+    } catch {
+      // The stage record is gone: the aggregate's own phase is the best there is.
+    }
+    const dir = this.stageDirName(run.stageRuns.length + 1, phaseId);
+    return { phaseId, runId, attempt, dir, status: "interrupted" };
   }
 
   /** True when a stage record survived boot in a state the aggregate can adopt. */

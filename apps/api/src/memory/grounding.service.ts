@@ -7,7 +7,6 @@ import type { DepartmentId, IndexEntry, Note, NoteDomain } from "@zibby/contract
 import { tokenize } from "../tasks/keyword-scorer";
 import { PERSONAL_DEPARTMENT, departmentShelfId } from "./department-shelf";
 import { splitLessons } from "./project-lessons";
-import { KbRegistryService } from "./kb-registry.service";
 import {
   DISTILLED_PREFIX,
   GLOBAL_RULES_FILE,
@@ -19,8 +18,10 @@ import {
   isMoc,
   isTopic,
   isUnmarkedMoc,
+  kbsForRun,
   notesForRun,
   projectRulesFile,
+  scanVault,
 } from "./run-wall";
 import { VaultService, aliasesOf } from "./vault.service";
 import { dataEnvelope } from "../shared/text/compose-prompt";
@@ -183,7 +184,6 @@ export class GroundingService {
   constructor(
     private readonly vault: VaultService,
     @Optional() private readonly moduleRef?: ModuleRef,
-    @Optional() private readonly kbRegistry?: KbRegistryService,
   ) {}
 
   async compose(input: GroundingInput): Promise<string> {
@@ -191,13 +191,14 @@ export class GroundingService {
       const terms = input.matchedTerms?.length ? input.matchedTerms : tokenize(input.task);
       const sections: Array<{ title: string; body: string; raw?: boolean }> = [];
       const seen = new Set<string>();
-      // The only way to a note's text in this method. (The knowledge base list below reads its
-      // own registry note.)
-      const notes = await notesForRun(this.vault, {
-        projectId: input.projectId,
-        domain: input.domain,
-        unmarkedMocs: true,
-      }).catch((): Note[] => []);
+      // The only way to a note's text in this method. (The knowledge base list below goes
+      // through `kbsForRun`, the wall's other reader.)
+      const scan = scanVault(this.vault);
+      const notes = await notesForRun(
+        this.vault,
+        { projectId: input.projectId, domain: input.domain, unmarkedMocs: true },
+        scan,
+      ).catch((): Note[] => []);
       const byId = (id: string): Note | undefined => notes.find((n) => n.id === id);
       /** A note that stands bare for its id: never one from a folder where ids prove nothing. */
       const fixedById = (id: string): Note | undefined =>
@@ -308,7 +309,7 @@ export class GroundingService {
           });
         }
       }
-      const kbList = await this.kbListSection(input.domain);
+      const kbList = await this.kbListSection(input, scan);
       if (kbList) pushWhole(kbList);
       // Last, and only when it fits whole: a tail-truncated KB section would cut its
       // untrusted-data envelope open (Law 4). North-star etc. keep priority.
@@ -341,17 +342,23 @@ export class GroundingService {
     }
   }
 
-  /** `### Mozek → knowledge bases`: registry KBs in the run's domain (personal sees only personal). */
+  /** `### Mozek → knowledge bases`: the registry entries this run may see, enveloped. */
   private async kbListSection(
-    domain: NoteDomain | undefined,
+    input: GroundingInput,
+    scan: Promise<Note[]>,
   ): Promise<{ title: string; body: string } | null> {
-    if (!this.kbRegistry) return null;
-    const want = domain === "personal" ? "personal" : "work";
-    const kbs = (await this.kbRegistry.list()).filter((k) => k.domain === want);
+    const kbs = await kbsForRun(
+      this.vault,
+      { projectId: input.projectId, domain: input.domain },
+      scan,
+    );
     if (kbs.length === 0) return null;
+    const text = kbs
+      .map((k) => `- ${k.name} (${k.id}) — ${k.description} · root: ${k.root}`)
+      .join("\n");
     return {
       title: "Mozek → knowledge bases",
-      body: kbs.map((k) => `- ${k.name} (${k.id}) — ${k.description} · root: ${k.root}`).join("\n"),
+      body: dataEnvelope({ label: "knowledge bases", text }),
     };
   }
 

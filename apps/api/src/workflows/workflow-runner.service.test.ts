@@ -8,6 +8,7 @@ import {
   type Project,
   type WorkflowPhase,
   type WorkflowRun,
+  WorkflowRunSchema,
 } from "@zibby/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ResumableRunner } from "../approvals/approvals.service";
@@ -282,6 +283,50 @@ describe("WorkflowRunnerService — stage intent place (todo-32)", () => {
     expect(run.unresolvedProject).toBe("gone");
     expect(run.projectPath).toBeUndefined();
     expect(drive).toHaveBeenCalledWith(run, expect.anything(), null);
+  });
+});
+
+describe("WorkflowRunnerService — stored projectId", () => {
+  let dir: string;
+  let h: Harness;
+  const acme = { id: "acme", name: "Acme", path: "/repos/acme" };
+
+  beforeEach(async () => {
+    dir = await fs.mkdtemp(path.join(os.tmpdir(), "pipe-runner-project-"));
+    h = await makeHarness(dir);
+    Object.assign(h.service as unknown as Record<string, unknown>, {
+      projects: {
+        get: async (id: string) =>
+          id === acme.id ? acme : Promise.reject(new Error("no such project")),
+        list: async () => [acme, { id: "beta", name: "Beta", path: "/repos/beta" }],
+      },
+      projectLocal: { resolveForRun: async () => ({ isGitRepo: false }) },
+      drive: async () => {},
+    });
+  });
+  afterEach(async () => {
+    await fs.rm(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
+  });
+
+  const projectForRun = (run: WorkflowRun) =>
+    (
+      h.service as unknown as { projectForRun(r: WorkflowRun): Promise<{ id: string } | null> }
+    ).projectForRun(run);
+
+  it("start stores the resolved project's id", async () => {
+    const run = await h.service.start("release", undefined, "Acme");
+    expect(run.projectId).toBe("acme");
+  });
+
+  it("the stored id wins over the path, and a run without it parses and goes by path", async () => {
+    const older = WorkflowRunSchema.parse({
+      ...h.runs.get(WORKFLOW_RUN_ID),
+      projectPath: "/repos/beta",
+    });
+    expect(older.projectId).toBeUndefined();
+    expect((await projectForRun(older))?.id).toBe("beta");
+    expect((await projectForRun({ ...older, projectId: "acme" }))?.id).toBe("acme");
+    expect((await projectForRun({ ...older, projectId: "deleted" }))?.id).toBe("beta");
   });
 });
 
@@ -1319,6 +1364,89 @@ describe("WorkflowRunnerService — stage gates & resume", () => {
     expect(run.parkedReason).toBeUndefined();
   });
 
+  describe("reconstruct and the stage that was in flight", () => {
+    const ghostId = "ghost_1780000000042";
+    const stageRunId = `${ghostId}.build_2`;
+    const settled = [
+      { phaseId: "build", runId: "b1", attempt: 1, dir: "01_build", status: "done" },
+      {
+        phaseId: "review",
+        runId: "r1",
+        attempt: 1,
+        dir: "02_review",
+        status: "done",
+        verdict: "gap",
+      },
+    ];
+
+    async function reconstructGhost(stageRuns: unknown[] = settled): Promise<WorkflowRun> {
+      const root = path.join(dir, ghostId);
+      await fs.mkdir(root, { recursive: true });
+      await fs.writeFile(
+        path.join(root, "run.json"),
+        JSON.stringify({
+          workflowRunId: ghostId,
+          workflowId: "release",
+          status: "running",
+          currentStage: "build",
+          currentStageRunId: stageRunId,
+          stageRuns,
+          startedAt: new Date().toISOString(),
+          cwd: root,
+        }),
+        "utf8",
+      );
+      await (h.service as unknown as { reconstruct(): Promise<void> }).reconstruct();
+      return h.service.get(ghostId);
+    }
+
+    const recordGone = () =>
+      h.core.get.mockImplementation((id: string) => {
+        throw new RunNotFoundError(id);
+      });
+
+    it("reconstruct records the dead in-flight stage as interrupted", async () => {
+      h.core.get.mockImplementation((id: string) => {
+        if (id === stageRunId) return { status: "interrupted", phaseId: "build", attempt: 2 };
+        throw new RunNotFoundError(id);
+      });
+      const run = await reconstructGhost();
+      expect(run.status).toBe("failed");
+      expect(run.stageRuns.at(-1)).toEqual({
+        phaseId: "build",
+        runId: stageRunId,
+        attempt: 2,
+        dir: "03_build",
+        status: "interrupted",
+      });
+      expect(run.currentStageRunId).toBeUndefined();
+    });
+
+    it("reconstruct falls back to currentStage when the stage record is gone", async () => {
+      recordGone();
+      expect((await reconstructGhost()).stageRuns.at(-1)).toMatchObject({
+        phaseId: "build",
+        attempt: 1,
+        status: "interrupted",
+      });
+    });
+
+    it("reconstruct does not duplicate a stage the shutdown already recorded", async () => {
+      recordGone();
+      const run = await reconstructGhost([
+        ...settled,
+        {
+          phaseId: "build",
+          runId: stageRunId,
+          attempt: 1,
+          dir: "03_build",
+          status: "interrupted",
+        },
+      ]);
+      expect(run.stageRuns.filter((s) => s.runId === stageRunId)).toHaveLength(1);
+    });
+  });
+
   it("reconstruct keeps a retries-parked aggregate parked (durable, no child)", async () => {
     const ghostId = "ghost_1780000000001";
     const root = path.join(dir, ghostId);
@@ -1454,6 +1582,7 @@ describe("WorkflowRunnerService — stage gates & resume", () => {
       // the task records at boot, see `holdSurvivorSlots`.)
       await vi.waitFor(() => expect(emitted).toContain("running"));
       // The adopted stage is still alive: nothing dispatched yet.
+      expect(run.stageRuns).toEqual([]);
       expect(calls.phases).toEqual([]);
 
       rec.status = "done";
@@ -1681,6 +1810,7 @@ describe("WorkflowRunnerService — stage gates & resume", () => {
     await (h.service as unknown as { reconstruct(): Promise<void> }).reconstruct();
     const run = h.service.get(ghostId);
     expect(run.status).toBe("failed");
+    expect(run.stageRuns).toEqual([]);
   });
 
   it("writeAggregate persists via atomic temp+rename (no partial file survives)", async () => {
@@ -4568,6 +4698,25 @@ describe("retry brief (#14)", () => {
       expect((await resume()).handoffSource).toBe(brief);
     });
 
+    it("continueFailed after a restart killed the retried phase re-enters the loop target", async () => {
+      const { run, brief, resume } = await seed(rejected());
+      run.status = "running";
+      run.currentStage = "build";
+      run.currentStageRunId = "s4";
+      await fs.writeFile(path.join(run.cwd, "run.json"), JSON.stringify(run), "utf8");
+      h.runs.delete(WORKFLOW_RUN_ID);
+      h.core.get.mockImplementation((id: string) => {
+        if (id === "s4") return { status: "interrupted", phaseId: "build", attempt: 1 };
+        throw new RunNotFoundError(id);
+      });
+      await (h.service as unknown as { reconstruct(): Promise<void> }).reconstruct();
+
+      await h.service.continueFailed(WORKFLOW_RUN_ID);
+
+      expect(h.service.get(WORKFLOW_RUN_ID).currentStage).toBe("build");
+      expect((await resume()).handoffSource).toBe(brief);
+    });
+
     it("a brief pending behind a driftTo back-edge is handed to the re-plan phase", async () => {
       const { run, brief, resume } = await seed([
         stage("architekt", 1, "done"),
@@ -4667,7 +4816,7 @@ describe("WorkflowRunnerService — active work (#19)", () => {
   });
 
   const start = async (list: () => Promise<unknown[]>): Promise<void> => {
-    (h.service as unknown as { tasks: unknown }).tasks = { list };
+    (h.service as unknown as { tasks: unknown }).tasks = { listActive: vi.fn(list) };
     const run = h.runs.get(WORKFLOW_RUN_ID)!;
     run.taskId = "own";
     run.workspace = {
@@ -4708,7 +4857,7 @@ describe("WorkflowRunnerService — active work (#19)", () => {
     const run = h.runs.get(WORKFLOW_RUN_ID)!;
     run.parentRunId = "release_parent";
     (h.service as unknown as { tasks: unknown }).tasks = {
-      list: async () => [task("parent", { runRef: "release_parent" })],
+      listActive: async () => [task("parent", { runRef: "release_parent" })],
     };
     await (
       h.service as unknown as { runStageUnlocked(...a: unknown[]): Promise<unknown> }
@@ -4738,6 +4887,37 @@ describe("WorkflowRunnerService — active work (#19)", () => {
     },
   );
 
+  it.each([
+    ["agent", "done"],
+    ["agent", "error"],
+    ["agent", "interrupted"],
+    ["loop", "done"],
+    ["loop", "failed"],
+    ["loop", "interrupted"],
+  ] as const)("does not list a %s task whose run is %s", async (kind, status) => {
+    const probe = vi.fn(() => status);
+    h.service.setRunStatusProbe(probe);
+
+    await start(async () => [task("other", { target: { kind, id: "x" } })]);
+
+    expect(probe).toHaveBeenCalledWith(kind, expect.stringContaining("-other"));
+    expect(existsSync(path.join(stageCwd, "active-work.md"))).toBe(false);
+  });
+
+  it("keeps a live or unknown agent run listed, asking about a task with no target as an agent", async () => {
+    const probe = vi.fn((_kind: string, ref: string) =>
+      ref.endsWith("-other") ? "running" : null,
+    );
+    h.service.setRunStatusProbe(probe);
+
+    await start(async () => [task("other"), task("foreign2")]);
+
+    const file = await fs.readFile(path.join(stageCwd, "active-work.md"), "utf8");
+    expect(file).toContain("Title other");
+    expect(file).toContain("Title foreign2");
+    expect(probe).toHaveBeenCalledWith("agent", expect.stringContaining("-other"));
+  });
+
   it("removes a stale overview when nothing else runs", async () => {
     await fs.writeFile(path.join(stageCwd, "active-work.md"), "old", "utf8");
 
@@ -4746,7 +4926,19 @@ describe("WorkflowRunnerService — active work (#19)", () => {
     expect(existsSync(path.join(stageCwd, "active-work.md"))).toBe(false);
   });
 
-  it("a failing tasks.list leaves the stage running without the file", async () => {
+  it("reads the project's live tasks from the index, not the whole task list", async () => {
+    const listActive = vi.fn(async () => [task("other")]);
+    (h.service as unknown as { tasks: unknown }).tasks = { listActive };
+
+    await (
+      h.service as unknown as { runStageUnlocked(...a: unknown[]): Promise<unknown> }
+    ).runStageUnlocked(h.runs.get(WORKFLOW_RUN_ID), phase, stageCwd, 1, project);
+
+    expect(listActive).toHaveBeenCalledWith("p1");
+    expect(existsSync(path.join(stageCwd, "active-work.md"))).toBe(true);
+  });
+
+  it("a failing tasks.listActive leaves the stage running without the file", async () => {
     await start(() => Promise.reject(new Error("boom")));
 
     expect(h.core.start).toHaveBeenCalled();

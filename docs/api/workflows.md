@@ -977,9 +977,11 @@ Limits:
   can show up as the other run's files.
 - The first phase of a run has touched nothing yet, so it lists but cannot overlap.
 - Lists are cut at 50 files; best effort, a failure means no file.
-- A task counts as live while it is `dispatched` with no outcome. A workflow run that is `done`, `failed`
-  or `interrupted` is skipped (an interrupted one writes no outcome); a dead agent or loop run with no
-  outcome still shows up, as does a workflow task whose run folder is gone (no files, so no warning).
+- The list comes from the task store's live-task index ([tasks.md](./tasks.md#task-lifecycle)).
+- A task counts as live while it is `dispatched` with no outcome. A workflow run that is `done`,
+  `failed` or `interrupted` is skipped (an interrupted one writes no outcome), and so is an agent or
+  loop run that is `done`, `error`, `failed` or `interrupted`. A run the scheduler does not know
+  stays listed, as does a workflow task whose run folder is gone (no files, so no warning).
 
 ### Parking
 
@@ -1012,7 +1014,9 @@ stage. `WorkflowRunnerService` reconstructs each aggregate and looks at its curr
   the **next phase at boot**;
 - stage `interrupted` / `error` (the child died while the API was down) → the aggregate
   still fails and nothing is spawned; the operator continues it manually
-  (`continueFailed`).
+  (`continueFailed`). The dead stage is appended to `stageRuns` as `interrupted`, so
+  `continueFailed` re-enters the phase that was running: a loop retry that a restart killed
+  resumes at the loop target with its retry brief, not at the qualify phase that sent it there.
 
 Runs parked `retries`, `output`, `gate`, `budget`, `child` or `paused` are **left parked** on reconstruct:
 their `pendingGate` / `pendingOutput` / `parked` detail is in the persisted aggregate,
