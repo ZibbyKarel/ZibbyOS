@@ -2002,6 +2002,7 @@ describe("durable turns", () => {
   let mcpAuth: ChatMcpAuthService;
   let kbAuth: KbMcpAuthService;
   let dead: boolean;
+  let storeRetired: { current: boolean };
 
   const sessions: DurableSession[] = [];
   const makeSession = (): DurableSession => {
@@ -2046,6 +2047,13 @@ describe("durable turns", () => {
     mcpAuth = new ChatMcpAuthService();
     kbAuth = new KbMcpAuthService();
     dead = false;
+    // A stop or supersede arms a SIGKILL check after a grace period, which outlives its test and
+    // would signal (and be counted by a later test's `process.kill` spy). Once the test is over its
+    // store finds nothing alive. The wrapper sits under the spy, so restoring mocks keeps it.
+    const retired = (storeRetired = { current: false });
+    const liveness = turnStore.liveness.bind(turnStore);
+    turnStore.liveness = (...args) =>
+      retired.current ? Promise.resolve("dead") : liveness(...args);
     const real = turnStore.liveness.bind(turnStore);
     vi.spyOn(turnStore, "liveness").mockImplementation((r) =>
       dead
@@ -2059,6 +2067,7 @@ describe("durable turns", () => {
     // Stop pollers/tailers of sessions a test left running (they would emit into later tests).
     for (const svc of sessions.splice(0)) svc.onModuleDestroy();
     vi.restoreAllMocks();
+    storeRetired.current = true;
     await fs.rm(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
   });
 
@@ -2409,7 +2418,8 @@ describe("durable turns", () => {
       expect(msgs).toHaveLength(1);
       expect(msgs[0]?.text).toBe("Ahoj světe");
       expect(seen.filter((e) => e.type === "done")).toHaveLength(1);
-      expect(await turnStore.get("t-real")).toBeNull();
+      // `done` is emitted before the settle removes the record.
+      await vi.waitFor(async () => expect(await turnStore.get("t-real")).toBeNull());
     } finally {
       if (prev === undefined) delete process.env.CLAUDE_BIN;
       else process.env.CLAUDE_BIN = prev;
