@@ -37,7 +37,6 @@ describe("buildSelfApiCatalog", () => {
       "automations.triggerAutomation",
       "taskRuns.stopTaskRun",
       "projects.deleteProject",
-      "goals.deleteGoal",
       "integrations.deleteIntegration",
     ]) {
       expect(catalog.has(name)).toBe(false);
@@ -262,12 +261,13 @@ describe("recipe and delete operations", () => {
     }
   });
 
-  it("deletes exactly the routes that remove only their own entity", () => {
+  it("deletes exactly the opted-in routes, never projects or integrations", () => {
     const destructive = [...catalog.values()].filter((op) => op.destructive).map((op) => op.name);
     expect(destructive.sort()).toEqual([
       "agents.deleteAgent",
       "automations.deleteAutomation",
       "companies.deleteCompany",
+      "goals.deleteGoal",
       "skills.deleteSkill",
       "teams.deleteTeam",
       "workflows.deleteWorkflow",

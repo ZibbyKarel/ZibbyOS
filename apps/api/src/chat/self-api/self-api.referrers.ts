@@ -6,6 +6,7 @@ const REFERENCE: Record<string, { keys: readonly string[]; targetKind?: string }
   workflows: { keys: ["workflow", "workflowId", "workflows"], targetKind: "workflow" },
   skills: { keys: ["skill", "skills"] },
   automations: { keys: ["automationId"] },
+  goals: { keys: ["goalId", "goal", "goals"], targetKind: "goal" },
   teams: { keys: ["teamId"] },
   companies: { keys: ["companyId"] },
 };
@@ -65,6 +66,35 @@ export async function findReferrers(
       if (!isPlainObject(item) || (source === router && item.id === id)) continue;
       if (refersTo(item, id, router)) found.push(`${label} „${String(item.id ?? item.name)}"`);
     }
+  }
+  if (router === "goals") found.push(...(await goalRoadmapItems(client, id)));
+  return found;
+}
+
+/** The roadmap items the goal owns, project by project. */
+async function goalRoadmapItems(client: SelfApiClient, goalId: string): Promise<string[]> {
+  const unread = "(neověřeno: roadmapy se nepodařilo načíst)";
+  const list = async (router: string, route: string, params?: Record<string, string>) => {
+    const res = await client(router, route)?.(params ? { params } : {});
+    if (!res || res.status !== 200 || !Array.isArray(res.body)) throw new Error("unreadable");
+    return res.body.filter(isPlainObject);
+  };
+  const found: string[] = [];
+  try {
+    for (const project of await list("projects", "listProjects")) {
+      const projectId = String(project.id);
+      try {
+        for (const item of await list("roadmap", "listRoadmapItems", { projectId })) {
+          if (item.goalId === goalId) {
+            found.push(`položka roadmapy „${String(item.id)}" (projekt ${projectId})`);
+          }
+        }
+      } catch {
+        found.push(`(neověřeno: roadmapu projektu ${projectId} se nepodařilo načíst)`);
+      }
+    }
+  } catch {
+    found.push(unread);
   }
   return found;
 }

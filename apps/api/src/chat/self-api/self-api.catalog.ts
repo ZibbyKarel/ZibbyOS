@@ -89,9 +89,9 @@ const remove = (currentOp: string): SelfApiEntry => ({
 /**
  * Everything the chat may do to ZIBBY's own API. Explicit on purpose: a new endpoint
  * is NOT reachable until it is listed here with a tier. A DELETE route needs the explicit
- * `destructive` opt-in, and is only listed when it removes nothing but the entity's own files
- * (so not projects: secrets and vault note; not goals: run history; not integrations:
- * credentials). Nothing that starts/stops execution (dispatch stays `create_task`, which
+ * `destructive` opt-in, and is only listed when the proposal record can keep a copy of all it
+ * removes or it removes only the entity's own files (so not projects: secrets and vault note;
+ * not integrations: credentials). Nothing that starts/stops execution (dispatch stays `create_task`, which
  * carries the mention/attachment routing), nothing that touches secrets.
  */
 export const SELF_API_ALLOWLIST: SelfApiAllowlist = {
@@ -260,9 +260,11 @@ export const SELF_API_ALLOWLIST: SelfApiAllowlist = {
     getGoal: "read",
     // Goals start work on their own, so a chat-created goal is forced off until the operator
     // enables it in the UI; `ceiling` (the autonomy filter) is the operator's. Update may not
-    // flip `enabled` either. No merge grant (denied above); no delete (it removes the goal's run history).
+    // flip `enabled` either. No merge grant (denied above); a delete keeps a copy of
+    // the definition, state, timeline and director data (see the proposal service).
     createGoal: { tier: "write", forceBody: { enabled: false }, denyPaths: ["ceiling"] },
     updateGoal: { tier: "write", denyPaths: ["ceiling", "enabled"] },
+    deleteGoal: remove("goals.getGoal"),
   },
   integrations: {
     listIntegrations: "read",

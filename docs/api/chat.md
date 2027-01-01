@@ -1007,7 +1007,7 @@ the turn token (`ChatMcpAuthService`); a missing or unknown context counts as no
 | `skills.updateSkill` with `instructions`                                                                        | applied at once          | parked          |
 | other allowed keys of those updates                                                                             | applied at once          | applied at once |
 | `workflows.createWorkflow`, `agents.createAgent`, `skills.createSkill`                                          | applied at once          | parked          |
-| `deleteWorkflow`, `deleteAgent`, `deleteSkill`, `deleteAutomation`, `deleteTeam`, `deleteCompany`               | applied at once          | parked          |
+| `deleteWorkflow`, `deleteAgent`, `deleteSkill`, `deleteAutomation`, `deleteGoal`, `deleteTeam`, `deleteCompany` | applied at once          | parked          |
 
 Creating automations, goals, teams, companies and projects is unchanged (automations and goals
 stay disabled).
@@ -1019,11 +1019,16 @@ auto-approved. A change cut off by a restart is failed, not repeated.
 
 **Deletes** first store the entity in `<data>/self-api-proposals/<id>.json` (`before`), and copy
 an agent's, workflow's or skill's own files to `<id>.files/`; if that fails, nothing is deleted.
+For a goal the copy holds everything its delete removes: `<goal>.goal.md` and, when present,
+`state/<goal>/` (state, timeline, director data). The stale check compares the definition only, so
+a ticking goal is not `stale`. Referrers include roadmap items with its `goalId`. A run in
+progress is not checked or stopped (as in the UI): it runs on, and a director turn still running
+can write new files under `state/<goal>/`.
 The approval detail and the tool's answer list what still refers to the entity (roadmap items and
 past tasks are not searched). Nothing cascades, and restoring is done by hand from the record.
 
-**Not deletable from chat:** projects (secrets and the vault note go with them), goals (run
-history), integrations (credentials), a team with a knowledge base (it edits the vault registry),
+**Not deletable from chat:** projects (secrets and the vault note go with them), integrations
+(credentials), a team with a knowledge base (it edits the vault registry),
 system automations and external skills.
 
 **Never from chat:** an agent's `tools`, `optionalTools`, `plugins`, `status`, `risk`; any

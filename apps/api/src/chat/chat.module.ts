@@ -34,6 +34,7 @@ import { ChatRunWatchStore } from "./chat-run-watch.store";
 import { ChatToolResultRegistry } from "./chat-tool-result.registry";
 import { ChatToolsService } from "./chat-tools.service";
 import { resolveSkillsDir } from "../skills/skills.module";
+import { resolveGoalsDir } from "../goals/goals.module";
 import { resolveAgentsDir } from "../agents/agents.module";
 import { resolveWorkflowsDir } from "../workflows/workflows.module";
 import { SELF_API_PROPOSALS_DIR, SelfApiProposalStore } from "./self-api/self-api-proposal.store";
@@ -135,6 +136,7 @@ export function resolveChatDir(): string {
         agents: resolveAgentsDir(),
         workflows: resolveWorkflowsDir(),
         skills: resolveSkillsDir(),
+        goals: resolveGoalsDir(),
       }),
     },
     {

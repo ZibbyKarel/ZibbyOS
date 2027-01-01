@@ -17,6 +17,7 @@ const LISTS: Record<string, string> = {
   listSkills: "skills",
   listAutomations: "automations",
   listGoals: "goals",
+  listRoadmapItems: "roadmapItems",
   listProjects: "projects",
   listTeams: "teams",
   listCompanies: "companies",
@@ -30,6 +31,7 @@ const ITEM: Record<string, string> = {
   Automation: "automations",
   Team: "teams",
   Company: "companies",
+  Goal: "goals",
 };
 
 const interactive = { interactive: true, conversationId: "c1" };
@@ -79,7 +81,8 @@ describe("chat self-API gated writes", () => {
 
   beforeEach(async () => {
     dir = await fs.mkdtemp(path.join(os.tmpdir(), "self-api-"));
-    for (const sub of ["agents", "workflows", "skills"]) await fs.mkdir(path.join(dir, sub));
+    for (const sub of ["agents", "workflows", "skills", "goals"])
+      await fs.mkdir(path.join(dir, sub));
     await fs.writeFile(path.join(dir, "agents", "writer.md"), "---\nx-extra: 1\n---\nWrite.\n");
     await fs.mkdir(path.join(dir, "skills", "kdp"));
     await fs.writeFile(path.join(dir, "skills", "kdp", "SKILL.md"), "skill");
@@ -92,6 +95,9 @@ describe("chat self-API gated writes", () => {
       automations: table({ id: "nightly", name: "Nightly" }),
       teams: table({ id: "core" }, { id: "kb", knowledgeBase: { path: "x" } }),
       companies: table({ id: "acme", name: "Acme" }),
+      goals: table({ id: "grow", name: "Grow" }, { id: "idle", name: "Idle" }),
+      projects: table({ id: "shop" }),
+      roadmapItems: table({ id: "item-1", goalId: "grow" }, { id: "item-2" }),
     };
     writes = [];
     record = vi.fn(async () => undefined);
@@ -111,6 +117,7 @@ describe("chat self-API gated writes", () => {
         agents: path.join(dir, "agents"),
         workflows: path.join(dir, "workflows"),
         skills: path.join(dir, "skills"),
+        goals: path.join(dir, "goals"),
       },
     );
     exec = new SelfApiExecutor(client, activity, service);
@@ -313,5 +320,71 @@ describe("chat self-API gated writes", () => {
     expect((await only()).state).toBe("failed");
     expect(writes).toEqual([]);
     expect(record.mock.calls[0]![0].kind).toBe("self-api-write-failed");
+  });
+
+  describe("goals", () => {
+    const FILES = [
+      "grow.goal.md",
+      "state/grow/state.json",
+      "state/grow/timeline.jsonl",
+      "state/grow/director/_/ledger.md",
+      "state/grow/director/_/journal.jsonl",
+    ];
+    beforeEach(async () => {
+      for (const file of [...FILES, "idle.goal.md"]) {
+        const target = path.join(dir, "goals", file);
+        await fs.mkdir(path.dirname(target), { recursive: true });
+        await fs.writeFile(target, file);
+      }
+    });
+
+    const copied = (recordId: string, file: string) =>
+      fs.readFile(path.join(store.filesDir(recordId), file), "utf8");
+
+    it("keeps a copy of everything the delete removes, and lists its roadmap items", async () => {
+      const res = await remove("goals.deleteGoal", "grow", interactive);
+      expect(res.ok).toBe(true);
+      expect(res.text).toContain('položka roadmapy „item-1"');
+      expect(res.text).not.toContain("item-2");
+      expect(writes).toEqual(["delete goals/grow"]);
+      const { id } = await only();
+      for (const file of FILES) await expect(copied(id, file)).resolves.toBe(file);
+    });
+
+    it("deletes a goal that never ran: the state folder is optional", async () => {
+      expect((await remove("goals.deleteGoal", "idle", interactive)).ok).toBe(true);
+      await expect(copied((await only()).id, "idle.goal.md")).resolves.toBe("idle.goal.md");
+    });
+
+    it("parks a remote delete; state ticking meanwhile does not make it stale", async () => {
+      await remove("goals.deleteGoal", "grow");
+      expect(writes).toEqual([]);
+      expect(approvals.requestApproval).toHaveBeenCalledTimes(1);
+      await fs.writeFile(path.join(dir, "goals", "state", "grow", "state.json"), "ticked");
+      const { id } = await only();
+      await service.resume(id);
+      expect(writes).toEqual(["delete goals/grow"]);
+      await expect(copied(id, "state/grow/state.json")).resolves.toBe("ticked");
+    });
+
+    it("does not delete when the definition changed since the proposal", async () => {
+      await remove("goals.deleteGoal", "grow");
+      data.goals!.set("grow", { id: "grow", name: "Renamed" });
+      await service.resume((await only()).id);
+      expect(writes).toEqual([]);
+      expect((await only()).state).toBe("stale");
+    });
+
+    it.each([interactive, remote])("a failing copy means no delete", async (ctx) => {
+      // A file where the copies' folder should go: every copy fails.
+      const original = store.filesDir.bind(store);
+      const blocker = path.join(dir, "blocker");
+      await fs.writeFile(blocker, "x");
+      vi.spyOn(store, "filesDir").mockImplementation((id) => path.join(blocker, original(id)));
+      await remove("goals.deleteGoal", "grow", ctx);
+      if (!ctx.interactive) await service.resume((await only()).id);
+      expect(writes).toEqual([]);
+      expect((await only()).state).toBe("failed");
+    });
   });
 });

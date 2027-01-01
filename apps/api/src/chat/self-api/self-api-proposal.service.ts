@@ -25,12 +25,22 @@ export interface SelfApiEntityDirs {
   agents: string;
   workflows: string;
   skills: string;
+  goals: string;
 }
 
-const ENTITY_FILE: Record<keyof SelfApiEntityDirs, (id: string) => string> = {
-  agents: (id) => `${id}.md`,
-  workflows: (id) => `${id}.workflow.md`,
-  skills: (id) => id,
+/**
+ * Everything a delete removes from disk, relative to the entity's dir. An `optional` source may
+ * be absent; any other that cannot be copied stops the delete.
+ */
+const ENTITY_FILES: Record<
+  keyof SelfApiEntityDirs,
+  (id: string) => ReadonlyArray<{ path: string; optional?: true }>
+> = {
+  agents: (id) => [{ path: `${id}.md` }],
+  workflows: (id) => [{ path: `${id}.workflow.md` }],
+  skills: (id) => [{ path: id }],
+  // `state/<id>/` holds state.json, timeline.jsonl and director/.
+  goals: (id) => [{ path: `${id}.goal.md` }, { path: path.join("state", id), optional: true }],
 };
 
 /** The change is refused before anything is stored or written; the message is for the model. */
@@ -74,6 +84,9 @@ export function referrersText(referrers: readonly string[]): string {
 function describeProposal(op: SelfApiOperation, record: SelfApiProposal): string {
   const lines = [`${op.summary} (${op.name} ${JSON.stringify(record.params)})`];
   if (record.kind === "delete") {
+    if (op.router === "goals") {
+      lines.push("", "Smaže se i stav cíle, jeho časová osa a data directora.");
+    }
     lines.push("", referrersText(record.referrers), "");
     for (const [key, value] of Object.entries(record.before)) {
       lines.push(`--- ${key}`, printed(value, DETAIL_BEFORE_MAX));
@@ -335,18 +348,22 @@ export class SelfApiProposalService
     }
   }
 
-  /** Byte-for-byte copy of a file-backed entity (a skill's whole folder) next to the record. */
+  /** Byte-for-byte copy of what the delete removes (folders whole), next to the record. */
   private async copyFiles(op: SelfApiOperation, record: SelfApiProposal): Promise<void> {
-    if (!(op.router in ENTITY_FILE)) return;
+    if (!(op.router in ENTITY_FILES)) return;
     const router = op.router as keyof SelfApiEntityDirs;
-    const name = ENTITY_FILE[router](record.params.id!);
-    await fs.cp(
-      path.join(this.dirs[router], name),
-      path.join(this.store.filesDir(record.id), name),
-      {
+    for (const source of ENTITY_FILES[router](record.params.id!)) {
+      const from = path.join(this.dirs[router], source.path);
+      try {
+        await fs.stat(from);
+      } catch (error) {
+        if (source.optional && (error as NodeJS.ErrnoException).code === "ENOENT") continue;
+        throw error;
+      }
+      await fs.cp(from, path.join(this.store.filesDir(record.id), source.path), {
         recursive: true,
-      },
-    );
+      });
+    }
   }
 
   /** Store the outcome and report it; never throws (the change has already happened or not). */
