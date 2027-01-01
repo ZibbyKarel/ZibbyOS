@@ -1,4 +1,4 @@
-import { cp, lstat, rm } from "node:fs/promises";
+import { lstat, rm } from "node:fs/promises";
 import * as path from "node:path";
 import {
   Inject,
@@ -32,11 +32,12 @@ import { collisionResistantId } from "../shared/file-storage";
 import { isPrimaryInstance } from "../shared/instance-role";
 import { KbRegistryService } from "../memory/kb-registry.service";
 import { SystemConfigStore } from "../system/system-config.store";
-import { assertWritableFile, numberedName, prepareFolder, resolveFolder } from "./destination";
+import { prepareFolder, resolveFolder } from "./destination";
 import { DownloadAccountsService } from "./accounts/download-accounts.service";
 import { linkKey } from "./collector-url";
 import { DownloadError } from "./download-error";
 import { DownloadEventsService } from "./download-events.service";
+import { copyIntoFolder } from "./download-copy";
 import { DownloadFileSync } from "./download-file-sync";
 import { DownloadHttp, toNetworkError } from "./download-http";
 import {
@@ -100,7 +101,7 @@ import {
   transferTorrent,
 } from "./torrent/torrent-transfer";
 import { magnetOf } from "./torrent/uploaded-torrent";
-import { MAX_NAME_TRIES, ResumeRejectedError, assertSpace, removePart, transfer } from "./transfer";
+import { ResumeRejectedError, removePart, transfer } from "./transfer";
 import { quarantineFile, quarantineTree } from "./quarantine";
 import { unverifiedNote } from "./unverified-magnet";
 
@@ -1034,7 +1035,12 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     const present = source !== null && (await lstat(source).catch(() => null)) !== null;
     if (done && !present) throw new DownloadConflictError("The downloaded file is no longer there");
     const copy = present
-      ? await this.copyInto(item, source as string, folder, done && isTorrent)
+      ? await copyIntoFolder(item, source as string, folder, done && isTorrent, {
+          home: this.options.home,
+          freeBytes: this.options.freeBytes,
+          reservedBytes: this.outstandingBytes(item),
+          deniedRoots: () => this.deniedRoots(),
+        })
       : null;
     // Cancelled or cleared while the copy ran: nobody would own the copy.
     if (this.batches.get(batch.id) !== batch || (!done && item.state === "cancelled")) {
@@ -1051,43 +1057,6 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
       // A part that is gone starts again from zero.
       ...(!done && !copy ? { receivedBytes: 0 } : {}),
     });
-  }
-
-  /** Copy `source` under the first free name in `folder`; never overwrites. */
-  private async copyInto(
-    item: DownloadItem,
-    source: string,
-    folder: string,
-    recursive: boolean,
-  ): Promise<string> {
-    await assertSpace(
-      {
-        folder,
-        freeBytes: this.options.freeBytes,
-        reservedBytes: this.outstandingBytes(item),
-      },
-      item.state === "done" ? (item.size ?? item.receivedBytes) : item.receivedBytes,
-    ).catch((error: unknown) => {
-      if (error instanceof DownloadError) throw new DownloadConflictError(error.message);
-      throw error;
-    });
-    const denied = await this.deniedRoots();
-    for (let n = 0; n < MAX_NAME_TRIES; n++) {
-      const target = path.join(folder, numberedName(path.basename(source), n));
-      await assertWritableFile(target, this.options.home, denied).catch(rethrowInvalid);
-      if ((await lstat(target).catch(() => null)) !== null) continue;
-      try {
-        await cp(source, target, { recursive, errorOnExist: true, force: false });
-        return target;
-      } catch (error) {
-        const code = (error as NodeJS.ErrnoException).code ?? "error";
-        if (code === "EEXIST" || code === "ERR_FS_CP_EEXIST") continue;
-        // Half a copy is ours to remove; the source is never touched.
-        await rm(target, { recursive: true, force: true }).catch(() => undefined);
-        throw new DownloadConflictError(`The file could not be copied (${code})`);
-      }
-    }
-    throw new DownloadConflictError("No free file name found");
   }
 
   /** A started torrent's staging folder belongs to the engine until it is done. */
