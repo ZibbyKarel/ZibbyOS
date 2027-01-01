@@ -5,7 +5,8 @@ import { describe, expect, it } from "vitest";
 /**
  * Phase 15 — guard the Playwright CI job. Phase 14.3 made the e2e suite token-free
  * (fake-claude `CLAUDE_BIN`) and cold-start-deterministic, which is what let the ubuntu
- * `playwright` job be re-enabled on PRs. Two silent regressions would re-break that:
+ * `playwright` job be re-enabled on PRs. todo-13 moved the push path to that same ubuntu
+ * job too (the self-hosted runner sat unpicked and cancelled every push run). Two silent regressions would re-break that:
  * re-gating the job to `workflow_dispatch`-only (PRs lose e2e coverage), or dropping the
  * fake-claude `CLAUDE_BIN` from playwright.config (the runner would need a real `claude`).
  * This is a static-content guard on the load-bearing shape, not a CI/runner test.
@@ -15,11 +16,11 @@ const E2E_WORKFLOW = readFileSync(path.join(ROOT, ".github", "workflows", "e2e.y
 const PW_CONFIG = readFileSync(path.join(ROOT, "playwright.config.ts"), "utf8");
 
 describe("e2e.yml playwright job (15)", () => {
-  it("is enabled on pull_request (not gated to workflow_dispatch-only)", () => {
-    // The Phase 8.3→14.3 regression: a dispatch-only gate silently drops PR e2e coverage.
-    expect(E2E_WORKFLOW).not.toContain("github.event_name == 'workflow_dispatch'");
-    expect(E2E_WORKFLOW).toContain("github.event_name != 'push'");
-    expect(E2E_WORKFLOW).toMatch(/on:[\s\S]*pull_request:/);
+  it("runs on push, pull_request and workflow_dispatch from one hosted job", () => {
+    expect(E2E_WORKFLOW).toMatch(/on:[\s\S]*push:[\s\S]*pull_request:[\s\S]*workflow_dispatch:/);
+    expect(E2E_WORKFLOW).not.toContain("github.event_name");
+    expect(E2E_WORKFLOW).not.toContain("self-hosted");
+    expect(E2E_WORKFLOW).toContain("runs-on: ubuntu-24.04");
   });
 
   it("caches the Playwright browsers keyed on the Playwright version", () => {
