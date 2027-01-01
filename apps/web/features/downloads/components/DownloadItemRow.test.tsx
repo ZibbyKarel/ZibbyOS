@@ -40,6 +40,19 @@ beforeEach(() => {
 const LOST = { at: "2026-12-01T10:00:00Z", reason: "network", bytesBefore: 5, logRef: "e1" };
 
 describe("DownloadItemRow", () => {
+  it("a finished row carries the done background", () => {
+    const done = renderRow(DONE);
+    expect(screen.getByTestId(`${Row.Root}-i1`).style.background).toContain("state-done");
+    done.unmount();
+    renderRow({ state: "downloading" });
+    expect(screen.getByTestId(`${Row.Root}-i1`).style.background).toBe("");
+  });
+
+  it("offers resume on a row held by the stop", () => {
+    renderRow({ state: "waiting", wait: { until: null, reason: "downloads-stopped" } });
+    expect(screen.getByTestId(Row.Resume)).toBeInTheDocument();
+  });
+
   it.each([
     ["nothing was lost", "boom", false],
     ["the queue gave up", "cut; the site cannot resume a broken download", true],

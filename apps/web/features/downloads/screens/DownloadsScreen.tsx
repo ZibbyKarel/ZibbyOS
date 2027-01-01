@@ -31,6 +31,7 @@ import { ChangeDestinationDialog } from "../components/ChangeDestinationDialog";
 import {
   type DownloadEntry,
   activeEntries,
+  canResume,
   entryKey,
   historyEntries,
   isFinished,
@@ -231,6 +232,7 @@ export function DownloadsScreen() {
     );
     const pausable = chosen.filter(({ item }) => PAUSABLE.has(item.state));
     const pauseAll = () => void runBulk((v) => pauseItem.mutateAsync(v), pausable);
+    const resumable = chosen.filter(({ item }) => canResume(item));
     // A proposal's folder is chosen in its approval.
     const movable = chosen.filter(({ item }) => item.acceptedAt !== null);
     const changeFolder = action(
@@ -272,12 +274,8 @@ export function DownloadsScreen() {
               {action(
                 t("row.resume"),
                 DownloadsScreenTestId.QueueResume,
-                chosen.filter(({ item }) => item.state === "paused"),
-                () =>
-                  void runBulk(
-                    (v) => resumeItem.mutateAsync(v),
-                    chosen.filter(({ item }) => item.state === "paused"),
-                  ),
+                resumable,
+                () => void runBulk((v) => resumeItem.mutateAsync(v), resumable),
               )}
               {action(
                 t("row.skip"),

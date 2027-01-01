@@ -320,6 +320,20 @@ describe("DownloadsScreen", () => {
     expect(item$.cancel.mock.calls).toEqual([[vars("q1")], [vars("p")]]);
   });
 
+  it("queue toolbar resumes a row held by the global stop", async () => {
+    api.batches = [
+      batch({
+        items: [
+          item({ id: "h", state: "waiting", wait: { until: null, reason: "downloads-stopped" } }),
+        ],
+      }),
+    ];
+    render(<DownloadsScreen />);
+    await pickRow("h");
+    await userEvent.click(screen.getByTestId(Page.QueueResume));
+    expect(item$.resume.mock.calls).toEqual([[vars("h")]]);
+  });
+
   it("a bulk pause that loses progress asks once", async () => {
     api.batches = [
       batch({
