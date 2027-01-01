@@ -1,50 +1,119 @@
 # Environment & configuration
 
-## Environment variables (API)
+## Environment variables
 
 Set in the plist's `EnvironmentVariables` (see `docs/ops/deployment.md`), or in a
-`.env` the API loads. Loaded via `@nestjs/config` (`ConfigModule.forRoot({ isGlobal:
-true })`).
+`.env` the API loads (`ConfigModule.forRoot({ isGlobal: true })`). Every variable production code
+reads is listed here, in one group; `pnpm check:env-docs` enforces it. Test and demo switches
+(`TEST_*`) are in [`test-environment.md`](test-environment.md).
 
-| Variable                      | Default                                       | Purpose                                                                                                                                                                                                           |
-| ----------------------------- | --------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `PORT`                        | `3333`                                        | API listen port                                                                                                                                                                                                   |
-| `LOG_LEVEL`                   | `info`                                        | `debug` / `info` / `warn` / `error`                                                                                                                                                                               |
-| `CORS_ORIGIN`                 | `http://localhost:3000`                       | Allowed origins (comma-separated for more than one)                                                                                                                                                               |
-| `ZIBBY_API_HOST`              | `127.0.0.1` (+ `::1`)                         | API listen address. Default is loopback only; set e.g. `0.0.0.0` to serve the LAN or a direct tailnet address (`docs/api/instance-auth.md`)                                                                       |
-| `ZIBBY_DATA_DIR`              | `~/Library/Application Support/ZibbyOS/data`  | Single data-root switch — repoints every store at once                                                                                                                                                            |
-| `ZIBBY_RECIPES_REPO`          | `git@github.com:ZibbyKarel/zibby-recipes.git` | Repo cloned at primary boot when the default recipes layout has no checkout (ignored when `ZIBBY_RECIPES_DIR` / `ZIBBY_DATA_DIR` is set)                                                                          |
-| `TEST_VAULT_DIR`              | (tests only)                                  | Test-only vault override; the real vault is set in Settings → Runtime → Mozek                                                                                                                                     |
-| `BUDGET_LEDGER_DIR`           | `$ZIBBY_DATA_DIR/budget-ledger`               | Dispatch ledger (enforcement; gitignored)                                                                                                                                                                         |
-| `BUDGET_CONFIG_FILE`          | `$ZIBBY_DATA_DIR/budget.json`                 | Operator global pause thresholds (committed)                                                                                                                                                                      |
-| `SYSTEM_CONFIG_FILE`          | `$ZIBBY_DATA_DIR/system-config.json`          | Path to the runtime system config file (see below) — a path/test-isolation knob, not a behavioral one                                                                                                             |
-| `AGENT_RUNNER_MODE`           | `claude`                                      | `claude` = real `claude -p`; `demo` = deterministic stand-in (tests/CI). Belongs in the **untracked** `.env`, not `.env.example` (which sets `demo`)                                                              |
-| `CLAUDE_BIN`                  | `claude` on `PATH`                            | Path to the `claude` binary — test seam (fake binary in e2e)                                                                                                                                                      |
-| `OPENCODE_BIN`                | `opencode` on `PATH`                          | Path to the `opencode` binary (opencode engine, see `docs/api/ai-engines.md`) — test seam like `CLAUDE_BIN`                                                                                                       |
-| `OPENCODE_CLAUDE_PATH`        | `CLAUDE_BIN`, else `claude` on `PATH`         | The `claude` binary opencode's `claude-agent/*` provider runs; passed into every opencode run (a project's env can't override it)                                                                                 |
-| `ZIBBY_OPENCODE_IDLE_MINUTES` | `10`                                          | An opencode run with no output for this long is killed as hung (`error`); not while it awaits an approval                                                                                                         |
-| `ZIBBY_WORKTREE_ROOT`         | `$TMPDIR/zibby-worktrees`                     | **Phase 12.7** — root for run worktrees, **outside** the repo/data tree. Deliberately does not derive from `ZIBBY_DATA_DIR`                                                                                       |
-| `ZIBBY_BACKUP_DIR`            | _(unset)_                                     | rsync destination root for `backup.sh` (backup script only)                                                                                                                                                       |
-| `LOG_JSON`                    | _(unset)_                                     | `1`/`true` = structured JSON log lines (`shared/logging/logger.service.ts`); unset = human-readable                                                                                                               |
-| `CLAUDE_CONFIG_DIR`           | `~/.claude`                                   | Where the `claude` CLI's own config/usage-limit files live — read by the rate-limits reader (`limits/rate-limits.reader.ts`); a test seam for isolating limit reads                                               |
-| `ZIBBY_CHAT_MODEL`            | `sonnet`                                      | Model the chat session spawns `claude -p` with (`chat/chat-session.service.ts`)                                                                                                                                   |
-| `ZIBBY_API_BASE`              | `http://localhost:$PORT`                      | Base URL the chat session's own MCP client calls back into the API on (`chat/chat-session.service.ts`)                                                                                                            |
-| `ZIBBY_INTENT_DIR`            | `input.cwd` / `process.cwd()`                 | Working dir the approval hook (`runner/claude-approval-hook.mjs`) resolves relative paths against — a test seam                                                                                                   |
-| `HEAP_SNAPSHOT_ON_SIGUSR2`    | _(unset)_                                     | `1` = write a heap snapshot on `SIGUSR2` (`main.ts`), for diagnosing memory growth in the running API process                                                                                                     |
-| `ZIBBY_INSTANCE_TOKEN`        | _(unset)_                                     | The instance token every `/api` route needs (todo-39). Unset = read or create the file below. Set it for both the packaged and the dev API or for neither (cookies ignore ports). See `docs/api/instance-auth.md` |
-| `ZIBBY_INSTANCE_TOKEN_FILE`   | `~/.config/zibby/instance-token`              | The 0600 file the instance token is read from, created on first boot. Absolute path (dotenv does not expand `~`)                                                                                                  |
-| `HTTP_SHUTDOWN_GRACE_MS`      | `250`                                         | How long an open connection may drain on SIGTERM before it is destroyed (`HttpConnectionReaper`) — see _Shutdown_ below                                                                                           |
+### Data roots
 
-Every entity store built on `EntityFileStore` (agents, workflows, loops, tasks,
-approvals, artifacts, channels, integrations, projects, companies, skills,
-commands, mcp, hooks, gate-rules, automations, monitors, …) also honors
-its own `<NAME>_DIR` (or `_FILE` for singletons) override, following the same
-pattern as `TEST_VAULT_DIR`/`BUDGET_LEDGER_DIR` above — all default to a subpath
-under `ZIBBY_DATA_DIR`. These per-store overrides exist mainly for test
-isolation; there's no need to set them individually in normal operation since
-`ZIBBY_DATA_DIR` repoints all of them at once. Grep `process.env.*_DIR` /
-`process.env.*_FILE` under `apps/api/src/*/**.store.ts` for the exhaustive
-current list.
+| Variable              | Default                                              | Purpose                                                                                                                                  |
+| --------------------- | ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `ZIBBY_DATA_DIR`      | `~/Library/Application Support/ZibbyOS/data`         | The one data-root switch: every store lives at a fixed place under it. No store has an override of its own                               |
+| `ZIBBY_RECIPES_DIR`   | `~/Documents/AI/ZibbyOS/recipes`, else the data root | Recipes clone (agents, skills, workflows, …)                                                                                             |
+| `ZIBBY_RECIPES_REPO`  | `git@github.com:ZibbyKarel/zibby-recipes.git`        | Repo cloned at primary boot when the default recipes layout has no checkout (ignored when `ZIBBY_RECIPES_DIR` / `ZIBBY_DATA_DIR` is set) |
+| `ZIBBY_WORKTREE_ROOT` | `$TMPDIR/zibby-worktrees`                            | Root for run worktrees, outside the repo and data tree                                                                                   |
+| `ZIBBY_BACKUP_DIR`    | _(unset)_                                            | rsync destination root of `apps/api/scripts/backup.sh`                                                                                   |
+| `ZIBBY_SOURCE_ROOT`   | the checkout the API runs from                       | The install root ZIBBY develops itself in; the packaged app sets it                                                                      |
+| `GRAPH_REPORT_PATH`   | `graphify-out/GRAPH_REPORT.md` of the checkout       | Code-graph report read by self-knowledge                                                                                                 |
+| `CLAUDE_CONFIG_DIR`   | `~/.claude`                                          | The `claude` CLI's own config and usage-limit files                                                                                      |
+
+### Network & ports
+
+| Variable                                                                                        | Default                  | Purpose                                                                                           |
+| ----------------------------------------------------------------------------------------------- | ------------------------ | ------------------------------------------------------------------------------------------------- |
+| `PORT`                                                                                          | `3333`                   | API listen port                                                                                   |
+| `ZIBBY_API_HOST`                                                                                | `127.0.0.1` (+ `::1`)    | API listen address; e.g. `0.0.0.0` for the LAN or a tailnet address (`docs/api/instance-auth.md`) |
+| `CANVAS_PORT`                                                                                   | see `main.ts`            | Port of the separate canvas origin                                                                |
+| `CANVAS_HOST`                                                                                   | loopback                 | Listen address of the canvas origin                                                               |
+| `CORS_ORIGIN`                                                                                   | `http://localhost:3000`  | Allowed origins, comma-separated                                                                  |
+| `ZIBBY_API_BASE`                                                                                | `http://localhost:$PORT` | Base URL the chat session's MCP client calls the API on                                           |
+| `NEXT_PUBLIC_API_URL` / `NEXT_PUBLIC_CANVAS_URL`                                                | localhost                | API and canvas URLs the web app uses                                                              |
+| `NEXT_PUBLIC_REMOTE_API_URL` / `NEXT_PUBLIC_REMOTE_CANVAS_URL` / `ZIBBY_DESKTOP_REMOTE_API_URL` | _(unset)_                | The same for a client of a remote instance                                                        |
+| `HTTP_SHUTDOWN_GRACE_MS`                                                                        | `250`                    | How long an open connection may drain on SIGTERM (see _Shutdown_ below)                           |
+
+### Secrets & identity
+
+| Variable                      | Default                          | Purpose                                                                                                                       |
+| ----------------------------- | -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `ZIBBY_OPERATOR_TOKEN`        | _(unset)_                        | Token guarding approval decisions; unset = read or create the file below                                                      |
+| `ZIBBY_OPERATOR_TOKEN_FILE`   | `~/.config/zibby/operator-token` | 0600 file of the operator token; absolute path                                                                                |
+| `ZIBBY_INSTANCE_TOKEN`        | _(unset)_                        | The token every `/api` route needs; set it for both the packaged and the dev API or for neither (`docs/api/instance-auth.md`) |
+| `ZIBBY_INSTANCE_TOKEN_FILE`   | `~/.config/zibby/instance-token` | 0600 file of the instance token, created on first boot                                                                        |
+| `ZIBBY_ROLE`                  | `auto`                           | `primary` / `secondary` instance role (below)                                                                                 |
+| `ZIBBY_INSTANCE_LABEL`        | derived                          | Label of this process in the instance lock                                                                                    |
+| `ZIBBY_APP_VERSION`           | the package version              | Version shown in the top bar; the packaged app sets it                                                                        |
+| `ZIBBY_CLIPBOARD_INGEST_HASH` | _(unset)_                        | Set by the desktop app for its clipboard link ingest                                                                          |
+| `WEB_PUSH_SUBJECT`            | built-in `mailto:`               | VAPID subject of web push                                                                                                     |
+| `OPENAI_API_KEY` / `FAL_KEY`  | _(unset)_                        | Provider keys of image and text tool stages                                                                                   |
+
+### External tools
+
+| Variable                      | Default                             | Purpose                                                       |
+| ----------------------------- | ----------------------------------- | ------------------------------------------------------------- |
+| `CLAUDE_BIN`                  | `claude` on `PATH`                  | The `claude` binary (tests point it at a fake)                |
+| `OPENCODE_BIN`                | `opencode` on `PATH`                | The `opencode` binary (`docs/api/ai-engines.md`)              |
+| `OPENCODE_CLAUDE_PATH`        | `CLAUDE_BIN`, else `claude`         | The `claude` binary opencode's `claude-agent/*` provider runs |
+| `OPENCODE_CONFIG`             | set per run                         | opencode config file of a run                                 |
+| `ZIBBY_OPENCODE_IDLE_MINUTES` | `10`                                | An opencode run with no output this long is killed as hung    |
+| `ZIBBY_CHAT_MODEL`            | `sonnet`                            | Model of the chat session                                     |
+| `OPENAI_BASE_URL`             | OpenAI                              | Base URL of the OpenAI tool stage                             |
+| `SPEAKD_URL`                  | `http://127.0.0.1:8899`             | Local `speakd` text-to-speech daemon (`docs/api/speech.md`)   |
+| `SPEAKD_TIMEOUT_MS`           | `30000`                             | Request timeout of the daemon                                 |
+| `SPEAKD_TOKEN`                | _(unset)_                           | Bearer token of the daemon, if it requires one                |
+| `HEX_MODEL`                   | Hex's selection, else `parakeet_v3` | Dictation model of the running Hex app                        |
+| `HEX_APPLICATION_SUPPORT_DIR` | `~/Library/Application Support/hex` | Hex data dir                                                  |
+| `ZIBBY_UPDATE_RELEASES_URL`   | GitHub releases                     | Where the desktop app looks for updates                       |
+
+### Sandbox
+
+| Variable                                                                                                                            | Default       | Purpose                                                             |
+| ----------------------------------------------------------------------------------------------------------------------------------- | ------------- | ------------------------------------------------------------------- |
+| `ZIBBY_INTENT_DIR`                                                                                                                  | the run's cwd | Directory the approval hook resolves relative paths against         |
+| `ZIBBY_STAGE_DIR` / `ZIBBY_RUN_DIR`                                                                                                 | set per run   | Stage and run directory of a tool stage                             |
+| `ZIBBY_SECRET_DIRS` / `ZIBBY_FREE_DIRS` / `ZIBBY_GRANT_DIRS`                                                                        | set per run   | Directories the approval hook denies, allows freely, or has granted |
+| `ZIBBY_AGENT_SANDBOX`                                                                                                               | on (macOS)    | Switch of the agent sandbox                                         |
+| `ZIBBY_DENY_TOOLS` / `ZIBBY_SHELL_PREFIXES` / `ZIBBY_MCP_SERVERS` / `ZIBBY_MCP_REGISTRY`                                            | set per run   | What the opencode gate plugin enforces                              |
+| `ZIBBY_GATE_HOOK` / `ZIBBY_GATE_NODE` / `ZIBBY_GATE_CWD` / `ZIBBY_GATE_DEADLINE_S`                                                  | set per run   | How the opencode gate plugin calls the approval hook                |
+| `ZIBBY_CHAT_GATE_URL` / `ZIBBY_CHAT_GATE_TOKEN` / `ZIBBY_CHAT_GATE_DEADLINE_S` / `ZIBBY_CHAT_DENY_TOOLS` / `ZIBBY_CHAT_MCP_SERVERS` | set per turn  | The chat gate plugin's endpoint and limits                          |
+
+### Logging
+
+| Variable                                | Default       | Purpose                              |
+| --------------------------------------- | ------------- | ------------------------------------ |
+| `LOG_LEVEL`                             | `info`        | `debug` / `info` / `warn` / `error`  |
+| `LOG_JSON`                              | _(unset)_     | `1`/`true` = JSON log lines          |
+| `HEAP_SNAPSHOT_ON_SIGUSR2`              | _(unset)_     | `1` = heap snapshot on `SIGUSR2`     |
+| `ZIBBY_GH_AUDIT` / `ZIBBY_GH_AUDIT_DIR` | `<data>/logs` | GitHub API call audit of agent runs  |
+| `ZIBBY_GATE_LOG`                        | _(unset)_     | Log file of the opencode gate plugin |
+
+### Build
+
+| Variable                                              | Default      | Purpose                                |
+| ----------------------------------------------------- | ------------ | -------------------------------------- |
+| `NEXT_DIST_DIR`                                       | `.next`      | Next.js output dir                     |
+| `ZIBBY_BUILD_SOURCE_ROOT`                             | the checkout | Source root baked into a desktop build |
+| `ZIBBY_MAC_SIGN_IDENTITY` / `ZIBBY_MAC_SIGN_KEYCHAIN` | _(unset)_    | macOS code signing                     |
+
+### Other
+
+| Variable                                                                                                            | Default                     | Purpose                                         |
+| ------------------------------------------------------------------------------------------------------------------- | --------------------------- | ----------------------------------------------- |
+| `INITIATIVE_TICK_MS`                                                                                                | see `initiative.service.ts` | Initiative watcher interval                     |
+| `ZIBBY_CSP_REPORT_ONLY`                                                                                             | _(unset)_                   | `1` = the web CSP only reports                  |
+| `SPEND_HOUSEHOLD_ACCOUNTS`                                                                                          | _(unset)_                   | Household accounts of the spend audit           |
+| `PF_BOOK_DIR` / `PF_AUTHOR` / `PF_CREATED_AT`                                                                       | set by the workflow         | Product factory: book folder and metadata       |
+| `PF_IMAGE_PROVIDER` / `PF_IMAGE_MODEL` / `PF_IMAGE_LORA` / `PF_IMAGE_SIZE` / `PF_CONCURRENCY` / `PF_SINGLE_SIDED`   | see `libs/product-factory`  | Product factory: image generation and rendering |
+| `PF_MFLUX_PYTHON` / `PF_MFLUX_QUANTIZE` / `PF_MFLUX_STEPS`                                                          | see `providers/mflux.ts`    | Product factory: local mflux provider           |
+| `PF_OPENAI_IMAGE_MODEL` / `PF_OPENAI_QUALITY` / `PF_OPENAI_SIZE` / `PF_OPENAI_PRICE_USD` / `PF_FAL_PRICE_USD`       | see `providers/`            | Product factory: paid providers                 |
+| `PF_VISION_PROVIDER` / `PF_VISION_MODEL` / `PF_HAIKU_TIMEOUT_MS` / `PF_ROUNDS` / `PF_COVER_ROUNDS` / `PF_THRESHOLD` | see `model-cover.ts`        | Product factory: vision review                  |
+| `PF_MIN_INK` / `PF_MAX_INK` / `PF_MAX_GRAY` / `PF_MAX_BUSY` / `PF_MAX_MARGIN_INK` / `PF_MAX_WHITE` / `PF_MIN_COLOR` | see `libs/product-factory`  | Product factory: page QA limits                 |
+| `PF_MOCK_FAIL_PAGES`                                                                                                | _(unset)_                   | Pages the mock image provider fails             |
+
+The `PATH` used to launch the API **must** include the dir holding `claude`:
+agent and workflow runs shell out to it.
 
 ### Shutdown
 
@@ -68,43 +137,6 @@ nothing for them.
 
 To verify by hand: start the API, `curl -sN http://localhost:3333/api/events &`, then
 `kill -TERM <api-pid>` — it should exit within a couple of seconds, not hang.
-
-### Speech (`speakd` daemon)
-
-The `speech` module (`docs/api/speech.md`) talks to an external local
-text-to-speech daemon over HTTP, not an in-process library:
-
-| Variable            | Default                 | Purpose                                             |
-| ------------------- | ----------------------- | --------------------------------------------------- |
-| `SPEAKD_URL`        | `http://127.0.0.1:8899` | Base URL of the `speakd` daemon                     |
-| `SPEAKD_TIMEOUT_MS` | `30000`                 | Request timeout before `SpeakdTimeoutError`         |
-| `SPEAKD_TOKEN`      | _(unset)_               | Bearer token sent to the daemon, if it requires one |
-
-Local dictation (speech-to-text via the running Hex app — see `docs/api/speech.md`):
-
-| Variable                      | Default                                       | Purpose                                                   |
-| ----------------------------- | --------------------------------------------- | --------------------------------------------------------- |
-| `HEX_MODEL`                   | the model selected in Hex, else `parakeet_v3` | Hex model id sent with each transcription                 |
-| `HEX_APPLICATION_SUPPORT_DIR` | `~/Library/Application Support/hex`           | Hex data dir holding `local-api.json` and `settings.json` |
-
-### Test/demo-only variables
-
-Not used in production; seeded by test setup or the demo `AGENT_RUNNER_MODE`
-stage script (`workflows/demo-stage.mjs`) — listed here so a grep hit doesn't
-look like an undocumented mystery var:
-
-| Variable                                                                                          | Used by                                                                                                                                                                             |
-| ------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `CHAT_EVAL`                                                                                       | Gates the chat-dispatch eval suite (`chat-dispatch.eval.test.ts`) — skipped unless set                                                                                              |
-| `CHANNEL_FAKE_TEST_FAIL`                                                                          | Fake channel adapter — forces a simulated adapter failure                                                                                                                           |
-| `MONITOR_POLL_RETRIES`                                                                            | Monitor watcher tests — overrides retry count                                                                                                                                       |
-| `ZIBBY_TEST_SECRET`                                                                               | `runner-core.test.ts` — asserts spawned processes inherit the parent env                                                                                                            |
-| `AGENT_DEMO_STEPS` / `AGENT_DEMO_DELAY_MS`                                                        | Demo stage script — synthetic step count/delay for `AGENT_RUNNER_MODE=demo` runs                                                                                                    |
-| `WORKFLOW_DEMO_FAIL_PHASES` / `_LIMIT_PHASES` / `_GAP_PHASES` / `_DRIFT_PHASES` / `_EMIT_LEARNED` | Demo stage script — comma-separated phase ids that simulate failure/limit-pause/gap-verdict/drift/learned-note-emission, for exercising workflow states without a real `claude` run |
-| `WORKFLOW_DEMO_STAGE_SCRIPT`                                                                      | Overrides the demo stage script path itself                                                                                                                                         |
-
-The `PATH` used to launch the API **must** include the dir holding `claude` —
-agent and workflow runs shell out to it.
 
 ## Budgets & caps
 
@@ -158,13 +190,13 @@ applies on the next boot.
 | `roadmapTickMs`          | `60000`       | **Phase 125h** — roadmap gate-poll heartbeat (`0` = disabled). Polls `awaiting-merge` items' PR state for every project (the release-signal poll); then auto-picks-up work for `autoPlay: true` projects |
 | `goalEngineTickMs`       | `60000`       | Goal engine heartbeat (`0` = disabled; primary only) — each tick plans the enabled goals whose next cycle is due, see `docs/api/goals.md`                                                                |
 
-In tests, `vitest.setup.ts` seeds this file (ticks at `0`) via `SYSTEM_CONFIG_FILE`;
+In tests, `freshDataRoot()` / `vitest.setup.ts` seed this file (ticks at `0`) in the temp data root;
 a suite that needs a different knob calls `writeSystemConfig()`
 (`apps/api/src/system/system-config.fixture.ts`) before booting the app.
 
 Channel adapters are always real in production (per integration type). The fake
 adapter is a test-only seam — `AdapterRegistry` selects it for every type as soon as
-the env var `CHANNEL_FAKE_DIR` is set (seeded by `vitest.setup.ts`); it is not an
+the env var `TEST_CHANNEL_FAKE_DIR` is set (seeded by `vitest.setup.ts`); it is not an
 operator-facing config.
 
 ## The `.env` file
@@ -203,7 +235,7 @@ server respawning on every source edit can't kill or fail the app's runs.
 Ownership is `<data root>/.instance.lock` (`{ pid, role, port, label, startedAt }`),
 resolved once in `main.ts` (`shared/instance-role.ts`):
 
-| `ZIBBY_ROLE`     | Behaviour                                                                  |
+| Value            | Behaviour                                                                  |
 | ---------------- | -------------------------------------------------------------------------- |
 | `auto` (default) | Takes the lock when free or stale (dead pid), else boots as secondary      |
 | `primary`        | Must own the lock; boot fails when another live process holds it (the app) |
@@ -223,7 +255,8 @@ detected as stale by its dead (or reused) pid.
 
 ### Test (`.zibby/data-test/`)
 
-Switch with `ZIBBY_DATA_DIR=<a temp directory>` (the test scripts pick their own isolated root).
+Switch with `ZIBBY_DATA_DIR=<a temp directory>`; it moves every store and the recipes. Vitest
+seeds a temp root per test file (`freshDataRoot()`), and refuses a root outside the temp dir.
 
 Commands:
 
@@ -233,8 +266,8 @@ pnpm api:start:test      # production server against test data
 pnpm seed:test           # seed test data
 ```
 
-Playwright e2e tests start a second API server on a different port with test data
-(see `project_playwright_fast_refresh_loop.md`).
+Playwright e2e starts its own API and web dev server (`:3333` / `:3000`, Chromium only) on the
+`.e2e-data` root, with demo workflow stages and a fake `claude`. It refuses to reuse a running API.
 
 ## Monorepo scripts (root `package.json`)
 

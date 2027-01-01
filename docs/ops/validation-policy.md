@@ -81,6 +81,8 @@ Scope: staged files only (typecheck is the one exception — see below).
   shared self-knowledge note in the vault (CI uses a small committed fixture
   instead). Graph statistics are ignored, so it does not flap between worktrees.
 - `pnpm check:names` — the naming check; it can block a commit too.
+- `pnpm check:env-docs` — every variable production code reads is documented in a group of
+  `docs/ops/environment.md`; `TEST_*` switches in `docs/ops/test-environment.md`.
 - `pnpm check:docs-sync` (`tools/docs-sync/`) — blocks a commit that touches an
   `apps/api/src/<module>` directory with no entry in `tools/docs-sync/manifest.mjs`,
   or whose mapped `docs/api/*.md` file doesn't exist on disk. Only catches "shipped a

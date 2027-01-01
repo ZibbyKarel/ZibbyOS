@@ -15,6 +15,7 @@
     "check:self-knowledge": "pnpm --filter @zibby/api exec ts-node -P tsconfig.json ../../tools/self-knowledge/generate.ts --check",
     "check:docs-sync": "node tools/docs-sync/check.mjs --scope=staged",
     "check:names": "node tools/check-names.mjs",
+    "check:env-docs": "node tools/check-env-docs.mjs",
     "docs-sync:check": "node tools/docs-sync/check.mjs --scope=worktree",
     "check:types": "tsc -p tsconfig.base.json --noEmit && tsc -p apps/web/tsconfig.json --noEmit && tsc -p libs/product-factory/tsconfig.json --noEmit && tsc -p libs/spend-audit/tsconfig.json --noEmit",
     "check:types:incremental": "tsc -p tsconfig.base.json --noEmit --incremental --tsBuildInfoFile .cache/tsc-base.tsbuildinfo && tsc -p apps/web/tsconfig.json --noEmit --incremental --tsBuildInfoFile .cache/tsc-web.tsbuildinfo",
