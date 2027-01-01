@@ -173,3 +173,15 @@ export function overallProgress(entries: readonly DownloadEntry[]): {
     total: entries.length,
   };
 }
+
+/** A size for display: the real one, else a hoster's rounded one marked approximate, else why there is none. */
+export function sizeLabel(
+  item: DownloadItem,
+  locale: string,
+  t: (key: "approxSize" | "sizePending" | "unknownSize", values?: { size: string }) => string,
+): string {
+  if (item.size !== null) return formatBytes(item.size, locale);
+  if (item.approxSize !== undefined)
+    return t("approxSize", { size: formatBytes(item.approxSize, locale) });
+  return t(isFinished(item) ? "unknownSize" : "sizePending");
+}

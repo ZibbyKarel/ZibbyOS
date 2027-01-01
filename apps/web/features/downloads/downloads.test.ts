@@ -11,6 +11,7 @@ import {
   linkLabel,
   overallProgress,
   queuePositions,
+  sizeLabel,
   stopLosesProgress,
 } from "./downloads";
 import { PROVIDERS, batch, item } from "./testing/fixtures";
@@ -136,5 +137,21 @@ describe("global stop", () => {
   it("items held by a global stop keep their queue position", () => {
     const held = item({ state: "waiting", wait: { until: null, reason: "downloads-stopped" } });
     expect(queuePositions([batch({ items: [held] })]).size).toBe(1);
+  });
+});
+
+describe("sizeLabel", () => {
+  const t = (k: string, v?: { size: string }) => (v ? `${k}:${v.size}` : k);
+  it("marks a rounded size as approximate", () => {
+    expect(sizeLabel(item({ size: null, approxSize: 120_000_000 }), "cs", t)).toBe(
+      "approxSize:120 MB",
+    );
+  });
+  it("prefers the real size once it is known", () => {
+    expect(sizeLabel(item({ size: 5_000_000, approxSize: 120_000_000 }), "cs", t)).toBe("5 MB");
+  });
+  it("falls back to pending while running and unknown once finished", () => {
+    expect(sizeLabel(item({ size: null, state: "queued" }), "cs", t)).toBe("sizePending");
+    expect(sizeLabel(item({ size: null, state: "done" }), "cs", t)).toBe("unknownSize");
   });
 });

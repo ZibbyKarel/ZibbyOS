@@ -26,6 +26,7 @@ import {
   formatBytes,
   formatDuration,
   isFinished,
+  sizeLabel,
 } from "../downloads";
 import {
   useCancelDownloadMutation,
@@ -128,10 +129,7 @@ export function DownloadItemRow({
   const error = pause.error ?? resume.error ?? cancel.error ?? retry.error;
   const problem = problemOf(item);
 
-  const size =
-    item.size === null
-      ? t(isFinished(item) ? "unknownSize" : "sizePending")
-      : formatBytes(item.size, locale);
+  const size = sizeLabel(item, locale, t);
   const showProgress = !isFinished(item) && (state === "downloading" || item.receivedBytes > 0);
   const pct = item.size ? (item.receivedBytes / item.size) * 100 : 0;
   const percent = new Intl.NumberFormat(locale, {
