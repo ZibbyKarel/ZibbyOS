@@ -10,7 +10,12 @@ MOC files + descriptive filenames.
 > `reports`), distilled pages in `wiki/` (`topics`, `departments`, `review-packs`, `meta`);
 > root memory notes and `projects/` are unchanged. Nightly `vault-ingest` turns raw notes into
 > `wiki/topics` pages with a `## Sources` section (a page id that would not land there, or that
-> reads like an index, is rejected); monthly `vault-prune` deletes old raw junk and
+> reads like an index, is rejected). A page a project owns takes no `domain: personal` source and
+> no other project's, and a `domain: personal` page takes no project's (a `distilled-*` note counts as
+> another project's when one of its sections is marked for one, and as a project's for a personal
+> page when any section is marked); one such source among
+> those the model cites skips the whole page, because its body was written from all of them. A new
+> page made from a personal source is marked `domain: personal`. Monthly `vault-prune` deletes old raw junk and
 > keeps its URLs/paths in `source-ledger` (wikilinks to deleted notes outside `raw/` are rewritten to `[[source-ledger|…]]`). Design: `docs/plans/mozek-raw-wiki.md`.
 
 Default location: `~/Documents/AI/Vault/`
@@ -223,6 +228,9 @@ Called at the start of every run (fail-open — a vault outage never blocks a ru
    with their title inside ("Department shelf", "Index", "Topic page"; at most `DATA_NOTE_BUDGET`,
    1500 chars), and only when the whole envelope still fits the block
 
+   Then the connected knowledge bases the run may see ([`kbsForRun`](#what-a-run-may-read)) follow
+   as one enveloped list, "Mozek → knowledge bases", only when it fits the block whole
+
 7. Team knowledge base (work runs only): when the project's team has a
    `knowledgeBase`, its `team-context.md` and `wiki/INDEX.md` (each capped at 1500
    chars, enveloped — Law 4, read in place, symlinks/escapes refused; template-only
@@ -254,7 +262,8 @@ One rule, `mayReachRun(note, run)`, decides whether a vault note may reach a run
 note's file, its owner (`project:`) and its `domain:`, and at the run's project and domain.
 `notesForRun(vault, run)` applies it to every note of one scan and returns the notes with the body
 of the file that was checked. Grounding and run-facing `recall_memory` read the vault only through
-it. The default is no:
+it. The vault scan reads a symlinked `.md` only when its real path is a file inside the vault's
+real path, and does not follow symlinked folders. The default is no:
 
 | Note                                                            | Run with a project                                                         | Run without a project | Personal run |
 | --------------------------------------------------------------- | -------------------------------------------------------------------------- | --------------------- | ------------ |
@@ -290,19 +299,15 @@ it. The default is no:
   (`runDomainOf`). A run that names a project is always project work, even when the project did not
   resolve. For a workflow stage the workflow's own project, the run's task and the runs that
   started it count too, and a task or parent run that cannot be read counts as naming one.
-- Outside this rule: the knowledge base list (see below), the team knowledge base (the project's
-  own team) and the Git host note.
+- The knowledge base list goes through `kbsForRun`: the registry is read from
+  `wiki/meta/knowledge-bases.md` only (not by note id), a personal run without a project gets the
+  personal entries and every other run the work ones, and an entry with no `domain:` counts as work.
+- Outside this rule: the team knowledge base (the project's own team) and the Git host note.
 
 Not covered:
 
 - Unmarked MOCs and shelves are treated as work. Mark personal ones `domain: personal`.
-- The nightly ingest can merge personal raw notes into a topic page a project owns.
-- A lesson line the operator merges into prose or a table grounds bare.
-- The knowledge base list reads the `knowledge-bases` note by its id, treats a missing domain as
-  work and shows names and descriptions bare.
 - Recall does not know a personal run's domain: such a run recalls like a run without a project.
-- A symlinked `.md` file is read even when it points outside the vault.
-- A re-registered project name or path can resolve a run to a different project.
 
 ## RunRecorderModule
 
@@ -334,14 +339,17 @@ For a run with a project, the recorder also copies the bullets under `**Decided:
 - Every loop iteration is a run of its own, so a loop can add up to five entries per iteration.
 - Deleting a project deletes its note, lessons included. Copy out what should stay.
 
-Grounding lifts every entry line out of the project note, wherever the operator moved it, and adds the newest entries that fit
+Grounding lifts every line that carries an entry (`<day> · <runId> · `) out of the project note,
+whole, wherever the operator moved it (a prose line or a table row included), and adds the newest entries that fit
 1,000 characters right after it, inside a data envelope ("Decisions and lessons").
 
 The module also provides `RUN_PROJECT_RESOLVER` (`projectIdForRun`), used by run-facing
 recall. An agent run is matched by its persisted id or the same id without the pid
-suffix, and its `project` label is read as an id, then as a name. A workflow run takes
-the project of its task (`taskId`, confirmed against the registry) and falls back to
-`projectPath`. Anything else has no project.
+suffix. The `projectId` stored on a run at start comes first, here and for the daily line,
+the lessons and the distiller, even if the project was later renamed or deleted. An older
+run without it resolves as before: an agent run's `project` label is read as an id, then as
+a name; a workflow run takes the project of its task (`taskId`, confirmed against the
+registry) and falls back to `projectPath`. Anything else has no project.
 
 ## MemoryDistillerModule
 
@@ -359,6 +367,12 @@ see [ai-engines.md](./ai-engines.md#one-shot-calls-a32); fail-open) extracts dur
 nightly digest `distilled-<date>` in `raw/runs/`, linked from the affected projects'
 MOCs. Idempotent via a `memory-distilled.json` marker in the run's `cwd`. See the
 automations doc for details.
+
+Each learning is one `## ` section of the digest. When the model names a project and that
+project's run is in the batch, the section carries the mark `<!-- zibby:project=<id> -->` (see
+[what a run may read](#what-a-run-may-read)); any other project is dropped. Model text cannot
+fake a mark or a section: `<!--` is defanged, a title is flattened to one line and a `## `
+heading inside a body is demoted to `### `.
 
 A workflow run is read from its engine-written `output/summary.md` (see
 [workflows.md](./workflows.md#log-polling-unified-surface)): the digest gets the
@@ -489,8 +503,8 @@ Scope: the chat `recall_memory` is unscoped (the operator is the principal, F8).
 entity-directory `recall_memory`, which any run is granted, passes `{ projectId }`, and the search
 sees only the notes of [`notesForRun`](#what-a-run-may-read), the rule grounding uses, minus the
 `distilled-*` notes. It does not know the run's domain, so a personal run recalls like a run
-without a project. `projectId` is the run's own project, looked up through
-`RUN_PROJECT_RESOLVER` for the run id that `KbMcpAuthGuard` verified
+without a project. `projectId` is the run's own project (the id stored on the run first),
+looked up through `RUN_PROJECT_RESOLVER` for the run id that `KbMcpAuthGuard` verified
 (`X-Zibby-Run-Id` with its `X-Zibby-Run-Sig`). No verified id, no resolver, an unknown
 run or a failed lookup all count as "no project".
 

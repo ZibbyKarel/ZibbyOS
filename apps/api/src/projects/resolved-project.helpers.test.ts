@@ -2,6 +2,7 @@ import type { Integration, ProjectBudget, ProjectPerson } from "@zibby/contracts
 import { describe, expect, it } from "vitest";
 import {
   accountSlot,
+  budgetCapsWiden,
   computeResolvedContext,
   mergeBudget,
   mergePeople,
@@ -280,5 +281,14 @@ describe("resolveEffectiveCompanyId", () => {
 
   it("returns undefined when neither has one", () => {
     expect(resolveEffectiveCompanyId({ id: "p", name: "P" }, null)).toBeUndefined();
+  });
+});
+
+describe("budgetCapsWiden — ticket limits", () => {
+  it("flags a raised or removed ticket limit, not a lowered one", () => {
+    expect(budgetCapsWiden({ wipLimit: 2 }, { wipLimit: 3 })).toBe(true);
+    expect(budgetCapsWiden({ ticketCostCapUsd: 5 }, {})).toBe(true);
+    expect(budgetCapsWiden({ ticketMaxAttempts: 2 }, {})).toBe(true);
+    expect(budgetCapsWiden({ wipLimit: 3 }, { wipLimit: 2 })).toBe(false);
   });
 });

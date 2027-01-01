@@ -48,6 +48,12 @@ describe("ProjectSettingsPanel", () => {
   });
   afterEach(() => unsubscribe());
 
+  it("saves wipLimit", async () => {
+    const onSave = setup();
+    await edit("wipLimit", "2");
+    expect(onSave).toHaveBeenCalledWith({ budget: { ...project.budget, wipLimit: 2 } });
+  });
+
   it("a budget cap edit keeps the sibling caps", async () => {
     const onSave = setup();
     await edit("dailyRuns", "5");

@@ -10,8 +10,10 @@ import {
   githubRepoFor,
   gitlabRepoFor,
 } from "@zibby/contracts";
+import { CompanyNotFoundError } from "../companies/companies.errors";
 import { CompaniesStorageService } from "../companies/companies.storage.service";
 import { IntegrationsStorageService } from "../integrations/integrations.storage.service";
+import { TeamNotFoundError } from "../teams/teams.errors";
 import { TeamsStorageService } from "../teams/teams.storage.service";
 import {
   type ResolvedProjectContext,
@@ -24,6 +26,14 @@ import {
 } from "./resolved-project.helpers";
 import { type GitlabLink, resolveGitlabLink } from "../git-host/gitlab-link";
 import { ProjectsStorageService } from "./projects.storage.service";
+
+/** The company (or team) a project's limits come from could not be read. */
+export class CompanyUnreadableError extends Error {
+  constructor(cause: unknown) {
+    super(`company limits unreadable: ${cause instanceof Error ? cause.message : String(cause)}`);
+    this.name = "CompanyUnreadableError";
+  }
+}
 
 /**
  * Computes a project's EFFECTIVE people / budget / integrations by merging its
@@ -69,6 +79,28 @@ export class ResolvedProjectService {
   /** Effective (field-level, company-merged) budget for `project`. */
   async resolveBudget(project: Project): Promise<ProjectBudget | undefined> {
     const company = await this.findCompany(await this.effectiveCompanyId(project));
+    return mergeBudget(company?.budget, project.budget);
+  }
+
+  /**
+   * {@link resolveBudget} for enforcement: a missing company still means "no company", but
+   * one that cannot be read throws {@link CompanyUnreadableError} instead of silently
+   * dropping its limits.
+   */
+  async resolveBudgetStrict(project: Project): Promise<ProjectBudget | undefined> {
+    let companyId = project.companyId;
+    if (!companyId && project.teamId && this.teams) {
+      const team = await this.teams.getStrict(project.teamId).catch((error: unknown) => {
+        if (error instanceof TeamNotFoundError) return null;
+        throw new CompanyUnreadableError(error);
+      });
+      companyId = team?.companyId;
+    }
+    if (!companyId) return mergeBudget(undefined, project.budget);
+    const company = await this.companies.getStrict(companyId).catch((error: unknown) => {
+      if (error instanceof CompanyNotFoundError) return null;
+      throw new CompanyUnreadableError(error);
+    });
     return mergeBudget(company?.budget, project.budget);
   }
 

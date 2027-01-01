@@ -119,6 +119,10 @@ spend past budget); with no free run slot it is **queued** (no approval; see
 `pauseAtRollingPct` / `pauseAtWeeklyPct`) holds **every** dispatch once account
 utilization crosses it. See `docs/api/budget.md` for the full check/ledger flow.
 
+The same record carries the roadmap ticket limits `wipLimit`, `ticketMaxAttempts` and
+`ticketCostCapUsd` (`docs/api/roadmap.md`); over one of those a ticket waits in the
+queue until the limit is raised or removed.
+
 **If everything is suddenly held**, the budget guard is failing closed (by design:
 an unreadable ledger or limits snapshot ⇒ hold, never auto-spend). **Check disk** —
 the ledger dir (`budget-ledger/`) must be writable and `data/budget.json` readable.

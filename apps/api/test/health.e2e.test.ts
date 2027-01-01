@@ -75,7 +75,7 @@ describe("Health API (e2e) — claude available", () => {
     // added — `roadmap` (phase 125h) is the gate-poll + auto-pickup tick,
     // `project-health` (TODO 11) the per-project health-check tick, `pr-automation`
     // (todo-16) the auto review / address-comments tick, `goal-engine` the goal tick,
-    // `initiative` the read-only watchlist tick.
+    // `initiative` the read-only watchlist tick, `stuck-run` the silent-run watcher.
     expect(watchers.map((w) => w.id).sort()).toEqual([
       "channel",
       "goal-engine",
@@ -86,6 +86,7 @@ describe("Health API (e2e) — claude available", () => {
       "project-health",
       "roadmap",
       "scheduler",
+      "stuck-run",
       "task-scheduler",
     ]);
     for (const w of watchers) expect(["ok", "stale", "disabled"]).toContain(w.status);

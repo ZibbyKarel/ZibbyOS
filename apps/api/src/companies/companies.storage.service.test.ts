@@ -24,6 +24,15 @@ describe("CompaniesStorageService", () => {
     expect(await service.list()).toEqual([]);
   });
 
+  it("getStrict throws on an unreadable or corrupt manifest instead of reading it as missing", async () => {
+    await expect(service.getStrict("acme")).rejects.toBeInstanceOf(CompanyNotFoundError);
+    await fs.mkdir(path.join(dir, "_companies.json"));
+    await expect(service.getStrict("acme")).rejects.toThrow(/EISDIR/);
+    await fs.rmdir(path.join(dir, "_companies.json"));
+    await fs.writeFile(path.join(dir, "_companies.json"), "{oops");
+    await expect(service.getStrict("acme")).rejects.toThrow(/corrupt/);
+  });
+
   it("creates and reads back a company", async () => {
     const created = await service.create(base);
     expect(created).toEqual(base);

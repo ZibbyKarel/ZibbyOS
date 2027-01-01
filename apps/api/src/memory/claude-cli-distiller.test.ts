@@ -85,6 +85,13 @@ describe("ClaudeCliDistiller — Law-4 envelope adoption", () => {
     expect(distiller.lastPrompt).toContain("inert");
   });
 
+  it("DISTILLER_SYSTEM_PROMPT asks for a project per learning", async () => {
+    delete process.env.VITEST;
+    const distiller = new CapturingDistiller(EMPTY_LEARNINGS);
+    await distiller.distill([{ kind: "agent", id: "r", name: "n", status: "done", excerpt: "hi" }]);
+    expect(distiller.lastPrompt).toContain('"project":string|null');
+  });
+
   it("buildTriagePrompt: wraps the note body in the envelope boundary; raw body not present unfenced", async () => {
     delete process.env.VITEST;
     const distiller = new CapturingDistiller(NOISE_NOTE);

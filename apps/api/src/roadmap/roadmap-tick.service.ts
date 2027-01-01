@@ -1,12 +1,19 @@
-import { Injectable, type OnModuleDestroy, type OnModuleInit } from "@nestjs/common";
+import {
+  Injectable,
+  type OnApplicationBootstrap,
+  type OnModuleDestroy,
+  type OnModuleInit,
+} from "@nestjs/common";
 import type { AutomationToggles } from "@zibby/contracts";
 import { AutonomyService } from "../autonomy/autonomy.service";
 import { WatcherHealthRegistry } from "../health/watcher-health.registry";
 import { ProjectsStorageService } from "../projects/projects.storage.service";
 import { ResolvedProjectService } from "../projects/resolved-project.service";
+import { isPrimaryInstance } from "../shared/instance-role";
 import { LoggerService, type ScopedLogger } from "../shared/logging/logger.service";
 import { TickingWatcherBase } from "../shared/ticking-watcher-base";
 import { SystemConfigStore } from "../system/system-config.store";
+import { TaskSchedulerService } from "../tasks/task-scheduler.service";
 import { RoadmapGateService } from "./roadmap-gate.service";
 import { RoadmapStore } from "./roadmap.store";
 
@@ -46,7 +53,7 @@ import { RoadmapStore } from "./roadmap.store";
 @Injectable()
 export class RoadmapTickService
   extends TickingWatcherBase
-  implements OnModuleInit, OnModuleDestroy
+  implements OnModuleInit, OnApplicationBootstrap, OnModuleDestroy
 {
   private unsubscribe: (() => void) | null = null;
   protected readonly log: ScopedLogger;
@@ -60,6 +67,7 @@ export class RoadmapTickService
     private readonly projects: ProjectsStorageService,
     private readonly resolvedProjects: ResolvedProjectService,
     private readonly autonomy: AutonomyService,
+    private readonly taskScheduler: TaskSchedulerService,
     logger: LoggerService,
   ) {
     super();
@@ -70,6 +78,36 @@ export class RoadmapTickService
     this.arm();
     this.unsubscribe = this.systemConfig.onChange(() => this.arm());
     this.watcherHealthRegistry.register(() => this.watcherHealth());
+  }
+
+  /**
+   * One gate pass per project at boot, so a limit removed just before a restart frees its
+   * queue now. It waits for the scheduler's recovery: surviving runs must hold their slots
+   * before anything new is released.
+   */
+  onApplicationBootstrap(): void {
+    if (!isPrimaryInstance()) return;
+    void this.taskScheduler
+      .whenRecovered()
+      .then(async () => {
+        for (const projectId of await this.roadmap.projectIds()) await this.drain(projectId);
+      })
+      .catch((error: unknown) => {
+        this.log.warn("roadmap boot drain failed", {
+          error: error instanceof Error ? error.message : String(error),
+        });
+      });
+  }
+
+  /** The gate pass of one project; nothing new starts while ZIBBY is paused. */
+  private async drain(projectId: string): Promise<void> {
+    if (this.autonomy.isPaused()) return;
+    await this.gate.drainProject(projectId).catch((error: unknown) => {
+      this.log.warn("roadmap drain failed for one project", {
+        projectId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    });
   }
 
   protected tickMs(): number {
@@ -145,6 +183,8 @@ export class RoadmapTickService
         error: error instanceof Error ? error.message : String(error),
       });
     });
+    // A raised or removed limit releases held tickets within one tick.
+    await this.drain(projectId);
     // LAST on purpose: both reconcile passes have just freed the slots of
     // everything that finished — so pickup sees the most current picture.
     if (config.autoImplement) await this.autoPlayOne(projectId);

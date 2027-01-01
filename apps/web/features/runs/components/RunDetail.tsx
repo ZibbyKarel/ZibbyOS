@@ -57,6 +57,7 @@ import {
   RunErrorBanner,
   RunParkedBanner,
   RunQuestionBanner,
+  RunStuckBanner,
 } from "./RunFeedBanners";
 import { RunInputView } from "./RunInputView";
 import { RunLiveFeed } from "./RunLiveFeed";
@@ -323,6 +324,11 @@ export function RunDetail({
   const bannerKind = pickRunBanner(mode, !!approval);
   const parkedStage =
     rail.find((r) => r.phaseId === run.parked?.phaseId) ?? rail.find((r) => r.current);
+  // A stuck run's restart / give-up outranks the English outcome summary of the error banner.
+  const stuck =
+    run.status !== "done" && (run.stuck?.pendingRestart || run.stuck?.gaveUpAt)
+      ? run.stuck
+      : undefined;
   let banner: ReactNode = null;
   if (bannerKind === "approval" && approval)
     banner = (
@@ -343,6 +349,7 @@ export function RunDetail({
         question={approval.summary ?? approval.text ?? approval.detail}
       />
     );
+  else if (stuck) banner = <RunStuckBanner stuck={stuck} />;
   else if (bannerKind === "error")
     banner = (
       <RunErrorBanner

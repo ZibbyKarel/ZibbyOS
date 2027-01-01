@@ -24,6 +24,7 @@ import { TaskParentsService } from "./task-parents.service";
 import { TASK_ROUTER } from "./task-router";
 import { TaskRunLogsController } from "./task-run-logs.controller";
 import { TaskRunsController } from "./task-runs.controller";
+import { StuckRunWatcherService } from "./stuck-run-watcher.service";
 import { TaskRunsService } from "./task-runs.service";
 import { TaskSchedulerService } from "./task-scheduler.service";
 import { TasksController } from "./tasks.controller";
@@ -67,6 +68,7 @@ import { MachineConfigModule } from "../machine/machine-config.module";
   providers: [
     TaskSchedulerService,
     TaskRunsService,
+    StuckRunWatcherService,
     TaskParentsService,
     TaskClassifierService,
     TaskOutputService,

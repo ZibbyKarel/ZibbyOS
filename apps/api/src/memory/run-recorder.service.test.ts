@@ -324,6 +324,37 @@ describe("RunRecorderService", () => {
     expect(await svc.projectIdForRun("coder")).toBeNull();
   });
 
+  it("records an agent run under its stored projectId even after the name moved to another project", async () => {
+    const agent = makeRunner<AgentRun>();
+    const svc = build({
+      agent,
+      workflow: makeRunner<WorkflowRun>(),
+      projects: {
+        get: async () => Promise.reject(new Error("no such id")),
+        list: async () => [{ id: "beta", name: "Shop", path: "/repos/beta" }],
+      },
+      ensureSummary: async () => "## Summary\n\n**Decided:**\n- use pnpm\n",
+    });
+    const append = vi.spyOn(vault, "appendLessons");
+    svc.onModuleInit();
+    agent.emit(agentRun({ project: "Shop", projectId: "acme" }));
+    await vi.waitFor(async () => expect(await readDaily()).toContain("coder_123"));
+    expect(await readDaily()).toContain("[[acme]]");
+    expect(append).toHaveBeenCalledWith("acme", expect.any(Array));
+  });
+
+  it("projectIdForRun prefers a run's stored projectId over its name, task and path", async () => {
+    const svc = build({
+      agent: makeRunner<AgentRun>(),
+      workflow: makeRunner<WorkflowRun>(),
+      projects: registry,
+      agentList: () => [agentRun({ project: "beta", projectId: "acme" })],
+      workflowList: () => [workflowRun({ projectPath: "/repos/beta", projectId: "acme" })],
+    });
+    expect(await svc.projectIdForRun("coder_123")).toBe("acme");
+    expect(await svc.projectIdForRun("delivery_123")).toBe("acme");
+  });
+
   it("F4a: an owned workflow run's daily line links its department's shelf", async () => {
     const agent = makeRunner<AgentRun>();
     const workflow = makeRunner<WorkflowRun>();

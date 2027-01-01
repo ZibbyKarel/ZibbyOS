@@ -1910,6 +1910,11 @@ export class RunnerCore<R extends BaseRun> {
     return file;
   }
 
+  /** The log file of a run id, contained to the runs directory. */
+  logPath(runId: string): string {
+    return this.resolveLogFile(runId);
+  }
+
   /** Resolve a sidecar file name directly inside the runs dir, rejecting escapes. */
   private resolveInDir(name: string): string {
     const file = path.resolve(this.dir, name);

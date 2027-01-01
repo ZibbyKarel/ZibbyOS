@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { CompanyNotFoundError } from "../companies/companies.errors";
 import { ProjectNotFoundError } from "./projects.errors";
 import { TeamNotFoundError } from "../teams/teams.errors";
-import { ResolvedProjectService } from "./resolved-project.service";
+import { CompanyUnreadableError, ResolvedProjectService } from "./resolved-project.service";
 
 const project = (over: Partial<Project> & Pick<Project, "id">): Project => ({
   name: over.id,
@@ -39,13 +39,12 @@ function build(
   const integrations = opts.integrations ?? [];
   const teams = opts.teams ?? [];
   const projects = opts.projects ?? [];
-  const companiesStore = {
-    get: async (id: string) => {
-      const found = companies.find((c) => c.id === id);
-      if (!found) throw new CompanyNotFoundError(id);
-      return found;
-    },
+  const getCompany = async (id: string) => {
+    const found = companies.find((c) => c.id === id);
+    if (!found) throw new CompanyNotFoundError(id);
+    return found;
   };
+  const companiesStore = { get: getCompany, getStrict: getCompany };
   const integrationsStore = { list: async () => integrations };
   // Real `TeamsStorageService.get`/`ProjectsStorageService.get` tolerance
   // (throw a NotFound error for an unknown id) — needed so `findTeam`'s
@@ -405,5 +404,25 @@ describe("ResolvedProjectService", () => {
       expect([...(await service.gitlabRepoTargets(co))]).toEqual([["grp/web", ["a"]]]);
       expect([...(await service.gitlabRepoTargets(mine))]).toEqual([["me/lib", ["b"]]]);
     });
+  });
+});
+
+describe("ResolvedProjectService.resolveBudgetStrict", () => {
+  const alpha = project({ id: "alpha", companyId: "acme", budget: { wipLimit: 2 } });
+
+  it("throws CompanyUnreadableError when the company read fails", async () => {
+    const service = new ResolvedProjectService(
+      {
+        getStrict: async () => {
+          throw new Error("EACCES");
+        },
+      } as never,
+      {} as never,
+    );
+    await expect(service.resolveBudgetStrict(alpha)).rejects.toThrow(CompanyUnreadableError);
+  });
+
+  it("returns the project's own budget when the company is missing", async () => {
+    await expect(build().resolveBudgetStrict(alpha)).resolves.toEqual({ wipLimit: 2 });
   });
 });

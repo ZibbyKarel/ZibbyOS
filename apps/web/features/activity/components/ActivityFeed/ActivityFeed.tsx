@@ -34,7 +34,13 @@ const ICON_TONE: Record<ActivityIcon, IconTone> = {
  */
 export function activityIcon(kind: ActivityKind): ActivityIcon {
   if (kind === "run-started" || kind.startsWith("task-")) return "run";
-  if (kind.endsWith("-parked") || kind === "approval-requested" || kind === "gate-decision")
+  if (
+    kind.endsWith("-parked") ||
+    kind === "run-stuck" ||
+    kind === "ticket-held" ||
+    kind === "approval-requested" ||
+    kind === "gate-decision"
+  )
     return "wait";
   if (
     kind.endsWith("-finished") ||

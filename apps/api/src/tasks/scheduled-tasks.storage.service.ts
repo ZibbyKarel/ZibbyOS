@@ -6,6 +6,7 @@ import {
   type DepartmentId,
   type ScheduledTask,
   ScheduledTaskSchema,
+  type StuckState,
   type TaskOutcome,
   type TaskSource,
   type TaskTarget,
@@ -43,13 +44,14 @@ function provenanceFields(
   input: CreateTaskInputWithAttachments,
 ): Pick<
   ScheduledTask,
-  "source" | "immediate" | "automationId" | "goalId" | "engine" | "engineModel"
+  "source" | "immediate" | "automationId" | "goalId" | "engine" | "engineModel" | "priority"
 > {
   return {
     ...(input.source ? { source: input.source } : {}),
     ...(input.immediate ? { immediate: true as const } : {}),
     ...(input.automationId ? { automationId: input.automationId } : {}),
     ...(input.goalId ? { goalId: input.goalId } : {}),
+    ...(input.priority ? { priority: input.priority } : {}),
     ...(input.engine ? { engine: input.engine, engineModel: input.engineModel } : {}),
   };
 }
@@ -61,6 +63,15 @@ const TASK_ID_REGEX = /^[a-zA-Z0-9._-]+$/;
 
 /** Statuses a task can still be cancelled from — it never dispatched (Phase 8). */
 const CANCELLABLE = new Set<ScheduledTask["status"]>(["scheduled", "queued", "held"]);
+
+/** A task whose run is still open: dispatched, with no outcome written. */
+const isLive = (task: ScheduledTask): boolean => task.status === "dispatched" && !task.outcome;
+
+/** Put `task` into `index` when it is live, else take `id` out. */
+function reindex(index: Map<string, ScheduledTask>, id: string, task: ScheduledTask | null): void {
+  if (task && isLive(task)) index.set(id, task);
+  else index.delete(id);
+}
 
 export class ScheduledTaskNotFoundError extends Error {
   constructor(public readonly id: string) {
@@ -100,8 +111,47 @@ export class ScheduledTasksStorageService extends EntityFileStore<ScheduledTask>
   protected readonly fileExt = ".json";
   protected readonly idRegex = TASK_ID_REGEX;
 
+  /** Live tasks by id; null until the first full listing. */
+  private live: Map<string, ScheduledTask> | null = null;
+  /** One per listing in flight: the writes (null = deleted) its snapshot may have missed. */
+  private readonly listings = new Set<Map<string, ScheduledTask | null>>();
+
   constructor(@Inject(TASKS_DIR) dir: string) {
     super(dir);
+  }
+
+  /** Every full listing also rebuilds the live index, so an edit made by hand heals. */
+  override async list(): Promise<ScheduledTask[]> {
+    const written = new Map<string, ScheduledTask | null>();
+    this.listings.add(written);
+    let all: ScheduledTask[];
+    try {
+      all = await super.list();
+    } finally {
+      this.listings.delete(written);
+    }
+    const live = new Map(all.filter(isLive).map((task) => [task.id, task]));
+    for (const [id, task] of written) reindex(live, id, task);
+    this.live = live;
+    return all;
+  }
+
+  /** Dispatched tasks with no outcome on `projectId`, from the in-memory index (no directory scan after the first). */
+  async listActive(projectId: string): Promise<ScheduledTask[]> {
+    if (!this.live) await this.list();
+    return [...(this.live?.values() ?? [])]
+      .filter((task) => task.projectId === projectId)
+      .sort((a, b) => this.compare(a, b));
+  }
+
+  protected override afterWrite(task: ScheduledTask): void {
+    for (const written of this.listings) written.set(task.id, task);
+    if (this.live) reindex(this.live, task.id, task);
+  }
+
+  protected override afterDelete(id: string): void {
+    for (const written of this.listings) written.set(id, null);
+    this.live?.delete(id);
   }
 
   /** A fresh collision-resistant task id (exposed so a run can be born linked). */
@@ -563,8 +613,17 @@ export class ScheduledTasksStorageService extends EntityFileStore<ScheduledTask>
       delete merged.immediate;
       delete merged.outcome;
       delete merged.error;
+      // A continue after a give-up is the operator's: the watcher starts over. Otherwise the
+      // restart count (backoff) stays and only the owed continue is paid.
+      if (merged.stuck?.gaveUpAt) delete merged.stuck;
+      else if (merged.stuck) merged.stuck = { ...merged.stuck, pendingRestart: undefined };
       return merged;
     });
+  }
+
+  /** Record the stuck-run watcher's state on a task. */
+  async markStuck(id: string, stuck: StuckState): Promise<ScheduledTask> {
+    return this.updateEntity(id, (existing) => ({ ...existing, stuck }));
   }
 
   /** Stamp a task failed with a short reason (kept for the queue's display). */

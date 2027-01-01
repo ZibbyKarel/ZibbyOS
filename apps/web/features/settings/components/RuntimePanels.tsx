@@ -23,6 +23,8 @@ export enum RuntimePanelsTestId {
   Tick = "runtime-tick",
   MaxRuns = "runtime-max-runs",
   MaxCycles = "runtime-max-cycles",
+  StuckMinutes = "runtime-stuck-minutes",
+  StuckRestarts = "runtime-stuck-restarts",
   MaxDownloads = "runtime-max-downloads",
   DownloadDir = "runtime-download-dir",
   ClipboardWatch = "runtime-clipboard-watch",
@@ -38,6 +40,7 @@ const TICKS = [
   ["limitResumeTickMs", "limitResume"],
   ["roadmapTickMs", "roadmap"],
   ["goalEngineTickMs", "goalEngine"],
+  ["stuckRunTickMs", "stuckRun"],
 ] as const;
 type TickKey = (typeof TICKS)[number][0];
 type Group = "sch" | "lim";
@@ -47,6 +50,8 @@ interface Draft {
   ticks: Record<TickKey, number>;
   maxRuns: number;
   maxCycles: number;
+  stuckMinutes: number;
+  stuckRestarts: number;
   dock: number;
   autoResume: boolean;
   maxDownloads: number;
@@ -58,6 +63,8 @@ const toDraft = (c: SystemConfig): Draft => ({
   ticks: Object.fromEntries(TICKS.map(([k]) => [k, Math.ceil(c[k] / 60_000)])) as Draft["ticks"],
   maxRuns: c.maxConcurrentRuns,
   maxCycles: c.limitResumeMax,
+  stuckMinutes: c.stuckRunMinutes,
+  stuckRestarts: c.stuckRunMaxRestarts,
   dock: c.dockDoneTasksLimit,
   autoResume: c.goalAutoResume,
   maxDownloads: c.maxConcurrentDownloads,
@@ -71,6 +78,8 @@ function dirtyGroups(d: Draft, b: Draft): Record<Group, boolean> {
     lim:
       d.maxRuns !== b.maxRuns ||
       d.maxCycles !== b.maxCycles ||
+      d.stuckMinutes !== b.stuckMinutes ||
+      d.stuckRestarts !== b.stuckRestarts ||
       d.dock !== b.dock ||
       d.autoResume !== b.autoResume ||
       d.maxDownloads !== b.maxDownloads ||
@@ -88,6 +97,8 @@ function patchFor(g: Group, d: Draft, b: Draft, c: SystemConfig): Partial<System
   return {
     maxConcurrentRuns: d.maxRuns,
     limitResumeMax: d.maxCycles,
+    stuckRunMinutes: d.stuckMinutes,
+    stuckRunMaxRestarts: d.stuckRestarts,
     dockDoneTasksLimit: d.dock,
     goalAutoResume: d.autoResume,
     maxConcurrentDownloads: d.maxDownloads,
@@ -141,6 +152,8 @@ function RuntimeEditor({ config }: { config: SystemConfig }) {
         ...d,
         maxRuns: b.maxRuns,
         maxCycles: b.maxCycles,
+        stuckMinutes: b.stuckMinutes,
+        stuckRestarts: b.stuckRestarts,
         dock: b.dock,
         autoResume: b.autoResume,
         maxDownloads: b.maxDownloads,
@@ -308,6 +321,42 @@ function RuntimeEditor({ config }: { config: SystemConfig }) {
               min={1}
               onChange={(maxCycles) => setDraft((d) => ({ ...d, maxCycles }))}
               value={draft.maxCycles}
+            />
+          </span>
+        </SettingsRow>
+        <SettingsRow
+          changed={draft.stuckMinutes !== base.stuckMinutes}
+          hint={t("stuckRunMinutesHint")}
+          label={t("stuckRunMinutes")}
+          was={was(draft.stuckMinutes, base.stuckMinutes, plain)}
+        >
+          <span data-testid={RuntimePanelsTestId.StuckMinutes}>
+            <SettingsStepper
+              changed={draft.stuckMinutes !== base.stuckMinutes}
+              disabled={readOnly}
+              label={t("stuckRunMinutes")}
+              max={1440}
+              min={0}
+              onChange={(stuckMinutes) => setDraft((d) => ({ ...d, stuckMinutes }))}
+              value={draft.stuckMinutes}
+            />
+          </span>
+        </SettingsRow>
+        <SettingsRow
+          changed={draft.stuckRestarts !== base.stuckRestarts}
+          hint={t("stuckRunMaxRestartsHint")}
+          label={t("stuckRunMaxRestarts")}
+          was={was(draft.stuckRestarts, base.stuckRestarts, plain)}
+        >
+          <span data-testid={RuntimePanelsTestId.StuckRestarts}>
+            <SettingsStepper
+              changed={draft.stuckRestarts !== base.stuckRestarts}
+              disabled={readOnly}
+              label={t("stuckRunMaxRestarts")}
+              max={20}
+              min={0}
+              onChange={(stuckRestarts) => setDraft((d) => ({ ...d, stuckRestarts }))}
+              value={draft.stuckRestarts}
             />
           </span>
         </SettingsRow>

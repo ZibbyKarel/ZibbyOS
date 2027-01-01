@@ -27,6 +27,9 @@ const BUDGET_CAPS = [
   ["dailyCostCapUsd", "usd", "budgetDailyCostCapUsd"],
   ["weeklyCostCapUsd", "usd", "budgetWeeklyCostCapUsd"],
   ["monthlyCostCapUsd", "usd", "budgetMonthlyCostCapUsd"],
+  ["wipLimit", "int", "budgetWipLimit"],
+  ["ticketMaxAttempts", "int", "budgetTicketMaxAttempts"],
+  ["ticketCostCapUsd", "usd", "budgetTicketCostCapUsd"],
 ] as const satisfies readonly (readonly [keyof ProjectBudget, "int" | "usd", string])[];
 
 /** `KEY=value` lines → record: split on the first `=`, blank keys dropped. */

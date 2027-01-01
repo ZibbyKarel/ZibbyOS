@@ -11,6 +11,7 @@ import {
   RunFeedBannersTestId,
   RunParkedBanner,
   RunQuestionBanner,
+  RunStuckBanner,
 } from "./RunFeedBanners";
 
 const { approveMutate, rejectMutate, reviseMutate, answerMutate } = vi.hoisted(() => ({
@@ -276,5 +277,25 @@ describe("RunParkedBanner", () => {
     rerender(<RunParkedBanner onSkip={onSkip} run={run} />);
     await userEvent.click(screen.getByTestId(RunFeedBannersTestId.SkipPhase));
     expect(onSkip).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("RunStuckBanner", () => {
+  it("shows the gave-up banner in Czech", () => {
+    render(
+      <RunStuckBanner
+        stuck={{ restarts: 2, idleMinutes: 120, gaveUpAt: "2027-01-01T00:00:00.000Z" }}
+      />,
+    );
+    const banner = screen.getByTestId(RunFeedBannersTestId.Stuck);
+    expect(banner).toHaveTextContent("potřebuje tě");
+    expect(banner).not.toHaveTextContent("stopped:");
+  });
+
+  it("names the silence and the attempt while restarting", () => {
+    render(<RunStuckBanner stuck={{ restarts: 1, idleMinutes: 30, pendingRestart: true }} />);
+    expect(screen.getByTestId(RunFeedBannersTestId.Stuck)).toHaveTextContent(
+      "Běh se 30 min nepohnul — restartuji ho (1. pokus).",
+    );
   });
 });

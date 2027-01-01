@@ -1,7 +1,12 @@
 import { z } from "zod";
 import { IsoDateTimeSchema } from "../common.schema";
 import { ProjectIdSchema } from "../projects/project.schema";
-import { AttachmentSchema, TaskOutputSchema, TaskTargetSchema } from "../tasks/task.schema";
+import {
+  AttachmentSchema,
+  TaskOutputSchema,
+  TaskPrioritySchema,
+  TaskTargetSchema,
+} from "../tasks/task.schema";
 
 /**
  * Allowed shape of a roadmap item `id`. The id doubles as the on-disk file
@@ -216,6 +221,18 @@ export const RoadmapScopeReasonSchema = z.enum(["assigned", "reported", "watched
 export type RoadmapScopeReason = z.infer<typeof RoadmapScopeReasonSchema>;
 
 /**
+ * Why the gate is not releasing an `enqueued` item: the project's WIP limit, a per-ticket
+ * attempt or USD cap, or limits that could not be read (fail closed).
+ */
+export const RoadmapLimitHoldSchema = z.object({
+  reason: z.enum(["wip", "attempts", "cost", "unreadable"]),
+  at: IsoDateTimeSchema,
+  used: z.number().nonnegative().optional(),
+  cap: z.number().positive().optional(),
+});
+export type RoadmapLimitHold = z.infer<typeof RoadmapLimitHoldSchema>;
+
+/**
  * A roadmap item: an epic or a task, imported from Jira/GitHub or created
  * manually. One file per item on disk (`<projectId>/<itemId>.json`) — see
  * `RoadmapStore`. `blocked` is intentionally NOT a field here — it is always
@@ -298,6 +315,8 @@ export const RoadmapItemSchema = z.object({
     .optional(),
   /** Who should do it. Operator-owned; stays on the item, so a restart goes to the same target. */
   assignee: TaskTargetSchema.optional(),
+  /** Operator-owned drain order: the gate releases higher first; absent = `normal`. */
+  priority: TaskPrioritySchema.optional(),
   /**
    * Stamped by `play`/`playBulk`/`restart` at the moment an item becomes
    * `enqueued` — the gate drains a project's enqueued items strictly FIFO by
@@ -307,6 +326,8 @@ export const RoadmapItemSchema = z.object({
    */
   enqueuedAt: IsoDateTimeSchema.optional(),
   runs: z.array(RoadmapItemRunSchema).default([]),
+  /** Gate-owned; see {@link RoadmapLimitHoldSchema}. Cleared by a release, close and reopen. */
+  limitHold: RoadmapLimitHoldSchema.optional(),
   /**
    * Gate-owned (never operator-editable, same class as `lifecycle`): why the
    * most recent attempt landed on `failed` — either the underlying task's own
@@ -318,6 +339,8 @@ export const RoadmapItemSchema = z.object({
    * failure or a successful run; only ever read while `lifecycle === "failed"`.
    */
   lastFailureReason: z.string().min(1).optional(),
+  /** Gate-owned: the failed run was stopped as stuck. The UI words it itself. */
+  failureKind: z.literal("stuck").optional(),
   /**
    * Sync-machinery-owned (125b), NOT part of the source/ZIBBY ownership split
    * above: short diagnostic notes about the most recent sync — today, only
@@ -368,6 +391,7 @@ export const CreateRoadmapItemSchema = z.object({
   dependsOn: z.array(RoadmapItemIdSchema).optional().default([]),
   overrideBlocked: z.boolean().optional(),
   assignee: TaskTargetSchema.optional(),
+  priority: TaskPrioritySchema.optional(),
 });
 export type CreateRoadmapItemInput = z.infer<typeof CreateRoadmapItemSchema>;
 
@@ -392,6 +416,8 @@ export const UpdateRoadmapItemSchema = z.object({
   output: TaskOutputSchema.optional(),
   /** `null` clears it — same convention as `parentId`. */
   assignee: TaskTargetSchema.nullable().optional(),
+  /** `null` clears it (back to `normal`). */
+  priority: TaskPrioritySchema.nullable().optional(),
 });
 export type UpdateRoadmapItemInput = z.infer<typeof UpdateRoadmapItemSchema>;
 

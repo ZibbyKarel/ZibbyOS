@@ -520,6 +520,7 @@ export const INBOX_REFRESH_ACTIVITY_KINDS: readonly ActivityKind[] = [
   "merge-completed",
   "roadmap-item-dispatched",
   "roadmap-item-outcome",
+  "ticket-held",
   // todo-16 — an auto-started review / address-comments task changes the PR's chip.
   "pr-automation-started",
 ];
