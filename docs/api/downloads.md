@@ -177,7 +177,7 @@ collector** and waits there until the operator adds the collected links to downl
   applies only to links without an effective destination.
   Availability: the first time a link is listed or collected, its provider's `probe` runs in the background (8 s
   limit, never blocking the list): found = `true`, only "not found" = `false`, anything else (password-protected, non-public, errors, timeout) = `null`; asked once
-  per link, at most 3 probes in flight. A magnet is always `null`: its probe only reads the link, nothing is contacted.
+  per link, at most 3 at a time per provider and never more than the provider allows downloads (Sdilej and FastShare: 1). A magnet is always `null`: its probe only reads the link, nothing is contacted.
 - `GET /api/events` carries `{ scope: "downloads", collector: true }` when the collector changes (a signal without
   content; the web refetches the list). It does reveal the **timing** of a copied supported link to every holder of the
   instance token (no link, no count of content), which is the same audience that can already read the other

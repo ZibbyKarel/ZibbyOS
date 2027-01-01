@@ -516,20 +516,48 @@ describe("DownloadCollectorService packages, destinations, order, availability",
     expect(probe.mock.calls.length).toBe(calls);
   });
 
-  it("probes at most 3 links at a time", async () => {
-    let live = 0;
-    let peak = 0;
-    vi.spyOn(WebshareProvider.prototype, "probe").mockImplementation(async () => {
-      peak = Math.max(peak, ++live);
+  it("probes a provider's links no more at a time than it allows downloads, at most 3", async () => {
+    const live = { webshare: 0, fastshare: 0 };
+    const peak = { webshare: 0, fastshare: 0 };
+    const slow = (key: "webshare" | "fastshare") => async () => {
+      peak[key] = Math.max(peak[key], ++live[key]);
       await new Promise((r) => setTimeout(r, 5));
-      live--;
-      return { kind: "file", name: "x", size: 1 };
+      live[key]--;
+      return { kind: "file" as const, name: "x", size: 1 };
+    };
+    vi.spyOn(WebshareProvider.prototype, "probe").mockImplementation(slow("webshare"));
+    vi.spyOn(FastshareProvider.prototype, "probe").mockImplementation(slow("fastshare"));
+    const service = make();
+    await service.ingest([
+      ...Array.from({ length: 6 }, (_, i) => WS(`m${i}`)),
+      ...Array.from({ length: 6 }, (_, i) => FS(i + 1)),
+    ]);
+    await service.settled();
+    expect(peak.webshare).toBe(2); // Webshare anonymous maxParallel 2
+    expect(peak.fastshare).toBe(1); // FastShare maxParallel 1
+    expect((await service.list()).entries.every((e) => e.available === true)).toBe(true);
+  });
+
+  it("a provider that never answers does not hold back another provider's checks", async () => {
+    vi.spyOn(FastshareProvider.prototype, "probe").mockResolvedValue({
+      kind: "file",
+      name: "x",
+      size: 1,
     });
     const service = make();
-    await service.ingest(Array.from({ length: 12 }, (_, i) => WS(`m${i}`)));
+    service.probeTimeoutMs = 50;
+    await service.ingest([...[1, 2, 3].map((i) => WS(`n${i}`)), FS(99)]);
+    await service.list();
     await service.settled();
-    expect(peak).toBe(3);
-    expect((await service.list()).entries.every((e) => e.available === true)).toBe(true);
+    const { entries } = await service.list();
+    expect(entries.filter((e) => e.providerId === "fastshare").map((e) => e.available)).toEqual([
+      true,
+    ]);
+    expect(entries.filter((e) => e.providerId === "webshare").map((e) => e.available)).toEqual([
+      null,
+      null,
+      null,
+    ]);
   });
 
   it("a password-protected file is unknown, not gone", async () => {
