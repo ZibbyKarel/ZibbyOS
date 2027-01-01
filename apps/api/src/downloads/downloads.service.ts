@@ -38,13 +38,7 @@ import { collisionResistantId } from "../shared/file-storage";
 import { isPrimaryInstance } from "../shared/instance-role";
 import { KbRegistryService } from "../memory/kb-registry.service";
 import { SystemConfigStore } from "../system/system-config.store";
-import {
-  assertWritableFile,
-  numberedName,
-  prepareFolder,
-  resolveFolder,
-  sanitizeFileName,
-} from "./destination";
+import { assertWritableFile, numberedName, prepareFolder, resolveFolder } from "./destination";
 import { DownloadAccountsService } from "./accounts/download-accounts.service";
 import { linkKey } from "./collector-url";
 import { DownloadError } from "./download-error";
@@ -59,6 +53,7 @@ import {
   FINISHED,
   PAUSABLE,
   RETRYABLE,
+  folderOf,
   formatSize,
   hostOf,
   isProposed,
@@ -74,6 +69,7 @@ import {
   replaceContent,
   withEditable,
 } from "./download-merge";
+import { revalidateBatch } from "./download-revalidate";
 
 export { formatSize };
 import {
@@ -987,7 +983,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
       const cancelled = () => new DownloadConflictError("The download was cancelled");
       if (!item) throw cancelled();
       const partPath = await planStaging({
-        folder: this.folderOf(batch, item),
+        folder: folderOf(batch, item),
         home: this.options.home,
         denied: await this.deniedRoots(),
         name,
@@ -1167,7 +1163,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
       if (item.acceptedAt === null)
         throw new DownloadConflictError("A proposal's folder is chosen when you approve it");
       const resolved = await this.folder(folder);
-      if (this.folderOf(batch, item) === resolved) return structuredClone(item);
+      if (folderOf(batch, item) === resolved) return structuredClone(item);
       this.assertMovable(item);
       await prepareFolder(resolved, this.options.home, await this.deniedRoots()).catch(
         rethrowInvalid,
@@ -1355,106 +1351,15 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
       );
   }
 
-  /**
-   * Check a batch read from disk as if it came from a stranger (a run agent may have written the
-   * file): acceptance needs an approved `download-batch` approval of this very batch, and every
-   * item must still be one the proposal could have produced. What fails is parked as `failed`
-   * and never accepted. Returns whether anything changed.
-   */
-  private async revalidate(batch: DownloadBatch): Promise<boolean> {
-    const now = iso(Date.now());
-    let changed = false;
-    const reject = (item: DownloadItem, reason: DownloadReason, message: string) => {
-      const keep = FINISHED.has(item.state) && item.state !== "done";
-      this.set(item, {
-        state: keep ? item.state : "failed",
-        acceptedAt: null,
-        wait: null,
-        bytesPerSec: null,
-        error: { reason, message },
-        finishedAt: item.finishedAt ?? now,
-      });
-      changed = true;
-    };
-    const refuseAll = (reason: DownloadReason, message: string) => {
-      for (const item of batch.items)
-        if (item.acceptedAt !== null || !FINISHED.has(item.state)) reject(item, reason, message);
-    };
-
-    const denied = await this.deniedRoots();
-    const destination = await resolveFolder(batch.destination, this.options.home, denied).catch(
-      () => null,
-    );
-    if (destination !== batch.destination) {
-      this.logger.warn(`Download batch ${batch.id}: the stored folder is not allowed`);
-      refuseAll("destination-denied", "the stored folder is not an allowed one");
-      return changed;
-    }
-    if (batch.items.some((i) => i.acceptedAt !== null) && !(await this.approvedBatch(batch))) {
-      this.logger.warn(`Download batch ${batch.id} claims a start no approval backs, parked`);
-      refuseAll("start-failed", "no approved approval of this batch was found");
-      return changed;
-    }
-    for (const item of batch.items) {
-      if (item.destination !== undefined) {
-        const own = await resolveFolder(item.destination, this.options.home, denied).catch(
-          () => null,
-        );
-        if (own !== item.destination) {
-          this.logger.warn(
-            `Download batch ${batch.id}, item ${item.id}: its folder is not allowed`,
-          );
-          reject(item, "destination-denied", "the item's folder is not an allowed one");
-          continue;
-        }
-      }
-      const problem = this.itemProblem(batch, item);
-      if (problem === null) continue;
-      this.logger.warn(`Download batch ${batch.id}, item ${item.id}: ${problem}`);
-      reject(item, "start-failed", problem);
-    }
-    return changed;
-  }
-
-  /** Where an item's files live: its own folder, else the batch's. */
-  private folderOf(batch: DownloadBatch, item: DownloadItem): string {
-    return item.destination ?? batch.destination;
-  }
-
-  /** Why a stored item cannot be one this service wrote, or `null`. */
-  private itemProblem(batch: DownloadBatch, item: DownloadItem): string | null {
-    if (item.name !== sanitizeFileName(item.name)) return "the stored file name is not a safe one";
-    const provider = this.provider(item.providerId);
-    if (provider) {
-      let matches = false;
-      try {
-        matches = provider.matches(new URL(item.url));
-      } catch {
-        // not a URL
-      }
-      if (!matches) return "the stored link does not belong to its provider";
-    }
-    const { partPath, path: finished } = item;
-    const folder = this.folderOf(batch, item);
-    if (partPath !== null && (path.dirname(partPath) !== folder || !partPath.endsWith(".part")))
-      return "the partial file lies outside the folder";
-    if (finished !== null && path.dirname(finished) !== folder)
-      return "the finished file lies outside the folder";
-    return null;
-  }
-
-  /** Whether the batch's own approval exists, is of this batch and was approved. */
-  private async approvedBatch(batch: DownloadBatch): Promise<boolean> {
-    if (batch.approvalId === null) return false;
-    const approval = await this.approvals.get(batch.approvalId).catch(() => null);
-    return (
-      approval !== null &&
-      approval.id === batch.approvalId &&
-      approval.kind === "download-batch" &&
-      approval.runId === batch.id &&
-      approval.status === "approved" &&
-      approval.decidedAt !== undefined
-    );
+  /** See {@link revalidateBatch}. */
+  private revalidate(batch: DownloadBatch): Promise<boolean> {
+    return revalidateBatch(batch, {
+      home: this.options.home,
+      logger: this.logger,
+      approvals: this.approvals,
+      provider: (id) => this.provider(id),
+      deniedRoots: () => this.deniedRoots(),
+    });
   }
 
   /**
@@ -1727,7 +1632,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     const { approxSize: approx, unavailable } = await this.probe(
       item,
       provider,
-      this.folderOf(batch, item),
+      folderOf(batch, item),
       signal,
     );
     signal.throwIfAborted();
@@ -1776,7 +1681,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
         provider.capabilities.transferHosts,
       resumable: link.resumable,
       size: item.size,
-      folder: this.folderOf(batch, item),
+      folder: folderOf(batch, item),
       home: this.options.home,
       denied: await this.deniedRoots(),
       name: item.name,
@@ -1897,7 +1802,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
         meta,
         layout,
         files: selection.files,
-        folder: this.folderOf(batch, item),
+        folder: folderOf(batch, item),
         home: this.options.home,
         denied: await this.deniedRoots(),
         partPath: item.partPath,

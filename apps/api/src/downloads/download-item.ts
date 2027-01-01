@@ -1,4 +1,4 @@
-import { type DownloadItem, type DownloadItemState } from "@zibby/contracts";
+import { type DownloadBatch, type DownloadItem, type DownloadItemState } from "@zibby/contracts";
 import { DownloadError } from "./download-error";
 import { DownloadInvalidError } from "./downloads.errors";
 
@@ -49,6 +49,11 @@ export const queueOrder = (item: DownloadItem) =>
 export function setItem(item: DownloadItem, patch: Partial<DownloadItem>): void {
   Object.assign(item, patch, { updatedAt: iso(Date.now()) });
   if (item.state !== "downloading") delete item.peers;
+}
+
+/** Where an item's files live: its own folder, else the batch's. */
+export function folderOf(batch: DownloadBatch, item: DownloadItem): string {
+  return item.destination ?? batch.destination;
 }
 
 export function rethrowInvalid(error: unknown): never {
