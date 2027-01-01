@@ -77,6 +77,18 @@ export abstract class EntityFileStore<T> {
     return this.notFound(id);
   }
 
+  /**
+   * Called after each successful write through this store, still inside the id's lock, so a
+   * subclass can keep an index in step. A no-op by default.
+   */
+  protected afterWrite(entity: T): void {
+    void entity;
+  }
+  /** Called after each successful {@link delete}. A no-op by default. */
+  protected afterDelete(id: string): void {
+    void id;
+  }
+
   /** Ensure the data directory exists before the app starts serving traffic. */
   async ensureDir(): Promise<void> {
     await ensureDir(this.dir);
@@ -110,7 +122,10 @@ export abstract class EntityFileStore<T> {
   protected async writeEntity(entity: T): Promise<void> {
     const file = this.resolveFile(this.idOf(entity));
     await this.ensureDir();
-    await withPathLock(file, () => writeFileAtomic(file, this.serialize(entity)));
+    await withPathLock(file, async () => {
+      await writeFileAtomic(file, this.serialize(entity));
+      this.afterWrite(entity);
+    });
   }
 
   /**
@@ -129,6 +144,7 @@ export abstract class EntityFileStore<T> {
       const next = mutate(current);
       await this.ensureDir();
       await writeFileAtomic(file, this.serialize(next));
+      this.afterWrite(next);
       return next;
     });
   }
@@ -147,6 +163,7 @@ export abstract class EntityFileStore<T> {
       const entity = factory();
       await this.ensureDir();
       await writeFileAtomic(file, this.serialize(entity));
+      this.afterWrite(entity);
       return entity;
     });
   }
@@ -195,5 +212,6 @@ export abstract class EntityFileStore<T> {
       if (isErrnoException(error) && error.code === "ENOENT") throw this.notFound(id);
       throw error;
     }
+    this.afterDelete(id);
   }
 }
