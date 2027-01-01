@@ -1,4 +1,5 @@
 import { writeFileSync } from "node:fs";
+import path from "node:path";
 import { type SystemConfig, SystemConfigSchema } from "@zibby/contracts";
 import type { SystemConfigListener, SystemConfigStore } from "./system-config.store";
 
@@ -56,13 +57,14 @@ export function fakeSystemConfigStore(partial: Partial<SystemConfig> = {}): Syst
 
 /**
  * Seed the file-backed system config an e2e suite's `AppModule` will read at boot.
- * Writes the test defaults merged with `partial` to `SYSTEM_CONFIG_FILE` (set by the
- * global `vitest.setup.ts`). Call BEFORE booting the app — the store loads the file
+ * Writes the test defaults merged with `partial` to `system-config.json` in the test
+ * data root. Call BEFORE booting the app — the store loads the file
  * synchronously at construction.
  */
 export function writeSystemConfig(partial: Partial<SystemConfig> = {}): void {
-  const file = process.env.SYSTEM_CONFIG_FILE;
-  if (!file) throw new Error("SYSTEM_CONFIG_FILE is not set (vitest.setup seeds it)");
+  const root = process.env.ZIBBY_DATA_DIR;
+  if (!root) throw new Error("ZIBBY_DATA_DIR is not set (vitest.setup sets it)");
+  const file = path.join(root, "system-config.json");
   const config = SystemConfigSchema.parse({ ...TEST_SYSTEM_CONFIG, ...partial });
   writeFileSync(file, `${JSON.stringify(config, null, 2)}\n`);
 }
