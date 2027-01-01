@@ -18,6 +18,8 @@ type CreateTaskInputWithAttachments = Omit<CreateTaskInput, "source"> & {
   source?: TaskSource;
   attachments?: Attachment[];
   baseBranch?: string;
+  /** Server-set stacked PR base (todo-1); never client input. */
+  prBaseBranch?: string;
 };
 
 /**
@@ -120,6 +122,7 @@ export class ScheduledTasksStorageService extends EntityFileStore<ScheduledTask>
       paths: input.paths ?? [],
       toolGrants: input.toolGrants ?? [],
       ...(input.baseBranch ? { baseBranch: input.baseBranch } : {}),
+      ...(input.prBaseBranch ? { prBaseBranch: input.prBaseBranch } : {}),
       attachments: input.attachments ?? [],
       scheduledAt: input.scheduledAt,
       status: "scheduled",
@@ -151,6 +154,7 @@ export class ScheduledTasksStorageService extends EntityFileStore<ScheduledTask>
       paths: input.paths ?? [],
       toolGrants: input.toolGrants ?? [],
       ...(input.baseBranch ? { baseBranch: input.baseBranch } : {}),
+      ...(input.prBaseBranch ? { prBaseBranch: input.prBaseBranch } : {}),
       attachments: input.attachments ?? [],
       scheduledAt: now,
       status,
@@ -200,6 +204,7 @@ export class ScheduledTasksStorageService extends EntityFileStore<ScheduledTask>
       paths: input.paths ?? [],
       toolGrants: input.toolGrants ?? [],
       ...(input.baseBranch ? { baseBranch: input.baseBranch } : {}),
+      ...(input.prBaseBranch ? { prBaseBranch: input.prBaseBranch } : {}),
       attachments: input.attachments ?? [],
       scheduledAt: now,
       status: "pending",
@@ -365,6 +370,7 @@ export class ScheduledTasksStorageService extends EntityFileStore<ScheduledTask>
       paths: input.paths ?? [],
       toolGrants: input.toolGrants ?? [],
       ...(input.baseBranch ? { baseBranch: input.baseBranch } : {}),
+      ...(input.prBaseBranch ? { prBaseBranch: input.prBaseBranch } : {}),
       attachments: input.attachments ?? [],
       scheduledAt: resumeAt,
       status: "scheduled",
@@ -452,6 +458,7 @@ export class ScheduledTasksStorageService extends EntityFileStore<ScheduledTask>
       paths: input.paths ?? [],
       toolGrants: input.toolGrants ?? [],
       ...(input.baseBranch ? { baseBranch: input.baseBranch } : {}),
+      ...(input.prBaseBranch ? { prBaseBranch: input.prBaseBranch } : {}),
       attachments: input.attachments ?? [],
       scheduledAt: now,
       status: "dispatched",

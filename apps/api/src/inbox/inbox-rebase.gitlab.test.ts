@@ -209,6 +209,7 @@ describe("InboxRebaseService on a GitLab project", () => {
       { register: vi.fn() } as never,
       { dropPrsCache } as never,
       {} as never,
+      { registerStackRebaser: vi.fn() } as never,
       undefined,
       (() => {
         throw new Error("no GitHub call for a GitLab project");

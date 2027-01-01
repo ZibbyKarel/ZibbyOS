@@ -641,6 +641,52 @@ describe("ProjectPrService", () => {
       await expect(failing.setDraft("acme", 42, true)).rejects.toThrow(/not allowed/);
     });
   });
+  describe("retargetPr (todo-1)", () => {
+    const route = (child: Record<string, unknown>) =>
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (init?.method === "PATCH") return jsonResponse(200, {});
+        if (url.endsWith("/pulls/7")) return jsonResponse(200, { base: { ref: "main" } });
+        return jsonResponse(200, child);
+      });
+    const patches = (fetchImpl: ReturnType<typeof route>) =>
+      fetchImpl.mock.calls.filter(([, init]) => init?.method === "PATCH");
+
+    it("retargets the child onto the parent's base", async () => {
+      const fetchImpl = route({ state: "open", base: { ref: "zibby/run-a" } });
+      const service = build({ fetchImpl: fetchImpl as unknown as typeof fetch });
+      expect(await service.retargetPr("acme", 9, 7)).toBe("retargeted");
+      const [patch] = patches(fetchImpl);
+      expect(patch?.[0]).toBe("https://api.github.com/repos/acme/app/pulls/9");
+      expect(patch?.[1]?.body).toBe('{"base":"main"}');
+    });
+
+    it("is unchanged when GitHub already retargeted", async () => {
+      const fetchImpl = route({ state: "open", base: { ref: "main" } });
+      const service = build({ fetchImpl: fetchImpl as unknown as typeof fetch });
+      expect(await service.retargetPr("acme", 9, 7)).toBe("unchanged");
+      expect(patches(fetchImpl)).toHaveLength(0);
+    });
+
+    it("skips a closed child", async () => {
+      const fetchImpl = route({ state: "closed", base: { ref: "zibby/run-a" } });
+      const service = build({ fetchImpl: fetchImpl as unknown as typeof fetch });
+      expect(await service.retargetPr("acme", 9, 7)).toBe("skipped");
+      expect(patches(fetchImpl)).toHaveLength(0);
+    });
+
+    it("skips a project with no github link", async () => {
+      const fetchImpl = vi.fn();
+      const service = build({ token: null, fetchImpl: fetchImpl as never });
+      expect(await service.retargetPr("acme", 9, 7)).toBe("skipped");
+      expect(fetchImpl).not.toHaveBeenCalled();
+    });
+
+    it("throws on an HTTP failure", async () => {
+      const fetchImpl = vi.fn(async () => jsonResponse(500, {}));
+      const service = build({ fetchImpl: fetchImpl as unknown as typeof fetch });
+      await expect(service.retargetPr("acme", 9, 7)).rejects.toThrow(/HTTP 500/);
+    });
+  });
 });
 
 describe("ProjectPrService — gitlab project", () => {
@@ -729,6 +775,14 @@ describe("ProjectPrService — gitlab project", () => {
     expect(drafted.record).toHaveBeenCalledWith(
       expect.objectContaining({ kind: "pr-draft-changed" }),
     );
+  });
+  describe("retargetPr (todo-1)", () => {
+    it("skips a gitlab project", async () => {
+      const { svc, glab, fetchImpl } = gitlabService([]);
+      expect(await svc.retargetPr("acme", 9, 7)).toBe("skipped");
+      expect(fetchImpl).not.toHaveBeenCalled();
+      expect(glab.paths()).toHaveLength(0);
+    });
   });
 });
 

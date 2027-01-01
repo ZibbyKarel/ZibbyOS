@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { RoadmapItem, RoadmapItemLifecycle } from "./roadmap-item.schema";
-import { isBlocked, readiness } from "./roadmap-readiness";
+import { isBlocked, isGated, readiness, stackParent } from "./roadmap-readiness";
 
 const NOW = "2026-07-28T00:00:00.000Z";
 
@@ -183,5 +183,93 @@ describe("readiness", () => {
     const dependent = item({ id: "a", dependsOn: ["t"], lifecycle: "todo" });
     expect(readiness(proposed, storeOf([proposed]))).toBe("ready");
     expect(readiness(dependent, storeOf([dependent, proposed]))).toBe("blocked");
+  });
+});
+
+describe("stackParent / isGated (todo-1 stacked branches)", () => {
+  const run = {
+    taskId: "t",
+    startedAt: NOW,
+    outcome: "awaiting-merge" as const,
+    prNumber: 7,
+    prUrl: "https://github.com/o/r/pull/7",
+    branch: "zibby/run-a",
+  };
+  const parent = (over: Partial<RoadmapItem> = {}, runOver: Record<string, unknown> = {}) =>
+    withLifecycle("a", "awaiting-merge", { runs: [{ ...run, ...runOver }], ...over });
+  const child = (over: Partial<RoadmapItem> = {}) => item({ id: "b", dependsOn: ["a"], ...over });
+
+  it("returns the awaiting-merge parent with a branch", () => {
+    const b = child();
+    const get = storeOf([parent(), b]);
+    expect(stackParent(b, get)?.id).toBe("a");
+    expect(isGated(b, get)).toBe(false);
+    expect(readiness(b, get)).toBe("ready");
+  });
+
+  it("returns undefined when the parent's run has no branch", () => {
+    const b = child();
+    const get = storeOf([parent({}, { branch: undefined }), b]);
+    expect(stackParent(b, get)).toBeUndefined();
+    expect(isGated(b, get)).toBe(true);
+    expect(readiness(b, get)).toBe("blocked");
+  });
+
+  it("returns undefined when prNumber is missing", () => {
+    const b = child();
+    const get = storeOf([parent({}, { prNumber: undefined }), b]);
+    expect(stackParent(b, get)).toBeUndefined();
+    expect(isGated(b, get)).toBe(true);
+    expect(readiness(b, get)).toBe("blocked");
+  });
+
+  it("returns undefined when the parent's lifecycle is running", () => {
+    const b = child();
+    const get = storeOf([parent({ lifecycle: "running" }), b]);
+    expect(stackParent(b, get)).toBeUndefined();
+    expect(isGated(b, get)).toBe(true);
+    expect(readiness(b, get)).toBe("blocked");
+  });
+
+  it("returns undefined with two uncleared dependencies", () => {
+    const b = child({ dependsOn: ["a", "c"] });
+    const get = storeOf([parent(), withLifecycle("c", "todo"), b]);
+    expect(stackParent(b, get)).toBeUndefined();
+    expect(isGated(b, get)).toBe(true);
+  });
+
+  it("stacks when the other dependencies are cleared", () => {
+    const b = child({ dependsOn: ["a", "d"] });
+    const get = storeOf([parent(), withLifecycle("d", "done"), b]);
+    expect(stackParent(b, get)?.id).toBe("a");
+    expect(isGated(b, get)).toBe(false);
+  });
+
+  it("returns undefined when the parent is itself stacked", () => {
+    const b = child();
+    const get = storeOf([parent({}, { stackedOn: "z" }), b]);
+    expect(stackParent(b, get)).toBeUndefined();
+    expect(isGated(b, get)).toBe(true);
+  });
+
+  it("returns undefined for a file-output item", () => {
+    const b = child({ output: { type: "file", dest: "vault", to: "notes/x.md" } });
+    const get = storeOf([parent(), b]);
+    expect(stackParent(b, get)).toBeUndefined();
+    expect(isGated(b, get)).toBe(true);
+  });
+
+  it("returns undefined for an overrideBlocked item", () => {
+    const b = child({ overrideBlocked: true });
+    const get = storeOf([parent(), b]);
+    expect(stackParent(b, get)).toBeUndefined();
+    expect(isGated(b, get)).toBe(false);
+  });
+
+  it("returns undefined when nothing blocks", () => {
+    const b = child();
+    const get = storeOf([withLifecycle("a", "done"), b]);
+    expect(stackParent(b, get)).toBeUndefined();
+    expect(isGated(b, get)).toBe(false);
   });
 });

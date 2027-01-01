@@ -5,6 +5,7 @@ import {
   RoadmapConfigPatchSchema,
   RoadmapConfigSchema,
   RoadmapDefaultsSchema,
+  RoadmapItemRunSchema,
   RoadmapItemSchema,
   UpdateRoadmapItemSchema,
   resolveRoadmapConfig,
@@ -239,5 +240,23 @@ describe("resolveRoadmapConfig", () => {
       autoAddressComments: false,
       source: { autoReview: "company", autoAddressComments: "global" },
     });
+  });
+});
+
+describe("RoadmapItemRunSchema stack fields (todo-1)", () => {
+  const run = {
+    taskId: "t",
+    startedAt: "2026-07-28T00:00:00.000Z",
+    outcome: "awaiting-merge",
+  };
+
+  it("keeps branch and stackedOn", () => {
+    const parsed = RoadmapItemRunSchema.parse({ ...run, branch: "x", stackedOn: "a" });
+    expect(parsed.branch).toBe("x");
+    expect(parsed.stackedOn).toBe("a");
+  });
+
+  it("rejects a stackedOn that is not a roadmap item id", () => {
+    expect(RoadmapItemRunSchema.safeParse({ ...run, stackedOn: "../x" }).success).toBe(false);
   });
 });

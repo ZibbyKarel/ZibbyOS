@@ -98,7 +98,9 @@ scopeReasons?       // sync-owned: why it's the operator's — "assigned" | "rep
                     // GitHub: integration `username` vs assignees/author. A failed /myself keeps the stored value
 enqueuedAt?         // 125e: stamped by play/playBulk/restart; the gate drains a project's enqueued
                     // items strictly FIFO by this timestamp, never `updatedAt`
-runs[]              // { taskId, runRef?, prNumber?, prUrl?, artifactPath?, startedAt, finishedAt?, outcome }
+runs[]              // { taskId, runRef?, prNumber?, prUrl?, branch?, stackedOn?, artifactPath?, startedAt, finishedAt?, outcome }
+                    //   branch: the run's PR head branch, stamped when it reaches awaiting-merge (todo-1)
+                    //   stackedOn: the parent item id when the gate released this run stacked on it (todo-1)
 lastFailureReason?  // gate-owned: why the most recent attempt landed on `failed` — the task's own
                     // TaskOutcome.summary, or the release/dispatch error when no task ever existed
 createdAt / updatedAt / syncedAt?
@@ -185,7 +187,7 @@ batch. The response carries only the items actually touched.
 
 A **drain** (private, triggered by play/playBulk/restart/override/onMerge/
 reconcile\*) lists a project's `enqueued` items, sorts them **FIFO by
-`enqueuedAt`**, and releases every one for which `!isBlocked(item, get)` — the
+`enqueuedAt`**, and releases every one for which `!isGated(item, get)` — the
 pure helper imported from `@zibby/contracts` (`roadmap-readiness.ts`), never
 reimplemented. A drain is locked per project (`withPathLock`, key
 `roadmap-gate:<projectId>`) so two triggers racing (an operator's play and an
@@ -203,6 +205,31 @@ The visible consequence: a released item is `running` the moment its
 bulk play of twenty puts twenty cards in IN PROGRESS while the run slots (global `maxConcurrentRuns` and the
 project's `budget.maxConcurrent`) cap how many actually execute. That is the scheduler's business, not the gate's — the board reflects
 "dispatched", the scheduler decides "started".
+
+### Stacked branches (todo-1)
+
+`isGated(item, get)` is `isBlocked(item, get) && !stackParent(item, get)`: a blocked
+item is still released when it can be **stacked** on an awaiting-merge parent, so a
+dependency chain does not stall on review. `stackParent` (`roadmap-readiness.ts`)
+returns the parent only when all of these hold:
+
+- the item is not `overrideBlocked`, and its output is a PR — a **file-output item is
+  never stacked** (there is no branch to build on);
+- exactly one dependency is still uncleared, and that one is `awaiting-merge`;
+- the parent's last run has a `branch` and a `prNumber`, and is not itself stacked —
+  **depth 1 only**: a stacked run's dependents wait for a merge as before.
+
+A stacked release passes `baseBranch` and `prBaseBranch` (both the parent run's
+`branch`) to `createTask`: the worktree starts from the parent's branch and the PR
+opens against it instead of the default branch. `prBaseBranch` is server-set only,
+never client input. The task text gets a "Stacked on …" note with the parent's PR URL
+and branch. It is gate-authored instruction, so it sits in the trusted roadmap-context
+footer (after the marker, outside any imported/agent-filed data envelope) and, like the
+whole footer, is never truncated; the footer-free `routingText` does not carry it. The run record is stamped
+`stackedOn: <parent id>` and the dispatch activity ends `(stacked on <parent>)`.
+The parent's `branch` comes from the PR outcome (`PrOutput.branch`), recorded when
+`reconcileRunning` moves it to `awaiting-merge`; a parent without one is not
+stackable and its dependents stay gated.
 
 ### Play → task (release)
 
@@ -914,6 +941,20 @@ Both signals converge on the same private `markDone` → `lifecycle: "done"` →
 drain the project's `enqueued` items (a document artifact reaching `done` via
 `reconcileRunning`, or a PR merging via either signal above, can both unblock
 a sibling immediately).
+
+**Stacked children after a merge (todo-1).** When either signal marks a parent
+`done`, and before the drain, the gate walks every `awaiting-merge` item whose last
+run has `stackedOn: <parent>` and a `prNumber`: it first calls
+`ProjectPrService.retargetPr(projectId, child, parent)`, which points the child PR
+at the parent's base (`PATCH /pulls/{n}` with `{ base }`; `"unchanged"` when GitHub
+already retargeted it, `"skipped"` for a closed child), then the registered
+`StackRebaser` (`registerStackRebaser`) with `(projectId, prNumber, bareName(child))`
+to rebase it. The rebase's push is not done here — it waits for approval like any
+other push. A child still `running` when its parent merged is caught up in
+`reconcileRunning`: once it reaches `awaiting-merge` with its parent `done`, the same
+retarget + rebase runs for it. Every failure is logged per child and never blocks the
+drain; with no rebaser registered only the retarget happens. **GitLab is not
+covered**: `retargetPr` returns `"skipped"` for a GitLab project and no rebase runs.
 
 ### The `ProjectPrService` <-> `RoadmapGateService` circular dependency
 

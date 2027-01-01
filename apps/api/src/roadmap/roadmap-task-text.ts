@@ -1,4 +1,4 @@
-import type { RoadmapItem } from "@zibby/contracts";
+import type { RoadmapItem, RoadmapItemRun } from "@zibby/contracts";
 import { composePrompt } from "../shared/text/compose-prompt";
 
 /** `CreateTaskInputSchema.text` is capped at 8000 chars (`task.schema.ts`). */
@@ -74,6 +74,16 @@ export function bareName(item: RoadmapItem): string {
   return item.discoveredFrom ? item.id : item.name;
 }
 
+/**
+ * The stacked-release note (todo-1): the parent this item is stacked on, its open PR and
+ * the branch the worktree starts from and the PR targets. Gate-authored instruction, so it
+ * lives in the trusted footer (never the description, which may be imported/agent-filed
+ * data) — and, like the rest of the footer, it is never truncated.
+ */
+export function stackedNote(parent: RoadmapItem, run: RoadmapItemRun): string {
+  return `Stacked on "${bareName(parent)}" (${run.prUrl}, not merged yet): your worktree already starts from its branch ${run.branch}. Build on it — do not redo or revert its changes. Your PR targets ${run.branch}.`;
+}
+
 /** The epic's siblings, split into already-merged and currently-in-flight, by name. */
 export interface RoadmapSiblingContext {
   epicName: string | null;
@@ -106,7 +116,18 @@ export function roadmapSiblingContext(
   };
 }
 
-function buildFooter(item: RoadmapItem, all: RoadmapItem[], contextFile?: string): string {
+/** The awaiting-merge parent a release is stacked on, and the parent's last run (todo-1). */
+export interface RoadmapStack {
+  parent: RoadmapItem;
+  run: RoadmapItemRun;
+}
+
+function buildFooter(
+  item: RoadmapItem,
+  all: RoadmapItem[],
+  contextFile?: string,
+  stack?: RoadmapStack,
+): string {
   const { epicName, merged, inFlight } = roadmapSiblingContext(item, all);
   const epicLine = `Epic: ${epicName ? truncateName(epicName, EPIC_NAME_BUDGET_CHARS) : "(top-level item, no epic)"}`;
   const mergedLine = `Already merged in this epic: ${truncateList(merged, LIST_BUDGET_CHARS)}`;
@@ -114,7 +135,8 @@ function buildFooter(item: RoadmapItem, all: RoadmapItem[], contextFile?: string
   const contextLine = contextFile
     ? `Handoffs from earlier runs of this ticket and from the tickets it depends on: attached file "${contextFile}".\n`
     : "";
-  return `${FOOTER_MARKER}${epicLine}\n${mergedLine}\n${inFlightLine}\n${contextLine}`;
+  const stackLine = stack ? `${stackedNote(stack.parent, stack.run)}\n` : "";
+  return `${FOOTER_MARKER}${epicLine}\n${mergedLine}\n${inFlightLine}\n${contextLine}${stackLine}`;
 }
 
 /**
@@ -130,8 +152,9 @@ export function buildRoadmapTaskText(
   item: RoadmapItem,
   all: RoadmapItem[],
   contextFile?: string,
+  stack?: RoadmapStack,
 ): string {
-  const footer = buildFooter(item, all, contextFile);
+  const footer = buildFooter(item, all, contextFile, stack);
   return `${taskBody(item, footer.length)}${footer}`;
 }
 

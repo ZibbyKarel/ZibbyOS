@@ -126,6 +126,29 @@ describe("epicStatus", () => {
   });
 });
 
+describe("stacked roadmap items", () => {
+  it("does not show a child stacked on an awaiting-merge parent as blocked", () => {
+    const parent = item({
+      id: "a",
+      lifecycle: "awaiting-merge",
+      runs: [
+        {
+          taskId: "t",
+          startedAt: "2026-07-01T00:00:00.000Z",
+          outcome: "awaiting-merge",
+          prNumber: 7,
+          prUrl: "https://github.com/o/r/pull/7",
+          branch: "zibby/run-a",
+        },
+      ],
+    });
+    const child = item({ id: "b", dependsOn: ["a"] });
+    const groups = groupByColumn([parent, child], buildRoadmapLookup([parent, child]));
+    expect(isItemBlocked(child, buildRoadmapLookup([parent, child]))).toBe(false);
+    expect(groups.ready.map((i) => i.id)).toEqual(["b"]);
+  });
+});
+
 describe("groupByColumn", () => {
   it("sorts children into the three columns and drops archived entirely", () => {
     const blocker = item({ id: "blocker", lifecycle: "todo" });

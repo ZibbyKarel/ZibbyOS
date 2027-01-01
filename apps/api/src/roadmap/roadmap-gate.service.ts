@@ -12,7 +12,7 @@ import type {
   TaskRouting,
   TaskTarget,
 } from "@zibby/contracts";
-import { isBlocked } from "@zibby/contracts";
+import { isGated, stackParent } from "@zibby/contracts";
 import { parsePrNumber } from "../git-host/git-host-url";
 import { ActivityLogService } from "../activity/activity-log.service";
 import { ApprovalsService } from "../approvals/approvals.service";
@@ -29,7 +29,12 @@ import { TaskRunsService } from "../tasks/task-runs.service";
 import { TaskSchedulerService } from "../tasks/task-scheduler.service";
 import { writeRoadmapBackRef } from "./roadmap-back-ref";
 import { RoadmapDecompositionService } from "./roadmap-decomposition.service";
-import { bareName, buildRoadmapRoutingText, buildRoadmapTaskText } from "./roadmap-task-text";
+import {
+  type RoadmapStack,
+  bareName,
+  buildRoadmapRoutingText,
+  buildRoadmapTaskText,
+} from "./roadmap-task-text";
 import { InvalidDuplicateError, RoadmapItemLifecycleError } from "./roadmap.errors";
 import { RoadmapStore } from "./roadmap.store";
 import { RoutingProposalStore } from "./routing-proposal.store";
@@ -101,9 +106,11 @@ export function assertDuplicateTarget(
  * if the item is already `enqueued`, also attempts a drain.
  *
  * **The gate.** {@link drain} lists a project's `enqueued` items, sorts them FIFO by
- * `enqueuedAt`, and releases (creates a task for) every one NOT `isBlocked` (imported
+ * `enqueuedAt`, and releases (creates a task for) every one NOT `isGated` (imported
  * from `@zibby/contracts`, never reimplemented). It asks one question only — "are
- * this item's dependencies done" — and answers it for as many items as qualify.
+ * this item's dependencies done, or can it stack on its one awaiting-merge parent" —
+ * and answers it for as many items as qualify. A stacked release (todo-1) starts from
+ * the parent run's `branch` and opens its PR against it (`baseBranch`/`prBaseBranch`).
  *
  * **Concurrency is deliberately NOT this gate's job.** The gate releases everything
  * unblocked; how much actually runs is decided by run slots
@@ -128,9 +135,17 @@ export function assertDuplicateTarget(
  * per project), reading `ProjectPrService.isMerged` — fail-CLOSED, so an unreadable
  * PR state never releases a downstream item.
  */
+/**
+ * todo-1 — rebases a stacked child PR onto its (retargeted) base after the parent merged.
+ * Registered at bootstrap by whoever owns the rebase run; the push it ends in waits for
+ * approval there, never here.
+ */
+export type StackRebaser = (projectId: string, prNumber: number, title: string) => Promise<void>;
+
 @Injectable()
 export class RoadmapGateService {
   private readonly log: ScopedLogger;
+  private stackRebaser: StackRebaser | undefined;
 
   constructor(
     private readonly roadmap: RoadmapStore,
@@ -514,7 +529,7 @@ export class RoadmapGateService {
     const own = items.filter((i) => i.source.kind === "manual");
 
     const todoTaskIds = own
-      .filter((i) => i.level !== "epic" && i.lifecycle === "todo" && !isBlocked(i, get))
+      .filter((i) => i.level !== "epic" && i.lifecycle === "todo" && !isGated(i, get))
       .filter((i) => !(i.parentId && get(i.parentId)?.resolution)) // closed epic
       .map((i) => i.id);
     if (todoTaskIds.length > 0) await this.playBulk(projectId, todoTaskIds);
@@ -552,6 +567,11 @@ export class RoadmapGateService {
   // Release signals
   // ---------------------------------------------------------------------
 
+  /** todo-1 — the rebase hook run for each stacked child once its parent merged. */
+  registerStackRebaser(fn: StackRebaser): void {
+    this.stackRebaser = fn;
+  }
+
   /**
    * Eager release signal — `ProjectPrService.recordMerge`'s fire-and-forget hook.
    * Never throws (every failure is caught and logged, never surfaced) — a roadmap
@@ -566,7 +586,11 @@ export class RoadmapGateService {
         if (item.lifecycle !== "awaiting-merge") continue;
         const last = item.runs[item.runs.length - 1];
         if (last?.prNumber !== prNumber) continue;
-        await this.markDone(projectId, item.id, last);
+        // Only the signal that actually moved the parent to `done` rebases its children —
+        // the eager hook and the poll can both see the same merge.
+        if (await this.markDone(projectId, item.id, last, "awaiting-merge")) {
+          await this.rebaseStackedChildren(projectId, item.id, prNumber);
+        }
         any = true;
       }
       if (any) await this.drain(projectId);
@@ -596,7 +620,9 @@ export class RoadmapGateService {
       try {
         const merged = await this.projectPr.isMerged(projectId, last.prNumber);
         if (merged) {
-          await this.markDone(projectId, item.id, last);
+          if (await this.markDone(projectId, item.id, last, "awaiting-merge")) {
+            await this.rebaseStackedChildren(projectId, item.id, last.prNumber);
+          }
           any = true;
         }
       } catch (error) {
@@ -662,17 +688,41 @@ export class RoadmapGateService {
 
     const prUrl = task.outcome.pr?.url;
     if (prUrl) {
-      await this.markAwaitingMerge(projectId, item.id, last, prUrl);
+      const updated = await this.markAwaitingMerge(
+        projectId,
+        item.id,
+        last,
+        prUrl,
+        task.outcome.pr?.branch,
+      );
+      // todo-1 — the parent merged while this child was still running: rebase it now.
+      const prNumber = updated.runs.find((r) => r.taskId === last.taskId)?.prNumber;
+      // A parent merge handled concurrently by `rebaseStackedChildren` can reach this same
+      // child; the rebaser (InboxRebaseService) refuses a second start for the same PR
+      // (PrRefusedError), which `rebaseOneStacked` logs — so the child is rebased once.
+      const parent = last.stackedOn
+        ? await this.roadmap.get(projectId, last.stackedOn).catch((error: unknown) => {
+            this.log.warn("roadmap stacked rebase: could not read the parent — child not rebased", {
+              projectId,
+              itemId: item.id,
+              parentId: last.stackedOn,
+              error: error instanceof Error ? error.message : String(error),
+            });
+            return null;
+          })
+        : null;
+      const parentPr = parent?.lifecycle === "done" ? parent.runs.at(-1)?.prNumber : undefined;
+      if (prNumber !== undefined && parentPr !== undefined) {
+        await this.rebaseOneStacked(projectId, updated, prNumber, parentPr);
+      }
       return false;
     }
     if (task.output?.type === "file") {
-      await this.markDone(projectId, item.id, last);
-      return true;
+      return this.markDone(projectId, item.id, last, "running");
     }
     // `pr` only: for any other output `no-change-needed` is a default, not a checked fact.
     if (task.output?.type === "pr" && (await this.confirmedDone(projectId, item.id, last.taskId))) {
-      await this.markDone(projectId, item.id, last);
-      return true;
+      return this.markDone(projectId, item.id, last, "running");
     }
     // Expected an artifact (a `pr` output that never produced one, or any other
     // choice) and got neither — no artifact, so the item failed (master plan:
@@ -689,6 +739,64 @@ export class RoadmapGateService {
   // ---------------------------------------------------------------------
   // Internals
   // ---------------------------------------------------------------------
+
+  /**
+   * todo-1 — after `parentId` merged: retarget every `awaiting-merge` child stacked on it,
+   * then hand it to the registered {@link StackRebaser}. Never throws — the merge already
+   * happened, and the caller's drain must still run.
+   */
+  private async rebaseStackedChildren(
+    projectId: string,
+    parentId: string,
+    parentPr: number,
+  ): Promise<void> {
+    let items: RoadmapItem[];
+    try {
+      items = await this.roadmap.list(projectId);
+    } catch (error) {
+      this.log.warn("roadmap stacked rebase: could not list items — children left as they are", {
+        projectId,
+        parentId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return;
+    }
+    for (const child of items) {
+      if (child.lifecycle !== "awaiting-merge") continue;
+      const last = child.runs.at(-1);
+      if (last?.stackedOn !== parentId || last.prNumber === undefined) continue;
+      await this.rebaseOneStacked(projectId, child, last.prNumber, parentPr);
+    }
+  }
+
+  /** One stacked child: retarget its PR, then rebase it unless the retarget was skipped. Never throws. */
+  private async rebaseOneStacked(
+    projectId: string,
+    child: RoadmapItem,
+    prNumber: number,
+    parentPr: number,
+  ): Promise<void> {
+    try {
+      const result = await this.projectPr.retargetPr(projectId, prNumber, parentPr);
+      if (result === "skipped") return;
+      if (result === "retargeted") {
+        this.log.info("roadmap stacked PR retargeted onto its merged parent's base", {
+          projectId,
+          itemId: child.id,
+          prNumber,
+          parentPr,
+        });
+      }
+      await this.stackRebaser?.(projectId, prNumber, bareName(child));
+    } catch (error) {
+      this.log.warn("roadmap stacked rebase failed for one child — stays awaiting-merge", {
+        projectId,
+        itemId: child.id,
+        prNumber,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
 
   /** `expected` is re-checked inside the write: the item may have been closed since it was read. */
   private async enqueue(
@@ -739,7 +847,7 @@ export class RoadmapGateService {
       // flight, waiting on the operator.
       const parked = await this.pendingRoutingItemIds(projectId);
       for (const item of enqueued) {
-        if (isBlocked(item, get)) continue;
+        if (isGated(item, get)) continue;
         if (parked.has(item.id)) continue;
         try {
           await this.release(project, item, items);
@@ -814,7 +922,16 @@ export class RoadmapGateService {
     // The assignee stays on the item (never cleared here), so a restart goes to the same target.
     const target = approvedTarget ?? override?.target ?? item.assignee;
     const worded = override?.text ? { ...item, description: override.text } : item;
-    const text = buildRoadmapTaskText(worded, allItems);
+    // todo-1 — stacked on an awaiting-merge parent: the worktree starts from the parent's
+    // branch and the PR targets it. The note is gate-authored, so it goes in the trusted
+    // footer (never truncated) and reaches the actor only — `routingText` has no footer.
+    const get = (id: string) => allItems.find((i) => i.id === id);
+    const parent = stackParent(item, get);
+    const parentRun = parent?.runs.at(-1);
+    const stackBranch = parentRun?.branch;
+    const stack: RoadmapStack | undefined =
+      parent && parentRun && stackBranch ? { parent, run: parentRun } : undefined;
+    const text = buildRoadmapTaskText(worded, allItems, undefined, stack);
     // The item's own words, footer-free. Used for BOTH routing stages: stage 1 here and
     // stage 2 inside `createTask` (via `CreateTaskInput.routingText`), so the framing
     // `text` carries for the actor never reaches a ranker.
@@ -840,10 +957,11 @@ export class RoadmapGateService {
       {
         source: "roadmap",
         title: override?.title ?? item.name,
-        text: contextFile ? buildRoadmapTaskText(worded, allItems, contextFile) : text,
+        text: contextFile ? buildRoadmapTaskText(worded, allItems, contextFile, stack) : text,
         routingText,
         paths: local.path ? [local.path] : [],
         ...(attachmentSetId ? { attachmentSetId } : {}),
+        ...(stack && stackBranch ? { baseBranch: stackBranch, prBaseBranch: stackBranch } : {}),
         output,
       },
       Date.now(),
@@ -881,6 +999,7 @@ export class RoadmapGateService {
       ...(result.outcome === "dispatched" ? { runRef: result.runRef } : {}),
       startedAt: now,
       outcome: "running",
+      ...(stack ? { stackedOn: stack.parent.id } : {}),
     };
     // The override is one-shot: consumed here (and by `markReleaseFailed`), so a later restart
     // uses the issue's own words. Only a routing park keeps it, for the approval's release.
@@ -894,7 +1013,7 @@ export class RoadmapGateService {
     }));
     void this.activity.record({
       kind: "roadmap-item-dispatched",
-      summary: `Roadmap item dispatched: ${bareName(item)}`,
+      summary: `Roadmap item dispatched: ${bareName(item)}${stack ? ` (stacked on ${bareName(stack.parent)})` : ""}`,
       refs: { projectId: item.projectId, itemId: item.id, taskId: result.task.id },
     });
   }
@@ -1245,7 +1364,8 @@ export class RoadmapGateService {
     itemId: string,
     run: RoadmapItemRun,
     prUrl: string,
-  ): Promise<void> {
+    branch?: string,
+  ): Promise<RoadmapItem> {
     const now = new Date().toISOString();
     const prNumber = parsePrNumberFromUrl(prUrl);
     if (prNumber === undefined) {
@@ -1255,7 +1375,7 @@ export class RoadmapGateService {
         prUrl,
       });
     }
-    await this.roadmap.update(projectId, itemId, (current) => ({
+    return this.roadmap.update(projectId, itemId, (current) => ({
       ...current,
       lifecycle: "awaiting-merge",
       runs: current.runs.map((r) =>
@@ -1265,6 +1385,7 @@ export class RoadmapGateService {
               outcome: "awaiting-merge" as const,
               prUrl,
               ...(prNumber !== undefined ? { prNumber } : {}),
+              ...(branch ? { branch } : {}),
             }
           : r,
       ),
@@ -1272,22 +1393,38 @@ export class RoadmapGateService {
     }));
   }
 
-  /** Terminal `done` — a merge (onMerge/reconcileAwaitingMerge) or a document artifact (reconcileRunning). */
-  private async markDone(projectId: string, itemId: string, run: RoadmapItemRun): Promise<void> {
+  /**
+   * Terminal `done` — a merge (onMerge/reconcileAwaitingMerge) or a document artifact (reconcileRunning).
+   * `from` is re-checked inside the locked write, so two signals for the same merge move the item
+   * once: returns `true` only for the call that changed it (and only that one records the activity).
+   */
+  private async markDone(
+    projectId: string,
+    itemId: string,
+    run: RoadmapItemRun,
+    from: RoadmapItem["lifecycle"],
+  ): Promise<boolean> {
     const now = new Date().toISOString();
-    const updated = await this.roadmap.update(projectId, itemId, (current) => ({
-      ...current,
-      lifecycle: "done",
-      runs: current.runs.map((r) =>
-        r.taskId === run.taskId ? { ...r, outcome: "done" as const, finishedAt: now } : r,
-      ),
-      updatedAt: now,
-    }));
+    let changed = false;
+    const updated = await this.roadmap.update(projectId, itemId, (current) => {
+      if (current.lifecycle !== from) return current;
+      changed = true;
+      return {
+        ...current,
+        lifecycle: "done",
+        runs: current.runs.map((r) =>
+          r.taskId === run.taskId ? { ...r, outcome: "done" as const, finishedAt: now } : r,
+        ),
+        updatedAt: now,
+      };
+    });
+    if (!changed) return false;
     void this.activity.record({
       kind: "roadmap-item-outcome",
       summary: `Roadmap item done: ${bareName(updated)}`,
       refs: { projectId, itemId, status: "done", taskId: run.taskId },
     });
+    return true;
   }
 }
 

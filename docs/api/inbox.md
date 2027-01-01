@@ -792,6 +792,19 @@ resolving conflicts, on `sonnet`/`medium`. Rebases run with `git rerere` on; a P
 `./workspace.md`) → `pushed` or `failed` with git's reason. Reject → `discarded`; an
 interrupted run → `failed`.
 
+**Roadmap-stack rebase (todo-1).** When a roadmap parent PR merges, `RoadmapGateService`
+retargets each stacked child PR onto the parent's base and calls the stack rebaser that
+`InboxRebaseService.onModuleInit` registers (`registerStackRebaser`). That is
+`InboxRebaseService.startForProject(projectId, number, title)`: it resolves the project's git-host
+link and calls `start({ projectId, repo: link.repo, number, title }, { trigger: "roadmap-stack" })`.
+With a trigger, `start` skips GitHub's server-side update (`updatePullRequestBranch`), so a run and
+an approval always exist, and it stamps `prRebase.trigger: "roadmap-stack"`. `parkPrRebase` never
+approves such a rebase on the spot — not even on `Conflicts: none` — because no operator click
+authorised that force-push: the gate started it. The approval stays pending (Tier-3) with the detail
+suffix ` (stacked roadmap PR — its parent merged; waiting for your approval)`; risk is computed as
+for a click. A second start for the same PR while one is `running`/`awaiting-approval` is refused
+(`PrRefusedError`), which the gate logs — that de-duplicates a repeated release signal for one merge.
+
 `GET /api/inbox/prs` rows carry `behind: true` (only when GitHub says so) and `rebase { taskId, state }` (latest rebase task per PR; a `running` one whose task/run died reads `failed`).
 They also carry `headRef` / `baseRef` (todo-13, from the same `GET /pulls/<n>`; `headRef` is omitted for a fork head) — the web joins them to show stacked PRs (B's `baseRef` = A's `headRef`, same repo).
 Rows of my own PRs (`mine`) also carry `unresolvedThreads` (todo-21; GraphQL `reviewThreads.isResolved`, first 100 threads, omitted when the read fails or the PR isn't `mine`). The web offers the address-comments button when it is `> 0`.

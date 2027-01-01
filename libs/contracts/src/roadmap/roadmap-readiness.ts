@@ -38,6 +38,32 @@ export function isBlocked(
 }
 
 /**
+ * The awaiting-merge parent this item can be stacked on, or `undefined`. Only a
+ * PR-output item that is not overridden qualifies, and only when exactly one
+ * dependency is still uncleared, that one is `awaiting-merge`, and its last run
+ * has a `branch` and a `prNumber` and is not itself stacked (one level only).
+ */
+export function stackParent(
+  item: RoadmapItem,
+  get: (id: string) => RoadmapItem | undefined,
+): RoadmapItem | undefined {
+  if (item.overrideBlocked) return undefined;
+  if (item.output && item.output.type !== "pr") return undefined;
+  const open = item.dependsOn.filter((id) => !isCleared(id, get));
+  if (open.length !== 1 || open[0] === undefined) return undefined;
+  const parent = get(open[0]);
+  if (parent?.lifecycle !== "awaiting-merge") return undefined;
+  const last = parent.runs[parent.runs.length - 1];
+  if (!last?.branch || last.prNumber == null || last.stackedOn) return undefined;
+  return parent;
+}
+
+/** Blocked and not resolvable by stacking on an awaiting-merge parent. */
+export function isGated(item: RoadmapItem, get: (id: string) => RoadmapItem | undefined): boolean {
+  return isBlocked(item, get) && !stackParent(item, get);
+}
+
+/**
  * The board's five states, of which three are columns: `ready` (TO DO),
  * `in-progress` and `done`. `blocked` is a real state but no longer a column —
  * a blocked item renders inside TO DO carrying its own badge, sorted below
@@ -50,7 +76,7 @@ export type RoadmapReadiness = "archived" | "blocked" | "ready" | "in-progress" 
  * Map an item + a dependency lookup to its board state. Order matters
  * (DECISIONS.md D-004): `done` first — a finished item stays finished even if
  * an edge is added to it later — then `archived`, then the derived `blocked`
- * check (checked before lifecycle, so a blocked-but-`enqueued` item reads as
+ * check (`isGated`: blocked and not stackable on an awaiting-merge parent) (checked before lifecycle, so a blocked-but-`enqueued` item reads as
  * blocked rather than in-progress), then `enqueued`/`running`/
  * `awaiting-merge`/`external` → `in-progress`, and everything else (`todo`,
  * `failed`) → `ready`. `failed` deliberately maps to TO DO, not its own column: the
@@ -63,7 +89,7 @@ export function readiness(
 ): RoadmapReadiness {
   if (item.lifecycle === "done") return "done";
   if (item.lifecycle === "archived") return "archived";
-  if (isBlocked(item, get)) return "blocked";
+  if (isGated(item, get)) return "blocked";
   if (
     item.lifecycle === "enqueued" ||
     item.lifecycle === "running" ||

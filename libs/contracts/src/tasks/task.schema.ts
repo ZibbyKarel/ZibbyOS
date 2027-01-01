@@ -615,6 +615,8 @@ export const PrOutputSchema = z.object({
   deletions: z.number().int().nonnegative(),
   /** Per-file rows of the same diff; absent on outcomes predating them. */
   files: z.array(DiffFileSchema).optional(),
+  /** The PR's head branch; absent on outcomes predating it. */
+  branch: z.string().min(1).optional(),
 });
 export type PrOutput = z.infer<typeof PrOutputSchema>;
 
@@ -767,6 +769,11 @@ export const ScheduledTaskSchema = z.object({
    * original run's branch). Server-set only — never part of the create contract.
    */
   baseBranch: z.string().optional(),
+  /**
+   * Server-set only: the PR/MR target for a stacked roadmap release (the parent
+   * item's branch). Never part of the create contract.
+   */
+  prBaseBranch: z.string().optional(),
   /** Phase: the uploaded attachment set this task references (see AttachmentSchema). */
   attachmentSetId: z.string().optional(),
   /** Durable, displayable metadata for the referenced set (empty when none). */
@@ -973,6 +980,8 @@ export const ScheduledTaskSchema = z.object({
       conflictAtStart: z.boolean(),
       /** How the base was brought in: `merge` (default) or `rebase`. */
       method: z.enum(["merge", "rebase"]).optional(),
+      /** What started the rebase; absent = `click` (the operator). */
+      trigger: z.enum(["click", "roadmap-stack"]).optional(),
       /** Stacked PR: head sha of the newest already-merged parent PR found in this branch; the rebase goes `--onto` it. */
       stackBoundary: z
         .string()

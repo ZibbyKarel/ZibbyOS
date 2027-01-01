@@ -88,6 +88,8 @@ import { isPrimaryInstance } from "../shared/instance-role";
  */
 export type ServerCreateTaskInput = Omit<CreateTaskInput, "source"> & {
   baseBranch?: string;
+  /** Server-set stacked PR base (todo-1); never client input. */
+  prBaseBranch?: string;
   source: Exclude<TaskSource, "chain" | "handoff">;
 };
 

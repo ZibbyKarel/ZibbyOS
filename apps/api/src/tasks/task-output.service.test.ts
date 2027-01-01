@@ -127,10 +127,14 @@ describe("TaskOutputService", () => {
     } as unknown as AgentRun;
   }
 
-  async function seed(output: TaskOutput, projectId = "p1"): Promise<ScheduledTask> {
+  async function seed(
+    output: TaskOutput,
+    projectId = "p1",
+    extra: { prBaseBranch?: string } = {},
+  ): Promise<ScheduledTask> {
     return storage.createDispatched(
       "task_1",
-      { text: "do it", output },
+      { text: "do it", output, ...extra },
       "run_1",
       { kind: "agent", id: "writer", name: "Writer" },
       Date.now(),
@@ -238,6 +242,49 @@ describe("TaskOutputService", () => {
     expect(workspace.openPr).toHaveBeenCalledWith(
       expect.objectContaining({ cwd: "/repo", draft: true }),
     );
+  });
+
+  describe("stacked PR base (todo-1)", () => {
+    beforeEach(() => {
+      projects.get.mockResolvedValue({
+        id: "p1",
+        name: "Repo",
+        path: "/repo",
+        baseBranch: "develop",
+      });
+    });
+
+    it("opens the PR against task.prBaseBranch", async () => {
+      const task = await seed({ type: "pr" }, "p1", { prBaseBranch: "zibby/run-a" });
+      await service.handleTerminal(task, run("/wt"), "did the work");
+      expect(workspace.openPr).toHaveBeenCalledTimes(1);
+      expect(workspace.openPr).toHaveBeenCalledWith(
+        expect.objectContaining({ baseBranch: "zibby/run-a" }),
+      );
+    });
+
+    it("retries once against the project base when the stacked open fails", async () => {
+      workspace.openPr.mockResolvedValueOnce(null);
+      workspace.openPr.mockResolvedValueOnce({ url: "https://example/pr/2" });
+      const task = await seed({ type: "pr" }, "p1", { prBaseBranch: "zibby/run-a" });
+      const delivery = await service.handleTerminal(task, run("/wt"), "did the work");
+      expect(workspace.openPr).toHaveBeenCalledTimes(2);
+      expect(workspace.openPr.mock.calls[1]?.[0]).toMatchObject({ baseBranch: "develop" });
+      expect(delivery?.pr?.url).toBe("https://example/pr/2");
+    });
+
+    it("does not retry without prBaseBranch", async () => {
+      workspace.openPr.mockResolvedValueOnce(null);
+      const task = await seed({ type: "pr" });
+      await service.handleTerminal(task, run("/wt"), "did the work");
+      expect(workspace.openPr).toHaveBeenCalledTimes(1);
+    });
+
+    it("records the head branch on the PR outcome", async () => {
+      const task = await seed({ type: "pr" });
+      const delivery = await service.handleTerminal(task, run("/wt"), "did the work");
+      expect(delivery?.pr?.branch).toBe(WS.branch);
+    });
   });
 
   it("pr push failure is soft — a note-only delivery, no structured pr", async () => {
@@ -960,7 +1007,9 @@ describe("TaskOutputService", () => {
   });
 
   describe("pr rebase (todo-11)", () => {
-    async function seedRebase(over: { conflictAtStart?: boolean } = {}): Promise<ScheduledTask> {
+    async function seedRebase(
+      over: { conflictAtStart?: boolean; trigger?: "roadmap-stack" } = {},
+    ): Promise<ScheduledTask> {
       const task = await storage.createDispatched(
         "t_rebase",
         { text: "rebase it" },
@@ -977,9 +1026,26 @@ describe("TaskOutputService", () => {
         base: "main",
         headSha: "abc",
         conflictAtStart: over.conflictAtStart ?? false,
+        ...(over.trigger ? { trigger: over.trigger } : {}),
         state: "running",
       }));
     }
+
+    it("roadmap-stack trigger never auto-pushes, even on Conflicts: none", async () => {
+      const task = await seedRebase({ trigger: "roadmap-stack" });
+      const delivered = await service.parkPrRebase(task, "Conflicts: none", "/wt");
+      expect(approvals.approve).not.toHaveBeenCalled();
+      expect(delivered.summary).toContain("čeká na schválení");
+      const { detail, risk } = approvals.requestApproval.mock.calls[0]?.[0] as {
+        detail: string;
+        risk: string;
+      };
+      expect(detail).not.toContain("authorised by the Rebase click");
+      expect(detail).toContain(
+        " (stacked roadmap PR — its parent merged; waiting for your approval)",
+      );
+      expect(risk).toBe("medium");
+    });
 
     it("a conflict-free rebase is recorded and approved on the spot (the click decided)", async () => {
       const task = await seedRebase();

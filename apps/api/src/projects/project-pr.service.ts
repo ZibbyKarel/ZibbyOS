@@ -576,6 +576,46 @@ export class ProjectPrService {
     return { url, state: "open", draft };
   }
 
+  /**
+   * todo-1 — after a stacked parent PR merges, point the child PR at the parent's base
+   * (`PATCH /repos/{repo}/pulls/{number}` with `{ base }`). GitHub often retargets on its own
+   * when the parent's head branch is deleted, so an already-matching base is `"unchanged"`.
+   * A child that is no longer open, a GitLab project or no GitHub link → `"skipped"` (GitLab
+   * stacks are not covered). Reached only from the roadmap gate; an HTTP failure throws.
+   */
+  async retargetPr(
+    projectId: string,
+    number: number,
+    parentNumber: number,
+  ): Promise<"retargeted" | "unchanged" | "skipped"> {
+    const project = await this.projects.get(projectId); // 404 before anything else
+    const host = await resolveGitHostLink(this.resolvedProjects, this.credentials, project);
+    if (host?.kind === "gitlab") return "skipped";
+    const link = await this.resolveGithubLink(project);
+    if (!link) return "skipped";
+    const headers = this.ghHeaders(link.token);
+    const read = async (n: number): Promise<{ state?: string; base?: { ref?: string } }> => {
+      const res = await this.fetchImpl(`${GITHUB_API}/repos/${link.repo}/pulls/${n}`, {
+        headers,
+      });
+      if (!res.ok) throw new Error(`github read PR #${n}: HTTP ${res.status}`);
+      return (await res.json()) as { state?: string; base?: { ref?: string } };
+    };
+    const base = (await read(parentNumber)).base?.ref;
+    if (!base) throw new Error(`github read PR #${parentNumber}: no base ref`);
+    const child = await read(number);
+    if (child.state !== "open") return "skipped";
+    if (child.base?.ref === base) return "unchanged";
+    const res = await this.fetchImpl(`${GITHUB_API}/repos/${link.repo}/pulls/${number}`, {
+      method: "PATCH",
+      headers,
+      body: JSON.stringify({ base }),
+    });
+    if (!res.ok) throw new Error(`github retarget PR #${number}: HTTP ${res.status}`);
+    this.notifyChanged(link.repo, number);
+    return "retargeted";
+  }
+
   /** The project's GitLab link, or `null` (a project has one host: GitLab wins, the GitHub path is then skipped). */
   private async gitlabLink(projectId: string): Promise<{ host: string; repo: string } | null> {
     const project = await this.projects.get(projectId); // 404 before anything else

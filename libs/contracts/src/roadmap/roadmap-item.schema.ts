@@ -168,6 +168,10 @@ export const RoadmapItemRunSchema = z.object({
   prNumber: z.number().int().positive().optional(),
   prUrl: z.string().url().optional(),
   artifactPath: z.string().min(1).optional(),
+  /** The PR's head branch, set at `awaiting-merge`; a dependent item may stack on it. */
+  branch: z.string().min(1).optional(),
+  /** The parent item id this run's branch was cut from (a stacked run). */
+  stackedOn: RoadmapItemIdSchema.optional(),
   startedAt: IsoDateTimeSchema,
   finishedAt: IsoDateTimeSchema.optional(),
   outcome: RoadmapRunOutcomeSchema,
