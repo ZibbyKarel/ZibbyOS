@@ -82,6 +82,8 @@ function stateToneFor(column: RoadmapCardProps["column"], item: RoadmapItem): St
   // Closed without being done must not read as done.
   if (item.resolution) return "idle";
   switch (column) {
+    case "triage":
+      return "blocked";
     case "in-progress":
     case "review":
     case "testing":
@@ -206,7 +208,7 @@ export function RoadmapCard({
                     <Icon aria-hidden name="arrow" size="xs" tone="faint" />
                   </Stack>
                 </a>
-              ) : (
+              ) : item.source.externalKey ? (
                 <Typography
                   mono
                   data-testid={RoadmapCardTestId.ExternalKey}
@@ -214,9 +216,9 @@ export function RoadmapCard({
                   type="note"
                   variant="tertiary"
                 >
-                  {item.source.externalKey ?? item.id}
+                  {item.source.externalKey}
                 </Typography>
-              )}
+              ) : null}
             </Stack>
             {/* A goal's own step: the goal engine starts it, never the board. */}
             {triage || item.goalId ? null : item.lifecycle === "failed" ? (

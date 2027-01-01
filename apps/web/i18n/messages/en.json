@@ -3620,7 +3620,8 @@
       "columns": {
         "ready": "To Do",
         "inProgress": "In Progress",
-        "done": "Done"
+        "done": "Done",
+        "triage": "To triage"
       },
       "empty": "empty",
       "columnsAria": "Board columns",

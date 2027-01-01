@@ -90,7 +90,7 @@ describe("RoadmapCard", () => {
     expect(link).toHaveTextContent("PROJ-14");
   });
 
-  it("renders a manual item's key without faking a link", () => {
+  it("shows no raw id and no link on a manual item", () => {
     const manualItem = item({ id: "manual-1", name: "Manual task" });
     render(
       <RoadmapCard
@@ -104,7 +104,27 @@ describe("RoadmapCard", () => {
       />,
     );
     expect(screen.queryByTestId(RoadmapCardTestId.ExternalLink)).not.toBeInTheDocument();
-    expect(screen.getByTestId(RoadmapCardTestId.ExternalKey)).toHaveTextContent("manual-1");
+    expect(screen.queryByTestId(RoadmapCardTestId.ExternalKey)).not.toBeInTheDocument();
+    expect(screen.queryByText("manual-1")).not.toBeInTheDocument();
+  });
+
+  it("shows a source key that has no url as plain text", () => {
+    const keyed = item({
+      id: "t-jira",
+      source: { kind: "jira", externalKey: "PROJ-9" },
+    } as Partial<RoadmapItem> & { id: string });
+    render(
+      <RoadmapCard
+        blockers={[]}
+        column="ready"
+        dependents={[]}
+        item={keyed}
+        onHoverChange={vi.fn()}
+        onSelect={vi.fn()}
+        onSelectDependency={vi.fn()}
+      />,
+    );
+    expect(screen.getByTestId(RoadmapCardTestId.ExternalKey)).toHaveTextContent("PROJ-9");
   });
 
   it("collapses several blockers into exactly one badge, not one chip per blocker (the regression)", () => {
