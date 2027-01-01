@@ -56,6 +56,21 @@ import {
   DownloadNotFoundError,
 } from "./downloads.errors";
 import {
+  FINISHED,
+  PAUSABLE,
+  RETRYABLE,
+  formatSize,
+  hostOf,
+  isProposed,
+  isStopped,
+  iso,
+  queueOrder,
+  rethrowInvalid,
+  setItem,
+} from "./download-item";
+
+export { formatSize };
+import {
   DEFAULT_DOWNLOADS_OPTIONS,
   DOWNLOADS_OPTIONS,
   type DownloadsOptions,
@@ -109,22 +124,6 @@ const MAX_ENGINE_CRASHES = 3;
 /** `setTimeout` cannot hold arbitrarily long waits; the queue just looks again. */
 const MAX_TIMER_MS = 60 * 60_000;
 
-const FINISHED: ReadonlySet<DownloadItemState> = new Set(["done", "failed", "cancelled"]);
-/** Waits for the operator, has ended or is gone: nothing but the operator sets it running. */
-const isStopped = (state: DownloadItemState | undefined) =>
-  state === undefined || state === "paused" || state === "needs-operator" || FINISHED.has(state);
-const RETRYABLE: ReadonlySet<DownloadItemState> = new Set([
-  "failed",
-  "cancelled",
-  "needs-operator",
-]);
-const PAUSABLE: ReadonlySet<DownloadItemState> = new Set([
-  "queued",
-  "resolving",
-  "downloading",
-  "waiting",
-]);
-
 /** A running attempt. Aborting it means someone else already set the item's next state. */
 interface Attempt {
   /** Whether the transfer link can continue a part; unset before there is one. */
@@ -146,27 +145,6 @@ interface SlotHold {
   until: number;
   step: number;
 }
-
-/** Host of a link, or `""` when it is not a URL. */
-function hostOf(url: string): string {
-  try {
-    return new URL(url).host;
-  } catch {
-    return "";
-  }
-}
-
-/** Human-readable size. */
-export function formatSize(bytes: number | null): string {
-  if (bytes === null) return "unknown size";
-  const units = ["B", "KB", "MB", "GB", "TB"];
-  const step = Math.min(Math.floor(Math.log10(Math.max(bytes, 1)) / 3), units.length - 1);
-  return `${(bytes / 1000 ** step).toFixed(step === 0 ? 0 : 1)} ${units[step]}`;
-}
-
-const isProposed = (item: DownloadItem) => item.state === "proposed";
-
-const iso = (ms: number) => new Date(ms).toISOString();
 
 /** Wait this long after the last file event before reloading. */
 const RELOAD_DEBOUNCE_MS = 150;
@@ -193,9 +171,6 @@ const withEditable = (was: DownloadItem, edited: DownloadItem): DownloadItem => 
   if (!next.restarts) delete next.restarts;
   return next;
 };
-
-/** Queue order: the lowest starts first ({@link DownloadItem.position}, else the start time). */
-const queueOrder = (item: DownloadItem) => item.position ?? Date.parse(item.acceptedAt ?? "");
 
 /**
  * The download queue. The batch files are the source of truth: the primary instance runs the queue
@@ -1368,8 +1343,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
   // --- item state ---
 
   private set(item: DownloadItem, patch: Partial<DownloadItem>): void {
-    Object.assign(item, patch, { updatedAt: iso(Date.now()) });
-    if (item.state !== "downloading") delete item.peers;
+    setItem(item, patch);
   }
 
   private enqueue(item: DownloadItem): void {
@@ -2355,10 +2329,4 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
   private async flush(): Promise<void> {
     while (this.writes.size > 0) await Promise.all(this.writes);
   }
-}
-
-function rethrowInvalid(error: unknown): never {
-  if (error instanceof DownloadError)
-    throw new DownloadInvalidError(`Folder not allowed: ${error.message}`);
-  throw error;
 }
