@@ -233,15 +233,21 @@ export class RoadmapPlanService implements OnModuleInit, ResumableRunner {
   }
 }
 
-/** The approval's text: plain lines, one per epic and task. */
+/**
+ * The approval's text: plain lines, one per epic and task, each followed by its whole
+ * description. The descriptions are what the agents execute, so nothing is cut.
+ */
 function describePlan(plan: RoadmapPlan): string {
   const names = new Map(plan.epics.flatMap((e) => e.tasks.map((t) => [t.key, t.name])));
+  const indented = (text: string, indent: string) =>
+    text.trim() ? text.split(/\r?\n/).map((line) => `${indent}${line}`) : [];
   const lines = [`Směr: ${plan.direction}`];
   for (const epic of plan.epics) {
-    lines.push("", `${epic.projectId} · Epic ${epic.name}`);
+    lines.push("", `${epic.projectId} · Epic ${epic.name}`, ...indented(epic.description, "  "));
     for (const task of epic.tasks) {
       const deps = task.dependsOn.map((key) => names.get(key) ?? key);
       lines.push(`  - ${task.name}${deps.length ? ` (po: ${deps.join(", ")})` : ""}`);
+      lines.push(...indented(task.description, "      "));
     }
   }
   return lines.join("\n");

@@ -98,6 +98,17 @@ describe("ApprovalsScreen (ZB-08)", () => {
     expect(screen.queryByText(/download-batch|Download 1 file/)).not.toBeInTheDocument();
   });
 
+  it("a decided roadmap plan's row shows its first line, not every description", () => {
+    const detail = "Směr: Launch\n\nacme · Epic A\n  - Task a\n      do the thing";
+    hooks.history = {
+      data: [{ ...DECIDED, kind: "roadmap-plan", detail, text: detail }],
+      isPending: false,
+    };
+    render(<ApprovalsScreen />);
+    expect(screen.getByText("Směr: Launch")).toBeInTheDocument();
+    expect(screen.queryByText(/do the thing/)).not.toBeInTheDocument();
+  });
+
   it("opening a queue row sets the shell-level ?approval= search param", async () => {
     render(<ApprovalsScreen />);
     await userEvent.click(screen.getByRole("button", { name: "Open" }));

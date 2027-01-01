@@ -795,7 +795,8 @@ tasks: [{ key, name, description, dependsOn }] }] }`.
 - Refused at propose time, with no approval: an unknown project, a duplicate epic or task key, a
   `dependsOn` key that is unknown or in another project, and a `dependsOn` cycle.
 - Approval: kind `roadmap-plan`, action `roadmap.plan.dispatch`, risk `medium`, never
-  auto-approved. Its `runId` is the plan id and its detail lists the whole plan.
+  auto-approved. Its `runId` is the plan id and its detail lists the whole plan, with every epic and
+  task description in full (the approval history table shows only its first line).
 - Approving creates, per project, the epics and then the tasks in dependency order
   (`origin: "zibby-decomposed"`, `lifecycle: "todo"`) and calls `playBulk` with the task ids in
   plan order. Only a `pending` plan is applied, so a repeated decision creates nothing. A failure

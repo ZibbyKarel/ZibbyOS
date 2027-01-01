@@ -90,6 +90,27 @@ describe("RoadmapPlanService", () => {
     expect(playBulk).not.toHaveBeenCalled();
   });
 
+  it("the approval detail shows every description in full, indented, newlines kept", async () => {
+    const long = `first line\n\n- second **bold**\n${"x".repeat(3900)}END`;
+    await service.propose({
+      direction: "d",
+      epics: [
+        {
+          ...epic("e", "acme", [{ ...task("a"), description: long }]),
+          description: "Why\nand what",
+        },
+      ],
+    });
+    const { detail } = approvals.requestApproval.mock.calls[0]![0] as { detail: string };
+    expect(detail).toContain("acme · Epic Epic e\n  Why\n  and what\n  - Task a\n");
+    expect(detail).toContain(
+      long
+        .split("\n")
+        .map((line) => `      ${line}`)
+        .join("\n"),
+    );
+  });
+
   it.each([
     ['unknown project "ghost"', [epic("e", "ghost", [task("a")])]],
     ['duplicate task key "a"', [epic("e", "acme", [task("a"), task("a")])]],
