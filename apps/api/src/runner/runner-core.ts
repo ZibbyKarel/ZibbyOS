@@ -1,14 +1,7 @@
 import { type ChildProcess } from "node:child_process";
-import { createHash, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { EventEmitter } from "node:events";
-import {
-  type WriteStream,
-  createWriteStream,
-  readFileSync,
-  renameSync,
-  rmSync,
-  statSync,
-} from "node:fs";
+import { type WriteStream, createWriteStream, readFileSync, renameSync, statSync } from "node:fs";
 import { promises as fs } from "node:fs";
 import * as path from "node:path";
 import { type IntendedAction, IntendedActionSchema } from "@zibby/contracts";
@@ -42,7 +35,6 @@ import {
   verdictFor,
   writeTailState,
 } from "./run-durable";
-import { type OpencodeRunFiles, agentSpawnEnv } from "./spawn-env";
 import {
   extractResultCost,
   extractSessionId,
@@ -51,6 +43,10 @@ import {
   killGroup,
   spawnToFile,
 } from "./run-process";
+import { RunNotFoundError } from "./run-errors";
+export { RunNotFoundError } from "./run-errors";
+import { RUN_ID_REGEX, RunDirFiles } from "./run-dir-files";
+import { IntentChannel } from "./intent-channel";
 export { isAlive, killGroup } from "./run-process";
 export {
   INTENT_DIR_ENV,
@@ -61,44 +57,12 @@ export {
   agentSpawnEnv,
   type OpencodeRunFiles,
 } from "./spawn-env";
-
-/**
- * Called when a live run announces a mid-run action with an external effect (a
- * `INTENT {json}` line on stdout — Variant B). The handler evaluates the action
- * and steers the run via {@link RunnerCore.allowIntent} / {@link RunnerCore.denyIntent}
- * / {@link RunnerCore.holdForApproval}; the child blocks on a decision file until it
- * does. Wired by the agent runner (the core is entity-agnostic); other runners omit it.
- */
+import type { IntentHandler } from "./intent-channel";
+export type { IntentHandler } from "./intent-channel";
 export { agentBaseEnv };
-export type IntentHandler = (
-  runId: string,
-  action: IntendedAction,
-  cwd: string,
-) => void | Promise<void>;
 
-/** The decision file a paused child polls for, written into its sandbox `cwd`. */
 /** An agent's own "I could not finish" line, at the start of a log line (OPERATING_CONTRACT). */
 const BLOCKED_STATUS = /^ZIBBY_STATUS:\s*blocked\b(.*)$/m;
-
-const INTENT_DECISION_FILE = "intent-decision.json";
-
-/**
- * The request file a real `claude -p` run's PreToolUse approval hook writes into the
- * coordination directory to announce a destructive action (the file-based equivalent
- * of the stdout `INTENT` line a demo child prints). {@link wire} watches that dir for
- * it and routes it through the same {@link IntentHandler}.
- */
-const INTENT_REQUEST_FILE = "intent-request.json";
-
-/** The hook's per-run lock: holds the pid of the hook currently waiting on a decision. */
-const INTENT_LOCK_FILE = "intent.lock";
-
-/** The pid in `lockFile`, or null when the lock is missing or unreadable. */
-async function readGateLockHolder(lockFile: string): Promise<number | null> {
-  const raw = await fs.readFile(lockFile, "utf8").catch(() => null);
-  const pid = Number(raw?.trim());
-  return Number.isInteger(pid) && pid > 0 ? pid : null;
-}
 
 /**
  * An opencode run with no stdout/stderr byte (and no gate decision) for this many
@@ -111,9 +75,6 @@ function opencodeIdleMs(): number {
   const min = Number(process.env[OPENCODE_IDLE_ENV]);
   return (Number.isFinite(min) && min > 0 ? min : 10) * 60_000;
 }
-
-/** A run id may only contain the safe characters our filenames are built from. */
-const RUN_ID_REGEX = /^[a-zA-Z0-9._-]+$/;
 
 /** Finished runs stay in the list (and in memory) for this long after they start. */
 const RETENTION_MS = 30 * 60 * 1000;
@@ -138,14 +99,6 @@ const SNAPSHOT_INTERVAL_MS = 1000;
 
 /** Hard cap on how many runs the list returns, newest first. */
 const MAX_LISTED = 50;
-
-/** Thrown when a run id is unknown or unsafe — controllers map it to a 404. */
-export class RunNotFoundError extends Error {
-  constructor(runId: string) {
-    super(`Run "${runId}" not found`);
-    this.name = "RunNotFoundError";
-  }
-}
 
 interface RunHandle<R extends BaseRun> {
   run: R;
@@ -256,6 +209,8 @@ export const MAX_LOG_READ_BYTES = 1024 * 1024;
 
 export class RunnerCore<R extends BaseRun> {
   private readonly dir: string;
+  private readonly files: RunDirFiles;
+  private readonly intents: IntentChannel;
   private readonly runs = new Map<string, RunHandle<R>>();
   /**
    * Push channel behind the SSE endpoints (logs + status). Plain Node events keep
@@ -319,6 +274,8 @@ export class RunnerCore<R extends BaseRun> {
     },
   ) {
     this.dir = path.resolve(dir);
+    this.files = new RunDirFiles(this.dir);
+    this.intents = new IntentChannel(this.files, onIntent, logger);
     // One listener pair is added per open SSE connection; with many concurrent
     // log streams the default cap of 10 would log a false "leak" warning.
     this.events.setMaxListeners(0);
@@ -416,7 +373,7 @@ export class RunnerCore<R extends BaseRun> {
         run = {
           ...run,
           status: "interrupted",
-          pct: await this.readLastProgress(run.logFile, run.pct),
+          pct: await this.files.readLastProgress(run.logFile, run.pct),
         };
         await this.writeSidecar(run);
         this.runs.set(run.runId, { run });
@@ -426,7 +383,7 @@ export class RunnerCore<R extends BaseRun> {
           to: "interrupted",
         });
       } else if (run.status === "awaiting-approval") {
-        const pendingSpec = await this.readPendingSpec(run.runId);
+        const pendingSpec = await this.files.readPendingSpec(run.runId);
         if (pendingSpec) {
           // Spawn-boundary pause: the stashed spec lets it resume after a restart.
           this.runs.set(run.runId, { run, pendingSpec });
@@ -454,7 +411,7 @@ export class RunnerCore<R extends BaseRun> {
         // paused-limit record WITHOUT a spec is a real orphan (its child died
         // unclassified mid-write) → reconcile to interrupted, same as a spec-less
         // approval pause.
-        const pendingSpec = await this.readPendingSpec(run.runId);
+        const pendingSpec = await this.files.readPendingSpec(run.runId);
         if (pendingSpec) {
           this.runs.set(run.runId, { run, pendingSpec, spec: pendingSpec });
         } else {
@@ -583,7 +540,7 @@ export class RunnerCore<R extends BaseRun> {
     const running = handle.run.status === "running" || handle.run.status === "awaiting-approval";
     if (!running || !this.isLive(handle) || handle.detached || handle.durableDone) return;
     handle.detached = true;
-    this.stopIntentWatch(handle);
+    this.intents.stopIntentWatch(handle);
     if (handle.watchdogTimer) clearInterval(handle.watchdogTimer);
     handle.watchdogTimer = undefined;
     this.stopSnapshots(handle);
@@ -615,7 +572,7 @@ export class RunnerCore<R extends BaseRun> {
     const startedMs = spec.startedMs ?? Date.now();
     await fs.mkdir(this.dir, { recursive: true });
     await fs.mkdir(spec.cwd, { recursive: true });
-    const env = await this.spawnEnv(spec);
+    const env = await this.files.spawnEnv(spec);
 
     // The child's stdout + stderr go to a per-run output file (not a pipe) that the API
     // tails, so a run can outlive this process. The runId needs the pid, so the file
@@ -678,7 +635,7 @@ export class RunnerCore<R extends BaseRun> {
     const run = this.strategy.assemble(base, spec);
     this.runs.set(runId, { run, pendingSpec: spec });
     await this.writeSidecar(run);
-    await this.writePendingSpec(runId, spec);
+    await this.files.writePendingSpec(runId, spec);
     this.emitStatus(run);
     return run;
   }
@@ -701,7 +658,7 @@ export class RunnerCore<R extends BaseRun> {
 
     if (this.isLive(handle)) {
       // Variant B: release the blocked child.
-      await this.writeIntentDecision(handle, "allow");
+      await this.intents.writeIntentDecision(handle, "allow");
       handle.run.status = "running";
       await this.writeSidecar(handle.run);
       this.emitStatus(handle.run);
@@ -713,12 +670,12 @@ export class RunnerCore<R extends BaseRun> {
 
     const spec = handle.pendingSpec;
     handle.pendingSpec = undefined;
-    await this.clearPendingSpec(runId);
+    await this.files.clearPendingSpec(runId);
 
     await fs.mkdir(spec.cwd, { recursive: true });
     // Same per-run env + coordination-dir pin as the initial spawn (see {@link start});
     // an opencode run's config is rewritten here too, never reused from disk.
-    const env = await this.spawnEnv(spec);
+    const env = await this.files.spawnEnv(spec);
     // The respawn is a fresh session: its output starts a fresh `<runId>.out`.
     const outFile = outputPath(this.dir, runId);
     const child = spawnToFile(spec, env, outFile, "w");
@@ -762,12 +719,12 @@ export class RunnerCore<R extends BaseRun> {
         // `claude` session may keep going (and could raise a *new* gate request via a
         // retried `rm`). Stop the watcher and the process so a cancelled run is truly
         // dead — no phantom approval on an already-rejected run.
-        void this.writeIntentDecision(handle, "deny");
-        this.stopIntentWatch(handle);
+        void this.intents.writeIntentDecision(handle, "deny");
+        this.intents.stopIntentWatch(handle);
         void this.terminate(handle);
       } else {
         // Spawn-boundary pause: it never spawned, so just mark it interrupted.
-        void this.clearPendingSpec(runId);
+        void this.files.clearPendingSpec(runId);
       }
       handle.run.status = "interrupted";
       handle.pendingSpec = undefined;
@@ -795,7 +752,7 @@ export class RunnerCore<R extends BaseRun> {
   async allowIntent(runId: string): Promise<void> {
     const handle = this.runs.get(runId);
     if (!handle) return;
-    await this.writeIntentDecision(handle, "allow");
+    await this.intents.writeIntentDecision(handle, "allow");
   }
 
   /**
@@ -807,11 +764,11 @@ export class RunnerCore<R extends BaseRun> {
     const handle = this.runs.get(runId);
     if (!handle) return;
     if (!handle.attached) handle.interrupting = true;
-    await this.writeIntentDecision(handle, "deny");
+    await this.intents.writeIntentDecision(handle, "deny");
     // As with a reject: a real `claude` session won't necessarily exit on the deny,
     // so stop watching and kill the group to land on `interrupted` deterministically
     // and block any follow-up gate request from a retried destructive command.
-    this.stopIntentWatch(handle);
+    this.intents.stopIntentWatch(handle);
     if (this.isLive(handle)) await this.terminate(handle);
   }
 
@@ -892,7 +849,7 @@ export class RunnerCore<R extends BaseRun> {
     run.limitResumeCycles = run.limitResumeCycles ?? 0;
     if (handle.spec) {
       handle.pendingSpec = handle.spec;
-      await this.writePendingSpec(run.runId, handle.spec);
+      await this.files.writePendingSpec(run.runId, handle.spec);
     }
     await this.writeSidecar(run);
     this.emitStatus(run);
@@ -943,7 +900,7 @@ export class RunnerCore<R extends BaseRun> {
     handle.run.status = "interrupted";
     handle.run.resumeAt = null;
     handle.pendingSpec = undefined;
-    await this.clearPendingSpec(runId);
+    await this.files.clearPendingSpec(runId);
     await this.writeSidecar(handle.run);
     this.emitStatus(handle.run);
   }
@@ -959,7 +916,7 @@ export class RunnerCore<R extends BaseRun> {
     handle.run.status = "error";
     handle.run.resumeAt = null;
     handle.pendingSpec = undefined;
-    await this.clearPendingSpec(runId);
+    await this.files.clearPendingSpec(runId);
     await fs.appendFile(handle.run.logFile, `\n${reason}\n`, "utf8").catch(() => {});
     await this.writeSidecar(handle.run);
     this.emitStatus(handle.run);
@@ -1049,7 +1006,7 @@ export class RunnerCore<R extends BaseRun> {
   async delete(runId: string): Promise<void> {
     if (typeof runId !== "string" || !RUN_ID_REGEX.test(runId)) throw new RunNotFoundError(runId);
     const handle = this.runs.get(runId);
-    const sidecar = this.resolveInDir(`${runId}.json`);
+    const sidecar = this.files.resolveInDir(`${runId}.json`);
 
     let cwd = handle?.run.cwd;
     let existed = handle !== undefined;
@@ -1076,7 +1033,7 @@ export class RunnerCore<R extends BaseRun> {
       if (this.isLive(handle) && live) {
         await this.terminate(handle, { settleOnDead: false });
       }
-      this.stopIntentWatch(handle);
+      this.intents.stopIntentWatch(handle);
       this.stopMonitor(handle);
       this.stopSnapshots(handle);
       await handle.tailer?.stop();
@@ -1087,12 +1044,12 @@ export class RunnerCore<R extends BaseRun> {
     await removeDurableFiles(this.dir, runId);
 
     await fs.rm(sidecar, { force: true }).catch(() => {});
-    await fs.rm(this.resolveInDir(`${runId}.log`), { force: true }).catch(() => {});
-    await fs.rm(this.resolveInDir(`${runId}.pending.json`), { force: true }).catch(() => {});
-    if (cwd && this.isInsideDir(cwd)) {
+    await fs.rm(this.files.resolveInDir(`${runId}.log`), { force: true }).catch(() => {});
+    await fs.rm(this.files.resolveInDir(`${runId}.pending.json`), { force: true }).catch(() => {});
+    if (cwd && this.files.isInsideDir(cwd)) {
       await fs.rm(cwd, { recursive: true, force: true }).catch(() => {});
     }
-    if (cwd) this.removeOpencodeFiles({ cwd });
+    if (cwd) this.files.removeOpencodeFiles({ cwd });
   }
 
   /**
@@ -1102,7 +1059,7 @@ export class RunnerCore<R extends BaseRun> {
    */
   async readLog(runId: string, offset: number): Promise<RunLogChunk> {
     const handle = this.runs.get(runId);
-    const file = this.resolveLogFile(runId);
+    const file = this.files.resolveLogFile(runId);
 
     let content = "";
     // Where this chunk ends — and so where the caller resumes next read. Capped to
@@ -1142,44 +1099,6 @@ export class RunnerCore<R extends BaseRun> {
     return { content, nextOffset, done: atEof && runDone };
   }
 
-  /**
-   * An opencode run's config + gate log: `<runs dir>/.opencode/<hash of the sandbox>`.
-   * The runs dir holds the sandboxes but is never itself in a run's free zone, so an
-   * agent write there is gated like any write outside the project.
-   */
-  private opencodeFiles(spec: Pick<RunSpec, "cwd">): OpencodeRunFiles {
-    const key = createHash("sha256").update(spec.cwd).digest("hex").slice(0, 16);
-    const base = path.join(this.dir, ".opencode", key);
-    return { config: `${base}.json`, gateLog: `${base}.gate.log` };
-  }
-
-  /** Drop an opencode run's config + gate log (no-op for other runs). */
-  private removeOpencodeFiles(spec: Pick<RunSpec, "cwd">): void {
-    const { config, gateLog } = this.opencodeFiles(spec);
-    for (const f of [config, gateLog]) {
-      try {
-        rmSync(f, { force: true });
-      } catch {
-        // best-effort — finalize must not throw
-      }
-    }
-  }
-
-  /**
-   * The child env for one spawn. For opencode, (re)writes the run's config from the
-   * spec (0600) and truncates its gate log first — on start AND on every resume.
-   * An opencode spec without a config is refused: without it the gate isn't loaded.
-   */
-  private async spawnEnv(spec: RunSpec): Promise<NodeJS.ProcessEnv> {
-    if (spec.engine !== "opencode") return agentSpawnEnv(spec);
-    if (!spec.opencodeConfig) throw new Error("an opencode run needs its config (opencodeConfig)");
-    const files = this.opencodeFiles(spec);
-    await fs.mkdir(path.dirname(files.config), { recursive: true, mode: 0o700 });
-    await fs.writeFile(files.config, spec.opencodeConfig, { mode: 0o600 });
-    await fs.writeFile(files.gateLog, "", { mode: 0o600 });
-    return agentSpawnEnv(spec, files);
-  }
-
   /** Build the kind-agnostic base fields for a run record. */
   private baseRun(
     spec: RunSpec,
@@ -1213,7 +1132,7 @@ export class RunnerCore<R extends BaseRun> {
     const timer = setInterval(() => {
       if (isAlive(pgid)) return;
       clearInterval(timer);
-      void this.readLastProgress(handle.run.logFile, handle.run.pct).then((pct) => {
+      void this.files.readLastProgress(handle.run.logFile, handle.run.pct).then((pct) => {
         handle.run.pct = pct;
         handle.run.status = pct >= 100 ? "done" : "interrupted";
         void this.writeSidecar(handle.run);
@@ -1358,7 +1277,7 @@ export class RunnerCore<R extends BaseRun> {
     // opencode: copy the gate plugin's decision log into the run log (subagent tool
     // calls never reach the JSONL stream) and kill a run that went silent.
     let watchdog: ReturnType<typeof setInterval> | undefined;
-    const gateLog = opencode ? this.opencodeFiles(run).gateLog : null;
+    const gateLog = opencode ? this.files.opencodeFiles(run).gateLog : null;
     let gateOffset = restored?.gateOffset ?? 0;
     let gateMtime = 0;
     const drainGateLog = () => {
@@ -1405,7 +1324,7 @@ export class RunnerCore<R extends BaseRun> {
     // `intent-request.json` into the sandbox rather than printing an INTENT line
     // (a hook's stdout never reaches the output file). Watch for it alongside the
     // output path so both demo and real runs route through the same {@link IntentHandler}.
-    if (!settleOnly) this.watchIntentRequest(handle);
+    if (!settleOnly) this.intents.watchIntentRequest(handle);
 
     // The parser's current state as of the last handled line. Only meaningful to
     // persist while `log` holds no unflushed bytes (see {@link snapshotTailState}).
@@ -1439,7 +1358,7 @@ export class RunnerCore<R extends BaseRun> {
       handle.attached = false;
       drainGateLog();
       // The config holds MCP secrets; a resume rewrites both files before it spawns.
-      if (opencode) this.removeOpencodeFiles(run);
+      if (opencode) this.files.removeOpencodeFiles(run);
       // A child that exits while the run is still `awaiting-approval` ended without
       // the gate ever being decided (e.g. its blocking hook died) — that must never
       // surface as `done`, which would read as "completed as if approved".
@@ -1454,7 +1373,7 @@ export class RunnerCore<R extends BaseRun> {
       // secrets and is never persisted — so it cannot respawn and stays `error`.)
       if (status === "error" && limitSeen && handle.spec) {
         run.status = "paused-limit";
-        this.stopIntentWatch(handle);
+        this.intents.stopIntentWatch(handle);
         log.end(() => this.emitLog(run.runId));
         // The child is dead; clear it so {@link resume} respawns from the stashed spec
         // (the Variant-B "release a live blocked child" branch must not fire here).
@@ -1469,7 +1388,7 @@ export class RunnerCore<R extends BaseRun> {
       }
       run.status = status;
       if (status === "done") run.pct = 100;
-      this.stopIntentWatch(handle);
+      this.intents.stopIntentWatch(handle);
       // Signal the final log read only once the stream has flushed and closed, so a
       // tail the child emitted right before exit can't be lost to the done event
       // racing the buffered write to disk.
@@ -1585,7 +1504,7 @@ export class RunnerCore<R extends BaseRun> {
     this.stopSnapshots(handle);
     await handle.tailWrites;
     await removeDurableFiles(this.dir, handle.run.runId);
-    await fs.rm(this.intentNonceFile(handle.run.runId), { force: true }).catch(() => {});
+    await fs.rm(this.files.intentNonceFile(handle.run.runId), { force: true }).catch(() => {});
   }
 
   /**
@@ -1607,75 +1526,6 @@ export class RunnerCore<R extends BaseRun> {
   }
 
   /**
-   * Poll a live run's sandbox `cwd` for the approval hook's `intent-request.json`.
-   * On appearance: consume it, parse it as an {@link IntendedAction}, and hand it to
-   * the {@link IntentHandler} — the same path the stdout `INTENT` line takes. The
-   * handler then writes the decision via {@link writeIntentDecision} (into `cwd`),
-   * which the blocking hook polls for. Removing the request file lets a later
-   * destructive command in the same run raise a fresh request.
-   */
-  private watchIntentRequest(handle: RunHandle<R>): void {
-    if (!this.onIntent) return;
-    const reqFile = path.join(handle.run.cwd, INTENT_REQUEST_FILE);
-    const lockFile = path.join(handle.run.cwd, INTENT_LOCK_FILE);
-    const timer = setInterval(() => {
-      void fs
-        .readFile(reqFile, "utf8")
-        .then(async (raw) => {
-          const holder = await readGateLockHolder(lockFile);
-          await fs.rm(reqFile, { force: true }).catch(() => {});
-          if (holder === null || !isAlive(holder)) {
-            // The hook that wrote this request is gone (it timed out, or died with the
-            // previous API's run): nobody is waiting on a decision, so don't raise one.
-            await fs.rm(lockFile, { force: true }).catch(() => {});
-            this.logger?.info("dropped a stale intent request", { runId: handle.run.runId });
-            return;
-          }
-          let action: IntendedAction | undefined;
-          let data: unknown;
-          try {
-            data = JSON.parse(raw);
-            const parsed = IntendedActionSchema.safeParse(data);
-            if (parsed.success) action = parsed.data;
-          } catch {
-            // Malformed request → ignore; the hook will time out to a safe deny.
-          }
-          // The decision must echo the request's nonce (the schema strips it). Persisted
-          // beside the sidecar so a decision made after an API restart still matches.
-          const nonce =
-            data && typeof data === "object" ? (data as { nonce?: unknown }).nonce : undefined;
-          const nonceFile = this.intentNonceFile(handle.run.runId);
-          await (
-            typeof nonce === "string"
-              ? writeFileAtomic(nonceFile, nonce, 0o600)
-              : fs.rm(nonceFile, { force: true })
-          ).catch(() => {});
-          if (action) {
-            this.logger?.info("run announced intent", {
-              runId: handle.run.runId,
-              action: action.action,
-              tool: action.tool,
-            });
-            await this.onIntent?.(handle.run.runId, action, handle.run.cwd);
-          }
-        })
-        .catch(() => {
-          // No request file yet (ENOENT) — the common case between polls.
-        });
-    }, 200);
-    timer.unref?.();
-    handle.intentTimer = timer;
-  }
-
-  /** Stop the intent-request watcher for a run (on terminal status / teardown). */
-  private stopIntentWatch(handle: RunHandle<R>): void {
-    if (handle.intentTimer) {
-      clearInterval(handle.intentTimer);
-      handle.intentTimer = undefined;
-    }
-  }
-
-  /**
    * Persist a run's metadata next to its log so it survives a backend restart.
    * Atomic (temp + rename): a torn `<runId>.json` would break restart reconciliation
    * (the registry is rebuilt from these sidecars) — that, not interleaving, is the
@@ -1687,98 +1537,8 @@ export class RunnerCore<R extends BaseRun> {
     );
   }
 
-  /** Where the pending gate request's nonce is kept (not `.json`: never read as a run). */
-  private intentNonceFile(runId: string): string {
-    return path.join(this.dir, `${runId}.intent-nonce`);
-  }
-
-  /**
-   * Write the decision a Variant B child is polling for, into its sandbox `cwd`, echoing
-   * the pending request's nonce (the hook ignores any other). Atomic: the hook drops an
-   * unreadable decision as malformed, so a torn write would lose the real one.
-   */
-  private async writeIntentDecision(
-    handle: RunHandle<R>,
-    decision: "allow" | "deny",
-  ): Promise<void> {
-    const nonceFile = this.intentNonceFile(handle.run.runId);
-    const nonce = await fs.readFile(nonceFile, "utf8").catch(() => "");
-    await writeFileAtomic(
-      path.join(handle.run.cwd, INTENT_DECISION_FILE),
-      JSON.stringify(nonce ? { decision, nonce } : { decision }),
-    ).catch(() => {});
-    await fs.rm(nonceFile, { force: true }).catch(() => {});
-  }
-
-  private async writePendingSpec(runId: string, spec: RunSpec): Promise<void> {
-    // Atomic for the same reason as the sidecar — a torn pending spec strands an
-    // approval-parked run that can't be resumed after a restart.
-    // 0600: the spec carries the per-run opencode config, which can hold a provider key.
-    await writeFileAtomic(
-      path.join(this.dir, `${runId}.pending.json`),
-      JSON.stringify(spec),
-      0o600,
-    ).catch(() => {});
-  }
-
-  private async readPendingSpec(runId: string): Promise<RunSpec | undefined> {
-    const raw = await fs
-      .readFile(path.join(this.dir, `${runId}.pending.json`), "utf8")
-      .catch(() => null);
-    if (raw === null) return undefined;
-    try {
-      return JSON.parse(raw) as RunSpec;
-    } catch {
-      return undefined;
-    }
-  }
-
-  private async clearPendingSpec(runId: string): Promise<void> {
-    await fs.rm(path.join(this.dir, `${runId}.pending.json`), { force: true }).catch(() => {});
-  }
-
-  /** Last `PROGRESS <n>` seen in a log, or `fallback` if none/unreadable. */
-  private async readLastProgress(logFile: string, fallback: number): Promise<number> {
-    const content = await fs.readFile(logFile, "utf8").catch(() => null);
-    if (content === null) return fallback;
-    let pct = fallback;
-    for (const line of content.split(/\r?\n/)) {
-      const match = /^PROGRESS\s+(\d+)/.exec(line.trim());
-      if (match?.[1] !== undefined) pct = Math.min(100, Math.max(0, Number(match[1])));
-    }
-    return pct;
-  }
-
-  /**
-   * Map a run id to its log file path *inside* the runs directory, rejecting any
-   * id that could escape it — same defense-in-depth as the storage layer.
-   */
-  private resolveLogFile(runId: string): string {
-    if (typeof runId !== "string" || !RUN_ID_REGEX.test(runId)) {
-      throw new RunNotFoundError(runId);
-    }
-    const file = path.resolve(this.dir, `${runId}.log`);
-    if (path.dirname(file) !== this.dir) {
-      throw new RunNotFoundError(runId);
-    }
-    return file;
-  }
-
   /** The log file of a run id, contained to the runs directory. */
   logPath(runId: string): string {
-    return this.resolveLogFile(runId);
-  }
-
-  /** Resolve a sidecar file name directly inside the runs dir, rejecting escapes. */
-  private resolveInDir(name: string): string {
-    const file = path.resolve(this.dir, name);
-    if (path.dirname(file) !== this.dir) throw new RunNotFoundError(name);
-    return file;
-  }
-
-  /** Is `target` the runs dir itself or a path nested inside it? (rm guard) */
-  private isInsideDir(target: string): boolean {
-    const resolved = path.resolve(target);
-    return resolved === this.dir || resolved.startsWith(this.dir + path.sep);
+    return this.files.resolveLogFile(runId);
   }
 }
