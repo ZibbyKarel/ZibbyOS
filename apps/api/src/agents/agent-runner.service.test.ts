@@ -1133,3 +1133,33 @@ describe("AgentRunnerService.start — the resolved projectId on the record", ()
     expect((await record("renamed away", { projectId: "acme" })).projectId).toBe("acme");
   });
 });
+
+describe("AgentRunnerService.delete — which repo the worktree is removed from", () => {
+  async function removedFrom(rec: { projectId?: string }): Promise<string | undefined> {
+    const runner = Object.create(AgentRunnerService.prototype) as AgentRunnerService;
+    const removeWorktree = vi.fn<(opts: { projectPath: string }) => Promise<void>>();
+    Object.assign(runner, {
+      core: {
+        get: () => ({ project: "Shop", workspace: { path: "/wt" }, ...rec }),
+        delete: async () => {},
+      },
+      projects: {
+        get: async (id: string) =>
+          id === "acme" ? { id, path: "/repos/acme" } : Promise.reject(new Error("none")),
+      },
+      // The label now names another project.
+      resolveProject: async () => ({ id: "beta", path: "/repos/beta" }),
+      projectLocal: { resolve: async (p: { path: string }) => ({ resolvedPath: p.path }) },
+      workspace: { removeWorktree },
+      approvals: { cancelPendingForRun: async () => {} },
+    });
+    await runner.delete("koder_1");
+    return removeWorktree.mock.calls[0]?.[0].projectPath;
+  }
+
+  it("takes the stored projectId's, and the label's only without one that resolves", async () => {
+    expect(await removedFrom({ projectId: "acme" })).toBe("/repos/acme");
+    expect(await removedFrom({})).toBe("/repos/beta");
+    expect(await removedFrom({ projectId: "deleted" })).toBe("/repos/beta");
+  });
+});
