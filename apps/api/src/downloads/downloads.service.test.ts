@@ -997,6 +997,74 @@ describe("DownloadsService", () => {
       },
     );
 
+    describe("free limit of a site", () => {
+      const waitMs = (item: DownloadItem) =>
+        Date.parse(item.wait?.until ?? "") - Date.parse(item.updatedAt);
+      const limitedFor = (misses: number, counter: { probes: number }): DownloadProvider => ({
+        ...otherProvider(fake),
+        probe: async () =>
+          counter.probes++ < misses + 1 // the first look is the proposal's
+            ? { kind: "file", name: "a.bin", size: null, unavailable: "free-limit" }
+            : { kind: "file", name: "a.bin", size: null },
+      });
+      const waitedFor = (service: DownloadsService, id: string, minutes: number) =>
+        until(async () => {
+          const item = await first(service, id);
+          expect(item).toMatchObject({ state: "waiting", wait: { reason: "free-limit" } });
+          expect(waitMs(item)).toBe(minutes * MINUTE);
+        });
+
+      it("the free-limit wait doubles up to an hour", async () => {
+        const advance = freezeClock();
+        const counter = { probes: 0 };
+        const { service, config } = await boot(
+          3,
+          {},
+          { providers: [limitedFor(Infinity, counter)] },
+        );
+        const id = await startAll(service, [other("a")]);
+        for (const [i, minutes] of [5, 10, 20, 40, 60, 60].entries()) {
+          await until(() => expect(counter.probes).toBe(i + 2));
+          await waitedFor(service, id, minutes);
+          advance(minutes * MINUTE + 1);
+          await config.write(config.current()); // the queue looks again
+        }
+      });
+
+      it("recovers once the site offers the free download again", async () => {
+        const advance = freezeClock();
+        const counter = { probes: 0 };
+        const { service, config } = await boot(3, {}, { providers: [limitedFor(2, counter)] });
+        const id = await startAll(service, [other("a")]);
+        await waitedFor(service, id, 5);
+        advance(5 * MINUTE + 1);
+        await config.write(config.current());
+        await waitedFor(service, id, 10);
+        advance(10 * MINUTE + 1);
+        await config.write(config.current());
+        await untilStates(service, id, ["done"]);
+        expect(await first(service, id)).toMatchObject({ retries: 0, error: null });
+      });
+
+      it("a resume starts the free-limit wait from 5 minutes again", async () => {
+        const advance = freezeClock();
+        const counter = { probes: 0 };
+        const { service, config } = await boot(
+          3,
+          {},
+          { providers: [limitedFor(Infinity, counter)] },
+        );
+        const id = await startAll(service, [other("a")]);
+        await waitedFor(service, id, 5);
+        advance(5 * MINUTE + 1);
+        await config.write(config.current());
+        await waitedFor(service, id, 10);
+        await service.pauseItem(id, "1");
+        await service.resumeItem(id, "1");
+        await waitedFor(service, id, 5);
+      });
+    });
+
     it("asks the operator when the lookup of a download meets a captcha", async () => {
       let started = false;
       const walled: DownloadProvider = {
