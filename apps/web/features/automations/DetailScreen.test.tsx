@@ -255,8 +255,17 @@ describe("automations DetailScreen (N4f grammar)", () => {
       expect(screen.getByTestId(AutomationDetailScreenTestId.Toggle)).toBeDisabled();
     });
 
+    it("keeps the toggle enabled when the machine arms the automation's company", () => {
+      hooks.automation = { ...hooks.automation, data: { ...taskAutomation, companyId: "acme" } };
+      hooks.machine = { data: { companies: ["acme"] } };
+      render(<DetailScreen automationId="check-prs" />);
+      expect(screen.getByTestId(AutomationDetailScreenTestId.Toggle)).not.toBeDisabled();
+    });
+
     it("toggling does not dirty the Save draft (enabled is not in the task body)", () => {
       hooks.automation = { ...hooks.automation, data: taskAutomation };
+      // Same wrapper + same element types at every level: a rerender (fresh element, so
+      // React does not bail out), not a remount — the mount-time baseline stays in force.
       const { rerender } = render(<DetailScreen automationId="check-prs" />);
       hooks.automation = { ...hooks.automation, data: { ...taskAutomation, enabled: false } };
       rerender(
@@ -264,6 +273,7 @@ describe("automations DetailScreen (N4f grammar)", () => {
           <DetailScreen automationId="check-prs" />
         </NewTaskProvider>,
       );
+      expect(screen.getByTestId(AutomationDetailScreenTestId.Toggle)).not.toBeChecked();
       expect(screen.queryByTestId(DetailLayoutTestId.SaveState)).not.toBeInTheDocument();
     });
   });
