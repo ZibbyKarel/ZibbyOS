@@ -182,7 +182,10 @@ export const WorkflowPhaseSchema = z.object({
   action: z.string().min(1).optional(),
   /** `workflow` phase only: the id of the workflow run as the sub-run. */
   workflow: z.string().min(1).optional(),
-  /** `parallel` phase only: the child workflows started at once (min 2). */
+  /**
+   * `parallel` phase only: the branches started at once (min 2) — child workflows, or
+   * inline agent / tool steps (`type: "agent" | "tool"`) each run as a one-phase sub-run.
+   */
   branches: z.array(ParallelBranchSchema).optional(),
   consumes: z.string().min(1).optional(),
   produces: z.string().min(1).optional(),
@@ -639,6 +642,15 @@ function refineWorkflow(p: z.infer<typeof WorkflowObject>, ctx: z.RefinementCtx)
               path: ["phases", i, "branches", j, "produces"],
             });
           files.add(file);
+          // An inline branch runs as the synthetic workflow `<id>.branch-<i>-<j>` (see
+          // apps/api inline-branch.ts), which must still fit an id (AgentIdSchema max 128).
+          const synthetic = `${p.id}.branch-${i}-${j}`;
+          if ((b.type === "agent" || b.type === "tool") && synthetic.length > 128)
+            ctx.addIssue({
+              code: z.ZodIssueCode.custom,
+              message: `workflow id too long for an inline branch (synthetic id "${synthetic}" exceeds 128 characters)`,
+              path: ["phases", i, "branches", j, "type"],
+            });
           refineBranch(b, ctx, ["phases", i, "branches", j]);
         });
       }

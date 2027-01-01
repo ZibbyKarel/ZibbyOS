@@ -407,6 +407,28 @@ describe("workflow phase type `parallel` (fan-out)", () => {
       return r.success ? [] : r.error.issues;
     };
 
+    it("rejects an inline branch whose synthetic workflow id would exceed 128 characters", () => {
+      const longId = "w".repeat(120);
+      const r = WorkflowSchema.safeParse({
+        id: longId,
+        instructions: "x",
+        phases: [par({ branches: [wfB, agentB] })],
+      });
+      expect(r.success).toBe(false);
+      if (r.success) return;
+      const issue = r.error.issues.find((i) => i.message.includes("too long for an inline branch"));
+      expect(issue?.path).toEqual(["phases", 0, "branches", 1, "type"]);
+      expect(issue?.message).toContain(`${longId}.branch-0-1`);
+      // a workflow branch never gets a synthetic id
+      expect(
+        WorkflowSchema.safeParse({
+          id: longId,
+          instructions: "x",
+          phases: [par()],
+        }).success,
+      ).toBe(true);
+    });
+
     it("accepts an inline agent branch and a tool branch; legacy has no type key", () => {
       const r = parse(par({ branches: [agentB, toolB, wfB] }));
       expect(r.success).toBe(true);
