@@ -10,7 +10,10 @@ MOC files + descriptive filenames.
 > `reports`), distilled pages in `wiki/` (`topics`, `departments`, `review-packs`, `meta`);
 > root memory notes and `projects/` are unchanged. Nightly `vault-ingest` turns raw notes into
 > `wiki/topics` pages with a `## Sources` section (a page id that would not land there, or that
-> reads like an index, is rejected); monthly `vault-prune` deletes old raw junk and
+> reads like an index, is rejected). A page a project owns takes no `domain: personal` source and
+> no other project's, and a `domain: personal` page takes no project's; one such source among
+> those the model cites skips the whole page, because its body was written from all of them. A new
+> page made from a personal source is marked `domain: personal`. Monthly `vault-prune` deletes old raw junk and
 > keeps its URLs/paths in `source-ledger` (wikilinks to deleted notes outside `raw/` are rewritten to `[[source-ledger|…]]`). Design: `docs/plans/mozek-raw-wiki.md`.
 
 Default location: `~/Documents/AI/Vault/`
@@ -296,7 +299,6 @@ it. The default is no:
 Not covered:
 
 - Unmarked MOCs and shelves are treated as work. Mark personal ones `domain: personal`.
-- The nightly ingest can merge personal raw notes into a topic page a project owns.
 - A lesson line the operator merges into prose or a table grounds bare.
 - The knowledge base list reads the `knowledge-bases` note by its id, treats a missing domain as
   work and shows names and descriptions bare.

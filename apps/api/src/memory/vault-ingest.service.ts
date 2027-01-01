@@ -8,7 +8,7 @@ import { spawnOneShot } from "../shared/spawn-one-shot";
 import { SystemConfigStore } from "../system/system-config.store";
 import { META_IDS, placementFor } from "./vault-layout";
 import { appendVaultLogLine } from "./vault-log-line";
-import { VaultService, isMocId, localDate } from "./vault.service";
+import { VaultService, domainOf, isMocId, localDate, ownerProjectOf } from "./vault.service";
 
 const TIMEOUT_MS = 10 * 60_000;
 /** Raw notes consumed per run; a backlog drains over the following nights. */
@@ -59,6 +59,28 @@ export function ingestCandidates(notes: Note[]): Note[] {
     .filter(isIngestSource)
     .sort((a, b) => dateOf(a).localeCompare(dateOf(b)) || a.id.localeCompare(b.id))
     .slice(0, INGEST_MAX_NOTES);
+}
+
+/**
+ * Whether `source` may be merged into `page` (`undefined`: a new page). A page a project
+ * owns takes no personal source and no other project's; a personal page takes no project's.
+ * An unowned work page reaches no run, so it takes anything. A `project:` that is not text
+ * is an owner nobody can read, not "no owner". Pure.
+ */
+export function sourceFits(
+  source: Pick<Note, "frontmatter">,
+  page: Pick<Note, "frontmatter"> | undefined,
+): boolean {
+  if (!page) return true;
+  const pageOwner = ownerProjectOf(page.frontmatter);
+  const pagePersonal = domainOf(page.frontmatter) === "personal";
+  if (!pageOwner && !pagePersonal) return true;
+  const { project } = source.frontmatter;
+  if (project !== undefined && project !== null && typeof project !== "string") return false;
+  const owner = ownerProjectOf(source.frontmatter);
+  if (pageOwner && (domainOf(source.frontmatter) === "personal" || (owner && owner !== pageOwner)))
+    return false;
+  return !(pagePersonal && owner);
 }
 
 function buildPrompt(topics: Note[], raws: Note[]): string {
@@ -194,14 +216,21 @@ export class VaultIngestService {
     }
   }
 
-  /** Create or merge one topic page; false when skipped (collision / no valid source). */
+  /**
+   * Create or merge one topic page; false when skipped (collision / no valid source / a
+   * source that does not fit the page).
+   */
   private async writePage(page: IngestPage, notes: Note[], raws: Note[]): Promise<boolean> {
     const existing = notes.find((n) => n.id === page.id);
     if (existing && !existing.path.startsWith(TOPICS_PREFIX)) return false;
     const lines: string[] = [];
+    let personal = false;
     for (const s of page.sources) {
       const raw = raws.find((r) => r.id === s.note);
       if (!raw) continue;
+      // The model wrote one body from every source it cites, so one unfit source skips the page.
+      if (!sourceFits(raw, existing)) return false;
+      personal ||= domainOf(raw.frontmatter) === "personal";
       lines.push(`- [[${raw.id}]]`);
       // Only a url copied verbatim from the cited note survives; invented ones are dropped.
       if (s.url && /^https?:\/\//.test(s.url) && (raw.body ?? "").includes(s.url)) {
@@ -221,7 +250,11 @@ export class VaultIngestService {
         id: page.id,
         tier: "knowledge",
         title: page.title,
-        frontmatter: { type: "topic", summary: page.summary },
+        frontmatter: {
+          type: "topic",
+          summary: page.summary,
+          ...(personal ? { domain: "personal" } : {}),
+        },
         body,
       });
     }
