@@ -14,6 +14,7 @@ import { describe, expect, it } from "vitest";
 const ROOT = path.resolve(__dirname, "..", "..", "..");
 const E2E_WORKFLOW = readFileSync(path.join(ROOT, ".github", "workflows", "e2e.yml"), "utf8");
 const PW_CONFIG = readFileSync(path.join(ROOT, "playwright.config.ts"), "utf8");
+const GLOBAL_SETUP = readFileSync(path.join(ROOT, "e2e", "global-setup.ts"), "utf8");
 
 describe("e2e.yml playwright job (15)", () => {
   it("runs on push, pull_request and workflow_dispatch from one hosted job", () => {
@@ -73,5 +74,19 @@ describe("playwright.config CI budget (todo-13)", () => {
     expect(PW_CONFIG).toContain('command: "pnpm run api:dev"');
     expect(PW_CONFIG).toContain('command: "pnpm run web:dev"');
     expect(PW_CONFIG).not.toMatch(/command:\s*"npm /);
+  });
+});
+
+describe("e2e global-setup engine pin (todo-13)", () => {
+  it("switches the engine to claude so the fake-claude stub actually runs", () => {
+    expect(GLOBAL_SETUP).toMatch(/\.put\("\/api\/system\/ai-engine-switch"/);
+    expect(GLOBAL_SETUP).toMatch(/engine:\s*"claude"/);
+  });
+
+  it("pins the engine before seeding any agent or task", () => {
+    const pin = GLOBAL_SETUP.indexOf("await pinClaudeEngine(");
+    expect(pin).toBeGreaterThan(-1);
+    expect(pin).toBeLessThan(GLOBAL_SETUP.indexOf('"/api/agents"'));
+    expect(pin).toBeLessThan(GLOBAL_SETUP.indexOf('"/api/tasks"'));
   });
 });
