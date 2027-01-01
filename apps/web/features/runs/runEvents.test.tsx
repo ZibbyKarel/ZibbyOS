@@ -31,7 +31,7 @@ import { taskRunsRootKey } from "./queries/keys";
 // `API_URL` gates the provider (no URL → no stream); pin it so the EventSource opens.
 vi.mock("../../state/api", () => ({ API_URL: "http://localhost:3333" }));
 
-import { RunEventsProvider, onRunEvent } from "./runEvents";
+import { EVENTS_STALE_MS, RunEventsProvider, onRunEvent, useApiUnreachable } from "./runEvents";
 
 describe("RunEventsProvider — SSE-driven invalidation (N1)", () => {
   let mock: ReturnType<typeof installEventSourceMock>;
@@ -402,5 +402,82 @@ describe("RunEventsProvider — SSE-driven invalidation (N1)", () => {
       unsubscribe();
       consoleError.mockRestore();
     });
+  });
+});
+
+describe("stale stream watchdog", () => {
+  let mock: ReturnType<typeof installEventSourceMock>;
+  let qc: QueryClient;
+
+  function Probe() {
+    return <span data-testid="probe">{useApiUnreachable() ? "down" : "up"}</span>;
+  }
+  const mount = () =>
+    render(
+      <QueryClientProvider client={qc}>
+        <RunEventsProvider>
+          <Probe />
+        </RunEventsProvider>
+      </QueryClientProvider>,
+    );
+  const advance = (ms: number) => act(() => void vi.advanceTimersByTime(ms));
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    mock = installEventSourceMock();
+    qc = new QueryClient();
+  });
+  afterEach(() => {
+    mock.restore();
+    vi.useRealTimers();
+  });
+
+  it("goes down after 60 s without traffic, closes the stream and opens a new one", () => {
+    const view = mount();
+    act(() => mock.last().emitOpen());
+    advance(EVENTS_STALE_MS);
+    expect(mock.instances()).toHaveLength(2);
+    expect(mock.instances()[0]?.closed).toBe(true);
+    expect(view.getByTestId("probe")).toHaveTextContent("down");
+    act(() => mock.last().emitOpen());
+    expect(view.getByTestId("probe")).toHaveTextContent("up");
+  });
+
+  it.each([
+    ["a ping", () => mock.last().emitNamed("ping")],
+    ["a message", () => mock.last().emit({ scope: "agent-runs" })],
+  ])("%s keeps the stream alive", (_name, traffic) => {
+    const view = mount();
+    act(() => mock.last().emitOpen());
+    advance(50_000);
+    act(() => traffic());
+    advance(50_000);
+    expect(mock.instances()).toHaveLength(1);
+    expect(view.getByTestId("probe")).toHaveTextContent("up");
+  });
+
+  it("goes down when the stream never opens", () => {
+    const view = mount();
+    advance(EVENTS_STALE_MS);
+    expect(view.getByTestId("probe")).toHaveTextContent("down");
+    expect(mock.instances()).toHaveLength(2);
+  });
+
+  it("a reopen after a stale close refetches the event-driven state", () => {
+    const invalidate = vi.spyOn(qc, "invalidateQueries");
+    mount();
+    act(() => mock.last().emitOpen());
+    advance(EVENTS_STALE_MS);
+    expect(invalidate).not.toHaveBeenCalled();
+    act(() => mock.last().emitOpen());
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: taskRunsRootKey });
+  });
+
+  it("closes the current stream and its timer on unmount", () => {
+    const view = mount();
+    view.unmount();
+    advance(2 * EVENTS_STALE_MS);
+    expect(mock.instances()).toHaveLength(1);
+    expect(mock.last().closed).toBe(true);
   });
 });

@@ -128,4 +128,15 @@ describe("safeTrackers", () => {
     const mixed = raw.flatMap((udp, i) => [udp, `https://t${i}.example/a`]);
     expect(await safeTrackers(mixed, spy)).toHaveLength(MAX_TRACKERS);
   });
+
+  it("never contacts a tracker past the first 20 candidates", async () => {
+    const spy = vi.fn(lookup);
+    const raw = Array.from({ length: 25 }, (_, i) =>
+      i < 3 ? `udp://127.0.0.1:${8000 + i}` : `udp://t${i}.example:80`,
+    );
+    expect(await safeTrackers(raw, spy)).toHaveLength(1); // 17 names share one address
+    const looked = spy.mock.calls.map(([host]) => host);
+    expect(looked).toHaveLength(17);
+    expect(looked).not.toContain("t20.example");
+  });
 });

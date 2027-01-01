@@ -118,7 +118,7 @@ export function DownloadProposalForm({
             const provider = providers.find((p) => p.id === item.providerId);
             // Until the metadata gives a size, a magnet's name is only what its link claims.
             const magnet = item.size === null ? parseMagnet(item.url) : null;
-            const { hosts, more } = trackerHosts(magnet?.trackers ?? []);
+            const { hosts, ignored } = trackerHosts(magnet?.trackers ?? []);
             // A direct link says nothing about its site, and nobody may have looked it up yet.
             const direct = item.providerId === "direct";
             const meta = [
@@ -186,7 +186,9 @@ export function DownloadProposalForm({
                         variant="tertiary"
                       >
                         {t("proposal.trackers", { hosts: hosts.join(", ") })}
-                        {more > 0 ? ` ${t("proposal.trackersMore", { count: more })}` : null}
+                        {ignored > 0
+                          ? ` ${t("proposal.trackersIgnored", { count: ignored })}`
+                          : null}
                       </Typography>
                     ) : null}
                     {REENCODED_PROVIDERS.has(item.providerId) ? (

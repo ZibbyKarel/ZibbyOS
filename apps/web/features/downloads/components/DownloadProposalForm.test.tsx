@@ -63,7 +63,9 @@ describe("DownloadProposalForm", () => {
     const trackers = Array.from({ length: 20 }, (_, i) => `&tr=udp://x${i}.local:80`).join("");
     const url = `magnet:?xt=urn:btih:${"a".repeat(40)}${trackers}&tr=udp://real.example:80`;
     const r = row({ providerId: "torrent", url, size: null });
-    expect(r.getByTestId(Id.Trackers).textContent).toMatch(/x19\.local:80 … a další \(1\)$/);
+    expect(r.getByTestId(Id.Trackers).textContent).toMatch(
+      /x19\.local:80 \(dalších 1 ZIBBY nekontaktuje\)$/,
+    );
   });
 
   it("shows no tracker line for a magnet without trackers", () => {

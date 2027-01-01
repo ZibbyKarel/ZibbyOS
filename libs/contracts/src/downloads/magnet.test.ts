@@ -79,7 +79,7 @@ describe("parseMagnet", () => {
       ]),
     ).toEqual({
       hosts: ["t.example:80", "b.example:443", "c.example:8080", "1.2.3.4:80"],
-      more: 0,
+      ignored: 0,
     });
   });
 
@@ -87,16 +87,27 @@ describe("parseMagnet", () => {
     const hosts = (n: number) =>
       trackerHosts(Array.from({ length: n }, (_, i) => `udp://t${i}.example:80`));
     expect(hosts(20).hosts).toHaveLength(20);
-    expect(hosts(20).more).toBe(0);
+    expect(hosts(20).ignored).toBe(0);
     expect(hosts(50).hosts).toHaveLength(20);
-    expect(hosts(50).more).toBe(30);
+    expect(hosts(50).ignored).toBe(30);
   });
 
   it("counts a real tracker hidden behind 20 blocked ones", () => {
     const blocked = Array.from({ length: 20 }, (_, i) => `udp://x${i}.local:80`);
-    const { hosts, more } = trackerHosts([...blocked, "udp://real.example:80"]);
+    const { hosts, ignored } = trackerHosts([...blocked, "udp://real.example:80"]);
     expect(hosts).toHaveLength(20);
-    expect(more).toBe(1);
+    expect(ignored).toBe(1);
+  });
+
+  it("names the host of every tracker that may be contacted", () => {
+    const trackers = Array.from({ length: 25 }, (_, i) =>
+      i < 3 ? `udp://127.0.0.1:${8000 + i}` : `udp://t${i}.example:80`,
+    );
+    const { hosts, ignored } = trackerHosts(trackers);
+    expect(hosts).toHaveLength(20);
+    expect(hosts).toEqual(expect.arrayContaining(["127.0.0.1:8000", "t19.example:80"]));
+    expect(hosts).not.toContain("t20.example:80");
+    expect(ignored).toBe(5);
   });
 
   it("shortens a hash to 8 characters", () => {

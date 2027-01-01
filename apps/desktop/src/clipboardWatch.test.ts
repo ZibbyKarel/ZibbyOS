@@ -123,6 +123,28 @@ describe("extractSupportedLinks: magnet links", () => {
     expect(magnets(`magnet:?dn=Film&amp;${BTIH}`)).toEqual([`magnet:?dn=Film&${BTIH}`]);
   });
 
+  it("repairs raw spaces in a magnet inside an HTML attribute", () => {
+    const raw = `magnet:?${BTIH}&amp;dn=Big Film 2020&amp;tr=udp%3A%2F%2Ft.example%3A1337`;
+    const want = `magnet:?${BTIH}&dn=Big%20Film%202020&tr=udp%3A%2F%2Ft.example%3A1337`;
+    expect(magnets(`<p>get it <a href="${raw}">here</a> now</p>`)).toEqual([want]);
+    expect(magnets(`<a href='${raw}'>x</a>`)).toEqual([want]);
+  });
+
+  it("still drops a repaired attribute magnet without a v1 hash", () => {
+    expect(magnets(`<a href="magnet:?dn=No Hash&amp;tr=x">x</a>`)).toEqual([]);
+  });
+
+  it("leaves an attribute magnet over the length limit unrepaired", () => {
+    const long = `magnet:?${BTIH}&dn=${"a b".repeat(3000)}`;
+    expect(magnets(`<a href="${long}">x</a>`).every((m) => !m.includes("%20"))).toBe(true);
+  });
+
+  it("sends no prose outside the quotes", () => {
+    expect(magnets(`<a href="magnet:?${BTIH}&dn=A B">x</a> my password is hunter2`)).toEqual([
+      `magnet:?${BTIH}&dn=A%20B`,
+    ]);
+  });
+
   it("finds upper-case, base32 and hybrid magnets", () => {
     const v2 = `urn:btmh:1220${"ab".repeat(32)}`;
     const v1 = `urn:btih:${HEX}`;

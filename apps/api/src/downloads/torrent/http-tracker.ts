@@ -1,6 +1,7 @@
 import http from "node:http";
 import https from "node:https";
 import { isIP } from "node:net";
+import { setTimeout as sleep } from "node:timers/promises";
 import { type DnsLookup, guardedLookup, isBlockedHost } from "../../shared/net/ssrf-guard";
 import { decodeBencode } from "./bencode";
 
@@ -151,4 +152,36 @@ export function announceHttp(
     if (stop.aborted) onAbort(); // while the request was being set up
     request.on("error", fail);
   });
+}
+
+export interface AnnounceLoopOptions {
+  /** One announce; `started` is true until one succeeded. */
+  announce(started: boolean, signal: AbortSignal): Promise<AnnounceResult>;
+  onPeers(peers: readonly string[]): void;
+  closing: AbortSignal;
+  /** Resolves after `ms` or when `signal` aborts; never rejects. */
+  sleep?: (ms: number, signal: AbortSignal) => Promise<void>;
+}
+
+const pause = (ms: number, signal: AbortSignal) => sleep(ms, undefined, { signal }).catch(() => {});
+
+/** Asks one tracker again and again, on its interval or with a growing backoff, until `closing`. */
+export async function announceLoop(o: AnnounceLoopOptions): Promise<void> {
+  const { closing } = o;
+  let started = true;
+  let retry = MIN_ANNOUNCE_MS;
+  while (!closing.aborted) {
+    let wait: number;
+    try {
+      const { peers, intervalMs } = await o.announce(started, closing);
+      o.onPeers(peers);
+      started = false;
+      retry = MIN_ANNOUNCE_MS;
+      wait = intervalMs;
+    } catch {
+      wait = retry;
+      retry = Math.min(retry * 2, MAX_ANNOUNCE_MS);
+    }
+    await (o.sleep ?? pause)(wait, closing);
+  }
 }

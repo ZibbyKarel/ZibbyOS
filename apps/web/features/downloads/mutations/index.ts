@@ -19,3 +19,5 @@ export { useMoveCollectorEntriesMutation } from "./useMoveCollectorEntriesMutati
 export { useSetCollectorDestinationMutation } from "./useSetCollectorDestinationMutation";
 export { useSetDownloadControlMutation } from "./useSetDownloadControlMutation";
 export { useSetItemDestinationMutation } from "./useSetItemDestinationMutation";
+export { useInspectTorrentMutation } from "./useInspectTorrentMutation";
+export { useUploadTorrentMutation } from "./useUploadTorrentMutation";

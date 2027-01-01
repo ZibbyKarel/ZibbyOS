@@ -1,4 +1,5 @@
 import { isIP } from "node:net";
+import { MAX_TRACKERS, trackerCandidates } from "@zibby/contracts";
 import {
   type DnsLookup,
   isBlockedHost,
@@ -6,8 +7,7 @@ import {
   systemLookup,
 } from "../../shared/net/ssrf-guard";
 
-/** How many trackers of one link are looked at; the rest are ignored. */
-export const MAX_TRACKERS = 20;
+export { MAX_TRACKERS };
 const LOOKUP_TIMEOUT_MS = 5_000;
 
 /**
@@ -78,9 +78,9 @@ export async function safeTrackers(
   timeoutMs: number = LOOKUP_TIMEOUT_MS,
 ): Promise<string[]> {
   const found = new Map<string, string | null>(); // href -> host to resolve
-  for (const tracker of raw) {
-    // Capped before any lookup: one link must not start hundreds of them.
-    if (found.size === MAX_TRACKERS) break;
+  // Capped before any lookup: one link must not start hundreds of them. The same list the approval
+  // names, so no tracker is contacted that the operator did not see.
+  for (const tracker of trackerCandidates(raw)) {
     const parsed = parseTracker(tracker);
     if (parsed) found.set(parsed.href, parsed.host);
   }

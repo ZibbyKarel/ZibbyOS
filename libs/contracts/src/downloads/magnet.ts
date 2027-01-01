@@ -51,28 +51,51 @@ export function parseMagnet(raw: string): MagnetLink | null {
   return infoHash ? { infoHash, name, trackers } : null;
 }
 
-const MAX_TRACKER_HOSTS = 20;
+/** How many trackers of one link ZIBBY looks at; the rest are never contacted. */
+export const MAX_TRACKERS = 20;
+
+/** A `udp`, `http` or `https` tracker as a URL, or `null`. */
+function readTracker(raw: string): { url: URL; scheme: string } | null {
+  const text = raw.trim();
+  const scheme = /^(udp|https?):\/\//i.exec(text)?.[1]?.toLowerCase();
+  if (!scheme) return null;
+  // The engine reads `udp:` as `http:` too, so `\` ends the host here as well.
+  const readAs = text.replace(/^udp:/i, "http:");
+  return URL.canParse(readAs) ? { url: new URL(readAs), scheme } : null;
+}
+
+/** Every readable tracker once, in the link's order. */
+function uniqueTrackers(trackers: readonly string[]) {
+  const found = new Map<string, { raw: string; url: URL; scheme: string }>();
+  for (const raw of trackers) {
+    const tracker = readTracker(raw);
+    if (!tracker) continue;
+    const key = `${tracker.scheme}${tracker.url.href.slice(tracker.url.protocol.length - 1)}`;
+    if (!found.has(key)) found.set(key, { raw, ...tracker });
+  }
+  return [...found.values()];
+}
 
 /**
- * `host:port` of each tracker ZIBBY may contact, unique: the first 20 and the count of the others,
- * which must be shown too (blocked hosts fill the list but are not contacted). Remote text: render as
- * text only.
+ * The trackers ZIBBY may contact: the first {@link MAX_TRACKERS} readable, unique ones. What the
+ * approval names and what the engine filters both start here.
  */
-export function trackerHosts(trackers: readonly string[]): { hosts: string[]; more: number } {
-  const hosts = new Set<string>();
-  for (const tracker of trackers) {
-    const scheme = /^(udp|https?):\/\//i.exec(tracker.trim())?.[1]?.toLowerCase();
-    if (!scheme) continue;
-    // The engine reads `udp:` as `http:` too, so `\` ends the host here as well.
-    const readAs = tracker.trim().replace(/^udp:/i, "http:");
-    if (!URL.canParse(readAs)) continue;
-    const url = new URL(readAs);
-    hosts.add(`${url.hostname}:${url.port || (scheme === "https" ? 443 : 80)}`);
-  }
-  return {
-    hosts: [...hosts].slice(0, MAX_TRACKER_HOSTS),
-    more: Math.max(0, hosts.size - MAX_TRACKER_HOSTS),
-  };
+export function trackerCandidates(trackers: readonly string[]): string[] {
+  return uniqueTrackers(trackers)
+    .slice(0, MAX_TRACKERS)
+    .map((tracker) => tracker.raw);
+}
+
+/**
+ * `host:port` of each tracker ZIBBY may contact, unique (blocked ones included), and the count of
+ * the other hosts of the link, which are never contacted. Remote text: render as text only.
+ */
+export function trackerHosts(trackers: readonly string[]): { hosts: string[]; ignored: number } {
+  const all = uniqueTrackers(trackers);
+  const hostOf = ({ url, scheme }: (typeof all)[number]) =>
+    `${url.hostname}:${url.port || (scheme === "https" ? 443 : 80)}`;
+  const hosts = new Set(all.slice(0, MAX_TRACKERS).map(hostOf));
+  return { hosts: [...hosts], ignored: new Set(all.map(hostOf)).size - hosts.size };
 }
 
 /** The part of the hash the operator is shown. */

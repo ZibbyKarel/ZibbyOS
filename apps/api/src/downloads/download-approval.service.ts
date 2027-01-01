@@ -249,8 +249,17 @@ export class DownloadApprovalService
    * Throws `DownloadInvalidError` for a file that cannot be downloaded and `DownloadConflictError`
    * for a torrent that is already in the queue; neither leaves a batch.
    */
-  async addTorrent(input: { torrent: Uint8Array; destination?: string }): Promise<DownloadBatch> {
-    const { magnet, name, torrentFile } = await this.downloads.readTorrent(input.torrent);
+  async addTorrent(input: {
+    torrent: Uint8Array;
+    destination?: string;
+    selectedFiles?: number[];
+  }): Promise<DownloadBatch> {
+    const { magnet, name, torrentFile, layout, selection } = await this.downloads.readTorrent(
+      input.torrent,
+      input.selectedFiles,
+    );
+    // Every file chosen is stored as no choice at all.
+    const selectedFiles = selection.fileCount < layout.fileCount ? selection.files : undefined;
     const key = this.downloads.linkKey(magnet);
     // A double click: the first batch is not stored yet, so `readTorrent` could not see it.
     if (this.uploading.has(key))
@@ -258,7 +267,7 @@ export class DownloadApprovalService
     this.uploading.add(key);
     try {
       return await this.add({ urls: [magnet], destination: input.destination }, (batch) =>
-        this.downloads.seedTorrent(batch.id, name, torrentFile),
+        this.downloads.seedTorrent(batch.id, name, torrentFile, selection, selectedFiles),
       );
     } finally {
       this.uploading.delete(key);

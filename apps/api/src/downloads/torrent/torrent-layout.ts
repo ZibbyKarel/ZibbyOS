@@ -1,8 +1,8 @@
+import { MAX_TORRENT_FILES } from "@zibby/contracts";
 import { numberedName, sanitizeFileName } from "../destination";
 import { DownloadError } from "../download-error";
 import { MAX_ENTRIES, type TorrentMeta } from "./torrent-engine";
 
-const MAX_FILES = 5000; // real files
 const MAX_DEPTH = 16;
 const MAX_PATH_BYTES = 800;
 
@@ -60,7 +60,7 @@ export function planLayout(meta: TorrentMeta): TorrentLayout {
   if (files.length > MAX_ENTRIES) throw invalid("too many entries");
   const real = files.filter((file) => !file.padding);
   if (real.length === 0) throw invalid("no files");
-  if (real.length > MAX_FILES) throw invalid("too many files");
+  if (real.length > MAX_TORRENT_FILES) throw invalid("too many files");
   let size = 0;
   for (const { length } of files) {
     size += length;

@@ -98,6 +98,9 @@ export function useRunEventsConnected(): boolean {
   return useContext(RunEventsContext) === "open";
 }
 
+/** Silence on `/api/events` for this long counts as an unreachable API. */
+export const EVENTS_STALE_MS = 60_000;
+
 /**
  * Whether the API is unreachable — the `/api/events` stream errored and hasn't
  * reopened since. Unlike {@link useRunEventsConnected} the initial handshake does
@@ -123,13 +126,25 @@ export function RunEventsProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!API_URL || typeof EventSource === "undefined") return;
-    const source = new EventSource(`${API_URL}/api/events`, { withCredentials: true });
-
     // todo-17: events emitted while the stream was down are lost (no replay), and polling
     // stops again the moment it reopens — so a reopen refetches the event-driven state. Not
     // the PR inbox: it hits GitHub and keeps its own 15-min poll.
     let dropped = false;
-    source.onopen = () => {
+    // A hung API keeps the stream open and silent. The server sends `event: ping` every 25 s
+    // (`HEARTBEAT_MS` in apps/api/src/shared/sse/sse.ts), so this is two missed pings plus slack.
+    let source: EventSource;
+    let stale: ReturnType<typeof setTimeout>;
+    const alive = () => {
+      clearTimeout(stale);
+      stale = setTimeout(() => {
+        source.close();
+        dropped = true;
+        setStatus("down");
+        open();
+      }, EVENTS_STALE_MS);
+    };
+    const onopen = () => {
+      alive();
       if (dropped)
         for (const queryKey of [
           taskRunsRootKey,
@@ -145,11 +160,12 @@ export function RunEventsProvider({ children }: { children: ReactNode }) {
       dropped = false;
       setStatus("open");
     };
-    source.onerror = () => {
+    const onerror = () => {
       dropped = true;
       setStatus("down");
     };
-    source.onmessage = (event) => {
+    const onmessage = (event: MessageEvent<string>) => {
+      alive();
       let parsed: RunStatusEvent;
       try {
         parsed = JSON.parse(event.data) as RunStatusEvent;
@@ -299,7 +315,17 @@ export function RunEventsProvider({ children }: { children: ReactNode }) {
       }
     };
 
+    const open = () => {
+      source = new EventSource(`${API_URL}/api/events`, { withCredentials: true });
+      source.onopen = onopen;
+      source.onerror = onerror;
+      source.onmessage = onmessage;
+      source.addEventListener("ping", alive);
+      alive();
+    };
+    open();
     return () => {
+      clearTimeout(stale);
       source.close();
       setStatus("connecting");
     };

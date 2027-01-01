@@ -4,6 +4,10 @@
  */
 
 /** How often the engine's child says it is alive; here, so that the child loads no Nest code. */
+/** In staging, beside `meta.torrent`: which pieces are verified, so a resume need not hash them all. */
+export const BITFIELD_FILE = "bitfield";
+export const BITFIELD_SAVE_MS = 5_000;
+
 export const HEARTBEAT_MS = 10_000;
 
 /** Files of one torrent, padding included; here for the same reason. */
@@ -23,6 +27,7 @@ export interface TorrentFileEntry {
 export interface TorrentMeta {
   infoHash: string;
   name: string; // raw remote text
+  pieceLength: number;
   files: readonly TorrentFileEntry[]; // path excludes the torrent's root folder; [name] for a single-file torrent
   torrentFile: Uint8Array; // the .torrent bytes, to resume without the swarm
 }
@@ -41,8 +46,15 @@ export interface TorrentDownloadOptions {
    * zero-length files does not.
    */
   paths: readonly string[];
+  /** Indexes into meta.files of the files to fetch, ascending, never padding. */
+  files: readonly number[];
   signal: AbortSignal;
   onProgress(p: TorrentProgress): void;
+  /**
+   * Bytes of pieces the check of the data on disk has looked at so far, before the first
+   * `onProgress`; only rises. At most the torrent's size, skipped files included.
+   */
+  onChecking?(checked: number): void;
 }
 
 export interface TorrentEngine {

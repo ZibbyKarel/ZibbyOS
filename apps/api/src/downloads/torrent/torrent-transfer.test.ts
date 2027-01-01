@@ -19,10 +19,13 @@ import { sanitizeFileName } from "../destination";
 import { QUARANTINE_ATTRIBUTE } from "../quarantine";
 import { FREE_SPACE_MARGIN } from "../transfer";
 import type { TorrentDownloadOptions, TorrentSource } from "./torrent-engine";
+import { planSelection } from "./torrent-selection";
 import { planLayout } from "./torrent-layout";
 import {
   TorrentStalledError,
   type TorrentTransferOptions,
+  createStaging,
+  planStaging,
   savedMeta,
   stableFileName,
   stageTorrent,
@@ -91,6 +94,7 @@ describe("transferTorrent", () => {
       source: SOURCE,
       meta,
       layout: planLayout(meta),
+      files: planSelection(meta).files,
       folder,
       home,
       partPath: null,
@@ -129,6 +133,50 @@ describe("transferTorrent", () => {
   }
 
   describe("publishing", () => {
+    it("plans a staging path without creating it", async () => {
+      await mkdir(at("Pack"));
+      const planned = await planStaging({ folder, home, name: "Pack" });
+      expect(planned).toBe(at("Pack (1).torrent.part"));
+      expect(await readdir(folder)).toEqual(["Pack"]);
+    });
+
+    it("createStaging refuses an existing folder", async () => {
+      await mkdir(at("Pack.torrent.part"));
+      await expect(createStaging(at("Pack.torrent.part"), Buffer.from("x"))).rejects.toMatchObject({
+        reason: "write-failed",
+      });
+      expect(await readdir(at("Pack.torrent.part"))).toEqual([]);
+    });
+
+    it.each([
+      [true, 2],
+      [false, 1],
+    ])("checks a resume from saved bits with a second pass (bits: %s)", async (saved, passes) => {
+      const { o } = await options(PACK);
+      const staging = at("Pack.torrent.part");
+      await mkdir(staging);
+      if (saved) await writeFile(path.join(staging, "bitfield"), Buffer.from([0x80]));
+      await transferTorrent({ ...o, partPath: staging });
+      expect(engine.calls).toHaveLength(passes);
+    });
+
+    it("publishes only the selected files", async () => {
+      const C = Buffer.from("xyz");
+      const three = { name: "Pack", files: [...PACK.files, { path: ["c.bin"], body: C }] };
+      const { o } = await options(three, { files: [0, 2] });
+      // Bytes of the skipped file, as a piece shared with a chosen one leaves them.
+      afterDownload(async () => {
+        const skipped = path.join(folder, "Pack.torrent.part", "content", "sub");
+        await mkdir(skipped, { recursive: true });
+        await writeFile(path.join(skipped, "b.bin"), "ab");
+      });
+
+      const result = await transferTorrent(o);
+
+      expect(result).toEqual({ path: path.join(folder, "Pack"), size: A.length + C.length });
+      expect((await readdir(result.path)).sort()).toEqual(["a.bin", "c.bin"]);
+    });
+
     it("publishes a multi-file torrent as a folder and removes staging", async () => {
       const { o, calls } = await options(PACK);
       const result = await transferTorrent(o);
@@ -166,7 +214,7 @@ describe("transferTorrent", () => {
         files: [...PACK.files, { path: [".pad", "6"], body: Buffer.alloc(6), padding: true }],
       });
       const result = await transferTorrent(o);
-      expect(result.size).toBe(A.length + B.length + 6);
+      expect(result.size).toBe(A.length + B.length);
       expect((await readdir(at("Pack"))).sort()).toEqual(["a.bin", "sub"]);
       expect(await readdir(folder)).toEqual(["Pack"]);
     });
@@ -570,6 +618,34 @@ describe("transferTorrent", () => {
   });
 
   describe("stalls", () => {
+    it("a check of the data on disk that stops is a stall", async () => {
+      const partPath = await interrupted(PACK);
+      const { o } = await options({ ...PACK, checking: "stuck" }, { partPath, stallMs: 60 });
+      await expect(transferTorrent(o)).rejects.toThrow(
+        new TorrentStalledError("the check of the data on disk stopped"),
+      );
+      expect(await readFile(at("Pack.torrent.part", "content", "a.bin"))).toBeDefined();
+    });
+
+    it("a check that keeps moving is not a stall", async () => {
+      const partPath = await interrupted(PACK);
+      const { o } = await options(
+        { ...PACK, checking: "moves", hashMs: 300 },
+        { partPath, stallMs: 100 },
+      );
+      await expect(transferTorrent(o)).resolves.toMatchObject({ path: at("Pack") });
+    });
+
+    it("checking after the first report changes nothing", async () => {
+      const { o } = await options(
+        { ...PACK, checking: "late", download: "stall" },
+        { stallMs: 60 },
+      );
+      await expect(transferTorrent(o)).rejects.toThrow(
+        new TorrentStalledError("no new data from the swarm"),
+      );
+    });
+
     it("a stall throws TorrentStalledError and keeps staging", async () => {
       const { o, calls } = await options({ ...PACK, download: "stall" }, { stallMs: 60 });
       await expect(transferTorrent(o)).rejects.toBeInstanceOf(TorrentStalledError);

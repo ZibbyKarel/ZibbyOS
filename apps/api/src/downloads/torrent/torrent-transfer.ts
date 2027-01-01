@@ -26,6 +26,7 @@ import {
   toWriteError,
 } from "../transfer";
 import {
+  BITFIELD_FILE,
   InvalidTorrentError,
   type TorrentEngine,
   TorrentEngineCrashedError,
@@ -34,6 +35,7 @@ import {
   type TorrentSource,
 } from "./torrent-engine";
 import type { TorrentLayout } from "./torrent-layout";
+import { planSelection } from "./torrent-selection";
 
 export { TORRENT_PART_SUFFIX };
 
@@ -51,6 +53,8 @@ export interface TorrentTransferOptions {
   source: TorrentSource;
   meta: TorrentMeta;
   layout: TorrentLayout;
+  /** Indexes into meta.files of the files to download and publish ({@link planSelection}). */
+  files: readonly number[];
   /** Real path of the destination folder. */
   folder: string;
   home: string;
@@ -139,7 +143,8 @@ export async function transferTorrent(
 async function run(o: TorrentTransferOptions): Promise<{ path: string; size: number }> {
   const { layout, meta } = o;
   const name = stableFileName(layout.name);
-  const real = layout.paths.filter((_, i) => !meta.files[i]?.padding);
+  const { size } = planSelection(meta, o.files);
+  const real = o.files.map((i) => layout.paths[i] as string);
 
   await prepareFolder(o.folder, o.home, o.denied);
   for (const planned of real) {
@@ -158,9 +163,19 @@ async function run(o: TorrentTransferOptions): Promise<{ path: string; size: num
     await writeMeta(staging, meta.torrentFile);
   }
   // The files are sparse: their length says nothing about the space they already take.
-  await assertSpace(o, Math.max(0, layout.size - allocated));
+  await assertSpace(o, Math.max(0, size - allocated));
 
+  const bitfield = path.join(staging, BITFIELD_FILE);
+  const resumed = await exists(bitfield);
   await download(o, staging);
+  // Saved bits can be ahead of the disk (power loss, a full disk), the library hashes only a sample
+  // of them and `verify` sees sizes only. Without them it hashes every piece and fetches the bad
+  // ones. A crash in between is safe: the next attempt finds the bits, or none and hashes all.
+  if (resumed) {
+    await rm(bitfield, { recursive: true, force: true });
+    await inspectStaging(staging);
+    await download(o, staging);
+  }
 
   await inspectStaging(staging);
   await removeUnplanned(path.join(staging, "content"), real);
@@ -187,54 +202,62 @@ async function run(o: TorrentTransferOptions): Promise<{ path: string; size: num
     logger.warn(`Could not remove the staging folder of ${name}: ${String(error)}`),
   );
   o.onPart(null);
-  return { path: target, size: layout.size };
+  return { path: target, size };
 }
 
 const writeMeta = (staging: string, torrentFile: Uint8Array) =>
   writeFile(path.join(staging, META_FILE), torrentFile, { flag: "wx" });
 
 /**
- * Claims a staging folder and puts the metadata into it, where `savedMeta` finds it: an attempt
- * then needs no swarm for the metadata. Leaves nothing behind when it fails.
+ * First `<folder>/<name(n)>.torrent.part` whose final name and staging folder are both free. Creates
+ * nothing but the destination folder, so the path can be stored before the staging folder exists.
  */
-export async function stageTorrent(o: {
+export async function planStaging(o: {
   /** Real path of the destination folder. */
   folder: string;
   home: string;
   denied?: readonly string[];
   /** Final name, already stable ({@link stableFileName}). */
   name: string;
-  torrentFile: Uint8Array;
 }): Promise<string> {
   await prepareFolder(o.folder, o.home, o.denied);
-  const staging = await claimStaging(o.folder, o.name);
+  for (let n = 0; n < MAX_NAME_TRIES; n++) {
+    const target = path.join(o.folder, numberedName(o.name, n));
+    const staging = `${target}${TORRENT_PART_SUFFIX}`;
+    if (!(await exists(target)) && !(await exists(staging))) return staging;
+  }
+  throw new DownloadError("write-failed", "no free file name found", false);
+}
+
+/**
+ * Creates the planned staging folder and puts the metadata into it, where `savedMeta` finds it: an
+ * attempt then needs no swarm for the metadata. Leaves nothing behind when it fails.
+ */
+export async function createStaging(staging: string, torrentFile: Uint8Array): Promise<void> {
+  await mkdir(staging).catch((error: NodeJS.ErrnoException) => {
+    if (error.code !== "EEXIST") throw error;
+    throw new DownloadError("write-failed", "the staging folder already exists", false);
+  });
+  // The folder may have been swapped for a link since the check.
+  if (!(await isStaging(staging))) {
+    await rmdir(staging).catch(() => undefined);
+    throw new DownloadError("destination-denied", "the folder is a link", false);
+  }
   try {
-    await writeMeta(staging, o.torrentFile);
+    await writeMeta(staging, torrentFile);
   } catch (error) {
     await removePart(staging, { folder: true }).catch(() => undefined);
     throw error;
   }
-  return staging;
 }
 
-/** Create a fresh staging folder whose final name is free too. */
-async function claimStaging(folder: string, name: string): Promise<string> {
-  for (let n = 0; n < MAX_NAME_TRIES; n++) {
-    const target = path.join(folder, numberedName(name, n));
-    if (await exists(target)) continue;
-    const staging = `${target}${TORRENT_PART_SUFFIX}`;
-    try {
-      await mkdir(staging);
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === "EEXIST") continue;
-      throw error;
-    }
-    // The folder may have been swapped for a link since the check.
-    if (await isStaging(staging)) return staging;
-    await rmdir(staging).catch(() => undefined);
-    throw new DownloadError("destination-denied", "the folder is a link", false);
-  }
-  throw new DownloadError("write-failed", "no free file name found", false);
+/** {@link planStaging} and {@link createStaging} in one step. */
+export async function stageTorrent(
+  o: Parameters<typeof planStaging>[0] & { torrentFile: Uint8Array },
+): Promise<string> {
+  const staging = await planStaging(o);
+  await createStaging(staging, o.torrentFile);
+  return staging;
 }
 
 /**
@@ -269,26 +292,40 @@ async function download(o: TorrentTransferOptions, staging: string): Promise<voi
   const stall = new AbortController();
   let timer: NodeJS.Timeout | undefined;
   let best: number | null = null;
+  let checked: number | null = null;
+  const armStall = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => stall.abort(), o.stallMs);
+  };
   try {
     await o.engine.download(o.source, {
       torrentFile: o.meta.torrentFile,
       dir: staging,
       paths: o.layout.paths,
+      files: o.files,
       signal: AbortSignal.any([o.signal, stall.signal]),
+      onChecking: (bytes) => {
+        if (best !== null || (checked !== null && bytes <= checked)) return;
+        checked = bytes;
+        armStall();
+      },
       onProgress: (p) => {
         const isNew = best !== null && p.verified > best;
-        // Hashing the data on disk ends with the first report, so it never counts as a stall.
+        // The check of the data on disk ends with the first report. Until then it has a clock of its
+        // own, which runs only while the engine reports what it checked.
         if (best === null || isNew) {
           best = p.verified;
-          clearTimeout(timer);
-          timer = setTimeout(() => stall.abort(), o.stallMs);
+          armStall();
         }
         o.onProgress({ ...p, isNew });
       },
     });
   } catch (error) {
     if (stall.signal.aborted && !o.signal.aborted)
-      throw new TorrentStalledError("no new data from the swarm", { cause: error });
+      throw new TorrentStalledError(
+        best === null ? "the check of the data on disk stopped" : "no new data from the swarm",
+        { cause: error },
+      );
     throw error;
   } finally {
     clearTimeout(timer);
@@ -328,10 +365,14 @@ async function removeUnplanned(content: string, planned: readonly string[]): Pro
   }
 }
 
-/** Every planned file is there with its exact length; missing empty ones are created. */
-async function verify({ layout, meta }: TorrentTransferOptions, staging: string): Promise<void> {
+/** Every chosen file is there with its exact length; missing empty ones are created. */
+async function verify(
+  { layout, meta, files }: TorrentTransferOptions,
+  staging: string,
+): Promise<void> {
   let broken = false;
-  for (const [i, planned] of layout.paths.entries()) {
+  for (const i of files) {
+    const planned = layout.paths[i] as string;
     const file = path.join(staging, planned);
     const length = meta.files[i]?.length;
     if (length === 0 && !(await exists(file))) {
