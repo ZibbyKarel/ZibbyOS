@@ -14,7 +14,7 @@ import { ChannelEventsService } from "./channel-events.service";
 import { ChannelItemStore } from "./channel-item.store";
 import { ChannelWatcherService, GITHUB_POLL_MIN_MS } from "./channel-watcher.service";
 
-/** A registry on the fake adapter (CHANNEL_FAKE_DIR is set per-test → fake mode). */
+/** A registry on the fake adapter (TEST_CHANNEL_FAKE_DIR is set per-test → fake mode). */
 const makeRegistry = () => new AdapterRegistry();
 
 const fakeLogger = {
@@ -100,11 +100,11 @@ describe("ChannelWatcherService", () => {
       credentials.onModuleInit(),
       store.onModuleInit(),
     ]);
-    process.env.CHANNEL_FAKE_DIR = fakeDir;
+    process.env.TEST_CHANNEL_FAKE_DIR = fakeDir;
   });
   afterEach(async () => {
     await fs.rm(root, { recursive: true, force: true });
-    delete process.env.CHANNEL_FAKE_DIR;
+    delete process.env.TEST_CHANNEL_FAKE_DIR;
   });
 
   /** Seed a fixture message file for an integration under the fake dir. */

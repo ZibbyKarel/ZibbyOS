@@ -1001,7 +1001,7 @@ describe("ClaudeRunCommandService.buildClaudeCommand", () => {
 
     beforeEach(async () => {
       pluginsDir = await fs.mkdtemp(path.join(os.tmpdir(), "run-marketplace-plugins-"));
-      process.env.CLAUDE_PLUGINS_DIR = pluginsDir;
+      process.env.TEST_CLAUDE_PLUGINS_DIR = pluginsDir;
       for (const p of ["/cache/mine/zibby/1", "/cache/mine/hooked/1", "/cache/foreign/other/1"]) {
         await fs.mkdir(path.join(pluginsDir, p), { recursive: true });
       }
@@ -1027,7 +1027,7 @@ describe("ClaudeRunCommandService.buildClaudeCommand", () => {
       );
     });
     afterEach(async () => {
-      delete process.env.CLAUDE_PLUGINS_DIR;
+      delete process.env.TEST_CLAUDE_PLUGINS_DIR;
       await fs.rm(pluginsDir, { recursive: true, force: true });
     });
 
@@ -1050,7 +1050,7 @@ describe("ClaudeRunCommandService.buildClaudeCommand", () => {
       // settings.json sits next to the plugins dir, so nest one under the tmp dir.
       const claudeDir = path.join(pluginsDir, "claude");
       await fs.mkdir(path.join(claudeDir, "plugins"), { recursive: true });
-      process.env.CLAUDE_PLUGINS_DIR = path.join(claudeDir, "plugins");
+      process.env.TEST_CLAUDE_PLUGINS_DIR = path.join(claudeDir, "plugins");
       await fs.rename(
         path.join(pluginsDir, "installed_plugins.json"),
         path.join(claudeDir, "plugins", "installed_plugins.json"),

@@ -184,8 +184,8 @@ export class MonitorWatcherService
       cursor: nextCursor,
       status,
     } = await withRetry(() => adapter.poll(integration, creds, cursor), {
-      retries: intEnv("MONITOR_POLL_RETRIES", 2),
-      baseMs: intEnv("MONITOR_POLL_BACKOFF_MS", 250),
+      retries: intEnv("TEST_MONITOR_POLL_RETRIES", 2),
+      baseMs: intEnv("TEST_MONITOR_POLL_BACKOFF_MS", 250),
       onRetry: (attempt, error) =>
         this.log.debug("monitor poll retry", {
           id: integration.id,

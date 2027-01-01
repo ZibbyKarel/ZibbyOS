@@ -112,6 +112,7 @@ import { extractOperatorTodos } from "./operator-todos";
 import { buildOperatorMessagesBlock, buildResumeContext } from "./resume-context";
 import { parseStageVerdict } from "./stage-verdict";
 import { isPrimaryInstance } from "../shared/instance-role";
+import { isDemoRunner } from "../shared/runner-mode";
 
 /** DI token carrying the absolute path of the directory that holds workflow run artifacts. */
 export const WORKFLOW_RUNS_DIR = "WORKFLOW_RUNS_DIR";
@@ -579,7 +580,7 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
     // Claude-mode stages spawn real agent sessions — refuse the whole run up front
     // when an engine its agent phases use can't start one (→ 503). Demo workflows
     // keep working. Each opencode stage is checked again at build time.
-    if (process.env.AGENT_RUNNER_MODE === "claude") await this.preflightEngines(workflow);
+    if (!isDemoRunner()) await this.preflightEngines(workflow);
 
     // A caller-named project wins; else the workflow's own default binding.
     const project = await this.resolveProject(projectRef ?? workflow.project);
@@ -3620,7 +3621,7 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
     // (a falsy result → no plugin). Only claude agent stages load it — tool
     // phases never spawn claude, and a tool's artifacts must not sweep it up.
     const commandsPlugin =
-      phase.type !== "tool" && process.env.AGENT_RUNNER_MODE === "claude"
+      phase.type !== "tool" && !isDemoRunner()
         ? await this.commandMaterializer.materialize(stageCwd)
         : null;
     const overlapping =
@@ -4679,7 +4680,7 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
         spawnCwd: cwd,
       };
     }
-    if (process.env.AGENT_RUNNER_MODE === "claude") {
+    if (!isDemoRunner()) {
       // The phase's agent drives the stage: its instructions become the session
       // system prompt; the task tells it to consume the handoff and produce the
       // next one. The demo path covers the workflow machinery without tokens.
@@ -4838,9 +4839,7 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
       return spawnCwd ? { ...built, spawnCwd } : built;
     }
     const script =
-      process.env.WORKFLOW_DEMO_STAGE_SCRIPT ??
-      process.env.PIPELINE_DEMO_STAGE_SCRIPT ??
-      path.resolve(__dirname, "demo-stage.mjs");
+      process.env.TEST_WORKFLOW_DEMO_STAGE_SCRIPT ?? path.resolve(__dirname, "demo-stage.mjs");
     return {
       command: process.execPath,
       args: [script, cwd, phase.id, phase.produces ?? "", phase.consumes ?? ""],

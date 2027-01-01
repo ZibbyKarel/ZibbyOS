@@ -533,15 +533,15 @@ describe("Tasks API (e2e)", () => {
 
   // ── Phase 43 — stop a running task (agent/workflow/loop) ───────────────────
   describe("Phase 43 — stop a running task", () => {
-    // The committed `apps/api/.env` defaults `AGENT_DEMO_STEPS=25` /
-    // `AGENT_DEMO_DELAY_MS=1000` (a human-watchable demo pace, ~25s) — a workflow
+    // The committed `apps/api/.env` defaults `TEST_AGENT_DEMO_STEPS=25` /
+    // `TEST_AGENT_DEMO_DELAY_MS=1000` (a human-watchable demo pace, ~25s) — a workflow
     // stage's demo child (apps/api/src/workflows/demo-stage.mjs) reads these, NOT
     // `FAKE_CLAUDE_*` (that governs the agent runner's `claude` stand-in, used by
     // a loop's agent maker below). Fast values here so "runs to done" tests don't
     // wait out the real demo pace; restored after every test in the block.
     afterEach(() => {
-      process.env.AGENT_DEMO_STEPS = "2";
-      process.env.AGENT_DEMO_DELAY_MS = "30";
+      process.env.TEST_AGENT_DEMO_STEPS = "2";
+      process.env.TEST_AGENT_DEMO_DELAY_MS = "30";
       process.env.FAKE_CLAUDE_STEPS = "2";
       process.env.FAKE_CLAUDE_DELAY_MS = "30";
     });
@@ -549,8 +549,8 @@ describe("Tasks API (e2e)", () => {
     it("stops a running workflow run: it lands interrupted and its stage process is reaped", async () => {
       await seedCatalog();
       // Slow enough that the stage is still mid-flight when we call stop.
-      process.env.AGENT_DEMO_STEPS = "20";
-      process.env.AGENT_DEMO_DELAY_MS = "150";
+      process.env.TEST_AGENT_DEMO_STEPS = "20";
+      process.env.TEST_AGENT_DEMO_DELAY_MS = "150";
 
       const workflows = app.get(WorkflowRunnerService);
       const start = await workflows.start("build-feature", undefined, "");

@@ -76,7 +76,7 @@ export const MAX_ZIBBY_PR_READS = 20;
  * The channel seam — one implementation per kind (Slack now, email in 5.4), plus a
  * kind-agnostic fake for the e2e suite. In production selection is always by
  * `integration.kind`; the FakeChannelAdapter is substituted for every kind ONLY in the
- * test harness, gated on the `CHANNEL_FAKE_DIR` env (never operator-facing config). No
+ * test harness, gated on the `TEST_CHANNEL_FAKE_DIR` env (never operator-facing config). No
  * method may throw out of a heartbeat tick — a transient failure is surfaced as a
  * stamped `lastError`, never an exception that stops the other integrations.
  */

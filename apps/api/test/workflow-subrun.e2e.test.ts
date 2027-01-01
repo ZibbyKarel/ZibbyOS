@@ -50,8 +50,8 @@ describe("Workflow sub-runs (e2e)", () => {
     dirs[1] = adoptStore("WORKFLOW_RUNS_DIR", dirs[1]);
     dirs[2] = adoptStore("PROJECTS_DIR", dirs[2]);
     process.env.TEST_VAULT_DIR = dirs[3];
-    process.env.AGENT_DEMO_STEPS = "2";
-    process.env.AGENT_DEMO_DELAY_MS = "30";
+    process.env.TEST_AGENT_DEMO_STEPS = "2";
+    process.env.TEST_AGENT_DEMO_DELAY_MS = "30";
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = moduleRef.createNestApplication();
     await app.init();
@@ -64,16 +64,16 @@ describe("Workflow sub-runs (e2e)", () => {
     }
     for (const k of [
       "TEST_VAULT_DIR",
-      "AGENT_DEMO_STEPS",
-      "AGENT_DEMO_DELAY_MS",
-      "WORKFLOW_DEMO_FAIL_PHASES",
+      "TEST_AGENT_DEMO_STEPS",
+      "TEST_AGENT_DEMO_DELAY_MS",
+      "TEST_WORKFLOW_DEMO_FAIL_PHASES",
     ]) {
       delete process.env[k];
     }
   });
 
   afterEach(() => {
-    delete process.env.WORKFLOW_DEMO_FAIL_PHASES;
+    delete process.env.TEST_WORKFLOW_DEMO_FAIL_PHASES;
   });
 
   const create = (id: string, phases: unknown[]) =>
@@ -125,7 +125,7 @@ describe("Workflow sub-runs (e2e)", () => {
   });
 
   it("a failing child fails the parent without looping", async () => {
-    process.env.WORKFLOW_DEMO_FAIL_PHASES = "boom";
+    process.env.TEST_WORKFLOW_DEMO_FAIL_PHASES = "boom";
     await create("sr-bad-child", [phase("boom")]).expect(201);
     await create("sr-bad-parent", [phase("a"), subPhase("sub", "sr-bad-child"), phase("z")]).expect(
       201,

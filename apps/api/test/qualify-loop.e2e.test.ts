@@ -52,10 +52,10 @@ describe("Qualify loop (e2e)", () => {
     activityDir = adoptStore("ACTIVITY_DIR", activityDir);
     // Demo mode (vitest.setup already defaults it; pin explicitly — the committed
     // .env forces claude locally) + the qualify GAP lever for the review phase.
-    process.env.AGENT_RUNNER_MODE = "demo";
-    process.env.AGENT_DEMO_STEPS = "2";
-    process.env.AGENT_DEMO_DELAY_MS = "30";
-    process.env.WORKFLOW_DEMO_GAP_PHASES = "review";
+    process.env.TEST_AGENT_RUNNER_MODE = "demo";
+    process.env.TEST_AGENT_DEMO_STEPS = "2";
+    process.env.TEST_AGENT_DEMO_DELAY_MS = "30";
+    process.env.TEST_WORKFLOW_DEMO_GAP_PHASES = "review";
 
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = moduleRef.createNestApplication();
@@ -67,7 +67,11 @@ describe("Qualify loop (e2e)", () => {
     await fs.rm(workflowsDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     await fs.rm(runsDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     await fs.rm(activityDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
-    for (const k of ["AGENT_DEMO_STEPS", "AGENT_DEMO_DELAY_MS", "WORKFLOW_DEMO_GAP_PHASES"]) {
+    for (const k of [
+      "TEST_AGENT_DEMO_STEPS",
+      "TEST_AGENT_DEMO_DELAY_MS",
+      "TEST_WORKFLOW_DEMO_GAP_PHASES",
+    ]) {
       delete process.env[k];
     }
   });

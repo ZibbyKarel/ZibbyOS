@@ -19,8 +19,8 @@ describe("Marketplaces API (e2e)", () => {
   beforeAll(async () => {
     dir = await fs.mkdtemp(path.join(os.tmpdir(), "marketplaces-e2e-"));
     adoptStore("MARKETPLACES_FILE", path.join(dir, "marketplaces.json"));
-    process.env.CLAUDE_PLUGINS_DIR = path.join(dir, "plugins");
-    process.env.MARKETPLACES_CLONE_DIR = path.join(dir, "clones");
+    process.env.TEST_CLAUDE_PLUGINS_DIR = path.join(dir, "plugins");
+    process.env.TEST_MARKETPLACES_CLONE_DIR = path.join(dir, "clones");
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = moduleRef.createNestApplication();
     await app.init();
@@ -30,8 +30,8 @@ describe("Marketplaces API (e2e)", () => {
     await app.close();
     await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
 
-    delete process.env.CLAUDE_PLUGINS_DIR;
-    delete process.env.MARKETPLACES_CLONE_DIR;
+    delete process.env.TEST_CLAUDE_PLUGINS_DIR;
+    delete process.env.TEST_MARKETPLACES_CLONE_DIR;
   });
 
   it("starts with no marketplaces and no marketplace skills", async () => {

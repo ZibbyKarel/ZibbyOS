@@ -813,11 +813,11 @@ describe("WorkflowRunnerService — stage gates & resume", () => {
     });
 
     afterEach(() => {
-      delete process.env.AGENT_RUNNER_MODE;
+      process.env.TEST_AGENT_RUNNER_MODE = "demo";
     });
 
     it("tool: runs its commands in the stage sandbox, even with a project checkout (P1-01)", async () => {
-      process.env.AGENT_RUNNER_MODE = "claude";
+      process.env.TEST_AGENT_RUNNER_MODE = "claude";
       const cmd = await build(
         { id: "render", type: "tool", commands: ["product-factory render"], produces: "r.md" },
         PROJECT,
@@ -830,7 +830,7 @@ describe("WorkflowRunnerService — stage gates & resume", () => {
     });
 
     it("opencode: an agent on opencode builds an opencode stage (config + engine), refuses an unknown model", async () => {
-      process.env.AGENT_RUNNER_MODE = "claude";
+      process.env.TEST_AGENT_RUNNER_MODE = "claude";
       const bin = path.join(dir, "fake-opencode.sh");
       await fs.writeFile(bin, "#!/bin/sh\necho opencode/big-pickle\n", { mode: 0o755 });
       process.env.OPENCODE_BIN = bin;
@@ -870,7 +870,7 @@ describe("WorkflowRunnerService — stage gates & resume", () => {
     });
 
     it("opencode: the stage target carries the phase engine/model and the escalation tier", async () => {
-      process.env.AGENT_RUNNER_MODE = "claude";
+      process.env.TEST_AGENT_RUNNER_MODE = "claude";
       const bin = path.join(dir, "fake-opencode.sh");
       await fs.writeFile(bin, "#!/bin/sh\necho opencode/big-pickle\n", { mode: 0o755 });
       process.env.OPENCODE_BIN = bin;
@@ -912,7 +912,7 @@ describe("WorkflowRunnerService — stage gates & resume", () => {
     });
 
     it("opencode: the thinking level runs as the model's matching variant", async () => {
-      process.env.AGENT_RUNNER_MODE = "claude";
+      process.env.TEST_AGENT_RUNNER_MODE = "claude";
       const bin = path.join(dir, "fake-opencode.sh");
       const catalog = JSON.stringify({
         data: [{ providerID: "claude-agent", id: "haiku", variants: [{ id: "high" }] }],
@@ -963,7 +963,7 @@ describe("WorkflowRunnerService — stage gates & resume", () => {
     });
 
     it("claude: a project-targeted stage with a consumes handoff grants the whole run root (P1-T2)", async () => {
-      process.env.AGENT_RUNNER_MODE = "claude";
+      process.env.TEST_AGENT_RUNNER_MODE = "claude";
       const buildClaude = vi.fn(async (opts: { task: string; grantDirs?: readonly string[] }) => ({
         command: "claude",
         args: ["-p", opts.task],
@@ -1008,7 +1008,7 @@ describe("WorkflowRunnerService — stage gates & resume", () => {
         await fs.writeFile(path.join(root, "stage", "in.md"), "CONSUMED-BODY");
         await fs.writeFile(path.join(root, "book", "plan.json"), "INCLUDED-BODY");
         await fs.writeFile(path.join(root, "secret.txt"), "SECRET");
-        process.env.AGENT_RUNNER_MODE = "claude";
+        process.env.TEST_AGENT_RUNNER_MODE = "claude";
         (h.service as unknown as { agents: unknown }).agents = {
           get: vi.fn(async () => ({ id: "writer", instructions: "AGENT-INSTR", thinking: "high" })),
         };
@@ -1076,7 +1076,7 @@ describe("WorkflowRunnerService — stage gates & resume", () => {
           path.join(root, "vault", "knowledge", "review-packs", "acme-test.md"),
           "---\ntype: review-pack\ncompany: acme\nlane: TEST\n---\n- **TEST-01** · x\n",
         );
-        process.env.AGENT_RUNNER_MODE = "claude";
+        process.env.TEST_AGENT_RUNNER_MODE = "claude";
         buildClaude.mockClear();
         const svc = h.service as unknown as { claude: unknown; agents: unknown; vault: unknown };
         svc.claude = withRunEngine({
@@ -1120,7 +1120,7 @@ describe("WorkflowRunnerService — stage gates & resume", () => {
     });
 
     it("claude: without a project a consumes handoff still grants the run root (P1-T2)", async () => {
-      process.env.AGENT_RUNNER_MODE = "claude";
+      process.env.TEST_AGENT_RUNNER_MODE = "claude";
       const buildClaude = vi.fn(async (opts: { task: string; grantDirs?: readonly string[] }) => ({
         command: "claude",
         args: ["-p", opts.task],
@@ -1143,7 +1143,7 @@ describe("WorkflowRunnerService — stage gates & resume", () => {
     });
 
     it("claude: plugin dirs are agent, project, then ZIBBY's commands plugin; the checkout is the context dir", async () => {
-      process.env.AGENT_RUNNER_MODE = "claude";
+      process.env.TEST_AGENT_RUNNER_MODE = "claude";
       const buildClaude = vi.fn(async () => ({ command: "claude", args: [] as string[] }));
       (h.service as unknown as { claude: unknown }).claude = withRunEngine({
         buildClaudeCommand: buildClaude,
@@ -1178,7 +1178,7 @@ describe("WorkflowRunnerService — stage gates & resume", () => {
     });
 
     it("claude: a first phase with no consumes keeps the narrow own-sandbox grant (project) / no grant (sandbox-only)", async () => {
-      process.env.AGENT_RUNNER_MODE = "claude";
+      process.env.TEST_AGENT_RUNNER_MODE = "claude";
       const buildClaude = vi.fn(async (opts: { task: string; grantDirs?: readonly string[] }) => ({
         command: "claude",
         args: ["-p", opts.task],
@@ -1214,7 +1214,7 @@ describe("WorkflowRunnerService — stage gates & resume", () => {
     ])(
       "claude: with context/input.md a phase without consumes is pointed at it and granted the run root (%s)",
       async (_label, project) => {
-        process.env.AGENT_RUNNER_MODE = "claude";
+        process.env.TEST_AGENT_RUNNER_MODE = "claude";
         const buildClaude =
           vi.fn<(opts: { task: string; grantDirs?: readonly string[] }) => Promise<unknown>>();
         buildClaude.mockResolvedValue({ command: "claude", args: [] });
@@ -1242,7 +1242,7 @@ describe("WorkflowRunnerService — stage gates & resume", () => {
     );
 
     it("claude: a blank context/input.md is not named to the phase", async () => {
-      process.env.AGENT_RUNNER_MODE = "claude";
+      process.env.TEST_AGENT_RUNNER_MODE = "claude";
       const buildClaude =
         vi.fn<(opts: { task: string; grantDirs?: readonly string[] }) => Promise<unknown>>();
       buildClaude.mockResolvedValue({ command: "claude", args: [] });
@@ -1266,7 +1266,7 @@ describe("WorkflowRunnerService — stage gates & resume", () => {
 
     describe("phase prompt + /skill", () => {
       const stub = (skill: unknown) => {
-        process.env.AGENT_RUNNER_MODE = "claude";
+        process.env.TEST_AGENT_RUNNER_MODE = "claude";
         const buildClaude = vi.fn(async (opts: { task: string }) => ({
           command: "claude",
           args: ["-p", opts.task],
@@ -2215,7 +2215,7 @@ describe("WorkflowRunnerService — stage gates & resume", () => {
     it("an unbuildable stage (unknown skill) fails the run without taking the loop back-edge", async () => {
       const run = h.runs.get(WORKFLOW_RUN_ID);
       if (!run) throw new Error("missing run");
-      process.env.AGENT_RUNNER_MODE = "claude";
+      process.env.TEST_AGENT_RUNNER_MODE = "claude";
       try {
         const svc = h.service as unknown as Record<string, unknown>;
         svc.skills = {
@@ -2254,7 +2254,7 @@ describe("WorkflowRunnerService — stage gates & resume", () => {
         expect(run.currentStage).toBeNull();
         expect(h.core.start).not.toHaveBeenCalled();
       } finally {
-        delete process.env.AGENT_RUNNER_MODE;
+        process.env.TEST_AGENT_RUNNER_MODE = "demo";
       }
     });
 
@@ -4946,7 +4946,7 @@ describe("WorkflowRunnerService — active work (#19)", () => {
   });
 
   it("claude: the task names the overview, grounding is composed without it", async () => {
-    process.env.AGENT_RUNNER_MODE = "claude";
+    process.env.TEST_AGENT_RUNNER_MODE = "claude";
     const buildClaude = vi.fn<(opts: { task: string }) => Promise<unknown>>();
     buildClaude.mockResolvedValue({ command: "claude", args: [] });
     const compose = vi.fn<(opts: { task: string }) => Promise<string>>();
@@ -4964,7 +4964,7 @@ describe("WorkflowRunnerService — active work (#19)", () => {
         h.service as unknown as { buildStageCommand(...a: unknown[]): Promise<unknown> }
       ).buildStageCommand(phase, stageCwd, null);
     } finally {
-      delete process.env.AGENT_RUNNER_MODE;
+      process.env.TEST_AGENT_RUNNER_MODE = "demo";
     }
 
     expect(buildClaude.mock.calls[0]?.[0].task).toContain("POZOR");
@@ -5000,20 +5000,20 @@ describe("WorkflowRunnerService — active work (#19)", () => {
       }),
       grounding: { compose },
     });
-    process.env.AGENT_RUNNER_MODE = "claude";
+    process.env.TEST_AGENT_RUNNER_MODE = "claude";
     try {
       await (
         h.service as unknown as { runStageUnlocked(...a: unknown[]): Promise<unknown> }
       ).runStageUnlocked(run, phase, stageCwd, 1, null);
     } finally {
-      delete process.env.AGENT_RUNNER_MODE;
+      process.env.TEST_AGENT_RUNNER_MODE = "demo";
     }
     expect(compose).toHaveBeenCalledOnce();
     expect(compose.mock.calls[0]?.[0].domain).toBe(domain);
   });
 
   it("claude: grounding is personal only for the Personal Office without a project", async () => {
-    process.env.AGENT_RUNNER_MODE = "claude";
+    process.env.TEST_AGENT_RUNNER_MODE = "claude";
     const compose = vi.fn<(opts: { domain?: string }) => Promise<string>>();
     compose.mockResolvedValue("");
     Object.assign(h.service as unknown as object, {
@@ -5038,7 +5038,7 @@ describe("WorkflowRunnerService — active work (#19)", () => {
         );
       }
     } finally {
-      delete process.env.AGENT_RUNNER_MODE;
+      process.env.TEST_AGENT_RUNNER_MODE = "demo";
     }
     expect(compose.mock.calls.map(([input]) => input.domain)).toEqual(["personal", none, none]);
   });

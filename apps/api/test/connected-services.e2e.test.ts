@@ -17,7 +17,7 @@ describe("Connected services API (e2e)", () => {
     adoptStore("AGENTS_DIR", path.join(dir, "agents"));
     adoptStore("AGENT_RUNS_DIR", path.join(dir, "runs"));
     adoptStore("CONNECTED_SERVICES_DIR", path.join(dir, "defs"));
-    process.env.BROWSER_PROFILES_DIR = path.join(dir, "profiles");
+    process.env.TEST_BROWSER_PROFILES_DIR = path.join(dir, "profiles");
     await fs.mkdir(storePath("CONNECTED_SERVICES_DIR"), { recursive: true });
     await fs.writeFile(
       path.join(storePath("CONNECTED_SERVICES_DIR"), "s.json"),
@@ -42,7 +42,7 @@ describe("Connected services API (e2e)", () => {
       "AGENTS_DIR",
       "AGENT_RUNS_DIR",
       "CONNECTED_SERVICES_DIR",
-      "BROWSER_PROFILES_DIR",
+      "TEST_BROWSER_PROFILES_DIR",
     ])
       delete process.env[k];
   });

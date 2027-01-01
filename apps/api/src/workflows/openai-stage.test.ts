@@ -55,7 +55,7 @@ describe("openai-stage.mjs", () => {
         PATH: process.env.PATH,
         OPENAI_BASE_URL: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
         OPENAI_API_KEY: "sk-test",
-        OPENAI_STAGE_BACKOFF_MS: "1",
+        TEST_OPENAI_STAGE_BACKOFF_MS: "1",
         ZIBBY_STAGE_DIR: dir,
         ...env,
       },

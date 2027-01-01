@@ -58,7 +58,7 @@ Publishing workflows for them are out of scope.
 ## Definitions
 
 One JSON per service in `recipesDir("connected-services")`. Profiles root:
-`<zibbyHome>/browser-profiles` (override: `BROWSER_PROFILES_DIR`).
+`<zibbyHome>/browser-profiles` (override: `TEST_BROWSER_PROFILES_DIR`).
 
 ```json
 {

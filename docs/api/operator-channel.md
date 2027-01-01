@@ -327,7 +327,7 @@ backoff. `disconnect` (Slack rotating the connection) opens a new socket and the
 the old one. An unexpected close reconnects with a backoff from 1 s up to 30 s. `stop()`
 closes the socket for good.
 
-When `CHANNEL_FAKE_DIR` is set (always in vitest) or `CHANNEL_ADAPTER_MODE=fake`, the
+When `TEST_CHANNEL_FAKE_DIR` is set (always in vitest) or `TEST_CHANNEL_ADAPTER_MODE=fake`, the
 service uses `FakeOperatorChannel`, which records sends in memory and never touches the
 network. Tests:
 

@@ -13,7 +13,7 @@ import { adoptStore, emptyStore } from "../src/shared/data-root.fixture";
 
 /**
  * P4-03 — the shipped `coloring-book` workflow end to end, token-free: agent phases
- * run the demo stage fed by WORKFLOW_DEMO_FIXTURE_DIR, tool phases run the REAL
+ * run the demo stage fed by TEST_WORKFLOW_DEMO_FIXTURE_DIR, tool phases run the REAL
  * `product-factory` CLI with the mock image/vision providers. Ends with a book
  * folder holding interior.pdf + cover.pdf.
  */
@@ -37,8 +37,8 @@ describe("coloring-book workflow (e2e, mock providers)", () => {
     emptyStore("WORKFLOW_RUNS_DIR");
     emptyStore("PROJECTS_DIR");
     process.env.TEST_VAULT_DIR = await tmp("cb-vault-");
-    process.env.AGENT_DEMO_STEPS = "1";
-    process.env.AGENT_DEMO_DELAY_MS = "1";
+    process.env.TEST_AGENT_DEMO_STEPS = "1";
+    process.env.TEST_AGENT_DEMO_DELAY_MS = "1";
 
     const fixtures = await tmp("cb-fixtures-");
     const put = async (phase: string, file: string, body: string) => {
@@ -63,7 +63,7 @@ describe("coloring-book workflow (e2e, mock providers)", () => {
       "listing.md",
       "# Listing — Amazon KDP paperback\n\n## Title\nHappy Farm Friends\n",
     );
-    process.env.WORKFLOW_DEMO_FIXTURE_DIR = fixtures;
+    process.env.TEST_WORKFLOW_DEMO_FIXTURE_DIR = fixtures;
 
     await fs.copyFile(
       path.join(
@@ -112,7 +112,7 @@ describe("coloring-book workflow (e2e, mock providers)", () => {
 
   afterAll(async () => {
     await app?.close();
-    delete process.env.WORKFLOW_DEMO_FIXTURE_DIR;
+    delete process.env.TEST_WORKFLOW_DEMO_FIXTURE_DIR;
     for (const d of dirs) await fs.rm(d, { recursive: true, force: true, maxRetries: 5 });
   });
 

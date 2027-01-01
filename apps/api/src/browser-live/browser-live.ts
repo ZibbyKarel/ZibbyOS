@@ -7,7 +7,7 @@ import { zibbyHome } from "../shared/data-dir";
 export const CHAT_BROWSER_PROFILE = "chat";
 
 export function browserProfilesDir(): string {
-  return process.env.BROWSER_PROFILES_DIR ?? `${zibbyHome()}/browser-profiles`;
+  return process.env.TEST_BROWSER_PROFILES_DIR ?? `${zibbyHome()}/browser-profiles`;
 }
 
 /** `playwright-mcp` next to the running node (nvm layout, as in the hand-made recipes), else from PATH. */

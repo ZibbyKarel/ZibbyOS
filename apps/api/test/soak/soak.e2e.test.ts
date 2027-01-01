@@ -46,7 +46,7 @@ describe.skipIf(!SOAK)("Autonomous-loop soak (opt-in, fake channels)", () => {
     dataRoot = freshDataRoot({ seed: "none" });
     root = dataRoot.root;
     fakeDir = path.join(root, "fake");
-    process.env.CHANNEL_FAKE_DIR = fakeDir;
+    process.env.TEST_CHANNEL_FAKE_DIR = fakeDir;
     process.env.CLAUDE_BIN = FAKE_CLAUDE;
     process.env.FAKE_CLAUDE_STEPS = "2";
     process.env.FAKE_CLAUDE_DELAY_MS = "20";
@@ -155,7 +155,7 @@ describe.skipIf(!SOAK)("Autonomous-loop soak (opt-in, fake channels)", () => {
     await app?.close();
     dataRoot.cleanup();
     for (const k of [
-      "CHANNEL_FAKE_DIR",
+      "TEST_CHANNEL_FAKE_DIR",
       "CLAUDE_BIN",
       "FAKE_CLAUDE_STEPS",
       "FAKE_CLAUDE_DELAY_MS",

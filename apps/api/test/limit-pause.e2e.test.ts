@@ -72,10 +72,10 @@ describe("Usage-limit pause / auto-resume (e2e)", () => {
       dirs[k] = await fs.mkdtemp(path.join(os.tmpdir(), `limit-${k}-`));
     }
     configDir = await fs.mkdtemp(path.join(os.tmpdir(), "limit-config-"));
-    // Pin demo mode: the repo's local .env forces AGENT_RUNNER_MODE=claude, which would
+    // Pin demo mode: the repo's local .env forces TEST_AGENT_RUNNER_MODE=claude, which would
     // make stages spawn real `claude` (preflight 503 here / token burn). dotenv does not
     // override an already-set var, so this wins. Stages run via the token-free demo path.
-    process.env.AGENT_RUNNER_MODE = "demo";
+    process.env.TEST_AGENT_RUNNER_MODE = "demo";
     process.env.CLAUDE_CONFIG_DIR = configDir;
     dirs.workflows = adoptStore("WORKFLOWS_DIR", dirs.workflows);
     dirs.runs = adoptStore("WORKFLOW_RUNS_DIR", dirs.runs);
@@ -85,12 +85,12 @@ describe("Usage-limit pause / auto-resume (e2e)", () => {
     dirs.agents = adoptStore("AGENTS_DIR", dirs.agents);
     // Agent runs (task dispatch) are always claude-shaped and preflight; point them at
     // the fake CLI so a dispatch succeeds without a real session (workflow stages stay
-    // on the demo path via AGENT_RUNNER_MODE=demo).
+    // on the demo path via TEST_AGENT_RUNNER_MODE=demo).
     process.env.CLAUDE_BIN = FAKE_CLAUDE;
     process.env.FAKE_CLAUDE_STEPS = "1";
     process.env.FAKE_CLAUDE_DELAY_MS = "10";
-    process.env.AGENT_DEMO_STEPS = "1";
-    process.env.AGENT_DEMO_DELAY_MS = "10";
+    process.env.TEST_AGENT_DEMO_STEPS = "1";
+    process.env.TEST_AGENT_DEMO_DELAY_MS = "10";
     // Start with plenty of headroom so the phase-boundary guard never pauses; only the
     // demo limit line (mid-stage) does.
     await writeLimits(configDir, 5, Math.floor(Date.now() / 1000) + 3600);
@@ -103,15 +103,15 @@ describe("Usage-limit pause / auto-resume (e2e)", () => {
       await fs.rm(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     await fs.rm(configDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     for (const k of [
-      "AGENT_RUNNER_MODE",
+      "TEST_AGENT_RUNNER_MODE",
       "CLAUDE_BIN",
       "FAKE_CLAUDE_STEPS",
       "FAKE_CLAUDE_DELAY_MS",
       "CLAUDE_CONFIG_DIR",
       "TEST_VAULT_DIR",
-      "AGENT_DEMO_STEPS",
-      "AGENT_DEMO_DELAY_MS",
-      "WORKFLOW_DEMO_LIMIT_PHASES",
+      "TEST_AGENT_DEMO_STEPS",
+      "TEST_AGENT_DEMO_DELAY_MS",
+      "TEST_WORKFLOW_DEMO_LIMIT_PHASES",
     ]) {
       delete process.env[k];
     }
@@ -129,7 +129,7 @@ describe("Usage-limit pause / auto-resume (e2e)", () => {
       .expect(201);
 
     // The koder stage emits the usage-limit line + exits on its FIRST attempt only.
-    process.env.WORKFLOW_DEMO_LIMIT_PHASES = "koder";
+    process.env.TEST_WORKFLOW_DEMO_LIMIT_PHASES = "koder";
     try {
       const workflows = app.get(WorkflowRunnerService);
       const start = await workflows.start("limitpipe", undefined, undefined);
@@ -168,7 +168,7 @@ describe("Usage-limit pause / auto-resume (e2e)", () => {
       expect(kinds).toContain("run-paused-limit");
       expect(kinds).toContain("run-resumed-limit");
     } finally {
-      delete process.env.WORKFLOW_DEMO_LIMIT_PHASES;
+      delete process.env.TEST_WORKFLOW_DEMO_LIMIT_PHASES;
     }
   });
 
@@ -226,18 +226,18 @@ describe("Usage-limit pause survives a restart (e2e)", () => {
       dirs[k] = await fs.mkdtemp(path.join(os.tmpdir(), `limitr-${k}-`));
     }
     configDir = await fs.mkdtemp(path.join(os.tmpdir(), "limitr-config-"));
-    // Pin demo mode: the repo's local .env forces AGENT_RUNNER_MODE=claude, which would
+    // Pin demo mode: the repo's local .env forces TEST_AGENT_RUNNER_MODE=claude, which would
     // make stages spawn real `claude` (preflight 503 here / token burn). dotenv does not
     // override an already-set var, so this wins. Stages run via the token-free demo path.
-    process.env.AGENT_RUNNER_MODE = "demo";
+    process.env.TEST_AGENT_RUNNER_MODE = "demo";
     process.env.CLAUDE_CONFIG_DIR = configDir;
     dirs.workflows = adoptStore("WORKFLOWS_DIR", dirs.workflows);
     dirs.runs = adoptStore("WORKFLOW_RUNS_DIR", dirs.runs);
     dirs.projects = adoptStore("PROJECTS_DIR", dirs.projects);
     process.env.TEST_VAULT_DIR = dirs.vault;
     dirs.agents = adoptStore("AGENTS_DIR", dirs.agents);
-    process.env.AGENT_DEMO_STEPS = "1";
-    process.env.AGENT_DEMO_DELAY_MS = "10";
+    process.env.TEST_AGENT_DEMO_STEPS = "1";
+    process.env.TEST_AGENT_DEMO_DELAY_MS = "10";
   });
 
   afterAll(async () => {
@@ -245,11 +245,11 @@ describe("Usage-limit pause survives a restart (e2e)", () => {
       await fs.rm(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     await fs.rm(configDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     for (const k of [
-      "AGENT_RUNNER_MODE",
+      "TEST_AGENT_RUNNER_MODE",
       "CLAUDE_CONFIG_DIR",
       "TEST_VAULT_DIR",
-      "AGENT_DEMO_STEPS",
-      "AGENT_DEMO_DELAY_MS",
+      "TEST_AGENT_DEMO_STEPS",
+      "TEST_AGENT_DEMO_DELAY_MS",
     ]) {
       delete process.env[k];
     }

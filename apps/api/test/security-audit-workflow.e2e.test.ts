@@ -56,7 +56,7 @@ describe("security-audit workflow runs the /security-audit skill (e2e)", () => {
     );
 
     dumpDir = await fs.mkdtemp(path.join(os.tmpdir(), "security-audit-argv-"));
-    process.env.AGENT_RUNNER_MODE = "claude";
+    process.env.TEST_AGENT_RUNNER_MODE = "claude";
     process.env.FAKE_CLAUDE_STEPS = "1";
     process.env.FAKE_CLAUDE_DELAY_MS = "5";
     process.env.FAKE_CLAUDE_DUMP_ARGS_DIR = dumpDir;
@@ -69,7 +69,7 @@ describe("security-audit workflow runs the /security-audit skill (e2e)", () => {
   afterAll(async () => {
     await app.close();
     await fs.rm(dumpDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
-    process.env.AGENT_RUNNER_MODE = "demo";
+    process.env.TEST_AGENT_RUNNER_MODE = "demo";
     for (const k of ["FAKE_CLAUDE_STEPS", "FAKE_CLAUDE_DELAY_MS", "FAKE_CLAUDE_DUMP_ARGS_DIR"]) {
       delete process.env[k];
     }

@@ -9,16 +9,16 @@ import { SentryChannelAdapter } from "./sentry.adapter";
 import { SlackChannelAdapter } from "./slack.adapter";
 
 describe("AdapterRegistry.resolve", () => {
-  // The global vitest.setup.ts seeds CHANNEL_FAKE_DIR (offline fake-channel mode)
+  // The global vitest.setup.ts seeds TEST_CHANNEL_FAKE_DIR (offline fake-channel mode)
   // for every test file; this suite specifically asserts the REAL per-kind
   // resolution, so it opts out for its own duration.
   let savedFakeDir: string | undefined;
   beforeEach(() => {
-    savedFakeDir = process.env.CHANNEL_FAKE_DIR;
-    delete process.env.CHANNEL_FAKE_DIR;
+    savedFakeDir = process.env.TEST_CHANNEL_FAKE_DIR;
+    delete process.env.TEST_CHANNEL_FAKE_DIR;
   });
   afterEach(() => {
-    if (savedFakeDir !== undefined) process.env.CHANNEL_FAKE_DIR = savedFakeDir;
+    if (savedFakeDir !== undefined) process.env.TEST_CHANNEL_FAKE_DIR = savedFakeDir;
   });
 
   it("resolves every integration kind to its real adapter (exhaustive switch)", () => {

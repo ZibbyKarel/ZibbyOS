@@ -847,7 +847,7 @@ phases are gates.
 ### Demo stage (tests)
 
 Without an LLM, stages run `demo-stage.mjs`. Besides its fail/gap/drift knobs,
-`WORKFLOW_DEMO_FIXTURE_DIR` lets a demo run feed real artifacts to downstream `tool`
+`TEST_WORKFLOW_DEMO_FIXTURE_DIR` lets a demo run feed real artifacts to downstream `tool`
 phases: when `<dir>/<phaseId>/<produces>` exists it is copied as the work product (the
 verdict tag, if any, is appended); otherwise the usual placeholder text is written.
 
@@ -1029,7 +1029,7 @@ run is still working, before it drains the queues, and releases it when the run 
 
 <!-- ZibbyOS ZB-05a (2026-09-25): recordArtifact gains the chain-step emitter (fail-soft, like the scout emission). -->
 
-<!-- Publishing factory P1/P4 (2026-10-01): tool phase, approval: ask, budget, default project, run-folder line in the stage task, WORKFLOW_DEMO_FIXTURE_DIR. -->
+<!-- Publishing factory P1/P4 (2026-10-01): tool phase, approval: ask, budget, default project, run-folder line in the stage task, TEST_WORKFLOW_DEMO_FIXTURE_DIR. -->
 
 ## Rename from "pipeline" (2026-10-02)
 

@@ -19,7 +19,7 @@ import {
     },
     {
       provide: BROWSER_PROFILES_DIR,
-      useFactory: () => process.env.BROWSER_PROFILES_DIR ?? `${zibbyHome()}/browser-profiles`,
+      useFactory: () => process.env.TEST_BROWSER_PROFILES_DIR ?? `${zibbyHome()}/browser-profiles`,
     },
     {
       provide: MCP_SERVERS_DIR,

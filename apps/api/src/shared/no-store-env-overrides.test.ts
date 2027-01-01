@@ -82,6 +82,33 @@ export const STORE_VARS = [
   "WORKFLOW_RUNS_DIR",
 ] as const;
 
+/** The pre-`TEST_` names of the test and demo switches. */
+const OLD_SWITCHES = [
+  "AGENT_RUNNER_MODE",
+  "AGENT_DEMO_STEPS",
+  "AGENT_DEMO_DELAY_MS",
+  "WORKFLOW_DEMO_FAIL_PHASES",
+  "WORKFLOW_DEMO_LIMIT_PHASES",
+  "WORKFLOW_DEMO_GAP_PHASES",
+  "WORKFLOW_DEMO_DRIFT_PHASES",
+  "WORKFLOW_DEMO_EMIT_LEARNED",
+  "WORKFLOW_DEMO_FIXTURE_DIR",
+  "WORKFLOW_DEMO_STAGE_SCRIPT",
+  "PIPELINE_DEMO_STAGE_SCRIPT",
+  "OPENAI_STAGE_BACKOFF_MS",
+  "CHANNEL_ADAPTER_MODE",
+  "CHANNEL_FAKE_DIR",
+  "CHANNEL_FAKE_TEST_FAIL",
+  "CHANNEL_POLL_BACKOFF_MS",
+  "CHANNEL_POLL_RETRIES",
+  "MONITOR_POLL_BACKOFF_MS",
+  "MONITOR_POLL_RETRIES",
+  "COMMS_GRADUATION_THRESHOLD",
+  "BROWSER_PROFILES_DIR",
+  "MARKETPLACES_CLONE_DIR",
+  "CLAUDE_PLUGINS_DIR",
+] as const;
+
 const SRC = path.resolve(__dirname, "..");
 
 /** Every production source file of the API (tests and fixtures excluded). */
@@ -95,7 +122,8 @@ function productionFiles(): string[] {
 function envReads(files: string[], names: readonly string[]): string[] {
   const alternatives = names.join("|");
   const read = new RegExp(
-    `\\b(?:process\\.env|env)(?:\\.(?:${alternatives})\\b|\\[["'\`](?:${alternatives})["'\`]\\])`,
+    `\\b(?:process\\.env|env)(?:\\.(?:${alternatives})\\b|\\[["'\`](?:${alternatives})["'\`]\\])` +
+      `|\\bintEnv\\(["'](?:${alternatives})["']`,
   );
   return files.flatMap((file) =>
     readFileSync(file, "utf8")
@@ -107,5 +135,14 @@ function envReads(files: string[], names: readonly string[]): string[] {
 describe("per-store env overrides", () => {
   it("no production file reads one", () => {
     expect(envReads(productionFiles(), STORE_VARS)).toEqual([]);
+  });
+
+  it("no production file reads a pre-TEST_ switch name", () => {
+    expect(envReads(productionFiles(), OLD_SWITCHES)).toEqual([]);
+  });
+
+  it("the Playwright API server runs in demo mode", () => {
+    const config = readFileSync(path.resolve(SRC, "../../../playwright.config.ts"), "utf8");
+    expect(config).toContain('TEST_AGENT_RUNNER_MODE: "demo"');
   });
 });

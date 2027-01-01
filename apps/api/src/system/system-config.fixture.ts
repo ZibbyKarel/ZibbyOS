@@ -6,7 +6,7 @@ import type { SystemConfigListener, SystemConfigStore } from "./system-config.st
 /**
  * Test defaults for the runtime system config: every heartbeat OFF (suites drive
  * `tick()` directly). The fake channel adapter is no longer a config knob — it is
- * selected by the `CHANNEL_FAKE_DIR` env that the global `vitest.setup.ts` seeds. The
+ * selected by the `TEST_CHANNEL_FAKE_DIR` env that the global `vitest.setup.ts` seeds. The
  * setup also seeds these defaults into a file so every booted `AppModule` reads them;
  * unit tests use {@link fakeSystemConfigStore}.
  */

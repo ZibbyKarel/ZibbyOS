@@ -45,11 +45,11 @@ node apps/api/scripts/seed.mjs   # writes into the data root (stop the API first
 Optional, feature-specific (each degrades gracefully when absent — `pnpm check:deps` tells
 you exactly which is missing and how to fix it):
 
-| Tool                                           | Needed for                                                                                                           |
-| ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| [`gh`](https://cli.github.com) (authed)        | Top-bar open-PR panel (`SelfFreshness`)                                                                              |
-| [`claude`](https://claude.com/claude-code) CLI | Real agent/workflow runs, chat, triage, briefing (`AGENT_RUNNER_MODE=claude`) — not needed for the default demo mode |
-| Playwright chromium browser                    | `pnpm e2e` (`pnpm exec playwright install chromium`)                                                                 |
+| Tool                                           | Needed for                                                                                                                |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| [`gh`](https://cli.github.com) (authed)        | Top-bar open-PR panel (`SelfFreshness`)                                                                                   |
+| [`claude`](https://claude.com/claude-code) CLI | Real agent/workflow runs, chat, triage, briefing (`TEST_AGENT_RUNNER_MODE=claude`) — not needed for the default demo mode |
+| Playwright chromium browser                    | `pnpm e2e` (`pnpm exec playwright install chromium`)                                                                      |
 
 > **pnpm is the canonical package manager** for this monorepo (it uses the
 > `workspace:` protocol and `pnpm-lock.yaml`). Use `pnpm`, not `npm`.
@@ -112,7 +112,7 @@ deterministic **demo mode** (the default), which is the test/e2e seam — stages
 token-free demo script instead of claude. Real mode for workflows:
 
 ```bash
-AGENT_RUNNER_MODE=claude pnpm api:dev
+TEST_AGENT_RUNNER_MODE=claude pnpm api:dev
 ```
 
 - **CLAUDE_BIN resolution** — runs spawn `${CLAUDE_BIN ?? "claude"}`. Production uses
@@ -186,15 +186,15 @@ ZIBBY only appends episodic lines and links learned notes.
 
 ### Runner / demo mode
 
-| Variable                     | Default                      | Values / Description                                                                                                                           |
-| ---------------------------- | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `AGENT_RUNNER_MODE`          | `demo`                       | `demo` — token-free simulation (default). `claude` — real Claude CLI; uses the agent/skill instructions as the system prompt.                  |
-| `AGENT_DEMO_STEPS`           | `25`                         | Number of steps emitted by a demo agent/skill run.                                                                                             |
-| `AGENT_DEMO_DELAY_MS`        | `1000`                       | Delay in milliseconds between demo steps.                                                                                                      |
-| `AGENT_DEMO_SCRIPT`          | _(bundled `demo-task.mjs`)_  | Path to a custom demo-task script used for agent and skill runs.                                                                               |
-| `WORKFLOW_DEMO_STAGE_SCRIPT` | _(bundled `demo-stage.mjs`)_ | Path to a custom demo-stage script used for workflow runs.                                                                                     |
-| `WORKFLOW_DEMO_FAIL_PHASES`  | _(empty)_                    | Comma-separated phase IDs that should fail during demo runs — useful for testing failure paths.                                                |
-| `WORKFLOW_DEMO_EMIT_LEARNED` | _(empty)_                    | Phase ID whose demo stage also writes a deterministic `learned.md` next to its produces file — exercises the memory recorder's delivery trace. |
+| Variable                          | Default                      | Values / Description                                                                                                                           |
+| --------------------------------- | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `TEST_AGENT_RUNNER_MODE`          | `demo`                       | `demo` — token-free simulation (default). `claude` — real Claude CLI; uses the agent/skill instructions as the system prompt.                  |
+| `TEST_AGENT_DEMO_STEPS`           | `25`                         | Number of steps emitted by a demo agent/skill run.                                                                                             |
+| `TEST_AGENT_DEMO_DELAY_MS`        | `1000`                       | Delay in milliseconds between demo steps.                                                                                                      |
+| `AGENT_DEMO_SCRIPT`               | _(bundled `demo-task.mjs`)_  | Path to a custom demo-task script used for agent and skill runs.                                                                               |
+| `TEST_WORKFLOW_DEMO_STAGE_SCRIPT` | _(bundled `demo-stage.mjs`)_ | Path to a custom demo-stage script used for workflow runs.                                                                                     |
+| `TEST_WORKFLOW_DEMO_FAIL_PHASES`  | _(empty)_                    | Comma-separated phase IDs that should fail during demo runs — useful for testing failure paths.                                                |
+| `TEST_WORKFLOW_DEMO_EMIT_LEARNED` | _(empty)_                    | Phase ID whose demo stage also writes a deterministic `learned.md` next to its produces file — exercises the memory recorder's delivery trace. |
 
 ### Scheduler
 

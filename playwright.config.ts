@@ -23,15 +23,16 @@ const apiEnv: Record<string, string> = {
   // The data root is the only path switch: every file-backed store and the recipes land under
   // `.e2e-data`, never under the live root.
   ZIBBY_DATA_DIR: E2E_DATA,
-  // CHANNEL_FAKE_DIR being set selects the fake channel adapter for every kind (the
+  // TEST_CHANNEL_FAKE_DIR being set selects the fake channel adapter for every kind (the
   // test-only seam; there is no operator-facing adapter-mode knob).
-  CHANNEL_FAKE_DIR: dir("channel-fake"),
+  TEST_CHANNEL_FAKE_DIR: dir("channel-fake"),
   // The tick heartbeats (task/channel/automation) are no longer env-driven — they
   // moved into the file-backed SystemConfig (operator-editable from /settings).
   // `global-setup` seeds the fast channel tick via `PUT /api/system/config` so the
   // channels throughline runs unprompted without a 30s wait.
-  AGENT_DEMO_STEPS: "3",
-  AGENT_DEMO_DELAY_MS: "80",
+  TEST_AGENT_RUNNER_MODE: "demo",
+  TEST_AGENT_DEMO_STEPS: "3",
+  TEST_AGENT_DEMO_DELAY_MS: "80",
   PORT: "3333",
   // Approval decisions require this header token; global-setup seeds the same value into the
   // browser's localStorage (`zibby.operatorToken`) and sends it on its own API calls.

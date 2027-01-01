@@ -55,7 +55,7 @@ describe("Channels triage throughline (e2e)", () => {
     fakeDir = path.join(root, "fake");
     // One data root isolates every store (integrations, credentials, channels,
     // approvals, tasks, agents, mandate, policy floor).
-    process.env.CHANNEL_FAKE_DIR = fakeDir;
+    process.env.TEST_CHANNEL_FAKE_DIR = fakeDir;
     process.env.CLAUDE_BIN = FAKE_CLAUDE;
     process.env.FAKE_CLAUDE_STEPS = "2";
     process.env.FAKE_CLAUDE_DELAY_MS = "20";
@@ -113,7 +113,7 @@ describe("Channels triage throughline (e2e)", () => {
     await app.close();
     dataRoot.cleanup();
     for (const k of [
-      "CHANNEL_FAKE_DIR",
+      "TEST_CHANNEL_FAKE_DIR",
       "CLAUDE_BIN",
       "FAKE_CLAUDE_STEPS",
       "FAKE_CLAUDE_DELAY_MS",

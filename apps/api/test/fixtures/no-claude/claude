@@ -1,0 +1,6 @@
+#!/bin/sh
+# First on PATH in every vitest process: whatever falls back to a bare `claude` gets this
+# instead of the real, paid CLI. Each attempt is logged for inspection.
+echo "$(date -u +%FT%TZ) $*" >>"${TMPDIR:-/tmp}/zibby-vitest-real-claude.log"
+echo "real claude is blocked under vitest" >&2
+exit 1

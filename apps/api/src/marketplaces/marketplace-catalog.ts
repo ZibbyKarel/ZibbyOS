@@ -13,9 +13,9 @@ import { fileExists, safeJson } from "../shared/file-storage";
  * fail-soft — a missing or malformed file reads as "nothing there".
  */
 
-/** Claude Code's plugins dir (`installed_plugins.json`, `cache/`). Env `CLAUDE_PLUGINS_DIR`. */
+/** Claude Code's plugins dir (`installed_plugins.json`, `cache/`). Env `TEST_CLAUDE_PLUGINS_DIR`. */
 export function resolveClaudePluginsDir(): string {
-  return process.env.CLAUDE_PLUGINS_DIR ?? path.join(os.homedir(), ".claude", "plugins");
+  return process.env.TEST_CLAUDE_PLUGINS_DIR ?? path.join(os.homedir(), ".claude", "plugins");
 }
 
 export interface PluginComponents {

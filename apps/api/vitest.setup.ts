@@ -1,6 +1,6 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve, sep } from "node:path";
+import { delimiter, join, resolve, sep } from "node:path";
 import "reflect-metadata";
 import { RM_TEMP, tempDataRoot } from "./src/shared/data-root-seed.fixture";
 
@@ -12,7 +12,7 @@ if (process.env.ZIBBY_INTENT_DIR) {
   for (const key of Object.keys(process.env)) {
     if (
       /^(ZIBBY_|OPENCODE_)/.test(key) ||
-      ["PORT", "CANVAS_PORT", "CORS_ORIGIN", "AGENT_RUNNER_MODE", "CLAUDE_BIN"].includes(key)
+      ["PORT", "CANVAS_PORT", "CORS_ORIGIN", "CLAUDE_BIN"].includes(key)
     ) {
       delete process.env[key];
     }
@@ -26,15 +26,14 @@ if (process.env.ZIBBY_INTENT_DIR) {
  * loop/data dirs. Without a global data-root override every un-isolated suite
  * reads and writes the repo's REAL `apps/api/data` — so one suite's workflow/loop
  * run is `reconstruct()`ed by the next suite that boots (the cross-suite flake),
- * and the committed-`.env` `AGENT_RUNNER_MODE=claude` would drive a REAL `claude`
- * from inside the test run. That is exactly the "target IS ZIBBY" collapse the
+ * and a run would drive a REAL `claude` from inside the test run. That is exactly the "target IS ZIBBY" collapse the
  * Phase 12 RCA names. This setup runs once per forked test FILE (vitest forks
  * each file into its own process), before any `AppModule` boots, and hard-isolates
  * three things — each with `??=` so a suite that already chose its own value wins:
  *
  *   1. `ZIBBY_DATA_DIR` → a fresh temp root (every store resolves under it).
- *   2. `AGENT_RUNNER_MODE` → `demo` (neutralises the local `.env` claude leak;
- *      `dotenv`/`ConfigModule` never overrides an already-set process.env var).
+ *   2. `TEST_AGENT_RUNNER_MODE` → `demo` (`dotenv`/`ConfigModule` never overrides an
+ *      already-set process.env var).
  *   3. `CLAUDE_BIN` → the token-free fake (the agent runner has no demo mode, so a
  *      reconstructed agent-maker loop must never reach real claude).
  *
@@ -63,19 +62,19 @@ if (!process.env.ZIBBY_WORKTREE_ROOT) {
   cleanups.push(() => rmSync(dir, RM_TEMP));
 }
 
-// The fake channel adapter is gated on CHANNEL_FAKE_DIR (no operator-facing config knob).
+// The fake channel adapter is gated on TEST_CHANNEL_FAKE_DIR (no operator-facing config knob).
 // Seed a per-file temp dir so every booted AppModule resolves the offline fake adapter
 // for every integration kind — the global default that the old `channelAdapterMode:
 // "fake"` test config used to provide. A suite drives fixtures by overriding this env.
-if (!process.env.CHANNEL_FAKE_DIR) {
+if (!process.env.TEST_CHANNEL_FAKE_DIR) {
   const dir = mkdtempSync(join(tmpdir(), "zibby-channel-fake-"));
-  process.env.CHANNEL_FAKE_DIR = dir;
+  process.env.TEST_CHANNEL_FAKE_DIR = dir;
   cleanups.push(() => rmSync(dir, RM_TEMP));
 }
 
-// Neutralise the committed `.env` `AGENT_RUNNER_MODE=claude` leak: tests run on
-// the deterministic demo seam unless a suite explicitly opts into another mode.
-process.env.AGENT_RUNNER_MODE ??= "demo";
+// Demo workflow stages, whatever the outer shell or `.env` says: the real engine is the
+// default now. A suite that needs the real-stage path sets another value together with a fake bin.
+process.env.TEST_AGENT_RUNNER_MODE = "demo";
 
 // Approvals mutations require the operator token; pin one so e2e suites can decide approvals.
 process.env.ZIBBY_OPERATOR_TOKEN ??= "test-operator-token";
@@ -85,11 +84,12 @@ process.env.ZIBBY_INSTANCE_TOKEN = "test-instance-token";
 
 // M8: keep the integration-poll retry/backoff effectively instant under test so a
 // failing-poll case exercises the retry path without burning real wall-clock.
-process.env.CHANNEL_POLL_BACKOFF_MS ??= "1";
+process.env.TEST_CHANNEL_POLL_BACKOFF_MS ??= "1";
 
-// The agent runner always spawns real `claude` (no demo mode); pin the token-free
-// fake so a reconstructed agent-maker can never reach the real binary.
-process.env.CLAUDE_BIN ??= join(__dirname, "test", "fixtures", "fake-claude.mjs");
+// The agent runner has no demo mode: pin the token-free fake (`=`, so a real binary exported by
+// the shell is never used), and shadow `claude` on PATH for a suite that unsets it.
+process.env.CLAUDE_BIN = join(__dirname, "test", "fixtures", "fake-claude.mjs");
+process.env.PATH = `${join(__dirname, "test", "fixtures", "no-claude")}${delimiter}${process.env.PATH}`;
 
 process.on("exit", () => {
   for (const cleanup of cleanups) {

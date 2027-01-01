@@ -41,7 +41,7 @@ describe("Briefing (e2e)", () => {
     dataRoot = freshDataRoot({ seed: "none" });
     root = dataRoot.root;
     fakeDir = path.join(root, "fake");
-    process.env.CHANNEL_FAKE_DIR = fakeDir;
+    process.env.TEST_CHANNEL_FAKE_DIR = fakeDir;
     process.env.CLAUDE_BIN = FAKE_CLAUDE;
     process.env.FAKE_CLAUDE_STEPS = "4";
     process.env.FAKE_CLAUDE_DELAY_MS = "30";
@@ -96,7 +96,7 @@ describe("Briefing (e2e)", () => {
     // (same transient as runner-core.test.ts:90-96); retry the rm on ENOTEMPTY.
     dataRoot.cleanup();
     for (const k of [
-      "CHANNEL_FAKE_DIR",
+      "TEST_CHANNEL_FAKE_DIR",
       "CLAUDE_BIN",
       "FAKE_CLAUDE_STEPS",
       "FAKE_CLAUDE_DELAY_MS",
