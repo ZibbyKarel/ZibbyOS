@@ -37,7 +37,14 @@ apps/api/src` turns up only those call sites, never a route).
    otherwise it falls back to a direct checkout (non-git projects never get an
    isolated branch).
 2. **`createWorktree({ projectPath, runId, slug, dir, taskText? })`** — cuts a fresh
-   worktree at `dir` off the project's current `HEAD`, on branch
+   worktree at `dir` from, in this order: a hand-over `baseBranch` (`refs/heads/<b>`,
+   todo-8) if it resolves; else, after `git fetch origin` (its only network call besides
+   the `worktree add` timeout bound), `origin/<projectBaseBranch>` if it resolves; else
+   `origin/<remote default branch>` (`originDefaultBranch`: `symbolic-ref origin/HEAD` →
+   `git remote show origin` → fallback) — see [Project base branch](#project-base-branch).
+   If the fetch fails (offline / no remote) it falls back to local `HEAD`, logs a warning
+   and never throws. `baseRef` is the resolved sha of that ref; the operator's checkout is
+   never checked out, reset or pulled. The branch is
    `zibby/<runId>-<slug>` (the slug is sanitized by the pure, unit-tested
    `sanitizeBranchSlug` helper: lowercase, `[a-z0-9-]` only, capped at 60
    chars, empty input becomes `run`). When `taskText` contains a Jira issue key
