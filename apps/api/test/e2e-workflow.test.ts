@@ -61,3 +61,17 @@ describe("playwright.config CI flake safety net (16)", () => {
     expect(PW_CONFIG).toContain('video: "retain-on-failure"');
   });
 });
+
+describe("playwright.config CI budget (todo-13)", () => {
+  it("stops a broken CI suite before the 20-min job limit so the report still uploads", () => {
+    expect(PW_CONFIG).toMatch(/maxFailures:\s*process\.env\.CI\s*\?\s*5\s*:\s*0/);
+    expect(PW_CONFIG).toMatch(/globalTimeout:\s*process\.env\.CI\s*\?\s*15\s*\*\s*60_000\s*:\s*0/);
+    expect(E2E_WORKFLOW).toContain("timeout-minutes: 20");
+  });
+
+  it("boots the servers with pnpm, not npm", () => {
+    expect(PW_CONFIG).toContain('command: "pnpm run api:dev"');
+    expect(PW_CONFIG).toContain('command: "pnpm run web:dev"');
+    expect(PW_CONFIG).not.toMatch(/command:\s*"npm /);
+  });
+});
