@@ -1,5 +1,6 @@
 "use client";
 import { Container, Icon, Pressable, Typography } from "@zibby/design-system";
+import { branchChildWorkflow, branchTarget } from "../../branchLabel";
 import { useWdT } from "./useWdT";
 import type { GraphNode } from "../WorkflowDialog/workflow-graph";
 import type { Rect } from "./canvasLayout";
@@ -27,8 +28,8 @@ export interface ForkColumnProps {
 }
 
 /**
- * A `parallel` phase on the canvas: one card per branch (branch id + child workflow name,
- * a click expands that workflow in place), plus a small badge under the stack that selects the phase
+ * A `parallel` phase on the canvas: one card per branch (branch id + what it runs; a
+ * workflow branch's click expands that workflow in place, an inline branch's selects the phase), plus a small badge under the stack that selects the phase
  * for the Inspector. Read-only: branches are edited in the recipe file.
  */
 export function ForkColumn({
@@ -49,22 +50,24 @@ export function ForkColumn({
       {branches.map((rect, i) => {
         const b = defs[i];
         if (!b || expanded?.has(`${node.id}:${b.id}`)) return null;
-        // Workflow branch: child workflow name (expandable); inline branch: its agent, or "tool" (nothing to expand).
-        const workflowId = b.type === "agent" || b.type === "tool" ? undefined : b.workflow;
-        const name = workflowId
-          ? (workflowNames?.get(workflowId) ?? workflowId)
-          : b.type === "agent"
-            ? (b.agent ?? b.id)
-            : "tool";
+        // Workflow branch: child workflow name, a click expands it; inline branch: its agent or
+        // the tool label, a click selects the phase (nothing to expand).
+        const workflowId = branchChildWorkflow(b);
+        const name = branchTarget(b, t("branchTool"), workflowNames);
         return (
           <Pressable
-            aria-label={t("branchAria", { id: b.id, workflow: name })}
+            aria-label={
+              workflowId
+                ? t("branchAria", { id: b.id, workflow: name })
+                : t("branchInlineAria", { id: b.id, target: name })
+            }
             data-nopan=""
             data-testid={`${ForkColumnTestId.Branch}-${node.id}-${b.id}`}
             key={b.id}
             onClick={(e) => {
               e.stopPropagation();
               if (workflowId) onToggle?.(`${node.id}:${b.id}`, workflowId);
+              else onSelect(node.id);
             }}
             style={{
               position: "absolute",

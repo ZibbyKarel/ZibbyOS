@@ -262,4 +262,50 @@ describe("RunStageRail", () => {
     // a branch whose child has not spawned yet has nowhere to go
     expect(screen.getByTestId(`${RunStageRailTestId.Branch}-publish-mw`)).toBeDisabled();
   });
+
+  it("names an inline branch by its definition, never by its synthetic workflow id", () => {
+    workflowsMock.mockReturnValue({
+      data: [
+        {
+          id: "delivery",
+          phases: [
+            {
+              id: "par",
+              type: "parallel",
+              branches: [
+                { id: "rev", type: "agent", agent: "reviewer" },
+                { id: "lint", type: "tool", commands: ["pnpm lint"] },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    render(
+      <RunStageRail
+        onSelect={vi.fn()}
+        rows={[
+          row("par", {
+            branches: [
+              { id: "rev", workflow: "delivery.branch-0-0", status: "running" },
+              { id: "lint", workflow: "delivery.branch-0-1", status: "queued" },
+              { id: "gone", workflow: "delivery.branch-0-2", status: "queued" },
+            ],
+          }),
+        ]}
+        run={run}
+        selectedPhaseId={null}
+      />,
+    );
+    const rev = screen.getByTestId(`${RunStageRailTestId.Branch}-par-rev`);
+    expect(rev).toHaveTextContent("reviewer");
+    expect(rev).not.toHaveTextContent("branch-0-0");
+    expect(screen.getByTestId(`${RunStageRailTestId.Branch}-par-lint`)).toHaveTextContent(
+      "Nástroj",
+    );
+    // no definition at hand: the synthetic id is not shown
+    expect(screen.getByTestId(`${RunStageRailTestId.Branch}-par-gone`)).not.toHaveTextContent(
+      "branch-0-2",
+    );
+  });
 });
