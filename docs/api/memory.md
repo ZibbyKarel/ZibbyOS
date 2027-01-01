@@ -260,7 +260,8 @@ One rule, `mayReachRun(note, run)`, decides whether a vault note may reach a run
 note's file, its owner (`project:`) and its `domain:`, and at the run's project and domain.
 `notesForRun(vault, run)` applies it to every note of one scan and returns the notes with the body
 of the file that was checked. Grounding and run-facing `recall_memory` read the vault only through
-it. The default is no:
+it. The vault scan reads a symlinked `.md` only when its real path is a file inside the vault's
+real path, and does not follow symlinked folders. The default is no:
 
 | Note                                                            | Run with a project                                                         | Run without a project | Personal run |
 | --------------------------------------------------------------- | -------------------------------------------------------------------------- | --------------------- | ------------ |
@@ -306,7 +307,6 @@ Not covered:
 - Unmarked MOCs and shelves are treated as work. Mark personal ones `domain: personal`.
 - A lesson line the operator merges into prose or a table grounds bare.
 - Recall does not know a personal run's domain: such a run recalls like a run without a project.
-- A symlinked `.md` file is read even when it points outside the vault.
 
 ## RunRecorderModule
 

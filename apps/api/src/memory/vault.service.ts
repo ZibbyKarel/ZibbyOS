@@ -270,6 +270,7 @@ export class VaultService implements OnModuleInit {
   private readonly dir: string;
   private cache: { at: number; notes: RawNote[] } | null = null;
   private logFile: string | null = null;
+  private real: Promise<string> | null = null;
   private static readonly CACHE_MS = 5000;
 
   constructor(@Inject(VAULT_DIR) dir: string) {
@@ -460,6 +461,7 @@ export class VaultService implements OnModuleInit {
   invalidate(): void {
     this.cache = null;
     this.logFile = null;
+    this.real = null;
   }
 
   /**
@@ -805,9 +807,29 @@ export class VaultService implements OnModuleInit {
         if (entry.name.startsWith(".")) continue;
         out.push(...(await this.walk(full)));
       } else if (entry.name.endsWith(".md")) {
-        out.push(full);
+        if (!entry.isSymbolicLink() || (await this.leadsIntoVault(full))) out.push(full);
       }
     }
     return out;
+  }
+
+  /** The vault's real path: the root itself may be a symlink (a synced folder). */
+  private realDir(): Promise<string> {
+    this.real ??= fs.realpath(this.dir).catch((error: unknown) => {
+      this.real = null;
+      throw error;
+    });
+    return this.real;
+  }
+
+  /** Whether a symlink ends at a file inside the vault. A broken one does not. */
+  private async leadsIntoVault(link: string): Promise<boolean> {
+    try {
+      const target = await fs.realpath(link);
+      if (!target.startsWith(`${await this.realDir()}${path.sep}`)) return false;
+      return (await fs.stat(target)).isFile();
+    } catch {
+      return false;
+    }
   }
 }
