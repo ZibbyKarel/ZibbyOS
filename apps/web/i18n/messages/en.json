@@ -6650,7 +6650,8 @@
       "changeDestination": "Change folder",
       "changeDestinationTitle": "Change folder ({count})",
       "destinationHint": "Files not started yet download to the new folder; started and finished ones are copied there.",
-      "destinationPartial": "Could not change the folder of {failed} of {total} files."
+      "destinationPartial": "Could not change the folder of {failed} of {total} files.",
+      "upload": "Upload .torrent"
     },
     "links": {
       "title": "Add links",
@@ -6769,7 +6770,21 @@
       "usePackageFolder": "Use package folder",
       "packageDestination": "Package folder"
     },
-    "reencoded": "re-encoded video, not the original"
+    "reencoded": "re-encoded video, not the original",
+    "torrent": {
+      "title": "Upload .torrent",
+      "drop": "Drop a .torrent file here, or click to choose one",
+      "files": "Files to download",
+      "size": "{count} files selected, {size}",
+      "submit": "Add to downloads",
+      "cancel": "Cancel",
+      "none": "Choose at least one file.",
+      "tooBig": "The file is larger than {max}.",
+      "notTorrent": "This is not a .torrent file.",
+      "invalid": "The torrent cannot be downloaded: {message}",
+      "conflict": "This torrent is already downloading.",
+      "failed": "The torrent could not be added."
+    }
   },
   "activitySummary": {
     "downloads": {

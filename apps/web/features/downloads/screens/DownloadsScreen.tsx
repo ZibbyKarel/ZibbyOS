@@ -27,6 +27,7 @@ import { PageContainer } from "../../../components/PageContainer/PageContainer";
 import { DownloadCollector } from "../components/DownloadCollector";
 import { DownloadItemRow } from "../components/DownloadItemRow";
 import { AddLinksDialog } from "../components/AddLinksDialog";
+import { UploadTorrentDialog } from "../components/UploadTorrentDialog";
 import { DownloadQueueControls } from "../components/DownloadQueueControls";
 import { ChangeDestinationDialog } from "../components/ChangeDestinationDialog";
 import {
@@ -56,6 +57,7 @@ import {
 export enum DownloadsScreenTestId {
   Active = "downloads-active",
   Add = "downloads-add",
+  Upload = "downloads-upload",
   History = "downloads-history",
   More = "downloads-history-more",
   Overall = "downloads-overall",
@@ -129,6 +131,7 @@ export function DownloadsScreen() {
   const [limit, setLimit] = useState(HISTORY_PAGE);
   const [tab, setTab] = useUrlParam("tab", "progress");
   const [adding, setAdding] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const pauseItem = usePauseDownloadMutation();
   const resumeItem = useResumeDownloadMutation();
   const cancelItem = useCancelDownloadMutation();
@@ -376,6 +379,15 @@ export function DownloadsScreen() {
               ) : null}
               <DownloadQueueControls />
               <Button
+                data-testid={DownloadsScreenTestId.Upload}
+                icon="plus"
+                intent="ghost"
+                onClick={() => setUploading(true)}
+                size="sm"
+              >
+                {t("page.upload")}
+              </Button>
+              <Button
                 data-testid={DownloadsScreenTestId.Add}
                 icon="plus"
                 intent="primary"
@@ -460,6 +472,7 @@ export function DownloadsScreen() {
           onClose={() => setAdding(false)}
           open={adding}
         />
+        <UploadTorrentDialog onClose={() => setUploading(false)} open={uploading} />
         {moving ? (
           <ChangeDestinationDialog
             busy={bulkBusy}

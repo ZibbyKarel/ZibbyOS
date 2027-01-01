@@ -6650,7 +6650,8 @@
       "changeDestination": "Změnit cílovou složku",
       "changeDestinationTitle": "Změnit cílovou složku ({count})",
       "destinationHint": "Nezačaté soubory se stáhnou do nové složky, rozstažené a hotové se do ní zkopírují.",
-      "destinationPartial": "Složku se nepodařilo změnit u {failed} z {total} souborů."
+      "destinationPartial": "Složku se nepodařilo změnit u {failed} z {total} souborů.",
+      "upload": "Nahrát .torrent"
     },
     "links": {
       "title": "Přidat odkazy",
@@ -6769,7 +6770,21 @@
       "usePackageFolder": "Použít složku balíku",
       "packageDestination": "Složka balíku"
     },
-    "reencoded": "překódované video, ne originál"
+    "reencoded": "překódované video, ne originál",
+    "torrent": {
+      "title": "Nahrát .torrent",
+      "drop": "Přetáhni sem soubor .torrent, nebo klikni a vyber ho",
+      "files": "Soubory ke stažení",
+      "size": "Vybráno {count} souborů, {size}",
+      "submit": "Přidat ke stažení",
+      "cancel": "Zrušit",
+      "none": "Vyber aspoň jeden soubor.",
+      "tooBig": "Soubor je větší než {max}.",
+      "notTorrent": "Tohle není soubor .torrent.",
+      "invalid": "Torrent nejde stáhnout: {message}",
+      "conflict": "Tenhle torrent už se stahuje.",
+      "failed": "Torrent se nepodařilo přidat."
+    }
   },
   "activitySummary": {
     "downloads": {

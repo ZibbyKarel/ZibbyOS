@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithProviders as render, screen, within } from "../../../test/render";
 import { DownloadItemRowTestId as Row } from "../components/DownloadItemRow";
 import { AddLinksDialogTestId as Links } from "../components/AddLinksDialog";
+import { UploadTorrentDialogTestId as Upload } from "../components/UploadTorrentDialog";
 import { ChangeDestinationDialogTestId as Dest } from "../components/ChangeDestinationDialog";
 import { PROVIDERS, batch, item, proposal } from "../testing/fixtures";
 import { DownloadsScreen, DownloadsScreenTestId as Page } from "./DownloadsScreen";
@@ -67,6 +68,8 @@ vi.mock("../mutations", () => ({
   useCancelDownloadMutation: mutation(item$.cancel),
   useRetryDownloadMutation: mutation(item$.retry),
   useSetItemDestinationMutation: mutation(item$.move),
+  useInspectTorrentMutation: mutation(),
+  useUploadTorrentMutation: mutation(),
   useCollectorToBatchMutation: mutation(),
   useRemoveCollectorEntriesMutation: mutation(),
   useClearCollectorMutation: mutation(),
@@ -111,6 +114,13 @@ beforeEach(() => {
 });
 
 describe("DownloadsScreen", () => {
+  it("opens the .torrent upload", async () => {
+    render(<DownloadsScreen />);
+    expect(screen.queryByTestId(Upload.Submit)).not.toBeInTheDocument();
+    await userEvent.click(screen.getByTestId(Page.Upload));
+    expect(screen.getByTestId(Upload.Submit)).toBeDisabled();
+  });
+
   it("shows the two empty states", () => {
     render(<DownloadsScreen />);
     expect(screen.getByTestId(Page.Active)).toHaveTextContent("Nic se nestahuje");
