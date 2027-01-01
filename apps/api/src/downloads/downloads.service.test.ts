@@ -494,6 +494,17 @@ describe("DownloadsService", () => {
       expect("approxSize" in (again.items[0] ?? {})).toBe(false);
     });
 
+    it("drops the rounded size when the probe has a real one", async () => {
+      const exact: DownloadProvider = {
+        ...otherProvider(fake),
+        probe: async () => ({ kind: "file", name: "a.bin", size: 5_000, approxSize: 2_000 }),
+      };
+      const { service } = await boot(3, {}, { providers: [exact] });
+      const { items } = await service.propose({ urls: ["https://other.example/a"] });
+      expect(items[0]).toMatchObject({ size: 5_000 });
+      expect("approxSize" in (items[0] ?? {})).toBe(false);
+    });
+
     it("never start by themselves: not on create, config change, restart or retry", async () => {
       const { service, config } = await boot();
       const { id, items } = await service.propose({ urls: [fake.add("a"), fake.add("b")] });

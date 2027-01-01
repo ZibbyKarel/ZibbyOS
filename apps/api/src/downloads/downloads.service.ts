@@ -1462,7 +1462,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
       this.set(item, {
         name: stableFileName(found.name),
         size: found.size,
-        ...(found.approxSize ? { approxSize: found.approxSize } : {}),
+        ...(found.size === null && found.approxSize ? { approxSize: found.approxSize } : {}),
       });
     await assertWritableFile(
       path.join(destination, item.name),
