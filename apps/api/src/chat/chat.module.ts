@@ -128,7 +128,7 @@ export function resolveChatDir(): string {
     SelfApiProposalStore,
     {
       provide: SELF_API_PROPOSALS_DIR,
-      useFactory: () => process.env.SELF_API_PROPOSALS_DIR ?? dataDir("self-api-proposals"),
+      useFactory: () => dataDir("self-api-proposals"),
     },
     {
       provide: SELF_API_ENTITY_DIRS,

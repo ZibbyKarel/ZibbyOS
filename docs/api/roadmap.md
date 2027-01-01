@@ -834,7 +834,7 @@ tasks: [{ key, name, description, dependsOn }] }] }`.
   `action: "roadmap.plan.dispatch"`, `runRef` = plan id).
 - At boot the primary instance fails (and records) any `pending` plan whose approval is already
   approved: it was interrupted while being applied. It is not applied again.
-- Files: `<data>/roadmap-plans/<id>.json` (`ROADMAP_PLANS_DIR` overrides).
+- Files: `<data>/roadmap-plans/<id>.json`.
 
 ## Decomposition (125g)
 

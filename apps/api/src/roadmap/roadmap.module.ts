@@ -39,7 +39,7 @@ export function resolveRoutingProposalsDir(): string {
 
 /** Direction-intake plans; a sibling of the roadmap dir for the same reason as above. */
 export function resolveRoadmapPlansDir(): string {
-  return process.env.ROADMAP_PLANS_DIR ?? dataDir("roadmap-plans");
+  return dataDir("roadmap-plans");
 }
 
 /**
