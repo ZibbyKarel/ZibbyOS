@@ -57,6 +57,7 @@ import {
   rethrowInvalid,
   setItem,
 } from "./download-item";
+import { type LookupContext, lookUpAll, probeItem, proposeItem } from "./download-lookup";
 import {
   canonical,
   handStarts,
@@ -78,7 +79,6 @@ import { DownloadsStore } from "./downloads.store";
 import {
   DOWNLOAD_PROVIDERS,
   type DownloadProvider,
-  type ProbeResult,
   type ResolveResult,
 } from "./providers/provider";
 import {
@@ -100,15 +100,12 @@ import {
   transferTorrent,
 } from "./torrent/torrent-transfer";
 import { magnetOf } from "./torrent/uploaded-torrent";
-import { urlFileName } from "./remote-file";
 import { MAX_NAME_TRIES, ResumeRejectedError, assertSpace, removePart, transfer } from "./transfer";
 import { quarantineFile, quarantineTree } from "./quarantine";
 import { unverifiedNote } from "./unverified-magnet";
 
 export { DEFAULT_DOWNLOADS_OPTIONS, DOWNLOADS_OPTIONS, type DownloadsOptions };
 
-/** Most lookups at once per provider; a provider that allows fewer transfers gets that many. */
-const PROBE_PARALLEL = 4;
 /** Restarts from byte 0 of a file that cannot be resumed; each one downloads it all again. */
 const MAX_ZERO_RESTARTS = 3;
 const SPEED_SAMPLE_MS = 1_000;
@@ -675,20 +672,9 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     const destination = await this.folder(
       input.destination ?? this.config.current().defaultDownloadDir,
     );
-    const items: DownloadItem[] = new Array(urls.length);
-    // ponytail: the limit holds within one batch; parallel batches can still add up.
-    const lookUp = async (provider: DownloadProvider) => {
-      const mine = urls.flatMap((link, i) => (link.provider === provider ? [i] : []));
-      const worker = async () => {
-        for (let i = mine.shift(); i !== undefined; i = mine.shift()) {
-          const { url } = urls[i] as (typeof urls)[number];
-          items[i] = await this.proposeItem(String(i + 1), url, provider, destination, agent);
-        }
-      };
-      const parallel = Math.min(PROBE_PARALLEL, provider.capabilities.anonymous.maxParallel);
-      await Promise.all(Array.from({ length: parallel }, worker));
-    };
-    await Promise.all([...new Set(urls.map((link) => link.provider))].map(lookUp));
+    const items = await lookUpAll(urls, (id, url, provider) =>
+      proposeItem(id, url, provider, destination, agent, this.lookupContext()),
+    );
     const first = (items[0] as DownloadItem).name;
     const batch: DownloadBatch = {
       id: collisionResistantId("dl"),
@@ -1243,82 +1229,6 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     return false;
   }
 
-  private async proposeItem(
-    id: string,
-    url: string,
-    provider: DownloadProvider,
-    destination: string,
-    agent: string | undefined,
-  ): Promise<DownloadItem> {
-    const now = iso(Date.now());
-    const item: DownloadItem = {
-      id,
-      providerId: provider.id,
-      url,
-      name: "download",
-      size: null,
-      state: "proposed",
-      acceptedAt: null,
-      receivedBytes: 0,
-      bytesPerSec: null,
-      wait: null,
-      error: null,
-      retries: 0,
-      partPath: null,
-      path: null,
-      createdAt: now,
-      updatedAt: now,
-      finishedAt: null,
-    };
-    // A lookup would send a request to an address the agent chose, a way to send data out: it waits
-    // for the approval (every attempt looks the file up first).
-    if (agent !== undefined && provider.anyHost)
-      return { ...item, name: stableFileName(urlFileName(url)) };
-    try {
-      await this.probe(item, provider, destination);
-    } catch (error) {
-      const { reason, message, retryable } = toNetworkError(error);
-      // A passing problem leaves a proposal whose file is looked up again when it runs.
-      this.set(item, {
-        error: { reason, message },
-        ...(retryable ? {} : { state: "failed" as const, finishedAt: now }),
-      });
-    }
-    return item;
-  }
-
-  /** Fill in name and size; throws when the file is gone, refused or no longer the same. */
-  private async probe(
-    item: DownloadItem,
-    provider: DownloadProvider,
-    destination: string,
-    signal?: AbortSignal,
-  ): Promise<Extract<ProbeResult, { kind: "file" }>> {
-    const found = await provider.probe(item.url, signal);
-    if (found.kind === "failed")
-      throw new DownloadError(
-        found.reason,
-        found.message,
-        found.retryable,
-        false,
-        found.maxRetries,
-      );
-    if (item.size !== null && found.size !== null && found.size !== item.size)
-      throw new DownloadError("file-changed", "the file changed since it was proposed", false);
-    if (item.size === null)
-      this.set(item, {
-        name: stableFileName(found.name),
-        size: found.size,
-        ...(found.size === null && found.approxSize ? { approxSize: found.approxSize } : {}),
-      });
-    await assertWritableFile(
-      path.join(destination, item.name),
-      this.options.home,
-      await this.deniedRoots(),
-    );
-    return found;
-  }
-
   // --- queue ---
 
   /** Start whatever may start now and set a timer for the next moment something could. */
@@ -1470,10 +1380,11 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
   private async attempt(attempt: Attempt, provider: DownloadProvider): Promise<void> {
     const { batch, item, abort } = attempt;
     const { signal } = abort;
-    const { approxSize: approx, unavailable } = await this.probe(
+    const { approxSize: approx, unavailable } = await probeItem(
       item,
       provider,
       folderOf(batch, item),
+      this.lookupContext(),
       signal,
     );
     signal.throwIfAborted();
@@ -1956,6 +1867,10 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
 
   private async folder(folder: string): Promise<string> {
     return resolveFolder(folder, this.options.home, await this.deniedRoots()).catch(rethrowInvalid);
+  }
+
+  private lookupContext(): LookupContext {
+    return { home: this.options.home, deniedRoots: () => this.deniedRoots() };
   }
 
   /** The connected knowledge bases' roots: no download may land in one. */
