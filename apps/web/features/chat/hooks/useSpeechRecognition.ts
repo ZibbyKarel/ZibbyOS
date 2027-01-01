@@ -19,6 +19,12 @@ export interface UseSpeechRecognitionOptions {
   onFinal: (text: string) => void;
   /** Fired on a surfaced recognition fault (closed union above). */
   onError: (kind: SpeechRecognitionErrorKind) => void;
+  /**
+   * Fired when a session that should still be live ends for good on its own — the
+   * silent-drop restart budget is spent or the restart threw. No `onError` accompanies it;
+   * without this the caller cannot tell the mic went dead.
+   */
+  onGiveUp?: () => void;
 }
 
 export interface SpeechRecognitionControls {
@@ -75,10 +81,12 @@ export function useSpeechRecognition(
   const langRef = useRef(options.lang);
   const onFinalRef = useRef(options.onFinal);
   const onErrorRef = useRef(options.onError);
+  const onGiveUpRef = useRef(options.onGiveUp);
   useEffect(() => {
     langRef.current = options.lang;
     onFinalRef.current = options.onFinal;
     onErrorRef.current = options.onError;
+    onGiveUpRef.current = options.onGiveUp;
   });
 
   // Build the recognizer once on the client. State only changes via the
@@ -137,17 +145,19 @@ export function useSpeechRecognition(
     rec.onend = () => {
       setListening(false);
       setInterim("");
-      if (activeRef.current && restartsRef.current < MAX_SILENT_RESTARTS) {
+      if (!activeRef.current) return;
+      if (restartsRef.current < MAX_SILENT_RESTARTS) {
         restartsRef.current += 1;
         try {
           rec.lang = langRef.current;
           rec.start();
+          return;
         } catch {
-          activeRef.current = false; // start() throws if called too soon
+          /* start() throws if called too soon — give up below */
         }
-      } else {
-        activeRef.current = false;
       }
+      activeRef.current = false;
+      onGiveUpRef.current?.();
     };
 
     recognitionRef.current = rec;

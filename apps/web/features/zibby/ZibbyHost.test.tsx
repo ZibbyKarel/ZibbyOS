@@ -230,6 +230,7 @@ function makeVoice(overrides: Partial<ZibbyVoice> = {}): ZibbyVoice {
     mode: "ptt",
     setMode: vi.fn(),
     listening: false,
+    hearing: false,
     transcript: { final: "", interim: "" },
     transcribing: false,
     level: 0,
@@ -1222,6 +1223,30 @@ describe("ZibbyHost — composer & voice", () => {
     expect(tap).toHaveAccessibleName("Ťukni a mluv");
   });
 
+  it("hands-free listening without speech lets the orb show thinking; speech shows listen", async () => {
+    voice = makeVoice({ mode: "handsfree", listening: true, hearing: false });
+    const view = renderHost();
+    await openOverlay();
+    await waitFor(() => expect(live.orbState).toBe("ready"));
+    voice = makeVoice({ mode: "handsfree", listening: true, hearing: true });
+    view.rerender(
+      <ChatProvider>
+        <ZibbyLiveProvider>
+          <Probe />
+          <ZibbyHost />
+        </ZibbyLiveProvider>
+      </ChatProvider>,
+    );
+    await waitFor(() => expect(live.orbState).toBe("listen"));
+  });
+
+  it("push-to-talk with the mic live shows listen even before speech is heard", async () => {
+    voice = makeVoice({ mode: "ptt", listening: true, hearing: false });
+    renderHost();
+    await openOverlay();
+    await waitFor(() => expect(live.orbState).toBe("listen"));
+  });
+
   it("auto-speaks a completed reply while open and voice is on", async () => {
     renderHost();
     await openOverlay();
@@ -1250,6 +1275,14 @@ describe("ZibbyHost — composer & voice", () => {
     expect(screen.getByTestId(ZibbyOverlayTestId.Footer)).toHaveTextContent(
       "Esc zavře · Alt Space vyvolá · soubory přetáhni kamkoli",
     );
+  });
+
+  it("the footer stop square interrupts the reading", async () => {
+    voice = makeVoice({ speaking: true });
+    renderHost();
+    await openOverlay();
+    await userEvent.setup().click(screen.getByTestId(ZibbyOverlayFooterTestId.StopSpeaking));
+    expect(voice.interrupt).toHaveBeenCalledTimes(1);
   });
 
   it("shows the muted label and no hint of voice when voice is off", async () => {

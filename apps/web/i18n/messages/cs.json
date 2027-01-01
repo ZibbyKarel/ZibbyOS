@@ -1319,6 +1319,7 @@
       "voiceOn": "Hlas zapnutý",
       "voiceOff": "Hlas vypnutý · jen text",
       "voiceUnavailable": "Hlas nedostupný",
+      "stopSpeaking": "Zastavit čtení",
       "hint": "Esc zavře · {shortcut} vyvolá · soubory přetáhni kamkoli"
     },
     "drop": {

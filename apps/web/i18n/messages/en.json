@@ -1319,6 +1319,7 @@
       "voiceOn": "Voice on",
       "voiceOff": "Voice off · text only",
       "voiceUnavailable": "Voice unavailable",
+      "stopSpeaking": "Stop reading",
       "hint": "Esc closes · {shortcut} summons · drop files anywhere"
     },
     "drop": {

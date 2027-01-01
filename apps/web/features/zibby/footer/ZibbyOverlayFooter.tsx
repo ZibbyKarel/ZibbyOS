@@ -6,6 +6,7 @@ import {
   Slider,
   ZibbyFooter,
   ZibbyFooterToggle,
+  ZibbyIconButton,
 } from "@zibby/design-system";
 import { useTranslations } from "next-intl";
 import { useSyncExternalStore } from "react";
@@ -26,6 +27,7 @@ export enum ZibbyOverlayFooterTestId {
   Mode = "zibby-overlay-footer-mode",
   Mute = "zibby-overlay-footer-mute",
   Pause = "zibby-overlay-footer-pause",
+  StopSpeaking = "zibby-overlay-footer-stop-speaking",
 }
 
 export interface ZibbyOverlayFooterProps {
@@ -37,6 +39,9 @@ export interface ZibbyOverlayFooterProps {
   voiceUnavailable?: boolean;
   /** Phone: no keyboard, so the shortcut hint is left out. */
   compact?: boolean;
+  /** Zibby is reading a reply aloud — a stop square sits next to the voice toggle. */
+  speaking?: boolean;
+  onStopSpeaking?: () => void;
 }
 
 /**
@@ -50,6 +55,8 @@ export function ZibbyOverlayFooter({
   onMutedChange,
   voiceUnavailable = false,
   compact = false,
+  speaking = false,
+  onStopSpeaking,
 }: ZibbyOverlayFooterProps) {
   const t = useTranslations("zibby");
   const tVoice = useTranslations("zibbyVoice");
@@ -107,6 +114,15 @@ export function ZibbyOverlayFooter({
                 ? t("footer.voiceOff")
                 : t("footer.voiceOn")}
           </ZibbyFooterToggle>
+          {speaking && !muted && !voiceUnavailable ? (
+            <ZibbyIconButton
+              data-testid={ZibbyOverlayFooterTestId.StopSpeaking}
+              icon="stop"
+              label={t("footer.stopSpeaking")}
+              onClick={onStopSpeaking}
+              size="xs"
+            />
+          ) : null}
         </>
       }
     />
