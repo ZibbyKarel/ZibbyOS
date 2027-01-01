@@ -6,12 +6,14 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { isBlockedHost, isBlockedIp } from "../../shared/net/ssrf-guard";
 import { MAX_ANNOUNCE_MS, MIN_ANNOUNCE_MS, announceHttp, clampAnnounce } from "./http-tracker";
 import {
+  BITFIELD_SAVE_MS,
   InvalidTorrentError,
   type TorrentDownloadOptions,
   type TorrentEngine,
   type TorrentMeta,
   type TorrentSource,
 } from "./torrent-engine";
+import { readBitfield, writeBitfield } from "./saved-bitfield";
 import { readTorrentFile } from "./torrent-file";
 import { pieceBytes, planSelection } from "./torrent-selection";
 
@@ -51,7 +53,10 @@ interface Torrent {
   torrentFile: Uint8Array;
   files: { done: boolean; select(): void }[];
   pieces: unknown[];
-  bitfield: { get(i: number): boolean };
+  bitfield: {
+    buffer: Uint8Array;
+    get(i: number): boolean;
+  };
   numPeers: number;
   addPeer(address: string): boolean;
   discovery: { tracker: { _trackers: Tracker[] } | null } | null;
@@ -185,10 +190,18 @@ export class WebTorrentEngine implements TorrentEngine {
     const total = selection.size;
     let left = total;
     let timer: NodeJS.Timeout | undefined;
+    // With it the library trusts the set pieces and hashes only a sample of them.
+    const bitfield = await readBitfield(o.dir, weights.length);
+    let saving: Promise<void> | undefined;
     try {
       await this.withClient(o.signal, (client, closing) => {
         return new Promise<void>((resolve, reject) => {
-          const torrent = this.add(client, parsed, { path: o.dir, deselect: true, store });
+          const torrent = this.add(client, parsed, {
+            path: o.dir,
+            deselect: true,
+            store,
+            ...(bitfield && { bitfield }),
+          });
           this.announce(client, torrent, source, () => Math.max(left, 1), closing);
           torrent.once("ready", () => {
             // Kept here: a destroyed torrent empties `torrent.files`.
@@ -199,18 +212,30 @@ export class WebTorrentEngine implements TorrentEngine {
                 if (torrent.bitfield.get(i)) verified += weights[i] ?? 0;
               left = total - verified;
               o.onProgress({ verified, peers: torrent.numPeers });
+              return verified;
+            };
+            let saved = 0;
+            let savedAt = 0;
+            const save = (verified: number) => {
+              if (saving || verified <= saved || Date.now() - savedAt < BITFIELD_SAVE_MS) return;
+              saved = verified;
+              savedAt = Date.now();
+              // A lost save only costs a re-download of the newest pieces.
+              saving = writeBitfield(o.dir, new Uint8Array(torrent.bitfield.buffer))
+                .catch(() => {})
+                .finally(() => (saving = undefined));
             };
             const tick = () => {
               if (torrent.destroyed || o.signal.aborted) return;
               try {
-                report();
+                save(report());
                 if (selection.files.every((i) => files[i]?.done)) resolve();
               } catch (error) {
                 reject(error);
               }
             };
             try {
-              report(); // the bytes already on disk
+              saved = report(); // the bytes already on disk
               for (const i of selection.files) files[i]?.select();
               timer = setInterval(tick, POLL_MS);
             } catch (error) {
@@ -221,6 +246,7 @@ export class WebTorrentEngine implements TorrentEngine {
       });
     } finally {
       clearInterval(timer);
+      await saving; // nothing is written into staging once the call is over
     }
   }
 

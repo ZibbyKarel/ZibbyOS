@@ -1,4 +1,7 @@
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { Server } from "node:net";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { InvalidTorrentError } from "./torrent-engine";
@@ -176,6 +179,34 @@ describe("WebTorrentEngine.download", () => {
     await vi.waitFor(() => expect(onProgress).toHaveBeenCalled());
     return { ...fake, done, onProgress, meta: await engine.parse(pack) };
   }
+
+  const staging = () => mkdtemp(path.join(tmpdir(), "engine-"));
+
+  it("hands the saved bitfield to the library", async () => {
+    const dir = await staging();
+    await writeFile(path.join(dir, "bitfield"), new Uint8Array([0b10000000]));
+    const { added, torrent: t, done } = await start([0], dir);
+    expect(added[0]?.bitfield).toEqual(new Uint8Array([0b10000000]));
+    (t.files[0] as { done: boolean }).done = true;
+    await done;
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  it("saves the bitfield while it downloads", async () => {
+    const dir = await staging();
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+    const { added, torrent: t, done } = await start([0], dir);
+    expect(added[0]).not.toHaveProperty("bitfield");
+    t.verify(0);
+    await vi.advanceTimersByTimeAsync(1_000);
+    await vi.waitFor(async () =>
+      expect([...(await readFile(path.join(dir, "bitfield")))]).toEqual([0b10000000]),
+    );
+    (t.files[0] as { done: boolean }).done = true;
+    await vi.advanceTimersByTimeAsync(1_000);
+    await done;
+    await rm(dir, { recursive: true, force: true });
+  });
 
   it("selects only the chosen files and ends when they are done", async () => {
     const { torrent: t, done, onProgress, meta } = await start([0]);

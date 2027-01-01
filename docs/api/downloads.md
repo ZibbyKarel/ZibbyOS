@@ -558,7 +558,11 @@ The staging folder is removed afterwards. `removePart` (`transfer.ts`) deletes o
 folder and its name ends in `.torrent.part`, so a hoster item cannot delete a torrent's staging.
 
 Pause, stop, shutdown and waits keep the staging folder; cancel and a final failure delete it, except a failure by engine
-crashes (see In the queue). The next attempt reads the saved `meta.torrent` (same info hash), so it needs no swarm for metadata, and the engine hashes the data on disk again.
+crashes (see In the queue). The next attempt reads the saved `meta.torrent` (same info hash), so it needs no swarm for
+metadata. While it downloads, the engine also saves which pieces are verified (`bitfield`, at most every 5 s). A resume
+trusts those bits the way WebTorrent does: it hashes a sample of them in each file and rechecks a whole file when a
+sampled piece fails; pieces not marked are downloaded again. A missing file, or one of the wrong length or kind, is
+ignored and all the data is hashed.
 Those bytes do not count as speed. A restart entry (`resume-unavailable`) is written when the item's staging folder is
 gone or nothing in it verifies.
 

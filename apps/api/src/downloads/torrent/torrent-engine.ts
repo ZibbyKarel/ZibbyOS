@@ -4,6 +4,10 @@
  */
 
 /** How often the engine's child says it is alive; here, so that the child loads no Nest code. */
+/** In staging, beside `meta.torrent`: which pieces are verified, so a resume need not hash them all. */
+export const BITFIELD_FILE = "bitfield";
+export const BITFIELD_SAVE_MS = 5_000;
+
 export const HEARTBEAT_MS = 10_000;
 
 /** Files of one torrent, padding included; here for the same reason. */
