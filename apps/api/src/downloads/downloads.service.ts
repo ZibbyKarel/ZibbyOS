@@ -74,6 +74,7 @@ import {
   type DownloadsOptions,
 } from "./downloads-options";
 import { ProposalLimiter } from "./proposal-limiter";
+import { ProviderSlots, UNSPECIFIED_WAIT_MS } from "./provider-slots";
 import { DownloadsStore } from "./downloads.store";
 import {
   DOWNLOAD_PROVIDERS,
@@ -107,8 +108,6 @@ import { unverifiedNote } from "./unverified-magnet";
 
 export { DEFAULT_DOWNLOADS_OPTIONS, DOWNLOADS_OPTIONS, type DownloadsOptions };
 
-/** Wait for a provider that asked for one without saying how long. */
-const UNSPECIFIED_WAIT_MS = 5 * 60_000;
 /** Most lookups at once per provider; a provider that allows fewer transfers gets that many. */
 const PROBE_PARALLEL = 4;
 /** Restarts from byte 0 of a file that cannot be resumed; each one downloads it all again. */
@@ -139,12 +138,6 @@ interface Attempt {
   host?: string;
 }
 
-/** A provider that answered "no free slot": nothing new is asked of it before `until`. */
-interface SlotHold {
-  until: number;
-  step: number;
-}
-
 /** Wait this long after the last file event before reloading. */
 const RELOAD_DEBOUNCE_MS = 150;
 
@@ -168,9 +161,6 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
   private readonly active = new Map<DownloadItem, Attempt>();
   /** Items whose file is being copied to another folder: nothing starts or changes them. */
   private readonly moving = new Set<DownloadItem>();
-  /** Provider id -> times at which slots of ended transfers become free again. */
-  private readonly cooling = new Map<string, number[]>();
-  private readonly holds = new Map<string, SlotHold>();
   /**
    * When an item began waiting for its link (the wait is capped from there,
    * {@link DownloadsOptions.maxWaitMs}) and how many times in a row it was sent to wait. From
@@ -187,6 +177,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
   private readonly zeroRestarts = new WeakMap<DownloadItem, number>();
   private readonly writes = new Set<Promise<void>>();
   private readonly limiter = new ProposalLimiter();
+  private readonly slots = new ProviderSlots();
   private timer: NodeJS.Timeout | undefined;
   private running = false;
   /** The operator stopped every download ({@link setStopped}). */
@@ -1492,26 +1483,18 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
           i.state === "waiting" && i.wait?.until ? [Date.parse(i.wait.until)] : [],
         ),
       ),
-      ...[...this.cooling.values()].flat(),
-      ...[...this.holds.values()].map((h) => h.until),
+      ...this.slots.times(),
     ].filter((t) => t > now);
     if (times.length === 0) return;
     this.timer = setTimeout(() => this.pump(), Math.min(...times, now + MAX_TIMER_MS) - now);
     this.timer.unref();
   }
 
-  private coolingSlots(provider: DownloadProvider, now: number): number[] {
-    const left = (this.cooling.get(provider.id) ?? []).filter((t) => t > now);
-    this.cooling.set(provider.id, left);
-    return left;
-  }
-
   private hasSlot(provider: DownloadProvider, now: number): boolean {
-    if ((this.holds.get(provider.id)?.until ?? 0) > now) return false;
     const inUse = [...this.active.values()].filter((a) => a.item.providerId === provider.id);
     const { anonymous, account } = provider.capabilities;
     const mode = (this.accounts?.isUsed(provider.id) && account) || anonymous;
-    return inUse.length + this.coolingSlots(provider, now).length < mode.maxParallel;
+    return this.slots.hasRoom(provider, now, inUse.length, mode.maxParallel);
   }
 
   private run(batch: DownloadBatch, item: DownloadItem, provider: DownloadProvider): void {
@@ -1616,7 +1599,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     if (link.kind === "wait") return this.waitForLink(item, provider, link);
     if (link.kind === "torrent") return this.attemptTorrent(attempt, provider, link);
     this.waitingSince.delete(item);
-    this.holds.delete(provider.id);
+    this.slots.clearHold(provider.id);
     // Paused or stopped while the link was looked up: the next attempt gets a fresh one.
     const hold = this.held(item);
     if (hold) return this.waitUntil(item, null, hold);
@@ -1869,34 +1852,15 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
 
   /** "No free slot": decide when to ask this provider again. */
   private holdSlots(provider: DownloadProvider, item: DownloadItem): number {
-    const now = Date.now();
-    const hold = this.holds.get(provider.id);
-    // A parallel attempt got the same answer a moment ago.
-    if (hold && hold.until > now) return hold.until;
-    const cooling = this.coolingSlots(provider, now);
     const ours = [...this.active.values()].some(
       (a) => a.transferring && a.item !== item && a.item.providerId === provider.id,
     );
-    let step = 0;
-    let until: number;
-    if (cooling.length > 0) until = Math.min(...cooling);
-    else if (ours) until = now + this.options.slotRecheckMs;
-    else {
-      step = hold?.step ?? 0;
-      const backoff = this.options.slotBackoffMs;
-      until = now + (backoff[Math.min(step, backoff.length - 1)] ?? UNSPECIFIED_WAIT_MS);
-      step += 1;
-    }
-    this.holds.set(provider.id, { until, step });
-    return until;
+    return this.slots.hold(provider, ours, this.options);
   }
 
   /** One of our transfers ended: its slot frees shortly, so wake whoever waits for one. */
   private coolDown(provider: DownloadProvider): void {
-    const free = Date.now() + provider.capabilities.slotReleaseMs;
-    this.cooling.set(provider.id, [...this.coolingSlots(provider, Date.now()), free]);
-    const hold = this.holds.get(provider.id);
-    if (hold) this.holds.set(provider.id, { until: Math.min(hold.until, free), step: 0 });
+    const free = this.slots.release(provider);
     for (const batch of this.batches.values())
       for (const item of batch.items)
         if (
