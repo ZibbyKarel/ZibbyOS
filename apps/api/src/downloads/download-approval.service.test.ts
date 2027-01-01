@@ -368,6 +368,7 @@ describe("download-batch approval", () => {
       const seed = downloads.seedTorrent.bind(downloads);
       vi.spyOn(downloads, "seedTorrent").mockImplementationOnce(async (...args) => {
         const seeding = seed(...args);
+        seeding.catch(() => {}); // it may reject before the cancel returns; the caller gets it below
         await downloads.cancelBatch(args[0]);
         return seeding;
       });
