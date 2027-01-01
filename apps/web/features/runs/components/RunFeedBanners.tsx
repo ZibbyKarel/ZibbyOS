@@ -36,6 +36,7 @@ export enum RunFeedBannersTestId {
   Approval = "run-banner-approval",
   Question = "run-banner-question",
   Parked = "run-banner-parked",
+  Stuck = "run-banner-stuck",
   SkipPhase = "run-banner-skip-phase",
   Error = "run-banner-error",
   Hold = "run-banner-hold",
@@ -355,6 +356,22 @@ export function RunQuestionBanner({ question, agentName, approvalId }: RunQuesti
           {t("questionHint")}
         </Typography>
       </Stack>
+    </Alert>
+  );
+}
+
+export interface RunStuckBannerProps {
+  stuck: NonNullable<RunView["stuck"]>;
+}
+
+/** STUCK — the watcher is restarting a silent run, or has given up and needs the operator. */
+export function RunStuckBanner({ stuck }: RunStuckBannerProps) {
+  const t = useTranslations("runs.detail.banner");
+  return (
+    <Alert data-testid={RunFeedBannersTestId.Stuck} severity={stuck.gaveUpAt ? "error" : "warn"}>
+      {stuck.gaveUpAt
+        ? t("stuckGaveUp", { restarts: stuck.restarts })
+        : t("stuckRestarting", { minutes: stuck.idleMinutes, restarts: stuck.restarts })}
     </Alert>
   );
 }

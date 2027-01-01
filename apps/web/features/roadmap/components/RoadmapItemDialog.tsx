@@ -338,7 +338,7 @@ export function RoadmapItemDialog({
           <Stack data-testid={RoadmapItemDialogTestId.FailureReason} gap="75">
             <Typography type="label">{t("dialog.failureReason")}</Typography>
             <Typography size="sm" tone="bad" type="note">
-              {item.lastFailureReason}
+              {item.failureKind === "stuck" ? t("dialog.failureStuck") : item.lastFailureReason}
             </Typography>
           </Stack>
         )}

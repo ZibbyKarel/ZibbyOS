@@ -1978,7 +1978,9 @@
         "roadmap": "Roadmap sync",
         "roadmapHint": "Re-imports roadmaps of auto-sync projects and checks merged PRs.",
         "goalEngine": "Goals",
-        "goalEngineHint": "How often ZIBBY walks the goals and plans the ones that are due."
+        "goalEngineHint": "How often ZIBBY walks the goals and plans the ones that are due.",
+        "stuckRun": "Stuck-run watcher",
+        "stuckRunHint": "How often ZIBBY looks for runs that stopped moving. 0 = off."
       },
       "maxDownloads": "Max simultaneous downloads",
       "maxDownloadsHint": "How many files may download at once, over all providers. A provider's own limit may be lower.",
@@ -1988,7 +1990,11 @@
       "downloadDirHint": "An absolute path or ~/… You can change it for each proposal.",
       "downloadDirInvalid": "The folder must start with / or ~/.",
       "clipboardWatch": "Collect links from the clipboard",
-      "clipboardWatchHint": "The desktop app watches the clipboard and keeps links of supported download services in the link collector on the Downloads page. Nothing else from the clipboard is stored or sent anywhere. Works only in the ZibbyOS desktop app on this computer; changing it needs the operator token."
+      "clipboardWatchHint": "The desktop app watches the clipboard and keeps links of supported download services in the link collector on the Downloads page. Nothing else from the clipboard is stored or sent anywhere. Works only in the ZibbyOS desktop app on this computer; changing it needs the operator token.",
+      "stuckRunMinutes": "Stuck run after (min)",
+      "stuckRunMinutesHint": "A run with no log event for this long is restarted; each further attempt waits twice as long. 0 = off.",
+      "stuckRunMaxRestarts": "Max. automatic restarts",
+      "stuckRunMaxRestartsHint": "After this many restarts the run is stopped and waits for you."
     },
     "statusPanels": {
       "versionTitle": "Version & updates",
@@ -2318,7 +2324,9 @@
         "questionHint": "Answer below · the run resumes when you reply",
         "parkedHead": "Parked · stage {n} {name} · {att} attempts",
         "parkedHint": "Add a note below to resume, or re-run from the menu",
-        "skipPhase": "Skip phase"
+        "skipPhase": "Skip phase",
+        "stuckRestarting": "No activity for {minutes} min — restarting the run (attempt {restarts}).",
+        "stuckGaveUp": "The run was still stuck after {restarts} restarts — it needs you. Check the log and resume."
       },
       "feed": {
         "round": "Round {n}",
@@ -3682,7 +3690,8 @@
         "attempts": "Held: the attempt cap is used up ({used}/{cap}). Raise the limit to release it.",
         "cost": "Held: the spend cap is used up (${used}/${cap}). Raise the limit to release it.",
         "unreadable": "Held: the project limits cannot be read."
-      }
+      },
+      "failureStuck": "The run got stuck and did not move even after restarts — it needs you."
     },
     "create": {
       "newEpic": "New epic",
