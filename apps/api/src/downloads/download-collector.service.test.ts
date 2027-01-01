@@ -20,6 +20,7 @@ import {
 import type { DownloadsService } from "./downloads.service";
 import { DirectProvider } from "./providers/direct.provider";
 import { FastshareProvider } from "./providers/fastshare.provider";
+import type { DownloadProvider } from "./providers/provider";
 import { TorrentProvider } from "./providers/torrent.provider";
 import { WebshareProvider } from "./providers/webshare.provider";
 
@@ -353,7 +354,12 @@ describe("DownloadCollectorService packages, destinations, order, availability",
   let add: ReturnType<typeof vi.fn>;
   let events: DownloadEventsService;
 
-  function make() {
+  const defaultProviders = (): DownloadProvider[] => [
+    new WebshareProvider({} as DownloadHttp),
+    new FastshareProvider({} as DownloadHttp),
+  ];
+
+  function make(providers: DownloadProvider[] = defaultProviders()) {
     const downloads = {
       openUrls: () => [],
       assertPrimary: () => undefined,
@@ -367,7 +373,7 @@ describe("DownloadCollectorService packages, destinations, order, availability",
       events,
       downloads,
       { add } as unknown as DownloadApprovalService,
-      [new WebshareProvider({} as DownloadHttp), new FastshareProvider({} as DownloadHttp)],
+      providers,
     );
   }
   const seed = async (names: string[]) => {
@@ -539,25 +545,48 @@ describe("DownloadCollectorService packages, destinations, order, availability",
   });
 
   it("a provider that never answers does not hold back another provider's checks", async () => {
+    let release: (v: { kind: "file"; name: string; size: number }) => void = () => undefined;
+    vi.spyOn(WebshareProvider.prototype, "probe").mockReturnValue(
+      new Promise((resolve) => {
+        release = resolve;
+      }),
+    );
     vi.spyOn(FastshareProvider.prototype, "probe").mockResolvedValue({
       kind: "file",
       name: "x",
       size: 1,
     });
     const service = make();
-    service.probeTimeoutMs = 50;
+    service.probeTimeoutMs = 60_000;
     await service.ingest([...[1, 2, 3].map((i) => WS(`n${i}`)), FS(99)]);
-    await service.list();
+    const availability = async (providerId: string) =>
+      (await service.list()).entries
+        .filter((e) => e.providerId === providerId)
+        .map((e) => e.available);
+    await vi.waitFor(async () => expect(await availability("fastshare")).toEqual([true]));
+    expect(await availability("webshare")).toEqual([undefined, undefined, undefined]);
+    release({ kind: "file", name: "x", size: 1 });
     await service.settled();
-    const { entries } = await service.list();
-    expect(entries.filter((e) => e.providerId === "fastshare").map((e) => e.available)).toEqual([
-      true,
-    ]);
-    expect(entries.filter((e) => e.providerId === "webshare").map((e) => e.available)).toEqual([
-      null,
-      null,
-      null,
-    ]);
+    expect(await availability("webshare")).toEqual([true, true, true]);
+  });
+
+  it("never probes more than 3 of a provider's links at once, however many it allows", async () => {
+    let live = 0;
+    let peak = 0;
+    vi.spyOn(WebshareProvider.prototype, "probe").mockImplementation(async () => {
+      peak = Math.max(peak, ++live);
+      await new Promise((r) => setTimeout(r, 5));
+      live--;
+      return { kind: "file", name: "x", size: 1 };
+    });
+    const ws = new WebshareProvider({} as DownloadHttp);
+    Object.defineProperty(ws, "capabilities", {
+      value: { anonymous: { maxParallel: 10, resumable: false } },
+    });
+    const service = make([ws, new FastshareProvider({} as DownloadHttp)]);
+    await service.ingest(Array.from({ length: 12 }, (_, i) => WS(`c${i}`)));
+    await service.settled();
+    expect(peak).toBe(3);
   });
 
   it("a password-protected file is unknown, not gone", async () => {

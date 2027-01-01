@@ -19,7 +19,9 @@ import { DownloadConflictError, DownloadNotFoundError } from "./downloads.errors
 import { DownloadsService } from "./downloads.service";
 import { DOWNLOAD_PROVIDERS, type DownloadProvider } from "./providers/provider";
 
-/** Availability probes in flight at once per provider; a provider that allows fewer downloads gets that many. */
+/**
+ * Availability probes in flight at once per provider; a provider that allows fewer downloads gets that many.
+ */
 const PROBE_CONCURRENCY = 3;
 
 /** A copy of `o` without `key`. */
@@ -129,9 +131,12 @@ export class DownloadCollectorService {
     // A few probes at a time per provider: a first list of hundreds of links must not hammer a provider, and one
     // that never answers must not hold back the others.
     const byProvider = new Map<string, typeof entries>();
-    for (const entry of todo.flatMap((id) => entries.filter((e) => e.id === id)))
-      byProvider.set(entry.providerId, [...(byProvider.get(entry.providerId) ?? []), entry]);
-    const answers: (readonly [string, boolean | null])[] = [];
+    for (const entry of todo.flatMap((id) => entries.filter((e) => e.id === id))) {
+      const list = byProvider.get(entry.providerId) ?? [];
+      list.push(entry);
+      byProvider.set(entry.providerId, list);
+    }
+    // Each provider's answers are stored as soon as its own queue is done.
     await Promise.all(
       [...byProvider].map(async ([providerId, queue]) => {
         const provider = this.providers.find((p) => p.id === providerId);
@@ -139,13 +144,21 @@ export class DownloadCollectorService {
           PROBE_CONCURRENCY,
           provider?.capabilities.anonymous.maxParallel ?? 1,
         );
+        const answers: (readonly [string, boolean | null])[] = [];
         const worker = async (): Promise<void> => {
           for (let entry = queue.shift(); entry; entry = queue.shift())
             answers.push([entry.id, await this.probeOne(entry)] as const);
         };
         await Promise.all(Array.from({ length: Math.min(workers, queue.length) }, worker));
+        await this.storeAvailability(answers, todo);
       }),
     );
+  }
+
+  private async storeAvailability(
+    answers: readonly (readonly [string, boolean | null])[],
+    todo: readonly string[],
+  ): Promise<void> {
     if (answers.length === 0) return;
     const found = new Map(answers);
     try {
