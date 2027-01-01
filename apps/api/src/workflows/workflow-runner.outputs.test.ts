@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ResumableRunner } from "../approvals/approvals.service";
 import { DuplicateNoteError } from "../memory/vault.service";
 import { WorkflowRunnerService, stageWebUrl, unmetRequirement } from "./workflow-runner.service";
+import { emptyStore } from "../shared/data-root.fixture";
 
 /**
  * Workflow-level output sinks (the delivery config that replaced the `pr-autor`
@@ -181,7 +182,7 @@ describe("WorkflowRunnerService — output sinks", () => {
     dir = await fs.mkdtemp(path.join(os.tmpdir(), "pipe-outputs-"));
   });
   afterEach(async () => {
-    await fs.rm(dir, { recursive: true, force: true });
+    await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
 
   it("file sink → vault: writes the produced artifact as a knowledge note, run done", async () => {
@@ -343,15 +344,8 @@ describe("WorkflowRunnerService — output sinks", () => {
   });
 
   describe("generated root", () => {
-    const prevGenerated = process.env.GENERATED_DIR;
-    afterEach(() => {
-      if (prevGenerated === undefined) delete process.env.GENERATED_DIR;
-      else process.env.GENERATED_DIR = prevGenerated;
-    });
-
     it("folder sink with a relative `to` lands under the generated root", async () => {
-      const root = path.join(dir, "generated-root");
-      process.env.GENERATED_DIR = root;
+      const root = emptyStore("GENERATED_DIR");
       const workflow: Workflow = {
         id: "book",
         phases: [docPhase],
@@ -373,8 +367,7 @@ describe("WorkflowRunnerService — output sinks", () => {
     });
 
     it("folder sink names the folder `<date>-<title-slug>`; another run's folder is not reused", async () => {
-      const root = path.join(dir, "generated-root");
-      process.env.GENERATED_DIR = root;
+      const root = emptyStore("GENERATED_DIR");
       const workflow: Workflow = {
         id: "book",
         phases: [docPhase],
@@ -401,7 +394,6 @@ describe("WorkflowRunnerService — output sinks", () => {
     });
 
     it("folder sink with an absolute `to` is an explicit override of the root", async () => {
-      process.env.GENERATED_DIR = path.join(dir, "generated-root");
       const explicit = path.join(dir, "elsewhere");
       const workflow: Workflow = {
         id: "book",
@@ -421,8 +413,7 @@ describe("WorkflowRunnerService — output sinks", () => {
     });
 
     it("file sink → generated: writes under the root; an escaping path is skipped", async () => {
-      const root = path.join(dir, "generated-root");
-      process.env.GENERATED_DIR = root;
+      const root = emptyStore("GENERATED_DIR");
       const workflow: Workflow = {
         id: "report",
         phases: [docPhase],
@@ -932,7 +923,7 @@ describe("TODO 13 — requires: web precondition", () => {
     dir = await fs.mkdtemp(path.join(os.tmpdir(), "pipe-requires-"));
   });
   afterEach(async () => {
-    await fs.rm(dir, { recursive: true, force: true });
+    await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
 
   const webQa: Workflow = {

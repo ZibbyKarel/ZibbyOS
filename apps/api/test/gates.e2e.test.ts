@@ -6,6 +6,7 @@ import { Test } from "@nestjs/testing";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AppModule } from "../src/app.module";
+import { adoptStore } from "../src/shared/data-root.fixture";
 
 describe("Gates API (e2e)", () => {
   let app: INestApplication;
@@ -13,7 +14,7 @@ describe("Gates API (e2e)", () => {
 
   beforeAll(async () => {
     agentsDir = await fs.mkdtemp(path.join(os.tmpdir(), "gates-agents-"));
-    process.env.AGENTS_DIR = agentsDir;
+    agentsDir = adoptStore("AGENTS_DIR", agentsDir);
 
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = moduleRef.createNestApplication();
@@ -22,8 +23,7 @@ describe("Gates API (e2e)", () => {
 
   afterAll(async () => {
     await app.close();
-    await fs.rm(agentsDir, { recursive: true, force: true });
-    delete process.env.AGENTS_DIR;
+    await fs.rm(agentsDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
 
   it("exposes the seeded system floor", async () => {

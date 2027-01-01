@@ -6,6 +6,7 @@ import { Test } from "@nestjs/testing";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AppModule } from "../src/app.module";
+import { adoptStore } from "../src/shared/data-root.fixture";
 
 describe("System config API (e2e)", () => {
   let app: INestApplication;
@@ -15,7 +16,7 @@ describe("System config API (e2e)", () => {
     const dir = await fs.mkdtemp(path.join(os.tmpdir(), "system-e2e-"));
     configFile = path.join(dir, "system-config.json");
     // Own config file (no seed) so GET exercises the schema-default path.
-    process.env.SYSTEM_CONFIG_FILE = configFile;
+    configFile = adoptStore("SYSTEM_CONFIG_FILE", configFile);
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = moduleRef.createNestApplication();
     await app.init();
@@ -23,8 +24,12 @@ describe("System config API (e2e)", () => {
 
   afterAll(async () => {
     await app.close();
-    await fs.rm(path.dirname(configFile), { recursive: true, force: true });
-    delete process.env.SYSTEM_CONFIG_FILE;
+    await fs.rm(path.dirname(configFile), {
+      recursive: true,
+      force: true,
+      maxRetries: 5,
+      retryDelay: 50,
+    });
   });
 
   it("GET returns the schema defaults when no file exists", async () => {

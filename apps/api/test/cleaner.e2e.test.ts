@@ -9,6 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AgentRunnerService } from "../src/agents/agent-runner.service";
 import { AppModule } from "../src/app.module";
 import { withOperator } from "./operator-token";
+import { adoptStore } from "../src/shared/data-root.fixture";
 
 const FAKE_CLAUDE = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -58,9 +59,9 @@ describe("Cleaner agent (Variant B, e2e)", () => {
   let approvalsDir: string;
 
   async function boot(): Promise<INestApplication> {
-    process.env.AGENTS_DIR = agentsDir;
-    process.env.AGENT_RUNS_DIR = runsDir;
-    process.env.APPROVALS_DIR = approvalsDir;
+    agentsDir = adoptStore("AGENTS_DIR", agentsDir);
+    runsDir = adoptStore("AGENT_RUNS_DIR", runsDir);
+    approvalsDir = adoptStore("APPROVALS_DIR", approvalsDir);
     process.env.CLAUDE_BIN = FAKE_CLAUDE;
     process.env.FAKE_CLAUDE_DELETE = JUNK.join(",");
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
@@ -110,10 +111,7 @@ describe("Cleaner agent (Variant B, e2e)", () => {
   afterAll(async () => {
     await app.close();
     for (const d of [agentsDir, runsDir, approvalsDir]) {
-      await fs.rm(d, { recursive: true, force: true });
-    }
-    for (const k of ["AGENTS_DIR", "AGENT_RUNS_DIR", "APPROVALS_DIR"]) {
-      delete process.env[k];
+      await fs.rm(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
     delete process.env.CLAUDE_BIN;
     delete process.env.FAKE_CLAUDE_DELETE;
@@ -162,7 +160,7 @@ describe("Cleaner agent (Variant B, e2e)", () => {
     expect(await exists(path.join(target, "intent-decision.json"))).toBe(false);
     expect(path.resolve(cwd)).not.toBe(path.resolve(target));
 
-    await fs.rm(target, { recursive: true, force: true });
+    await fs.rm(target, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
 
   it("rejecting the deletion leaves every file untouched and interrupts the run", async () => {
@@ -183,6 +181,6 @@ describe("Cleaner agent (Variant B, e2e)", () => {
     expect(await exists(path.join(target, ".DS_Store"))).toBe(true);
     expect(await exists(path.join(target, "empty.txt"))).toBe(true);
 
-    await fs.rm(target, { recursive: true, force: true });
+    await fs.rm(target, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
 });

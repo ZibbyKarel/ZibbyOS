@@ -6,6 +6,7 @@ import { Test } from "@nestjs/testing";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AppModule } from "../src/app.module";
+import { adoptStore } from "../src/shared/data-root.fixture";
 
 describe("Gate rules overview API (e2e)", () => {
   let app: INestApplication;
@@ -13,7 +14,7 @@ describe("Gate rules overview API (e2e)", () => {
 
   beforeAll(async () => {
     gateRulesDir = await fs.mkdtemp(path.join(os.tmpdir(), "gate-rules-e2e-"));
-    process.env.GATE_RULES_DIR = gateRulesDir;
+    gateRulesDir = adoptStore("GATE_RULES_DIR", gateRulesDir);
 
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = moduleRef.createNestApplication();
@@ -22,8 +23,7 @@ describe("Gate rules overview API (e2e)", () => {
 
   afterAll(async () => {
     await app.close();
-    await fs.rm(gateRulesDir, { recursive: true, force: true });
-    delete process.env.GATE_RULES_DIR;
+    await fs.rm(gateRulesDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
 
   const server = () => app.getHttpServer();

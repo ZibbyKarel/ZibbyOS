@@ -8,6 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { ActivityEntry } from "@zibby/contracts";
 import { AppModule } from "../src/app.module";
 import { WorkflowRunnerService } from "../src/workflows/workflow-runner.service";
+import { adoptStore } from "../src/shared/data-root.fixture";
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 async function until<T>(fn: () => Promise<T>, timeoutMs = 25000): Promise<NonNullable<T>> {
@@ -46,9 +47,9 @@ describe("Qualify loop (e2e)", () => {
     workflowsDir = await fs.mkdtemp(path.join(os.tmpdir(), "qualify-pipes-e2e-"));
     runsDir = await fs.mkdtemp(path.join(os.tmpdir(), "qualify-runs-e2e-"));
     activityDir = await fs.mkdtemp(path.join(os.tmpdir(), "qualify-activity-e2e-"));
-    process.env.WORKFLOWS_DIR = workflowsDir;
-    process.env.WORKFLOW_RUNS_DIR = runsDir;
-    process.env.ACTIVITY_DIR = activityDir;
+    workflowsDir = adoptStore("WORKFLOWS_DIR", workflowsDir);
+    runsDir = adoptStore("WORKFLOW_RUNS_DIR", runsDir);
+    activityDir = adoptStore("ACTIVITY_DIR", activityDir);
     // Demo mode (vitest.setup already defaults it; pin explicitly — the committed
     // .env forces claude locally) + the qualify GAP lever for the review phase.
     process.env.AGENT_RUNNER_MODE = "demo";
@@ -66,14 +67,7 @@ describe("Qualify loop (e2e)", () => {
     await fs.rm(workflowsDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     await fs.rm(runsDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     await fs.rm(activityDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
-    for (const k of [
-      "WORKFLOWS_DIR",
-      "WORKFLOW_RUNS_DIR",
-      "ACTIVITY_DIR",
-      "AGENT_DEMO_STEPS",
-      "AGENT_DEMO_DELAY_MS",
-      "WORKFLOW_DEMO_GAP_PHASES",
-    ]) {
+    for (const k of ["AGENT_DEMO_STEPS", "AGENT_DEMO_DELAY_MS", "WORKFLOW_DEMO_GAP_PHASES"]) {
       delete process.env[k];
     }
   });

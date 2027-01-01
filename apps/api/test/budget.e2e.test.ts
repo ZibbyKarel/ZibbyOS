@@ -8,26 +8,14 @@ import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AppModule } from "../src/app.module";
 import { withOperator } from "./operator-token";
+import { adoptStore, storePath } from "../src/shared/data-root.fixture";
 
 const FAKE_CLAUDE = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
   "fixtures/fake-claude.mjs",
 );
 
-const ENV_KEYS = [
-  "AGENTS_DIR",
-  "WORKFLOWS_DIR",
-  "AGENT_RUNS_DIR",
-  "TASKS_DIR",
-  "PROJECTS_DIR",
-  "APPROVALS_DIR",
-  "BUDGET_LEDGER_DIR",
-  "BUDGET_CONFIG_FILE",
-  "ACTIVITY_DIR",
-  "CLAUDE_BIN",
-  "FAKE_CLAUDE_STEPS",
-  "FAKE_CLAUDE_DELAY_MS",
-] as const;
+const ENV_KEYS = ["CLAUDE_BIN", "FAKE_CLAUDE_STEPS", "FAKE_CLAUDE_DELAY_MS"] as const;
 
 /**
  * Phase 8.1 budgets & caps, end to end: a project with `dailyRuns: 1` lets the first
@@ -71,15 +59,15 @@ describe("Budget API (e2e)", () => {
     ]) {
       dirs[key] = await fs.mkdtemp(path.join(os.tmpdir(), `budget-${key}-`));
     }
-    process.env.AGENTS_DIR = dirs.agents;
-    process.env.WORKFLOWS_DIR = dirs.workflows;
-    process.env.AGENT_RUNS_DIR = dirs.runs;
-    process.env.TASKS_DIR = dirs.tasks;
-    process.env.PROJECTS_DIR = dirs.projects;
-    process.env.APPROVALS_DIR = dirs.approvals;
-    process.env.BUDGET_LEDGER_DIR = dirs.ledger;
-    process.env.BUDGET_CONFIG_FILE = path.join(dirs.ledger!, "budget.json");
-    process.env.ACTIVITY_DIR = dirs.activity;
+    dirs.agents = adoptStore("AGENTS_DIR", dirs.agents);
+    dirs.workflows = adoptStore("WORKFLOWS_DIR", dirs.workflows);
+    dirs.runs = adoptStore("AGENT_RUNS_DIR", dirs.runs);
+    dirs.tasks = adoptStore("TASKS_DIR", dirs.tasks);
+    dirs.projects = adoptStore("PROJECTS_DIR", dirs.projects);
+    dirs.approvals = adoptStore("APPROVALS_DIR", dirs.approvals);
+    dirs.ledger = adoptStore("BUDGET_LEDGER_DIR", dirs.ledger);
+    adoptStore("BUDGET_CONFIG_FILE", path.join(dirs.ledger!, "budget.json"));
+    dirs.activity = adoptStore("ACTIVITY_DIR", dirs.activity);
     process.env.CLAUDE_BIN = FAKE_CLAUDE;
     process.env.FAKE_CLAUDE_STEPS = "2";
     process.env.FAKE_CLAUDE_DELAY_MS = "20";
@@ -111,7 +99,8 @@ describe("Budget API (e2e)", () => {
 
   afterAll(async () => {
     await app.close();
-    for (const dir of Object.values(dirs)) await fs.rm(dir, { recursive: true, force: true });
+    for (const dir of Object.values(dirs))
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     for (const k of ENV_KEYS) delete process.env[k];
   });
 
@@ -327,7 +316,7 @@ describe("Budget API (e2e)", () => {
   });
 
   it("repairing an unreadable budget.json needs the operator token", async () => {
-    await fs.writeFile(process.env.BUDGET_CONFIG_FILE!, "{ not json");
+    await fs.writeFile(storePath("BUDGET_CONFIG_FILE"), "{ not json");
     await request(server()).put("/api/budget/config").send({ pauseAtRollingPct: 10 }).expect(401);
     await withOperator(request(server()).put("/api/budget/config"))
       .send({ pauseAtRollingPct: 10 })

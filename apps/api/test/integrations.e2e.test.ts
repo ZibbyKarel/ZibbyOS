@@ -6,6 +6,7 @@ import { Test } from "@nestjs/testing";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AppModule } from "../src/app.module";
+import { adoptStore } from "../src/shared/data-root.fixture";
 
 // An integration is an account owned by a company (`companyId`) or by the operator
 // (none). The suite seeds its own `acme` company with an `acme-app` project and a
@@ -35,11 +36,11 @@ describe("Integrations API (e2e)", () => {
     projectsDir = await fs.mkdtemp(path.join(os.tmpdir(), "int-PROJECTS_DIR-"));
     companiesDir = await fs.mkdtemp(path.join(os.tmpdir(), "int-COMPANIES_DIR-"));
     projectPath = await fs.mkdtemp(path.join(os.tmpdir(), "int-project-path-"));
-    process.env.INTEGRATIONS_DIR = integrationsDir;
-    process.env.CREDENTIALS_DIR = credentialsDir;
-    process.env.INTEGRATION_STATE_DIR = stateDir;
-    process.env.PROJECTS_DIR = projectsDir;
-    process.env.COMPANIES_DIR = companiesDir;
+    integrationsDir = adoptStore("INTEGRATIONS_DIR", integrationsDir);
+    credentialsDir = adoptStore("CREDENTIALS_DIR", credentialsDir);
+    stateDir = adoptStore("INTEGRATION_STATE_DIR", stateDir);
+    projectsDir = adoptStore("PROJECTS_DIR", projectsDir);
+    companiesDir = adoptStore("COMPANIES_DIR", companiesDir);
     // The connection tester routes through the adapter registry; fake mode keeps the
     // test endpoint off the network.
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
@@ -63,21 +64,12 @@ describe("Integrations API (e2e)", () => {
 
   afterAll(async () => {
     await app.close();
-    await fs.rm(integrationsDir, { recursive: true, force: true });
-    await fs.rm(credentialsDir, { recursive: true, force: true });
-    await fs.rm(stateDir, { recursive: true, force: true });
-    await fs.rm(projectsDir, { recursive: true, force: true });
-    await fs.rm(companiesDir, { recursive: true, force: true });
-    await fs.rm(projectPath, { recursive: true, force: true });
-    for (const k of [
-      "INTEGRATIONS_DIR",
-      "CREDENTIALS_DIR",
-      "INTEGRATION_STATE_DIR",
-      "PROJECTS_DIR",
-      "COMPANIES_DIR",
-    ]) {
-      delete process.env[k];
-    }
+    await fs.rm(integrationsDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+    await fs.rm(credentialsDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+    await fs.rm(stateDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+    await fs.rm(projectsDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+    await fs.rm(companiesDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+    await fs.rm(projectPath, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
 
   it("creates, lists and gets an integration (hasCredentials false initially)", async () => {

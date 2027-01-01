@@ -10,6 +10,7 @@ import { AgentRunnerService } from "../src/agents/agent-runner.service";
 import { AppModule } from "../src/app.module";
 import { WatcherHealthRegistry } from "../src/health/watcher-health.registry";
 import { ClaudeUnavailableError } from "../src/runner/claude-preflight.service";
+import { adoptStore } from "../src/shared/data-root.fixture";
 
 /** Token-free stand-in for the real `claude` CLI (see fixtures/fake-claude.mjs). */
 const FAKE_CLAUDE = path.resolve(
@@ -21,8 +22,8 @@ async function boot(): Promise<{ app: INestApplication; dir: string }> {
   // AppModule seeds the agents data dir on init; isolate it so this suite never
   // touches the real `apps/api/data/agents`.
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "health-e2e-"));
-  process.env.AGENTS_DIR = path.join(dir, "agents");
-  process.env.AGENT_RUNS_DIR = path.join(dir, "runs");
+  adoptStore("AGENTS_DIR", path.join(dir, "agents"));
+  adoptStore("AGENT_RUNS_DIR", path.join(dir, "runs"));
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
   const app = moduleRef.createNestApplication();
   await app.init();
@@ -31,9 +32,8 @@ async function boot(): Promise<{ app: INestApplication; dir: string }> {
 
 async function teardown(app: INestApplication, dir: string): Promise<void> {
   await app.close();
-  await fs.rm(dir, { recursive: true, force: true });
-  delete process.env.AGENTS_DIR;
-  delete process.env.AGENT_RUNS_DIR;
+  await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+
   delete process.env.CLAUDE_BIN;
 }
 

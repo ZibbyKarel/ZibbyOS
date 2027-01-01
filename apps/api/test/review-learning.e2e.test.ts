@@ -8,6 +8,7 @@ import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AppModule } from "../src/app.module";
 import { ReviewRulesStore } from "../src/review-learning/review-rules.store";
+import { adoptStore } from "../src/shared/data-root.fixture";
 
 const NOW = new Date("2026-07-29T09:00:00.000Z");
 
@@ -36,7 +37,7 @@ describe("Review-learning API (e2e)", () => {
 
   beforeAll(async () => {
     dir = await fs.mkdtemp(path.join(os.tmpdir(), "review-learning-e2e-"));
-    process.env.REVIEW_RULES_DIR = path.join(dir, "review-rules");
+    adoptStore("REVIEW_RULES_DIR", path.join(dir, "review-rules"));
     process.env.TEST_VAULT_DIR = path.join(dir, "vault");
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = moduleRef.createNestApplication();
@@ -45,8 +46,8 @@ describe("Review-learning API (e2e)", () => {
 
   afterAll(async () => {
     await app.close();
-    await fs.rm(dir, { recursive: true, force: true });
-    delete process.env.REVIEW_RULES_DIR;
+    await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+
     delete process.env.TEST_VAULT_DIR;
   });
 

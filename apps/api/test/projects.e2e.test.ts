@@ -7,6 +7,7 @@ import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AppModule } from "../src/app.module";
 import { withOperator } from "./operator-token";
+import { adoptStore } from "../src/shared/data-root.fixture";
 
 const BASE = "/api/projects";
 const CATS = "/api/projects/categories";
@@ -36,12 +37,12 @@ describe("Projects API (e2e)", () => {
     integrationsDir = await fs.mkdtemp(path.join(os.tmpdir(), "projects-e2e-integrations-"));
     integrationStateDir = await fs.mkdtemp(path.join(os.tmpdir(), "projects-e2e-int-state-"));
     credentialsDir = await fs.mkdtemp(path.join(os.tmpdir(), "projects-e2e-credentials-"));
-    process.env.PROJECTS_DIR = dir;
-    process.env.PROJECT_SECRETS_DIR = secretsDir;
-    process.env.COMPANIES_DIR = companiesDir;
-    process.env.INTEGRATIONS_DIR = integrationsDir;
-    process.env.INTEGRATION_STATE_DIR = integrationStateDir;
-    process.env.CREDENTIALS_DIR = credentialsDir;
+    dir = adoptStore("PROJECTS_DIR", dir);
+    secretsDir = adoptStore("PROJECT_SECRETS_DIR", secretsDir);
+    companiesDir = adoptStore("COMPANIES_DIR", companiesDir);
+    integrationsDir = adoptStore("INTEGRATIONS_DIR", integrationsDir);
+    integrationStateDir = adoptStore("INTEGRATION_STATE_DIR", integrationStateDir);
+    credentialsDir = adoptStore("CREDENTIALS_DIR", credentialsDir);
 
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = moduleRef.createNestApplication();
@@ -50,18 +51,17 @@ describe("Projects API (e2e)", () => {
 
   afterAll(async () => {
     await app.close();
-    await fs.rm(dir, { recursive: true, force: true });
-    await fs.rm(secretsDir, { recursive: true, force: true });
-    await fs.rm(companiesDir, { recursive: true, force: true });
-    await fs.rm(integrationsDir, { recursive: true, force: true });
-    await fs.rm(integrationStateDir, { recursive: true, force: true });
-    await fs.rm(credentialsDir, { recursive: true, force: true });
-    delete process.env.PROJECTS_DIR;
-    delete process.env.PROJECT_SECRETS_DIR;
-    delete process.env.COMPANIES_DIR;
-    delete process.env.INTEGRATIONS_DIR;
-    delete process.env.INTEGRATION_STATE_DIR;
-    delete process.env.CREDENTIALS_DIR;
+    await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+    await fs.rm(secretsDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+    await fs.rm(companiesDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+    await fs.rm(integrationsDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+    await fs.rm(integrationStateDir, {
+      recursive: true,
+      force: true,
+      maxRetries: 5,
+      retryDelay: 50,
+    });
+    await fs.rm(credentialsDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
 
   it("starts empty, and GET /projects/categories is not shadowed by GET /projects/:id", async () => {

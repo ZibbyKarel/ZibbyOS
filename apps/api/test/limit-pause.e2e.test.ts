@@ -10,6 +10,7 @@ import { AppModule } from "../src/app.module";
 import { LimitResumeService } from "../src/limits-resume/limit-resume.service";
 import { LimitsService } from "../src/limits/limits.service";
 import { WorkflowRunnerService } from "../src/workflows/workflow-runner.service";
+import { adoptStore } from "../src/shared/data-root.fixture";
 
 /** Token-free `claude` stand-in so agent-run dispatch passes preflight (demo path). */
 const FAKE_CLAUDE = path.resolve(
@@ -76,12 +77,12 @@ describe("Usage-limit pause / auto-resume (e2e)", () => {
     // override an already-set var, so this wins. Stages run via the token-free demo path.
     process.env.AGENT_RUNNER_MODE = "demo";
     process.env.CLAUDE_CONFIG_DIR = configDir;
-    process.env.WORKFLOWS_DIR = dirs.workflows;
-    process.env.WORKFLOW_RUNS_DIR = dirs.runs;
-    process.env.PROJECTS_DIR = dirs.projects;
+    dirs.workflows = adoptStore("WORKFLOWS_DIR", dirs.workflows);
+    dirs.runs = adoptStore("WORKFLOW_RUNS_DIR", dirs.runs);
+    dirs.projects = adoptStore("PROJECTS_DIR", dirs.projects);
     process.env.TEST_VAULT_DIR = dirs.vault;
-    process.env.TASKS_DIR = dirs.tasks;
-    process.env.AGENTS_DIR = dirs.agents;
+    dirs.tasks = adoptStore("TASKS_DIR", dirs.tasks);
+    dirs.agents = adoptStore("AGENTS_DIR", dirs.agents);
     // Agent runs (task dispatch) are always claude-shaped and preflight; point them at
     // the fake CLI so a dispatch succeeds without a real session (workflow stages stay
     // on the demo path via AGENT_RUNNER_MODE=demo).
@@ -98,20 +99,16 @@ describe("Usage-limit pause / auto-resume (e2e)", () => {
 
   afterAll(async () => {
     await app.close();
-    for (const d of Object.values(dirs)) await fs.rm(d, { recursive: true, force: true });
-    await fs.rm(configDir, { recursive: true, force: true });
+    for (const d of Object.values(dirs))
+      await fs.rm(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+    await fs.rm(configDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     for (const k of [
       "AGENT_RUNNER_MODE",
       "CLAUDE_BIN",
       "FAKE_CLAUDE_STEPS",
       "FAKE_CLAUDE_DELAY_MS",
       "CLAUDE_CONFIG_DIR",
-      "WORKFLOWS_DIR",
-      "WORKFLOW_RUNS_DIR",
-      "PROJECTS_DIR",
       "TEST_VAULT_DIR",
-      "TASKS_DIR",
-      "AGENTS_DIR",
       "AGENT_DEMO_STEPS",
       "AGENT_DEMO_DELAY_MS",
       "WORKFLOW_DEMO_LIMIT_PHASES",
@@ -234,26 +231,23 @@ describe("Usage-limit pause survives a restart (e2e)", () => {
     // override an already-set var, so this wins. Stages run via the token-free demo path.
     process.env.AGENT_RUNNER_MODE = "demo";
     process.env.CLAUDE_CONFIG_DIR = configDir;
-    process.env.WORKFLOWS_DIR = dirs.workflows;
-    process.env.WORKFLOW_RUNS_DIR = dirs.runs;
-    process.env.PROJECTS_DIR = dirs.projects;
+    dirs.workflows = adoptStore("WORKFLOWS_DIR", dirs.workflows);
+    dirs.runs = adoptStore("WORKFLOW_RUNS_DIR", dirs.runs);
+    dirs.projects = adoptStore("PROJECTS_DIR", dirs.projects);
     process.env.TEST_VAULT_DIR = dirs.vault;
-    process.env.AGENTS_DIR = dirs.agents;
+    dirs.agents = adoptStore("AGENTS_DIR", dirs.agents);
     process.env.AGENT_DEMO_STEPS = "1";
     process.env.AGENT_DEMO_DELAY_MS = "10";
   });
 
   afterAll(async () => {
-    for (const d of Object.values(dirs)) await fs.rm(d, { recursive: true, force: true });
-    await fs.rm(configDir, { recursive: true, force: true });
+    for (const d of Object.values(dirs))
+      await fs.rm(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+    await fs.rm(configDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     for (const k of [
       "AGENT_RUNNER_MODE",
       "CLAUDE_CONFIG_DIR",
-      "WORKFLOWS_DIR",
-      "WORKFLOW_RUNS_DIR",
-      "PROJECTS_DIR",
       "TEST_VAULT_DIR",
-      "AGENTS_DIR",
       "AGENT_DEMO_STEPS",
       "AGENT_DEMO_DELAY_MS",
     ]) {

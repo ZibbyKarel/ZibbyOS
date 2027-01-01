@@ -7,6 +7,7 @@ import { Test } from "@nestjs/testing";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AppModule } from "../src/app.module";
+import { adoptStore } from "../src/shared/data-root.fixture";
 
 const FAKE_CLAUDE = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -15,9 +16,9 @@ const FAKE_CLAUDE = path.resolve(
 
 async function boot(): Promise<{ app: INestApplication; dir: string }> {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "quick-actions-e2e-"));
-  process.env.AGENTS_DIR = path.join(dir, "agents");
-  process.env.AGENT_RUNS_DIR = path.join(dir, "runs");
-  process.env.QUICK_ACTIONS_FILE = path.join(dir, "quick-actions.json");
+  adoptStore("AGENTS_DIR", path.join(dir, "agents"));
+  adoptStore("AGENT_RUNS_DIR", path.join(dir, "runs"));
+  adoptStore("QUICK_ACTIONS_FILE", path.join(dir, "quick-actions.json"));
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
   const app = moduleRef.createNestApplication();
   await app.init();
@@ -35,10 +36,8 @@ describe("Quick actions API (e2e)", () => {
 
   afterAll(async () => {
     await app.close();
-    await fs.rm(dir, { recursive: true, force: true });
-    delete process.env.AGENTS_DIR;
-    delete process.env.AGENT_RUNS_DIR;
-    delete process.env.QUICK_ACTIONS_FILE;
+    await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+
     delete process.env.CLAUDE_BIN;
   });
 

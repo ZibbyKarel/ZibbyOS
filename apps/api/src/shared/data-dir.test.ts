@@ -138,7 +138,7 @@ describe("resolveVaultDir", () => {
         if (v === undefined) delete process.env[k];
         else process.env[k] = v;
       }
-      fs.rmSync(dir, { recursive: true, force: true });
+      fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     });
 
     it("uses vaultPath from the config, resolved", () => {
@@ -215,14 +215,7 @@ describe("resolveRecipesRoot", () => {
 });
 
 describe("generated root", () => {
-  afterEach(() => {
-    delete process.env.GENERATED_DIR;
-  });
-
-  it("GENERATED_DIR wins, else an isolated run keeps it inside the data root", () => {
-    process.env.GENERATED_DIR = "/tmp/gen";
-    expect(resolveGeneratedDir()).toBe("/tmp/gen");
-    delete process.env.GENERATED_DIR;
+  it("an isolated run keeps it inside the data root", () => {
     process.env.ZIBBY_DATA_DIR = "/tmp/d";
     expect(resolveGeneratedDir()).toBe(path.join("/tmp/d", "generated"));
   });

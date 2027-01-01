@@ -11,6 +11,7 @@ import { TaskRunsService } from "../src/tasks/task-runs.service";
 import { GoalDirectorStore } from "../src/goals/goal-director.store";
 import { GoalStateStore } from "../src/goals/goal-state.store";
 import { withOperator } from "./operator-token";
+import { adoptStore } from "../src/shared/data-root.fixture";
 
 const BASE = "/api/goals";
 const body = {
@@ -28,7 +29,7 @@ describe("Goals API (e2e)", () => {
 
   beforeAll(async () => {
     dir = await fs.mkdtemp(path.join(os.tmpdir(), "goals-e2e-"));
-    process.env.GOALS_DIR = dir;
+    dir = adoptStore("GOALS_DIR", dir);
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = moduleRef.createNestApplication();
     await app.init();
@@ -40,8 +41,7 @@ describe("Goals API (e2e)", () => {
 
   afterAll(async () => {
     await app.close();
-    await fs.rm(dir, { recursive: true, force: true });
-    delete process.env.GOALS_DIR;
+    await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
 
   const http = () => request(app.getHttpServer());

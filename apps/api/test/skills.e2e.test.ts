@@ -6,6 +6,7 @@ import { Test } from "@nestjs/testing";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AppModule } from "../src/app.module";
+import { adoptStore } from "../src/shared/data-root.fixture";
 
 describe("Skills API (e2e)", () => {
   let app: INestApplication;
@@ -13,7 +14,7 @@ describe("Skills API (e2e)", () => {
 
   beforeAll(async () => {
     skillsDir = await fs.mkdtemp(path.join(os.tmpdir(), "skills-e2e-"));
-    process.env.SKILLS_DIR = skillsDir;
+    skillsDir = adoptStore("SKILLS_DIR", skillsDir);
 
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = moduleRef.createNestApplication();
@@ -22,8 +23,7 @@ describe("Skills API (e2e)", () => {
 
   afterAll(async () => {
     await app.close();
-    await fs.rm(skillsDir, { recursive: true, force: true });
-    delete process.env.SKILLS_DIR;
+    await fs.rm(skillsDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
 
   it("creates, lists and fetches a skill", async () => {

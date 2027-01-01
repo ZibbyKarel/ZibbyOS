@@ -8,6 +8,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { AppModule } from "../src/app.module";
 import { ApprovalsService } from "../src/approvals/approvals.service";
 import { WorkflowRunnerService } from "../src/workflows/workflow-runner.service";
+import { adoptStore } from "../src/shared/data-root.fixture";
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 async function until<T>(fn: () => Promise<T>, timeoutMs = 25000): Promise<NonNullable<T>> {
@@ -45,9 +46,9 @@ describe("Workflow parallel phases (e2e)", () => {
     for (const k of ["workflows", "runs", "projects", "vault"]) {
       dirs.push(await fs.mkdtemp(path.join(os.tmpdir(), `parallel-${k}-`)));
     }
-    process.env.WORKFLOWS_DIR = dirs[0];
-    process.env.WORKFLOW_RUNS_DIR = dirs[1];
-    process.env.PROJECTS_DIR = dirs[2];
+    dirs[0] = adoptStore("WORKFLOWS_DIR", dirs[0]);
+    dirs[1] = adoptStore("WORKFLOW_RUNS_DIR", dirs[1]);
+    dirs[2] = adoptStore("PROJECTS_DIR", dirs[2]);
     process.env.TEST_VAULT_DIR = dirs[3];
     process.env.AGENT_DEMO_STEPS = "2";
     process.env.AGENT_DEMO_DELAY_MS = "30";
@@ -62,9 +63,6 @@ describe("Workflow parallel phases (e2e)", () => {
       await fs.rm(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
     for (const k of [
-      "WORKFLOWS_DIR",
-      "WORKFLOW_RUNS_DIR",
-      "PROJECTS_DIR",
       "TEST_VAULT_DIR",
       "AGENT_DEMO_STEPS",
       "AGENT_DEMO_DELAY_MS",

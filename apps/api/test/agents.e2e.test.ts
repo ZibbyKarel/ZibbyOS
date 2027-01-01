@@ -7,6 +7,7 @@ import request from "supertest";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { AppModule } from "../src/app.module";
 import { AgentsStorageService } from "../src/agents/agents.storage.service";
+import { adoptStore } from "../src/shared/data-root.fixture";
 
 const BASE = "/api/agents";
 
@@ -17,7 +18,7 @@ describe("Agents API (e2e)", () => {
   beforeAll(async () => {
     // Isolate persistence to a temp dir, never the real data folder.
     dir = await fs.mkdtemp(path.join(os.tmpdir(), "agents-e2e-"));
-    process.env.AGENTS_DIR = dir;
+    dir = adoptStore("AGENTS_DIR", dir);
 
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = moduleRef.createNestApplication();
@@ -27,14 +28,18 @@ describe("Agents API (e2e)", () => {
   afterEach(async () => {
     // Clear files between tests for independence.
     for (const entry of await fs.readdir(dir)) {
-      await fs.rm(path.join(dir, entry), { force: true });
+      await fs.rm(path.join(dir, entry), {
+        recursive: true,
+        force: true,
+        maxRetries: 5,
+        retryDelay: 50,
+      });
     }
   });
 
   afterAll(async () => {
     await app.close();
-    await fs.rm(dir, { recursive: true, force: true });
-    delete process.env.AGENTS_DIR;
+    await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
 
   const validBody = {

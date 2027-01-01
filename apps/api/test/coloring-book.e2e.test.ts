@@ -9,6 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ApprovalsService } from "../src/approvals/approvals.service";
 import { AppModule } from "../src/app.module";
 import { WorkflowRunnerService } from "../src/workflows/workflow-runner.service";
+import { adoptStore, emptyStore } from "../src/shared/data-root.fixture";
 
 /**
  * P4-03 — the shipped `coloring-book` workflow end to end, token-free: agent phases
@@ -31,10 +32,10 @@ describe("coloring-book workflow (e2e, mock providers)", () => {
   };
 
   beforeAll(async () => {
-    const workflowsDir = await tmp("cb-workflows-");
-    process.env.WORKFLOWS_DIR = workflowsDir;
-    process.env.WORKFLOW_RUNS_DIR = await tmp("cb-runs-");
-    process.env.PROJECTS_DIR = await tmp("cb-projects-");
+    let workflowsDir = await tmp("cb-workflows-");
+    workflowsDir = adoptStore("WORKFLOWS_DIR", workflowsDir);
+    emptyStore("WORKFLOW_RUNS_DIR");
+    emptyStore("PROJECTS_DIR");
     process.env.TEST_VAULT_DIR = await tmp("cb-vault-");
     process.env.AGENT_DEMO_STEPS = "1";
     process.env.AGENT_DEMO_DELAY_MS = "1";

@@ -7,6 +7,7 @@ import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AppModule } from "../src/app.module";
 import { RegistryUsageStore } from "../src/shared/registry-usage.store";
+import { adoptStore } from "../src/shared/data-root.fixture";
 
 describe("Commands API (e2e)", () => {
   let app: INestApplication;
@@ -16,8 +17,8 @@ describe("Commands API (e2e)", () => {
   beforeAll(async () => {
     commandsDir = await fs.mkdtemp(path.join(os.tmpdir(), "commands-e2e-"));
     usageDir = await fs.mkdtemp(path.join(os.tmpdir(), "commands-usage-e2e-"));
-    process.env.REGISTRY_USAGE_DIR = usageDir;
-    process.env.COMMANDS_DIR = commandsDir;
+    usageDir = adoptStore("REGISTRY_USAGE_DIR", usageDir);
+    commandsDir = adoptStore("COMMANDS_DIR", commandsDir);
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = moduleRef.createNestApplication();
     await app.init();
@@ -25,10 +26,9 @@ describe("Commands API (e2e)", () => {
 
   afterAll(async () => {
     await app.close();
-    await fs.rm(commandsDir, { recursive: true, force: true });
-    delete process.env.COMMANDS_DIR;
-    delete process.env.REGISTRY_USAGE_DIR;
-    await fs.rm(usageDir, { recursive: true, force: true });
+    await fs.rm(commandsDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+
+    await fs.rm(usageDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
 
   it("creates, lists, updates and deletes a command", async () => {

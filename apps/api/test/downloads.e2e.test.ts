@@ -27,6 +27,7 @@ import { TORRENT_ENGINE } from "../src/downloads/torrent/torrent-engine";
 import { FakeTorrentEngine, fakeTorrentFile } from "./fake-torrent";
 import { FakeWebshare } from "./fake-webshare";
 import { withOperator } from "./operator-token";
+import { adoptStore, storePath } from "../src/shared/data-root.fixture";
 
 describe("Downloads API (e2e)", () => {
   let app: INestApplication;
@@ -57,9 +58,9 @@ describe("Downloads API (e2e)", () => {
 
   beforeAll(async () => {
     root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "downloads-e2e-")));
-    process.env.APPROVALS_DIR = path.join(root, "approvals");
-    process.env.DOWNLOAD_CREDENTIALS_DIR = path.join(root, "credentials");
-    process.env.DOWNLOAD_COLLECTOR_DIR = path.join(root, "collector");
+    adoptStore("APPROVALS_DIR", path.join(root, "approvals"));
+    adoptStore("DOWNLOAD_CREDENTIALS_DIR", path.join(root, "credentials"));
+    adoptStore("DOWNLOAD_COLLECTOR_DIR", path.join(root, "collector"));
     home = path.join(root, "home");
     await fs.mkdir(home);
     fake = await new FakeWebshare().listen();
@@ -69,11 +70,9 @@ describe("Downloads API (e2e)", () => {
   afterAll(async () => {
     await app.close();
     await fake.close();
-    delete process.env.APPROVALS_DIR;
-    delete process.env.DOWNLOAD_CREDENTIALS_DIR;
-    delete process.env.DOWNLOAD_COLLECTOR_DIR;
+
     delete process.env[CLIPBOARD_INGEST_HASH_ENV];
-    await fs.rm(root, { recursive: true, force: true });
+    await fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
 
   /** A request as an agent could send it: no operator token. */
@@ -244,7 +243,7 @@ describe("Downloads API (e2e)", () => {
     });
     // Any absolute folder is fine (docs/api/downloads.md) except ZibbyOS data dirs, e.g. this
     // test's own APPROVALS_DIR.
-    const denied = await approve(batch, { destination: path.join(root, "approvals") }).expect(422);
+    const denied = await approve(batch, { destination: storePath("APPROVALS_DIR") }).expect(422);
     expect(denied.body.message).toMatch(/Folder not allowed/);
     await approve(batch, { selectedItemIds: ["99"] }).expect(422);
     expect((await approvalOf(batch)).status).toBe("pending");
@@ -475,7 +474,7 @@ describe("Downloads API (e2e)", () => {
       ])
         expect((await selfApi.call(op, { body: { urls: [link("n1")] } })).ok).toBe(false);
       expect(selfApi.list()).not.toContain("downloadCollector");
-      expect(storedSecretDirs()).toContain(process.env.DOWNLOAD_COLLECTOR_DIR);
+      expect(storedSecretDirs()).toContain(storePath("DOWNLOAD_COLLECTOR_DIR"));
     });
 
     it("collects only supported links, lists them to the operator and adds them to the queue", async () => {
@@ -496,7 +495,7 @@ describe("Downloads API (e2e)", () => {
         ["webshare", link("c2")],
       ]);
       const onDisk = await fs.readFile(
-        path.join(process.env.DOWNLOAD_COLLECTOR_DIR ?? "", "collector.json"),
+        path.join(storePath("DOWNLOAD_COLLECTOR_DIR"), "collector.json"),
         "utf8",
       );
       expect(onDisk).not.toContain("hunter2");
@@ -552,7 +551,7 @@ describe("Downloads API (e2e)", () => {
     await post("/downloads/batches", { urls: ["http://example.com/x"] }).expect(422);
     await post("/downloads/batches", {
       urls: [fake.add("b")],
-      destination: path.join(root, "approvals", "x"),
+      destination: path.join(storePath("APPROVALS_DIR"), "x"),
     }).expect(422);
     await post("/downloads/batches/nope/cancel").expect(404);
     await post("/downloads/batches/..%2Fx/cancel").expect(400);
@@ -601,9 +600,9 @@ describe("Downloads API (e2e)", () => {
     const visible = JSON.stringify([replies, printed]);
     for (const hidden of [password, "operator@example.com", "token-"])
       expect(visible).not.toContain(hidden);
-    expect(storedSecretDirs()).toContain(process.env.DOWNLOAD_CREDENTIALS_DIR);
+    expect(storedSecretDirs()).toContain(storePath("DOWNLOAD_CREDENTIALS_DIR"));
     await withOperator(http().delete(`${account}/credentials`)).expect(200);
-    expect(await fs.readdir(process.env.DOWNLOAD_CREDENTIALS_DIR ?? "")).toEqual([]);
+    expect(await fs.readdir(storePath("DOWNLOAD_CREDENTIALS_DIR"))).toEqual([]);
   });
 
   it("an app restart puts a running download back in the queue and finishes it", async () => {
@@ -624,6 +623,6 @@ describe("Downloads API (e2e)", () => {
     const url = `/downloads/batches/${batch.id}/items/1/destination`;
     await agentPost(url, { destination: path.join(home, "Other") }).expect(401);
     await post(url, { destination: "rel" }).expect(400);
-    await post(url, { destination: path.join(root, "approvals") }).expect(422);
+    await post(url, { destination: storePath("APPROVALS_DIR") }).expect(422);
   });
 });

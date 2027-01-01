@@ -13,6 +13,7 @@ import { ApprovalsService } from "../src/approvals/approvals.service";
 import { PR_REVIEW_ARTIFACT } from "../src/tasks/task-output.service";
 import { WorkflowRunnerService } from "../src/workflows/workflow-runner.service";
 import { withOperator } from "./operator-token";
+import { adoptStore, storePath } from "../src/shared/data-root.fixture";
 
 /** Token-free stand-in for the real `claude` CLI (see fixtures/fake-claude.mjs). */
 const FAKE_CLAUDE = path.resolve(
@@ -52,9 +53,9 @@ describe("Workflows API (e2e)", () => {
   let vaultDir: string;
 
   async function boot(): Promise<INestApplication> {
-    process.env.WORKFLOWS_DIR = workflowsDir;
-    process.env.WORKFLOW_RUNS_DIR = runsDir;
-    process.env.PROJECTS_DIR = projectsDir;
+    workflowsDir = adoptStore("WORKFLOWS_DIR", workflowsDir);
+    runsDir = adoptStore("WORKFLOW_RUNS_DIR", runsDir);
+    projectsDir = adoptStore("PROJECTS_DIR", projectsDir);
     process.env.TEST_VAULT_DIR = vaultDir;
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
     const fresh = moduleRef.createNestApplication();
@@ -128,9 +129,6 @@ describe("Workflows API (e2e)", () => {
     await fs.rm(projectsDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     await fs.rm(vaultDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     for (const k of [
-      "WORKFLOWS_DIR",
-      "WORKFLOW_RUNS_DIR",
-      "PROJECTS_DIR",
       "TEST_VAULT_DIR",
       "AGENT_DEMO_STEPS",
       "AGENT_DEMO_DELAY_MS",
@@ -604,7 +602,7 @@ describe("Workflows API (e2e)", () => {
     });
     expect(final.status).toBe("done");
     expect((await fs.readFile(path.join(final.cwd, "01_t", "t.out"), "utf8")).trim()).toBe("local");
-    await fs.rm(dir, { recursive: true, force: true });
+    await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
 
   it("422s a workflow owned by a department that does not exist (D-022)", async () => {
@@ -1031,7 +1029,7 @@ describe("Workflow stage gates (claude mode, e2e)", () => {
 
   beforeAll(async () => {
     const make = (label: string) => fs.mkdtemp(path.join(os.tmpdir(), `pipe-gate-${label}-`));
-    const [workflowsDir, runsDir, agentsDir, agentRunsDir, approvalsDir] = await Promise.all([
+    let [workflowsDir, runsDir, agentsDir, agentRunsDir, approvalsDir] = await Promise.all([
       make("p"),
       make("r"),
       make("a"),
@@ -1039,11 +1037,11 @@ describe("Workflow stage gates (claude mode, e2e)", () => {
       make("appr"),
     ]);
     dirs = [workflowsDir, runsDir, agentsDir, agentRunsDir, approvalsDir];
-    process.env.WORKFLOWS_DIR = workflowsDir;
-    process.env.WORKFLOW_RUNS_DIR = runsDir;
-    process.env.AGENTS_DIR = agentsDir;
-    process.env.AGENT_RUNS_DIR = agentRunsDir;
-    process.env.APPROVALS_DIR = approvalsDir;
+    workflowsDir = adoptStore("WORKFLOWS_DIR", workflowsDir);
+    runsDir = adoptStore("WORKFLOW_RUNS_DIR", runsDir);
+    agentsDir = adoptStore("AGENTS_DIR", agentsDir);
+    agentRunsDir = adoptStore("AGENT_RUNS_DIR", agentRunsDir);
+    approvalsDir = adoptStore("APPROVALS_DIR", approvalsDir);
     // Exercise the production claude stage branch with the token-free stub; its
     // intent-request.json is the real Variant B trigger the core watches for.
     process.env.AGENT_RUNNER_MODE = "claude";
@@ -1097,11 +1095,6 @@ describe("Workflow stage gates (claude mode, e2e)", () => {
     for (const d of dirs)
       await fs.rm(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     for (const k of [
-      "WORKFLOWS_DIR",
-      "WORKFLOW_RUNS_DIR",
-      "AGENTS_DIR",
-      "AGENT_RUNS_DIR",
-      "APPROVALS_DIR",
       "AGENT_RUNNER_MODE",
       "CLAUDE_BIN",
       "FAKE_CLAUDE_STEPS",
@@ -1171,7 +1164,7 @@ describe("Workflow stage gates (claude mode, e2e)", () => {
 
   it("reconciles a run left 'parked' at restart to 'failed' (its child died with the API)", async () => {
     const runId = "gated_1780000000001";
-    const root = path.join(process.env.WORKFLOW_RUNS_DIR as string, runId);
+    const root = path.join(storePath("WORKFLOW_RUNS_DIR") as string, runId);
     await fs.mkdir(root, { recursive: true });
     await fs.writeFile(
       path.join(root, "run.json"),
@@ -1216,7 +1209,7 @@ describe("PR gate on a git project (claude mode, e2e)", () => {
 
   beforeAll(async () => {
     const make = (l: string) => fs.mkdtemp(path.join(os.tmpdir(), `prgate-${l}-`));
-    const [p, r, a, ar, appr, proj] = await Promise.all([
+    let [p, r, a, ar, appr, proj] = await Promise.all([
       make("p"),
       make("r"),
       make("a"),
@@ -1246,12 +1239,12 @@ describe("PR gate on a git project (claude mode, e2e)", () => {
     // project's origin always already has its default branch pushed.
     await git(repo, "push", "-u", "origin", "main");
 
-    process.env.WORKFLOWS_DIR = p;
-    process.env.WORKFLOW_RUNS_DIR = r;
-    process.env.AGENTS_DIR = a;
-    process.env.AGENT_RUNS_DIR = ar;
-    process.env.APPROVALS_DIR = appr;
-    process.env.PROJECTS_DIR = proj;
+    p = adoptStore("WORKFLOWS_DIR", p);
+    r = adoptStore("WORKFLOW_RUNS_DIR", r);
+    a = adoptStore("AGENTS_DIR", a);
+    ar = adoptStore("AGENT_RUNS_DIR", ar);
+    appr = adoptStore("APPROVALS_DIR", appr);
+    proj = adoptStore("PROJECTS_DIR", proj);
     process.env.AGENT_RUNNER_MODE = "claude";
     process.env.CLAUDE_BIN = FAKE_CLAUDE;
     process.env.FAKE_CLAUDE_STEPS = "4";
@@ -1310,12 +1303,6 @@ describe("PR gate on a git project (claude mode, e2e)", () => {
       await fs.rm(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
     for (const k of [
-      "WORKFLOWS_DIR",
-      "WORKFLOW_RUNS_DIR",
-      "AGENTS_DIR",
-      "AGENT_RUNS_DIR",
-      "APPROVALS_DIR",
-      "PROJECTS_DIR",
       "AGENT_RUNNER_MODE",
       "CLAUDE_BIN",
       "FAKE_CLAUDE_STEPS",

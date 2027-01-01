@@ -1,20 +1,16 @@
 import { promises as fs } from "node:fs";
-import * as os from "node:os";
 import * as path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { AiProvidersSpendService } from "./ai-providers-spend.service";
+import { emptyStore } from "../shared/data-root.fixture";
 
 describe("AiProvidersSpendService", () => {
   let dir: string;
-  const prev = process.env.WORKFLOW_RUNS_DIR;
-  beforeEach(async () => {
-    dir = await fs.mkdtemp(path.join(os.tmpdir(), "spend-"));
-    process.env.WORKFLOW_RUNS_DIR = dir;
+  beforeEach(() => {
+    dir = emptyStore("WORKFLOW_RUNS_DIR");
   });
   afterEach(async () => {
-    if (prev === undefined) delete process.env.WORKFLOW_RUNS_DIR;
-    else process.env.WORKFLOW_RUNS_DIR = prev;
-    await fs.rm(dir, { recursive: true, force: true });
+    await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
 
   const costs = async (run: string, stage: string, lines: unknown[]) => {

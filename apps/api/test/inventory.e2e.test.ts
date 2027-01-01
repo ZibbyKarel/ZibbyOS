@@ -6,6 +6,7 @@ import { Test } from "@nestjs/testing";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AppModule } from "../src/app.module";
+import { adoptStore } from "../src/shared/data-root.fixture";
 
 describe("Inventory API (e2e)", () => {
   let app: INestApplication;
@@ -17,7 +18,7 @@ describe("Inventory API (e2e)", () => {
     claudeDir = path.join(dir, "claude");
     await fs.mkdir(claudeDir, { recursive: true });
     process.env.CLAUDE_CONFIG_DIR = claudeDir;
-    process.env.SKILLS_DIR = path.join(dir, "skills");
+    adoptStore("SKILLS_DIR", path.join(dir, "skills"));
 
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = moduleRef.createNestApplication();
@@ -31,9 +32,8 @@ describe("Inventory API (e2e)", () => {
 
   afterAll(async () => {
     await app.close();
-    await fs.rm(dir, { recursive: true, force: true });
+    await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     delete process.env.CLAUDE_CONFIG_DIR;
-    delete process.env.SKILLS_DIR;
   });
 
   it("GET /api/inventory → 200 with the catalog row not-installed", async () => {
