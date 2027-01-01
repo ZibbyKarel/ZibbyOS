@@ -225,7 +225,8 @@ no API of its own to hand links to, and nothing is sent to a remote instance.
   text over 100 000 characters is not looked at. A link over 8192 characters is dropped, also an `https` one that only
   exceeds it once percent-encoded. A link ends at whitespace, `<`, `>`, a double quote or a backtick, so a magnet with a
   raw space in its name is cut there, unless it is the whole text (one line, no other `https:`/`magnet:` link after a
-  space) and a magnet parameter (`&tr=`, `&dn=`, …) follows the last space: then the spaces are sent as `%20`. A magnet inside an `https` link stays part of that link; one inside other text
+  space) and a magnet parameter (`&tr=`, `&dn=`, …) follows the last space, or the magnet stands in a quoted HTML attribute (`href="magnet:?…"`): then the spaces are sent
+  as `%20`. A magnet inside an `https` link stays part of that link; one inside other text
   (an `http:` link, say) is taken. The API receives a list, it does no extraction of its own; everything else is dropped on the spot and is not stored,
   sent or logged. The API's providers still decide what is really supported. A failed send is tried again on the next
   poll, three times at most per clipboard text (the count restarts with every new text). A clipboard that cannot be read is
