@@ -8,6 +8,7 @@ import {
   ChatWidgetSchema,
   DepartmentIdSchema,
   MAX_CHAT_WIDGET_ROWS,
+  RoadmapPlanInputSchema,
   type TaskTarget,
 } from "@zibby/contracts";
 import { z } from "zod";
@@ -17,6 +18,7 @@ import { registerDownloadTools } from "../downloads/download-mcp-tools";
 import { DownloadToolsService } from "../downloads/download-tools.service";
 import { ChatFilesService } from "../files/chat-files.service";
 import { parsePrUrl } from "../git-host/git-host-url";
+import { RoadmapPlanInvalidError, RoadmapPlanService } from "../roadmap/roadmap-plan.service";
 import { ChatMcpAuthGuard, bearerOf, conversationIdFromUrl } from "./chat-mcp-auth.guard";
 import { ChatMcpAuthService } from "./chat-mcp-auth.service";
 import { ChatRunWatchService } from "./chat-run-watch.service";
@@ -132,6 +134,8 @@ export class ChatMcpController {
     private readonly downloads: DownloadToolsService,
     private readonly mcpAuth: ChatMcpAuthService,
     @Optional() private readonly autonomy?: AutonomyService,
+    // RoadmapModule is global; optional so tests without it still build the controller.
+    @Optional() private readonly roadmapPlans?: RoadmapPlanService,
   ) {}
 
   @Post("api/chat/mcp")
@@ -843,6 +847,43 @@ export class ChatMcpController {
       onProposed: (batchId) =>
         this.toolResults.pushWidget(conversationId, { kind: "downloads", batchId }),
     });
+
+    // Direction intake. Approval-gated in every turn, interactive ones too: the one
+    // `roadmap-plan` approval is what dispatches.
+    server.registerTool(
+      "propose_roadmap_plan",
+      {
+        description:
+          "PROPOSE a plan for a direction the operator gave: several epics across projects, " +
+          "each broken into tasks (multi-level, not one epic at a time). Read projects and " +
+          "their roadmaps first (api_call projects.listProjects, roadmap.listRoadmapItems). " +
+          "dependsOn names task keys of the same project only. Nothing is created or started " +
+          "until the operator approves the one roadmap-plan approval.",
+        inputSchema: {
+          direction: RoadmapPlanInputSchema.shape.direction.describe(
+            "The operator's direction, in their words.",
+          ),
+          epics: RoadmapPlanInputSchema.shape.epics.describe(
+            "Epics, each with the project id, a plan-local key (a-z0-9-) and its tasks.",
+          ),
+        },
+      },
+      async (input) => {
+        if (!this.roadmapPlans) return errorText("Roadmap plans are not available.");
+        try {
+          const { plan } = await this.roadmapPlans.propose(input, conversationId);
+          const tasks = plan.epics.reduce((n, e) => n + e.tasks.length, 0);
+          const projects = new Set(plan.epics.map((e) => e.projectId)).size;
+          return text(
+            `Plan ${plan.id} waits for the operator's approval (${plan.epics.length} epics, ` +
+              `${tasks} tasks across ${projects} projects). Nothing starts before it is approved.`,
+          );
+        } catch (error) {
+          if (error instanceof RoadmapPlanInvalidError) return errorText(error.message);
+          throw error;
+        }
+      },
+    );
 
     // Phase 4 — anyone in the operator chat may switch autonomy OFF. There is
     // deliberately no "on" tool: turning it on needs the operator token (the UI).

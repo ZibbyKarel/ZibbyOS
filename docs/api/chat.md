@@ -421,6 +421,16 @@ Play, restart, resume, override, accept, close, reopen and `putRoadmapConfig` ar
 filed this way is an ordinary `todo` ticket, so a project whose automation picks up `todo`
 tickets will start it like any other.
 
+### Direction intake — `propose_roadmap_plan`
+
+`propose_roadmap_plan({direction, epics})` is how a direction the operator states becomes work:
+the turn reads the projects and their roadmaps (`api_call`), writes a multi-project
+epic/task breakdown and sends it as one plan. The tool only validates and stores it and requests
+the `roadmap-plan` approval (`docs/api/roadmap.md`, "Roadmap plan"); approving that one approval
+creates the items and dispatches them. It is approval-gated in every turn, interactive operator
+turns too: the one approval is the decision to start the whole plan. An invalid plan comes back
+as a tool error naming each problem, so the model can correct it.
+
 ### Canvas — `publish_canvas`
 
 `publish_canvas({title, html, id?, note?})` publishes a visual / interactive answer through
