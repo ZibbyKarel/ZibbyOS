@@ -6,6 +6,7 @@ import { magnetOf } from "./uploaded-torrent";
 const meta = (name: string): TorrentMeta => ({
   infoHash: "a".repeat(40),
   name,
+  pieceLength: 16_384,
   files: [],
   torrentFile: new Uint8Array(),
 });

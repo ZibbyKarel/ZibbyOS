@@ -1,7 +1,8 @@
 import { Server } from "node:net";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { InvalidTorrentError } from "./torrent-engine";
+import { planSelection } from "./torrent-selection";
 
 // The engine loads ESM packages through `new Function("s", "return import(s)")`, and vitest's vm
 // context gives that no loader. Hand it a plain import() while the module is evaluated.
@@ -92,5 +93,100 @@ describe("WebTorrentEngine.metadata", () => {
   it("blames the torrent for what the library trips over, even with an error code", async () => {
     const error = Object.assign(new TypeError("bad argument"), { code: "ERR_INVALID_ARG_TYPE" });
     expect(await failingWith(error)).toBeInstanceOf(InvalidTorrentError);
+  });
+});
+
+/** A stand-in for the library: one torrent that only records what is asked of it. */
+function fakeWebTorrent(files: number, pieces: number) {
+  const bits = new Uint8Array(Math.ceil(pieces / 8));
+  const torrent = {
+    destroyed: false,
+    numPeers: 0,
+    files: Array.from({ length: files }, () => ({ done: false, select: vi.fn() })),
+    pieces: Array.from({ length: pieces }, () => null),
+    bitfield: {
+      buffer: bits,
+      get: (i: number) => ((bits[i >> 3] ?? 0) & (0x80 >> (i % 8))) !== 0,
+    },
+    verify(i: number) {
+      bits[i >> 3] = (bits[i >> 3] ?? 0) | (0x80 >> (i % 8));
+    },
+    on: vi.fn(),
+    addPeer: vi.fn(),
+    once: vi.fn((event: string, cb: () => void) => {
+      if (event === "ready") setImmediate(cb);
+    }),
+  };
+  const added: Record<string, unknown>[] = [];
+  class Client {
+    destroyed = false;
+    listening = true;
+    peerId = "p";
+    torrentPort = 1;
+    blocked = {};
+    on() {}
+    once() {}
+    add(_id: unknown, options: Record<string, unknown>) {
+      added.push(options);
+      return torrent;
+    }
+    destroy(cb: () => void) {
+      cb();
+    }
+  }
+  vi.doMock("webtorrent", () => ({ default: Client }));
+  vi.doMock("fs-chunk-store", () => ({ default: class {} }));
+  return { torrent, added };
+}
+
+describe("WebTorrentEngine.download", () => {
+  afterEach(() => {
+    vi.doUnmock("webtorrent");
+    vi.doUnmock("fs-chunk-store");
+    vi.useRealTimers();
+  });
+
+  /** Two files of 6 and 3 bytes in pieces of 4. */
+  const pack = torrent({
+    files: [
+      { length: 6, path: ["a"] },
+      { length: 3, path: ["b"] },
+    ],
+    name: "p",
+    "piece length": 4,
+    pieces: hashes(3),
+  });
+
+  async function start(files: number[], dir = "/nowhere") {
+    const fake = fakeWebTorrent(2, 3);
+    const engine = new WebTorrentEngine();
+    const { infoHash } = await engine.parse(pack);
+    const onProgress = vi.fn();
+    const done = engine.download(
+      { infoHash, trackers: [] },
+      {
+        torrentFile: pack,
+        dir,
+        paths: ["a", "b"],
+        files,
+        signal: new AbortController().signal,
+        onProgress,
+      },
+    );
+    await vi.waitFor(() => expect(onProgress).toHaveBeenCalled());
+    return { ...fake, done, onProgress, meta: await engine.parse(pack) };
+  }
+
+  it("selects only the chosen files and ends when they are done", async () => {
+    const { torrent: t, done, onProgress, meta } = await start([0]);
+    expect(t.files.map((f) => f.select.mock.calls.length)).toEqual([1, 0]);
+    t.verify(0);
+    t.verify(1);
+    (t.files[0] as { done: boolean }).done = true;
+    await done;
+    expect(onProgress).toHaveBeenLastCalledWith({
+      verified: planSelection(meta, [0]).size,
+      peers: 0,
+    });
   });
 });

@@ -41,6 +41,11 @@ function metaJson(infoHash: string, { name, files }: FakeTorrent): string {
   return JSON.stringify({
     infoHash,
     name,
+    // One piece holds everything, unless a test needs otherwise.
+    pieceLength: Math.max(
+      1,
+      files.reduce((sum, { body }) => sum + body.length, 0),
+    ),
     files: files.map(({ path, body, padding = false }) => ({ path, length: body.length, padding })),
   });
 }
@@ -81,10 +86,10 @@ export class FakeTorrentEngine implements TorrentEngine {
     try {
       const text = Buffer.from(torrentFile).toString("utf8");
       // The JSON alone, or inside the bencode of `fakeTorrentFile`.
-      const { infoHash, name, files } = JSON.parse(
+      const { infoHash, name, pieceLength, files } = JSON.parse(
         text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1),
       ) as Omit<TorrentMeta, "torrentFile">;
-      return { infoHash, name, files, torrentFile };
+      return { infoHash, name, pieceLength, files, torrentFile };
     } catch (error) {
       throw new InvalidTorrentError("invalid torrent file", { cause: error });
     }
@@ -117,11 +122,17 @@ export class FakeTorrentEngine implements TorrentEngine {
       const hashed = new Promise<void>((resolve) => (timer = setTimeout(resolve, t.hashMs)));
       await orAbort(o.signal, hashed).finally(() => clearTimeout(timer));
     }
+    const chosen = new Set(o.files);
+    // Padding is written too, as the real engine does, but never counted.
+    const wanted = t.files.flatMap((file, i) =>
+      chosen.has(i) || file.padding ? [{ ...file, target: targets[i] as string }] : [],
+    );
+    const real = wanted.filter((file) => !file.padding);
     let verified = 0;
-    for (const [i, { body }] of t.files.entries())
+    for (const { body, target } of real)
       verified += Math.min(
         body.length,
-        await stat(targets[i] as string).then(
+        await stat(target).then(
           (s) => s.size,
           () => 0,
         ),
@@ -134,18 +145,17 @@ export class FakeTorrentEngine implements TorrentEngine {
      */
     const receive = async (upTo: number, peers: number) => {
       let offset = 0;
-      for (const [i, { body }] of t.files.entries()) {
-        const length = Math.min(Math.max(upTo - offset, 0), body.length);
-        offset += body.length;
+      for (const { body, padding, target } of wanted) {
+        const length = padding ? body.length : Math.min(Math.max(upTo - offset, 0), body.length);
+        if (!padding) offset += body.length;
         if (length === 0) continue;
-        const target = targets[i] as string;
         await mkdir(path.dirname(target), { recursive: true });
         await writeFile(target, body.subarray(0, length));
       }
       verified = upTo;
       o.onProgress({ verified, peers });
     };
-    const size = t.files.reduce((sum, { body }) => sum + body.length, 0);
+    const size = real.reduce((sum, { body }) => sum + body.length, 0);
 
     const crash = t.crashes?.shift();
     if (crash === "after-data") await receive(Math.min(verified + 1_000, size), 1);
@@ -163,8 +173,8 @@ export class FakeTorrentEngine implements TorrentEngine {
     o.signal.throwIfAborted();
     await receive(size, 1);
     if (t.download === "wrong-size") {
-      const first = t.files.findIndex(({ body }) => body.length > 0);
-      await truncate(targets[first] as string, (t.files[first]?.body.length ?? 1) - 1);
+      const first = real.find(({ body }) => body.length > 0);
+      if (first) await truncate(first.target, first.body.length - 1);
     }
   }
 }

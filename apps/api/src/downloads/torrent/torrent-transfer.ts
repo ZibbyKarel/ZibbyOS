@@ -34,6 +34,7 @@ import {
   type TorrentSource,
 } from "./torrent-engine";
 import type { TorrentLayout } from "./torrent-layout";
+import { planSelection } from "./torrent-selection";
 
 export { TORRENT_PART_SUFFIX };
 
@@ -274,6 +275,7 @@ async function download(o: TorrentTransferOptions, staging: string): Promise<voi
       torrentFile: o.meta.torrentFile,
       dir: staging,
       paths: o.layout.paths,
+      files: planSelection(o.meta).files,
       signal: AbortSignal.any([o.signal, stall.signal]),
       onProgress: (p) => {
         const isNew = best !== null && p.verified > best;

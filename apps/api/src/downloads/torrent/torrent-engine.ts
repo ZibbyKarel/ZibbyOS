@@ -23,6 +23,7 @@ export interface TorrentFileEntry {
 export interface TorrentMeta {
   infoHash: string;
   name: string; // raw remote text
+  pieceLength: number;
   files: readonly TorrentFileEntry[]; // path excludes the torrent's root folder; [name] for a single-file torrent
   torrentFile: Uint8Array; // the .torrent bytes, to resume without the swarm
 }
@@ -41,6 +42,8 @@ export interface TorrentDownloadOptions {
    * zero-length files does not.
    */
   paths: readonly string[];
+  /** Indexes into meta.files of the files to fetch, ascending, never padding. */
+  files: readonly number[];
   signal: AbortSignal;
   onProgress(p: TorrentProgress): void;
 }

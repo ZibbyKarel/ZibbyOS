@@ -13,6 +13,7 @@ import {
   type TorrentMeta,
   type TorrentSource,
 } from "./torrent-engine";
+import { planSelection } from "./torrent-selection";
 import { WebTorrentEngine } from "./webtorrent-engine";
 
 const logger = new Logger("TorrentEngine");
@@ -41,6 +42,7 @@ export type ChildRequest =
       torrentFile: string; // base64
       dir: string;
       paths: readonly string[];
+      files: readonly number[];
     };
 
 const Count = z.number().int().nonnegative().safe();
@@ -92,14 +94,14 @@ export class ChildTorrentEngine implements TorrentEngine {
   }
 
   async download(source: TorrentSource, o: TorrentDownloadOptions): Promise<void> {
-    const { files } = await this.parse(o.torrentFile);
-    const size = files.reduce((sum, file) => sum + file.length, 0);
+    const { size } = planSelection(await this.parse(o.torrentFile), o.files);
     const request: ChildRequest = {
       kind: "download",
       source,
       torrentFile: Buffer.from(o.torrentFile).toString("base64"),
       dir: o.dir,
       paths: o.paths,
+      files: o.files,
     };
     let verified = 0;
     await this.run(o.dir, request, o.signal, (message) => {

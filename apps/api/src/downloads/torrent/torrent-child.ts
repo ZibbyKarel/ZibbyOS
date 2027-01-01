@@ -46,6 +46,7 @@ async function run(
     torrentFile: new Uint8Array(Buffer.from(request.torrentFile, "base64")),
     dir: request.dir,
     paths: request.paths,
+    files: request.files,
     signal,
     onProgress: ({ verified, peers }) => send({ type: "progress", verified, peers }),
   });

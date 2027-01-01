@@ -13,6 +13,7 @@ import {
   type TorrentSource,
 } from "./torrent-engine";
 import { readTorrentFile } from "./torrent-file";
+import { pieceBytes, planSelection } from "./torrent-selection";
 
 // tsc turns a plain import() into require() in CommonJS output; these packages are ESM with top-level await.
 const importEsm = new Function("s", "return import(s)") as (s: string) => Promise<unknown>;
@@ -50,8 +51,6 @@ interface Torrent {
   torrentFile: Uint8Array;
   files: { done: boolean; select(): void }[];
   pieces: unknown[];
-  pieceLength: number;
-  lastPieceLength: number;
   bitfield: { get(i: number): boolean };
   numPeers: number;
   addPeer(address: string): boolean;
@@ -154,6 +153,8 @@ export class WebTorrentEngine implements TorrentEngine {
       throw new InvalidTorrentError("torrent does not match the infohash");
     if (o.paths.length !== meta.files.length)
       throw new InvalidTorrentError("one path per file is required");
+    const selection = planSelection(meta, o.files);
+    const weights = pieceBytes(meta, selection.files);
     const FSChunkStore = await load<ChunkStoreConstructor>("fs-chunk-store");
 
     // Only the accepted trackers: a tampered file adds no address.
@@ -173,16 +174,16 @@ export class WebTorrentEngine implements TorrentEngine {
     }
 
     // A zero-length file has no piece, so the store may never create it.
-    for (const [i, file] of meta.files.entries()) {
-      if (file.length > 0) continue;
+    for (const i of selection.files) {
+      if (meta.files[i]?.length !== 0) continue;
       o.signal.throwIfAborted();
       const target = path.join(o.dir, o.paths[i] as string);
       await mkdir(path.dirname(target), { recursive: true });
       await writeFile(target, "", { flag: "a" });
     }
 
-    let left = meta.files.reduce((sum, file) => sum + file.length, 0);
-    const total = left;
+    const total = selection.size;
+    let left = total;
     let timer: NodeJS.Timeout | undefined;
     try {
       await this.withClient(o.signal, (client, closing) => {
@@ -194,11 +195,8 @@ export class WebTorrentEngine implements TorrentEngine {
             const files = torrent.files;
             const report = () => {
               let verified = 0;
-              for (let i = 0; i < torrent.pieces.length; i++) {
-                if (!torrent.bitfield.get(i)) continue;
-                verified +=
-                  i === torrent.pieces.length - 1 ? torrent.lastPieceLength : torrent.pieceLength;
-              }
+              for (let i = 0; i < torrent.pieces.length; i++)
+                if (torrent.bitfield.get(i)) verified += weights[i] ?? 0;
               left = total - verified;
               o.onProgress({ verified, peers: torrent.numPeers });
             };
@@ -206,14 +204,14 @@ export class WebTorrentEngine implements TorrentEngine {
               if (torrent.destroyed || o.signal.aborted) return;
               try {
                 report();
-                if (files.every((f) => f.done)) resolve();
+                if (selection.files.every((i) => files[i]?.done)) resolve();
               } catch (error) {
                 reject(error);
               }
             };
             try {
               report(); // the bytes already on disk
-              for (const file of files) file.select();
+              for (const i of selection.files) files[i]?.select();
               timer = setInterval(tick, POLL_MS);
             } catch (error) {
               reject(error);
@@ -264,7 +262,7 @@ export class WebTorrentEngine implements TorrentEngine {
         throw new Error("inconsistent file or piece sizes");
       return {
         parsed,
-        meta: { infoHash: parsed.infoHash, name: parsed.name, files, torrentFile },
+        meta: { infoHash: parsed.infoHash, name: parsed.name, pieceLength, files, torrentFile },
       };
     } catch (error) {
       throw new InvalidTorrentError("invalid torrent file", { cause: error });
