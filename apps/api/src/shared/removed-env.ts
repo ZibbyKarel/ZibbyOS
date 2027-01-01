@@ -121,7 +121,7 @@ export const RENAMED_ENV_VARS: Readonly<Record<string, string>> = {
   BACKUP_DATE: "TEST_BACKUP_DATE",
 };
 
-// Read through an index: `check:env-docs` takes `env.NAME` for a live variable.
+// Read through an index: `check:env-docs` takes a dotted read for a live variable.
 const RUNNER: string = "AGENT_RUNNER_MODE";
 
 /**
