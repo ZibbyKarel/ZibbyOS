@@ -91,6 +91,8 @@ export const DownloadItemSchema = z.object({
   url: z.string().url(),
   /** Sanitised file name; the saved file may carry a numeric suffix (see `path`). */
   name: z.string().min(1),
+  /** Absolute folder of this item; absent = the batch's. */
+  destination: z.string().min(1).optional(),
   /** Size in bytes as the provider reports it; `null` = unknown. */
   size: z.number().int().nonnegative().nullable(),
   /** The rounded size the provider's page shows while `size` is unknown (Sdilej); only for display. */
@@ -207,6 +209,9 @@ export const DownloadDirSchema = z
   .refine((p) => p === "~" || p.startsWith("~/") || p.startsWith("/"), {
     message: "folder must be absolute or start with ~/",
   });
+
+export const SetItemDestinationSchema = z.object({ destination: DownloadDirSchema }).strict();
+export type SetItemDestination = z.infer<typeof SetItemDestinationSchema>;
 
 export const CreateDownloadBatchSchema = z
   .object({

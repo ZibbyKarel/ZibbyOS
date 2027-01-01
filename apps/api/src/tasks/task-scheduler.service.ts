@@ -367,6 +367,14 @@ export class TaskSchedulerService
       this.slotGate(kind, ref, resume);
     this.workflowRunner.setSlotGate?.(gate);
     this.agentRunner.setSlotGate?.(gate);
+    // The active-work overview drops tasks whose agent or loop run is dead.
+    this.workflowRunner.setRunStatusProbe?.((kind, ref) => {
+      try {
+        return (kind === "loop" ? this.loopRunner : this.agentRunner).get(ref).status;
+      } catch {
+        return null;
+      }
+    });
 
     // The kind-"task" runner: a held task's `spend-past-cap` approval resumes it
     // (dispatch once, past the cap) or cancels it. Registered here so approving a

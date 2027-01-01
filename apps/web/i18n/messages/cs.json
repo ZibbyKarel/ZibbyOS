@@ -5060,7 +5060,6 @@
         "deleteLabel": "Smazat službu {name}"
       },
       "downloads": {
-        "open": "Otevřít stahování",
         "active": "{count, plural, one {# aktivní} few {# aktivní} other {# aktivních}}",
         "collected": "{count, plural, one {# odkaz ve sběrači} few {# odkazy ve sběrači} other {# odkazů ve sběrači}}"
       },
@@ -6674,7 +6673,11 @@
       "stopWarning": "Některé soubory nejde navázat, začnou znovu od nuly.",
       "stopAnyway": "Zastavit i tak",
       "stopBack": "Zpět",
-      "stopped": "Stahování je zastavené"
+      "stopped": "Stahování je zastavené",
+      "changeDestination": "Změnit cílovou složku",
+      "changeDestinationTitle": "Změnit cílovou složku ({count})",
+      "destinationHint": "Nezačaté soubory se stáhnou do nové složky, rozstažené a hotové se do ní zkopírují.",
+      "destinationPartial": "Složku se nepodařilo změnit u {failed} z {total} souborů."
     },
     "links": {
       "title": "Přidat odkazy",

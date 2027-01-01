@@ -679,3 +679,45 @@ describe("VaultService write paths", () => {
     });
   });
 });
+
+describe("VaultService — symlinked notes", () => {
+  let root: string;
+  let dir: string;
+
+  beforeEach(async () => {
+    root = await fs.mkdtemp(path.join(os.tmpdir(), "vault-links-"));
+    dir = path.join(root, "vault");
+    await fs.mkdir(path.join(dir, "wiki/topics"), { recursive: true });
+    await fs.mkdir(path.join(dir, "wiki/meta"), { recursive: true });
+    await fs.writeFile(path.join(dir, "wiki/meta/real.md"), "real");
+    await fs.writeFile(path.join(root, "secret.md"), "SECRET");
+  });
+  afterEach(async () => {
+    await fs.rm(root, { recursive: true, force: true });
+  });
+
+  const link = (target: string, rel: string) => fs.symlink(target, path.join(dir, rel));
+  const ids = async (vaultDir = dir) =>
+    (await new VaultService(vaultDir).allNotes()).map((n) => n.id).sort();
+
+  it("skips a symlinked .md that points outside the vault", async () => {
+    await link(path.join(root, "secret.md"), "wiki/topics/secret.md");
+    expect(await ids()).toEqual(["real"]);
+  });
+
+  it("reads a symlinked .md that points inside the vault", async () => {
+    await link(path.join(dir, "wiki/meta/real.md"), "wiki/topics/alias.md");
+    expect(await ids()).toEqual(["alias", "real"]);
+  });
+
+  it("still reads notes when the vault root itself is a symlink", async () => {
+    await link(path.join(dir, "wiki/meta/real.md"), "wiki/topics/alias.md");
+    await fs.symlink(dir, path.join(root, "linked"));
+    expect(await ids(path.join(root, "linked"))).toEqual(["alias", "real"]);
+  });
+
+  it("skips a broken symlink", async () => {
+    await link(path.join(dir, "gone.md"), "wiki/topics/gone.md");
+    expect(await ids()).toEqual(["real"]);
+  });
+});

@@ -736,11 +736,11 @@ describe("GroundingService — topic pages (fail closed)", () => {
   });
 
   it("reads the project's own note, not another file with the project's id", async () => {
-    const made = await makeVault(async (vault) => {
-      await write(vault.root, "areas/acme.md", "PRIVATE-BODY");
-      await write(vault.root, "projects/acme/acme.md", "---\nproject: acme\n---\nPROJECT-BODY");
-    });
+    const made = await makeVault(async () => undefined);
     dir = made.dir;
+    // Written after `place()`, which would move both files onto one `projects/acme.md`.
+    await write(dir, "areas/acme.md", "PRIVATE-BODY");
+    await write(dir, "projects/acme/acme.md", "---\nproject: acme\n---\nPROJECT-BODY");
     const block = await made.grounding.compose({ task: "fix dns", projectId: "acme" });
     expect(block).toContain("PROJECT-BODY");
     expect(block).not.toContain("PRIVATE-BODY");
@@ -999,6 +999,25 @@ describe("GroundingService — the project note's links", () => {
     expect(block).not.toContain("FOREIGN-NOTE");
   });
 
+  it("grounds a lesson merged into a table row enveloped, not bare", async () => {
+    const made = await makeVault(async (vault) => {
+      await vault.createNote({
+        id: "acme",
+        tier: "knowledge",
+        title: "ACME Project",
+        body: "| when | what |\n| --- | --- |\n| 2026-12-01 · run-1 · x | y |\n",
+        frontmatter: { type: "project", id: "acme" },
+      });
+    });
+    dir = made.dir;
+    const block = await made.grounding.compose({ task: "x", projectId: "acme" });
+    const [bare = "", lessons = ""] = block.split("### Decisions and lessons");
+    expect(bare).toContain("| when | what |");
+    expect(bare).not.toContain("run-1 · x");
+    expect(lessons).toContain("run-1 · x");
+    expect(lessons).toContain("<<<zibby-data-");
+  });
+
   it("puts the project note before every matched MOC", async () => {
     const made = await makeVault(async (vault) => {
       await vault.createNote({
@@ -1169,9 +1188,9 @@ describe("GroundingService — the global brief and the North Star", () => {
     const made = await makeVault(async () => undefined);
     dir = made.dir;
     expect(await made.grounding.compose({ task: "x" })).toBe(BRIEF.trimEnd());
-    const broken = new GroundingService(new VaultService(made.dir), undefined, {
-      list: async () => Promise.reject(new Error("boom")),
-    } as never);
+    const failing = new VaultService(made.dir);
+    failing.allNotes = async () => Promise.reject(new Error("boom"));
+    const broken = new GroundingService(failing);
     expect(await broken.compose({ task: "x" })).toBe("");
   });
 
@@ -1439,23 +1458,34 @@ describe("GroundingService — Mozek → knowledge bases", () => {
     domain,
     description: `about ${id}`,
   });
-  const registry = { list: async () => [kb("devrel", "work"), kb("diary", "personal")] };
+  const both = [kb("devrel", "work"), kb("diary", "personal")];
 
-  async function compose(domain?: "personal", list = registry): Promise<string> {
+  async function compose(domain?: "personal", kbs = both): Promise<string> {
     const dir = await fs.mkdtemp(path.join(os.tmpdir(), "grounding-"));
     const vault = new VaultService(dir);
     await vault.onModuleInit();
     await vault.createNote({ id: "NORTH-STAR", tier: "knowledge", title: "North Star", body: "m" });
-    const g = new GroundingService(vault, undefined, list as never);
-    const out = await g.compose({ task: "x", ...(domain ? { domain } : {}) });
+    await fs.mkdir(path.join(dir, "wiki/meta"), { recursive: true });
+    // JSON is valid YAML.
+    await fs.writeFile(
+      path.join(dir, "wiki/meta/knowledge-bases.md"),
+      `---\n${JSON.stringify({ kbs })}\n---\nregistry\n`,
+      "utf8",
+    );
+    vault.invalidate();
+    const out = await new GroundingService(vault).compose({
+      task: "x",
+      ...(domain ? { domain } : {}),
+    });
     await fs.rm(dir, { recursive: true, force: true });
     return out;
   }
 
-  it("work run lists only work KBs", async () => {
+  it("work run lists only work KBs, enveloped", async () => {
     const out = await compose();
-    expect(out).toContain("### Mozek → knowledge bases");
-    expect(out).toContain("- KB devrel (devrel) — about devrel · root: wiki/INDEX.md");
+    const section = out.split("### Mozek → knowledge bases")[1] ?? "";
+    expect(section).toContain("<<<zibby-data-");
+    expect(section).toContain("- KB devrel (devrel) — about devrel · root: wiki/INDEX.md");
     expect(out).not.toContain("diary");
   });
 
@@ -1463,6 +1493,6 @@ describe("GroundingService — Mozek → knowledge bases", () => {
     const out = await compose("personal");
     expect(out).toContain("(diary)");
     expect(out).not.toContain("(devrel)");
-    expect(await compose(undefined, { list: async () => [] })).not.toContain("Mozek →");
+    expect(await compose(undefined, [])).not.toContain("Mozek →");
   });
 });

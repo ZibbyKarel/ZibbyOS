@@ -205,8 +205,9 @@ describe("RegistriesScreen — /system/registries/[kind]", () => {
     ).toHaveAttribute("placeholder", placeholder);
   });
 
-  it("openCreateOnMount pre-opens the create dialog", () => {
-    render(<RegistriesScreen openCreateOnMount kind="skills" />);
+  it("the add button opens the create dialog", async () => {
+    render(<RegistriesScreen kind="skills" />);
+    await userEvent.click(screen.getByTestId(RegistriesScreenTestId.Add));
     expect(screen.getByRole("dialog")).toBeInTheDocument();
   });
 
@@ -219,13 +220,15 @@ describe("RegistriesScreen — /system/registries/[kind]", () => {
     },
   );
 
-  it("a hook create refused for a missing operator token shows the notice in the dialog", () => {
+  it("a hook create refused for a missing operator token shows the notice in the dialog", async () => {
     createHook.error = {
       status: 401,
       body: { message: "This operator action requires the operator token." },
     };
     try {
-      render(<RegistriesScreen openCreateOnMount kind="hooks" />);
+      render(<RegistriesScreen kind="hooks" />);
+      // The empty list offers a second add button next to the header's.
+      await userEvent.click(screen.getAllByTestId(RegistriesScreenTestId.Add)[0]!);
       expect(screen.getByRole("dialog")).toContainElement(
         screen.getByTestId(OperatorTokenNoticeTestId.Root),
       );

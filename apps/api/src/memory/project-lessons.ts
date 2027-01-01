@@ -130,13 +130,14 @@ export function spliceLessons(raw: string, entries: string[]): Splice {
   };
 }
 
-/** An entry however it stands now: indented, quoted, a task, another bullet or none. */
-const LIFTED = /^[\s>]*(?:(?:[-*+]|\d+[.)])\s+)?(?:\[.\]\s+)?\d{4}-\d{2}-\d{2} · \S+ · /;
+/** An entry's signature (day · run · ), wherever in a line it stands now. */
+const LIFTED = /\d{4}-\d{2}-\d{2} · \S+ · /;
 
 /**
  * The note body without the heading and entries, and the entries in file order. Entries are
- * lifted from the whole body: the operator may rename, repeat or split the section, and
- * model text must not turn bare because of it.
+ * lifted from the whole body: the operator may rename, repeat or split the section, or merge
+ * an entry into prose or a table, and model text must not turn bare because of it. The whole
+ * line goes.
  */
 export function splitLessons(body: string): { rest: string; entries: string[] } {
   const lines = body.split(/(?<=\n)/);

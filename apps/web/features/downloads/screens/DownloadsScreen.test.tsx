@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithProviders as render, screen, within } from "../../../test/render";
 import { DownloadItemRowTestId as Row } from "../components/DownloadItemRow";
 import { AddLinksDialogTestId as Links } from "../components/AddLinksDialog";
+import { ChangeDestinationDialogTestId as Dest } from "../components/ChangeDestinationDialog";
 import { PROVIDERS, batch, item, proposal } from "../testing/fixtures";
 import { DownloadsScreen, DownloadsScreenTestId as Page } from "./DownloadsScreen";
 
@@ -24,7 +25,13 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(nav.query),
 }));
 const { mutation, item$ } = vi.hoisted(() => {
-  const item$ = { pause: vi.fn(), resume: vi.fn(), cancel: vi.fn(), retry: vi.fn() };
+  const item$ = {
+    pause: vi.fn(),
+    resume: vi.fn(),
+    cancel: vi.fn(),
+    retry: vi.fn(),
+    move: vi.fn(),
+  };
   return {
     item$,
     mutation: (spy?: (vars: unknown) => unknown) => () => ({
@@ -59,6 +66,7 @@ vi.mock("../mutations", () => ({
   useResumeDownloadMutation: mutation(item$.resume),
   useCancelDownloadMutation: mutation(item$.cancel),
   useRetryDownloadMutation: mutation(item$.retry),
+  useSetItemDestinationMutation: mutation(item$.move),
   useCollectorToBatchMutation: mutation(),
   useRemoveCollectorEntriesMutation: mutation(),
   useClearCollectorMutation: mutation(),
@@ -312,6 +320,20 @@ describe("DownloadsScreen", () => {
     expect(item$.cancel.mock.calls).toEqual([[vars("q1")], [vars("p")]]);
   });
 
+  it("queue toolbar resumes a row held by the global stop", async () => {
+    api.batches = [
+      batch({
+        items: [
+          item({ id: "h", state: "waiting", wait: { until: null, reason: "downloads-stopped" } }),
+        ],
+      }),
+    ];
+    render(<DownloadsScreen />);
+    await pickRow("h");
+    await userEvent.click(screen.getByTestId(Page.QueueResume));
+    expect(item$.resume.mock.calls).toEqual([[vars("h")]]);
+  });
+
   it("a bulk pause that loses progress asks once", async () => {
     api.batches = [
       batch({
@@ -341,6 +363,66 @@ describe("DownloadsScreen", () => {
     await userEvent.click(within(screen.getByTestId(Page.HistorySelectAll)).getByRole("checkbox"));
     await userEvent.click(screen.getByTestId(Page.HistoryRetry));
     expect(item$.retry.mock.calls).toEqual([[vars("c")], [vars("f")]]);
+  });
+
+  const saveFolder = async (folder: string) => {
+    await userEvent.type(screen.getByTestId(Dest.Field), folder);
+    await userEvent.click(screen.getByTestId(Dest.Save));
+  };
+  const moved = (itemId: string) => ({
+    params: { id: "b1", itemId },
+    body: { destination: "/Users/x/Movies" },
+  });
+
+  it("changes the folder of the picked items", async () => {
+    api.batches = [
+      batch({
+        items: [
+          item({ id: "q1" }),
+          item({ id: "q2", acceptedAt: "2026-12-01T10:01:00.000Z" }),
+          item({ id: "d", state: "done", finishedAt: "2026-12-01T11:00:00.000Z" }),
+          item({ id: "x", state: "failed", acceptedAt: null }),
+        ],
+      }),
+    ];
+    render(<DownloadsScreen />);
+    expect(screen.getByTestId(Page.QueueDestination)).toBeDisabled();
+    await pickRow("q1");
+    await pickRow("q2");
+    await userEvent.click(screen.getByTestId(Page.QueueDestination));
+    await saveFolder("/Users/x/Movies");
+    expect(item$.move.mock.calls).toEqual([[moved("q1")], [moved("q2")]]);
+    expect(screen.queryByTestId(Dest.Field)).not.toBeInTheDocument();
+    expect(screen.getByTestId(Page.QueueDestination)).toBeDisabled();
+
+    item$.move.mockClear();
+    await pickRow("d");
+    await pickRow("x");
+    await userEvent.click(screen.getByTestId(Page.HistoryDestination));
+    await saveFolder("/Users/x/Movies");
+    expect(item$.move.mock.calls).toEqual([[moved("d")]]);
+  });
+
+  it("reports the items whose folder could not change and still changes the rest", async () => {
+    api.batches = [batch({ items: [item({ id: "q1" }), item({ id: "q2" })] })];
+    item$.move.mockImplementationOnce(() => {
+      throw { status: 409, body: { message: "A started torrent cannot change its folder" } };
+    });
+    render(<DownloadsScreen />);
+    await userEvent.click(within(screen.getByTestId(Page.QueueSelectAll)).getByRole("checkbox"));
+    await userEvent.click(screen.getByTestId(Page.QueueDestination));
+    await saveFolder("/Users/x/Movies");
+    expect(item$.move).toHaveBeenCalledTimes(2);
+    expect(screen.getByTestId(Page.BulkProblem)).toHaveTextContent(
+      "Složku se nepodařilo změnit u 1 z 2 souborů.",
+    );
+
+    item$.move.mockImplementation(() => {
+      throw { status: 422, body: { message: "Folder not allowed: ZibbyOS data path" } };
+    });
+    await userEvent.click(screen.getByTestId(Page.QueueDestination));
+    await saveFolder("/Users/x/Movies");
+    expect(screen.getByTestId(Page.BulkProblem)).toHaveTextContent("Do této složky nelze ukládat");
   });
 
   it("history has no pause or skip; the queue has no retry", () => {

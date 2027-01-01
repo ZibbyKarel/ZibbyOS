@@ -71,6 +71,18 @@ class TestEntityStore extends EntityFileStore<TestEntity> {
     return new TestEntityInvalidIdError(id);
   }
 
+  /** What the hooks were told, in order. */
+  readonly written: TestEntity[] = [];
+  readonly deleted: string[] = [];
+
+  protected override afterWrite(entity: TestEntity): void {
+    this.written.push(entity);
+  }
+
+  protected override afterDelete(id: string): void {
+    this.deleted.push(id);
+  }
+
   // Re-expose the protected helpers under test as public methods.
   async publicWriteEntity(entity: TestEntity): Promise<void> {
     return this.writeEntity(entity);
@@ -175,6 +187,31 @@ describe("EntityFileStore concurrency helpers (Task 3)", () => {
       }));
       expect(result).toEqual({ id: "fresh", counter: 7 });
       expect(await store.get("fresh")).toEqual({ id: "fresh", counter: 7 });
+    });
+  });
+
+  describe("write hooks", () => {
+    it("reports every successful write and delete", async () => {
+      await store.publicWriteEntity({ id: "h", counter: 1 });
+      await store.publicUpdateEntity("h", (cur) => ({ ...cur, counter: 2 }));
+      await store.publicCreateEntity("i", () => ({ id: "i", counter: 3 }));
+      await store.delete("h");
+      expect(store.written.map((e) => e.counter)).toEqual([1, 2, 3]);
+      expect(store.deleted).toEqual(["h"]);
+    });
+
+    it("stays silent on a duplicate create, an aborted update and a missing delete", async () => {
+      await store.publicWriteEntity({ id: "h", counter: 1 });
+      store.written.length = 0;
+      await store.publicCreateEntity("h", () => ({ id: "h", counter: 9 }));
+      await expect(
+        store.publicUpdateEntity("h", () => {
+          throw new Error("abort");
+        }),
+      ).rejects.toThrow("abort");
+      await expect(store.delete("gone")).rejects.toThrow(TestEntityNotFoundError);
+      expect(store.written).toEqual([]);
+      expect(store.deleted).toEqual([]);
     });
   });
 

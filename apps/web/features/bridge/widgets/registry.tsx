@@ -306,6 +306,7 @@ export const WIDGETS: Record<WidgetType, WidgetDefinition> = {
     icon: "arrowDown",
     species: "meters",
     skeleton: "num",
+    addable: true,
     Component: DownloadsWidget,
   },
   board: {

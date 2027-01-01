@@ -7,6 +7,7 @@ import type { ActivityInput } from "../activity/activity-log.service";
 import type { BudgetCheck } from "../budget/budget.service";
 import { McpExclusiveLocksService } from "../mcp/mcp-exclusive-locks.service";
 import { RunSlots } from "../run-slots/run-slots.service";
+import type { RunStatusProbe } from "../workflows/workflow-runner.service";
 import { fakeSystemConfigStore } from "../system/system-config.fixture";
 import { AttachmentStorageService } from "./attachment-storage.service";
 import { ScheduledTasksStorageService } from "./scheduled-tasks.storage.service";
@@ -3505,6 +3506,24 @@ describe("run slots (global + per-project cap)", () => {
     await vi.waitFor(async () => {
       expect((await storage.get(queuedId)).status).toBe("dispatched");
     });
+  });
+
+  it("registers a run status probe that reads the agent and loop runners", () => {
+    const setRunStatusProbe = vi.fn();
+    makeService();
+    service.onModuleDestroy();
+    Object.assign(workflowRunner, { setRunStatusProbe });
+    service.onModuleInit();
+    const probe = setRunStatusProbe.mock.calls[0]?.[0] as RunStatusProbe;
+
+    agentRunner.get.mockReturnValue({ status: "interrupted" });
+    loopRunner.get.mockReturnValue({ status: "failed" });
+    expect(probe("agent", "a")).toBe("interrupted");
+    expect(probe("loop", "l")).toBe("failed");
+    agentRunner.get.mockImplementation(() => {
+      throw new Error("no such run");
+    });
+    expect(probe("agent", "a")).toBeNull();
   });
 
   describe("a slot is held only by a run that is working", () => {

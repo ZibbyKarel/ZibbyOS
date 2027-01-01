@@ -29,6 +29,10 @@ success | failed | cancelled
 
 `TaskSchedulerService` owns the whole lifecycle.
 
+Tasks are one `<id>.json` each. The store also keeps the live ones (`dispatched` with no outcome) in
+memory (`ScheduledTasksStorageService.listActive`): its own writes update the index at once and
+every full listing rebuilds it, so a task file edited by hand shows up after the next full listing.
+
 ### `pending` — background dispatch (interactive path)
 
 So the New Task dialog doesn't block on the full spawn (Haiku naming, classification,

@@ -23,6 +23,8 @@ import { isOperatorTokenError } from "../../../state/operatorToken";
 import {
   type DownloadEntry,
   REENCODED_PROVIDERS,
+  canResume,
+  folderOf,
   formatBytes,
   formatDuration,
   isFinished,
@@ -162,7 +164,7 @@ export function DownloadItemRow({
       : null;
   // The file may have been saved under a numbered name, `item.name` keeps the asked one.
   const shownName = (item.state === "done" && item.path?.split("/").pop()) || item.name;
-  const path = state === "done" && item.path ? item.path : showBatch ? batch.destination : null;
+  const path = state === "done" && item.path ? item.path : showBatch ? folderOf(batch, item) : null;
   const lastRestart = item.restarts?.at(-1);
   const restartLabel = lastRestart
     ? t("row.restarted", { count: item.restarts?.length ?? 1 })
@@ -255,7 +257,11 @@ export function DownloadItemRow({
   );
 
   return (
-    <Container data-testid={`${DownloadItemRowTestId.Root}-${item.id}`} padding={["100", "150"]}>
+    <Container
+      data-testid={`${DownloadItemRowTestId.Root}-${item.id}`}
+      padding={["100", "150"]}
+      tint={state === "done" ? "done" : undefined}
+    >
       <LinkRow
         aside={
           <Typography
@@ -335,7 +341,7 @@ export function DownloadItemRow({
               control(t("row.pause"), "pause", DownloadItemRowTestId.Pause, () =>
                 losesProgress ? setConfirming(true) : pause.mutate(variables),
               )}
-            {state === "paused" &&
+            {canResume(item) &&
               control(t("row.resume"), "play", DownloadItemRowTestId.Resume, () =>
                 resume.mutate(variables),
               )}
