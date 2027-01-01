@@ -10,6 +10,7 @@ import {
 } from "@zibby/contracts";
 import matter from "gray-matter";
 import { AvatarAssetStore, MarkdownEntityStore, writeFileAtomic } from "../shared/file-storage";
+import { branchWorkflow, parseBranchWorkflowId } from "./inline-branch";
 import {
   CorruptWorkflowFileError,
   InvalidWorkflowError,
@@ -69,8 +70,27 @@ export class WorkflowsStorageService extends MarkdownEntityStore<Workflow> {
     return parsed.data;
   }
 
+  /**
+   * A stored workflow, or — for an id shaped `<parent>.branch-<phase>-<branch>` with no
+   * file of its own — the synthetic one-phase workflow of that parent's inline parallel
+   * branch. Synthetic workflows are never written (`update`/`delete` go through `super`).
+   */
+  async get(id: string): Promise<Workflow> {
+    try {
+      return await super.get(id);
+    } catch (error) {
+      if (!(error instanceof WorkflowNotFoundError)) throw error;
+      const ref = parseBranchWorkflowId(id);
+      if (ref === null) throw error;
+      const parent = await super.get(ref.parentId).catch(() => null);
+      const synthetic = parent && branchWorkflow(parent, ref.phaseIndex, ref.branchIndex);
+      if (!synthetic) throw error;
+      return synthetic;
+    }
+  }
+
   async update(id: string, patch: UpdateWorkflowInput): Promise<Workflow> {
-    const existing = await this.get(id);
+    const existing = await super.get(id);
     const candidate: Record<string, unknown> = { ...existing, ...patch, id: existing.id };
     // `avatar: null` is the explicit "clear" signal (undefined can't survive JSON
     // transport) — drop the key so the full-schema parse (string|absent) succeeds.
