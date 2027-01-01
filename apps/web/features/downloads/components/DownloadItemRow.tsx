@@ -23,6 +23,7 @@ import { isOperatorTokenError } from "../../../state/operatorToken";
 import {
   type DownloadEntry,
   REENCODED_PROVIDERS,
+  folderOf,
   formatBytes,
   formatDuration,
   isFinished,
@@ -162,7 +163,7 @@ export function DownloadItemRow({
       : null;
   // The file may have been saved under a numbered name, `item.name` keeps the asked one.
   const shownName = (item.state === "done" && item.path?.split("/").pop()) || item.name;
-  const path = state === "done" && item.path ? item.path : showBatch ? batch.destination : null;
+  const path = state === "done" && item.path ? item.path : showBatch ? folderOf(batch, item) : null;
   const lastRestart = item.restarts?.at(-1);
   const restartLabel = lastRestart
     ? t("row.restarted", { count: item.restarts?.length ?? 1 })

@@ -324,6 +324,9 @@ restart. What an edit does:
 - Remove an item from `items`: that item stops (same). A batch must keep at least one item; to remove the last one,
   delete the file.
 - Change `state` (e.g. to `paused` or `cancelled`): the item follows (a running transfer is stopped first).
+- `destination` (optional, on an item): the absolute folder of this item; absent = the batch's `destination`. The same
+  folder policy applies as for the batch: a folder in a ZibbyOS data dir, the vault or a knowledge base makes the item
+  `failed` (`destination-denied`). Its `partPath` and `path` must lie directly in it.
 - Reorder with `position` (a number): the lower runs first; without it the `acceptedAt` time in ms counts; equal
   positions keep the array order. A change of `position` alone does not interrupt a running transfer.
 - Add files: write a new batch file whose items have `acceptedAt: null` (e.g. a copy of a finished batch with a new

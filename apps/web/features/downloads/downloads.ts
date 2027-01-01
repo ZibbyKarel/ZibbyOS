@@ -14,6 +14,10 @@ export interface DownloadEntry {
   item: DownloadItem;
 }
 
+/** Where an item's files live: its own folder, else the batch's. */
+export const folderOf = (batch: DownloadBatch, item: DownloadItem) =>
+  item.destination ?? batch.destination;
+
 export const entryKey = ({ batch, item }: DownloadEntry) => `${batch.id}/${item.id}`;
 
 const FINISHED: ReadonlySet<DownloadItemState> = new Set(["done", "failed", "cancelled"]);

@@ -343,6 +343,40 @@ describe("DownloadsService", () => {
     });
   });
 
+  describe("item destination", () => {
+    const editFile = async (id: string, change: (batch: DownloadBatch) => void) => {
+      await settle();
+      const batch = await onDisk(id);
+      change(batch);
+      await writeFile(path.join(root, "state", `${id}.json`), JSON.stringify(batch, null, 2));
+    };
+    const pointAt = (folder: string) => (batch: DownloadBatch) => {
+      (batch.items[0] as DownloadItem).destination = folder;
+    };
+
+    it("a transfer goes to the item's own folder", async () => {
+      const { service } = await boot();
+      await service.setStopped(true);
+      const id = await startAll(service, [fake.add("a")]);
+      await editFile(id, pointAt(path.join(home, "Other")));
+      await service.reload();
+      await service.setStopped(false);
+      await untilStates(service, id, ["done"]);
+      expect(path.dirname((await first(service, id)).path ?? "")).toBe(path.join(home, "Other"));
+    });
+
+    it("refuses an item whose own folder is not allowed", async () => {
+      const kbs = { list: async () => [{ path: path.join(home, "team-kb") }] } as KbRegistryService;
+      const { service } = await boot(3, {}, { kbs });
+      await service.setStopped(true);
+      const id = await startAll(service, [fake.add("a")]);
+      await editFile(id, pointAt(path.join(home, "team-kb")));
+      await service.reload();
+      const item = await first(service, id);
+      expect([item.state, item.error?.reason]).toEqual(["failed", "destination-denied"]);
+    });
+  });
+
   describe("destinations", () => {
     it("refuses the root of a connected knowledge base, also below it", async () => {
       const kbs = { list: async () => [{ path: path.join(home, "team-kb") }] } as KbRegistryService;

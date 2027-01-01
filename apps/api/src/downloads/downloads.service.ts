@@ -1050,7 +1050,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
       const batch = this.owned(id);
       const [item] = this.pick(batch, {});
       const partPath = await stageTorrent({
-        folder: batch.destination,
+        folder: item ? this.folderOf(batch, item) : batch.destination,
         home: this.options.home,
         denied: await this.deniedRoots(),
         name,
@@ -1318,12 +1318,29 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
       return changed;
     }
     for (const item of batch.items) {
+      if (item.destination !== undefined) {
+        const own = await resolveFolder(item.destination, this.options.home, denied).catch(
+          () => null,
+        );
+        if (own !== item.destination) {
+          this.logger.warn(
+            `Download batch ${batch.id}, item ${item.id}: its folder is not allowed`,
+          );
+          reject(item, "destination-denied", "the item's folder is not an allowed one");
+          continue;
+        }
+      }
       const problem = this.itemProblem(batch, item);
       if (problem === null) continue;
       this.logger.warn(`Download batch ${batch.id}, item ${item.id}: ${problem}`);
       reject(item, "start-failed", problem);
     }
     return changed;
+  }
+
+  /** Where an item's files live: its own folder, else the batch's. */
+  private folderOf(batch: DownloadBatch, item: DownloadItem): string {
+    return item.destination ?? batch.destination;
   }
 
   /** Why a stored item cannot be one this service wrote, or `null`. */
@@ -1340,12 +1357,10 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
       if (!matches) return "the stored link does not belong to its provider";
     }
     const { partPath, path: finished } = item;
-    if (
-      partPath !== null &&
-      (path.dirname(partPath) !== batch.destination || !partPath.endsWith(".part"))
-    )
+    const folder = this.folderOf(batch, item);
+    if (partPath !== null && (path.dirname(partPath) !== folder || !partPath.endsWith(".part")))
       return "the partial file lies outside the folder";
-    if (finished !== null && path.dirname(finished) !== batch.destination)
+    if (finished !== null && path.dirname(finished) !== folder)
       return "the finished file lies outside the folder";
     return null;
   }
@@ -1629,7 +1644,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     const { approxSize: approx, unavailable } = await this.probe(
       item,
       provider,
-      batch.destination,
+      this.folderOf(batch, item),
       signal,
     );
     signal.throwIfAborted();
@@ -1678,7 +1693,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
         provider.capabilities.transferHosts,
       resumable: link.resumable,
       size: item.size,
-      folder: batch.destination,
+      folder: this.folderOf(batch, item),
       home: this.options.home,
       denied: await this.deniedRoots(),
       name: item.name,
@@ -1787,7 +1802,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
         source,
         meta,
         layout,
-        folder: batch.destination,
+        folder: this.folderOf(batch, item),
         home: this.options.home,
         denied: await this.deniedRoots(),
         partPath: item.partPath,
