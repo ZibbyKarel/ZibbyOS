@@ -221,9 +221,18 @@ for (const e of wfFiles) {
         warn(file, `${at}: skill "${s}" not in skills/ and not an installed external skill`);
     if (p.workflow && !workflows.has(p.workflow))
       bad(file, `${at}: sub-workflow "${p.workflow}" not found`);
-    for (const b of p.branches ?? [])
-      if (!workflows.has(b.workflow))
-        bad(file, `${at}: branch "${b.id}" workflow "${b.workflow}" not found`);
+    for (const b of p.branches ?? []) {
+      const bat = `${at}: branch "${b.id}"`;
+      if (b.type === "agent" || b.type === "tool") {
+        // Inline step: check its agent and skills like a phase's.
+        if (b.agent && !agents.has(b.agent)) bad(file, `${bat}: agent "${b.agent}" not in agents/`);
+        for (const s of b.skills ?? [])
+          if (!skills.has(s) && !externalSkills.has(s))
+            warn(file, `${bat}: skill "${s}" not in skills/ and not an installed external skill`);
+      } else if (!workflows.has(b.workflow)) {
+        bad(file, `${bat}: workflow "${b.workflow}" not found`);
+      }
+    }
   }
 }
 
