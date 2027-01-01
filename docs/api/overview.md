@@ -52,7 +52,6 @@ Imports in `AppModule`, in the order they're registered:
 | `ChannelsModule`          | `channels/channels.module`             | Heartbeat watcher, triage, channel item store                                                                                                                                                                            |
 | `MachineModule`           | `machine/machine.module`               | Controlling the machine directly (file ops), gated behind the approval floor                                                                                                                                             |
 | `MonitorsModule`          | `monitors/monitors.module`             | CI/CD monitor adapters (GitHub CI) + alert dispatch                                                                                                                                                                      |
-| `DiscoveryModule`         | `discovery/discovery.module`           | Proposals inbox: parks a candidate behind an approval, dispatches on approval (Phase 116a: the triage scan that produced candidates is gone — the operator targets a workflow directly instead)                          |
 | `HealthModule`            | `health/health.module`                 | Health check endpoint                                                                                                                                                                                                    |
 | `DepartmentsModule`       | `departments/departments.module`       | Department-federation registry (Dev/Ops/Security/Release/Incident/Research/Comms/Arch) + status                                                                                                                          |
 | `SelfModule`              | `self/self.module`                     | Is the ZIBBY install repo itself up to date (top-bar freshness)                                                                                                                                                          |
@@ -130,7 +129,6 @@ data/
 ├── commands/             custom slash-command catalog
 ├── machine/              machine (file-op) action proposals
 ├── monitors/             CI/CD monitor state
-├── proposals/            discovery proposals inbox (parked candidates, not scheduled)
 ├── mandate.json          operator autonomy scope
 ├── downloads/            download batches, one JSON each
 ├── download-credentials/ logins of download providers (secret)

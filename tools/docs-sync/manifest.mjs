@@ -31,7 +31,6 @@ export const API_MODULE_DOC_MAP = {
   "browser-live": "docs/api/browser-live.md",
   "connected-services": "docs/api/connected-services.md",
   downloads: "docs/api/downloads.md",
-  discovery: "docs/api/discovery.md",
   events: "docs/api/events.md",
   gaps: "docs/api/gaps.md",
   "gate-rules": "docs/api/gates.md",
