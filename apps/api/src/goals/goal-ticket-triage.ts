@@ -4,6 +4,7 @@ import { sanitizeInbound } from "../shared/text/untrusted-envelope";
 import { AutonomyService } from "../autonomy/autonomy.service";
 import { RoadmapGateService } from "../roadmap/roadmap-gate.service";
 import { RoadmapStore } from "../roadmap/roadmap.store";
+import { ScheduledTasksStorageService } from "../tasks/scheduled-tasks.storage.service";
 import { GoalActionExecutor, reportFromGoal } from "./goal-action-executor";
 import type { GoalFactsContext, GoalFactsSource } from "./goal-facts";
 
@@ -67,18 +68,29 @@ export class GoalTicketTriage implements OnModuleInit {
     private readonly gate: RoadmapGateService,
     private readonly autonomy: AutonomyService,
     private readonly roadmap: RoadmapStore,
+    private readonly tasks: ScheduledTasksStorageService,
   ) {}
 
   /** What about this ticket forbids a goal to accept it, or `undefined` when nothing does. */
   private async ticketHold(projectId: string, itemId: string): Promise<HeldBy | undefined> {
     const item = await this.roadmap.get(projectId, itemId);
     if (isTruncated(item)) return "truncated";
-    const originId = item.discoveredFrom?.itemId;
-    if (!originId) return undefined;
-    // One generation only, else accepted tickets file new ones without end. A missing origin
-    // cannot be checked, so it counts too.
+    if (!item.discoveredFrom) return undefined;
+    // One generation only, else accepted tickets file new ones without end. It is judged by the
+    // origin ticket and that ticket's epic; what cannot be checked counts as a chain.
+    let originId = item.discoveredFrom.itemId;
+    if (!originId) {
+      // The filing task may have been given its ticket only after this one was filed.
+      const task = await this.tasks.get(item.discoveredFrom.taskId).catch(() => null);
+      if (!task) return "chain";
+      originId = task.roadmapItemId;
+      if (!originId) return undefined;
+    }
     const origin = await this.roadmap.get(projectId, originId).catch(() => null);
-    return !origin || origin.discoveredFrom ? "chain" : undefined;
+    if (!origin || origin.discoveredFrom) return "chain";
+    if (!origin.parentId) return undefined;
+    const epic = await this.roadmap.get(projectId, origin.parentId).catch(() => null);
+    return !epic || epic.discoveredFrom ? "chain" : undefined;
   }
 
   onModuleInit(): void {

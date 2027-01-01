@@ -53,9 +53,16 @@ describe("GoalTicketTriage", () => {
     if (!found) throw new Error("not found");
     return found;
   });
+  let storedTasks: { id: string; roadmapItemId?: string }[] = [];
+  const taskGet = vi.fn(async (id: string) => {
+    const found = storedTasks.find((t) => t.id === id);
+    if (!found) throw new Error("not found");
+    return found;
+  });
   let paused = false;
 
   beforeEach(() => {
+    storedTasks = [{ id: "task-1" }];
     accept.mockReset().mockResolvedValue({});
     close.mockReset().mockResolvedValue({});
     recommend.mockReset().mockResolvedValue({});
@@ -80,6 +87,7 @@ describe("GoalTicketTriage", () => {
       { accept, close, recommend } as never,
       { isPaused: () => paused } as never,
       { get } as never,
+      { get: taskGet } as never,
     ).onModuleInit();
     const instance: GoalInstance = { status: "planning", taskIds: [] };
     const ctx = new GoalActionContext(
@@ -195,6 +203,44 @@ describe("GoalTicketTriage", () => {
       ...parents,
     ];
     await expectLeftToOperator(/filed by the work on a ticket an agent filed/, "chain");
+  });
+
+  const filedByTask2 = () =>
+    ticket("roadmap_1", { discoveredFrom: { runId: "run-2", taskId: "task-2" } });
+
+  it("follows the filing task's ticket when the ticket names none", async () => {
+    stored = [filedByTask2(), ticket("parent")];
+    storedTasks = [{ id: "task-2", roadmapItemId: "parent" }];
+    await expectLeftToOperator(/filed by the work on a ticket an agent filed/, "chain");
+  });
+
+  it("accepts a ticket filed by a task that works on no ticket", async () => {
+    await run("accept", { autonomy: "auto" });
+    expect(accept).toHaveBeenCalledWith("web", "roadmap_1");
+  });
+
+  it("holds a ticket whose filing task is gone", async () => {
+    storedTasks = [];
+    await expectLeftToOperator(/filed by the work on a ticket an agent filed/, "chain");
+  });
+
+  const underEpic = (epic: Partial<RoadmapItem>) => [
+    ticket("roadmap_1", {
+      discoveredFrom: { runId: "run-2", taskId: "task-2", itemId: "parent" },
+    }),
+    ticket("parent", { discoveredFrom: undefined, lifecycle: "running", parentId: "epic" }),
+    ticket("epic", { level: "epic", ...epic }),
+  ];
+
+  it("holds a ticket whose origin belongs to an epic an agent filed", async () => {
+    stored = underEpic({});
+    await expectLeftToOperator(/filed by the work on a ticket an agent filed/, "chain");
+  });
+
+  it("accepts a ticket whose origin's epic the operator made", async () => {
+    stored = underEpic({ discoveredFrom: undefined });
+    await run("accept", { autonomy: "auto" });
+    expect(accept).toHaveBeenCalledWith("web", "roadmap_1");
   });
 
   it("accepts nothing when the cycle's budget is used up", async () => {

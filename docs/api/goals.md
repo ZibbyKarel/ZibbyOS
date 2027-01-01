@@ -381,8 +381,10 @@ Autonomy, error) records no id.
   nothing itself, but with the project's `autoImplement` on the next roadmap tick may start an
   accepted ticket.
 - **What `auto` may not accept** (it records a recommendation instead, so the ticket waits for the
-  operator): a ticket filed by the work on a ticket that an agent itself filed (one generation, so
-  accepted tickets cannot feed themselves without end), a ticket whose text was truncated, and any
+  operator): a ticket filed by the work on a ticket that an agent itself filed, or on a ticket in
+  an epic an agent filed (the origin is `discoveredFrom.itemId`, or else the filing task's ticket;
+  a filing task, origin or epic that no longer exists counts too; one generation, so accepted
+  tickets cannot feed themselves without end), a ticket whose text was truncated, and any
   ticket once the cycle's budget is used up. The recommendation says which as `heldBy` (`chain`,
   `truncated`, `budget`); the ticket page shows it. A `semi` recommendation to accept carries
   `chain` or `truncated` too.
