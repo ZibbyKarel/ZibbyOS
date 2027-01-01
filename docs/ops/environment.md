@@ -114,7 +114,7 @@ project editor in the dashboard): `dailyRuns` / `weeklyRuns` / `monthlyRuns`
 `dailyCostCapUsd` / `weeklyCostCapUsd` / `monthlyCostCapUsd` — the same windows,
 priced off finished runs' `costUsd` instead of a run count. Over either kind of cap, a
 new task is **held** behind a Tier-3 `spend-past-cap` approval (Law 3: no autonomous
-spend past budget); with no free employee / fuse room it is **queued** (no approval; see
+spend past budget); with no free run slot it is **queued** (no approval; see
 `docs/api/tasks.md`). The global account ceiling (`data/budget.json` →
 `pauseAtRollingPct` / `pauseAtWeeklyPct`) holds **every** dispatch once account
 utilization crosses it. See `docs/api/budget.md` for the full check/ledger flow.
@@ -147,7 +147,7 @@ applies on the next boot.
 | `limitResumeMax`         | `3`           | Max resume cycles before a limit-paused run is parked/failed                                                                                                                                             |
 | `goalAutoResume`         | `false`       | **Phase 12.4** — `true` = on boot, auto-re-drive `running`/`paused-limit` loops (the unattended launchd daemon). Default: park `awaiting-resume` (Law 3)                                                 |
 | `chatPersona`            | `jarvis`      | The chat butler's personality (`jarvis`/`concise`/`formal` or a `customPersonas` id) — changes tone only, never the dispatch governor. Read per turn, set in `/settings`                                 |
-| `maxWorkingAgents`       | `3`           | Machine fuse — most task-system agents working at once (single-agent runs, workflow agent stages). Over it → `queued`. Replaces the removed `maxConcurrentRuns` (legacy value migrates; `null` → `3`)    |
+| `maxConcurrentRuns`      | `3`           | Global run-slot cap — most task runs (single-agent, orchestrator, whole workflow, loop) in flight at once; over it → `queued`. Read live. The interim key `maxWorkingAgents` migrates to it on read      |
 | `maxConcurrentDownloads` | `3`           | Most file downloads at once over all providers, read live (see `docs/api/downloads.md`)                                                                                                                  |
 | `defaultDownloadDir`     | `~/Downloads` | Folder of a download batch that names none                                                                                                                                                               |
 | `downloadClipboardWatch` | `false`       | The desktop app puts links of supported download services from the clipboard into the link collector (operator token to change; see `docs/api/downloads.md`)                                             |
