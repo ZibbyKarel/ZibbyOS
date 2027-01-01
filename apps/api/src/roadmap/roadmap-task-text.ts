@@ -1,4 +1,4 @@
-import type { RoadmapItem } from "@zibby/contracts";
+import type { RoadmapItem, RoadmapItemRun } from "@zibby/contracts";
 import { composePrompt } from "../shared/text/compose-prompt";
 
 /** `CreateTaskInputSchema.text` is capped at 8000 chars (`task.schema.ts`). */
@@ -72,6 +72,15 @@ function truncateName(name: string, budget: number): string {
  */
 export function bareName(item: RoadmapItem): string {
   return item.discoveredFrom ? item.id : item.name;
+}
+
+/**
+ * The stacked-release note (todo-1): the parent this item is stacked on, its open PR and
+ * the branch the worktree starts from and the PR targets. Prepended to the description,
+ * so description truncation can never cut it.
+ */
+export function stackedNote(parent: RoadmapItem, run: RoadmapItemRun): string {
+  return `Stacked on "${bareName(parent)}" (${run.prUrl}, not merged yet): your worktree already starts from its branch ${run.branch}. Build on it — do not redo or revert its changes. Your PR targets ${run.branch}.`;
 }
 
 /** The epic's siblings, split into already-merged and currently-in-flight, by name. */

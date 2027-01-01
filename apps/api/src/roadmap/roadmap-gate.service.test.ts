@@ -1813,6 +1813,131 @@ describe("RoadmapGateService", () => {
       expect(proposals.delete).toHaveBeenCalledWith("routing_gone");
     });
   });
+
+  describe("stacked branches (todo-1)", () => {
+    const parent = (over: Partial<RoadmapItem["runs"][number]> = {}) =>
+      item({
+        id: "a",
+        name: "Parent A",
+        lifecycle: "awaiting-merge",
+        runs: [
+          {
+            taskId: "ta",
+            startedAt: NOW,
+            outcome: "awaiting-merge",
+            prNumber: 7,
+            prUrl: "https://github.com/o/r/pull/7",
+            branch: "zibby/run-a",
+            ...over,
+          },
+        ],
+      });
+    const dependent = (over: Partial<RoadmapItem> = {}) =>
+      item({ id: "b", name: "Child B", dependsOn: ["a"], ...over });
+    const released = () => taskScheduler.createTask.mock.calls[0]![0];
+
+    it("releases a dependent of an awaiting-merge parent from the parent's branch", async () => {
+      await store.put(parent());
+      await store.put(dependent());
+
+      await makeGate().play("acme", "b");
+
+      expect(released()).toMatchObject({
+        baseBranch: "zibby/run-a",
+        prBaseBranch: "zibby/run-a",
+      });
+      const updated = await store.get("acme", "b");
+      expect(updated.lifecycle).toBe("running");
+      expect(updated.runs[0]!.stackedOn).toBe("a");
+    });
+
+    it("the task text names the parent PR and branch", async () => {
+      await store.put(parent());
+      await store.put(dependent());
+
+      await makeGate().play("acme", "b");
+
+      const { text, routingText } = released();
+      expect(text).toContain("Stacked on");
+      expect(text).toContain("https://github.com/o/r/pull/7");
+      expect(text).toContain("zibby/run-a");
+      expect(routingText).not.toContain("Stacked on");
+    });
+
+    it("does not stack on a parent without a recorded branch", async () => {
+      await store.put(parent({ branch: undefined }));
+      await store.put(dependent());
+
+      await makeGate().play("acme", "b");
+
+      expect(taskScheduler.createTask).not.toHaveBeenCalled();
+      expect((await store.get("acme", "b")).lifecycle).toBe("enqueued");
+    });
+
+    it("autoPickup enqueues a stackable todo item", async () => {
+      await store.put(parent());
+      await store.put(dependent());
+
+      await makeGate().autoPickup("acme");
+
+      expect(taskScheduler.createTask).toHaveBeenCalledTimes(1);
+      expect(released().baseBranch).toBe("zibby/run-a");
+    });
+
+    it("a normal release passes neither baseBranch nor prBaseBranch", async () => {
+      await store.put(item());
+
+      await makeGate().play("acme", "item-1");
+
+      expect(released()).not.toHaveProperty("baseBranch");
+      expect(released()).not.toHaveProperty("prBaseBranch");
+      expect((await store.get("acme", "item-1")).runs[0]).not.toHaveProperty("stackedOn");
+    });
+
+    it("records the PR branch when the run reaches awaiting-merge", async () => {
+      await store.put(
+        item({
+          id: "b",
+          lifecycle: "running",
+          runs: [{ taskId: "tb", startedAt: NOW, outcome: "running" }],
+        }),
+      );
+      scheduledTasks.get.mockResolvedValue(
+        task({
+          outcome: {
+            status: "done",
+            summary: "",
+            finishedAt: NOW,
+            pr: {
+              url: "https://github.com/o/r/pull/9",
+              additions: 1,
+              deletions: 0,
+              branch: "zibby/run-b",
+            },
+          },
+          output: { type: "pr" },
+        }),
+      );
+
+      await makeGate().reconcileRunning("acme");
+
+      const updated = await store.get("acme", "b");
+      expect(updated.lifecycle).toBe("awaiting-merge");
+      expect(updated.runs.at(-1)!.branch).toBe("zibby/run-b");
+    });
+
+    it("the dispatch activity names the parent it stacked on", async () => {
+      await store.put(parent());
+      await store.put(dependent());
+
+      await makeGate().play("acme", "b");
+
+      const dispatched = activity.record.mock.calls
+        .map(([entry]) => entry as { kind: string; summary: string })
+        .find((entry) => entry.kind === "roadmap-item-dispatched");
+      expect(dispatched?.summary).toMatch(/\(stacked on Parent A\)$/);
+    });
+  });
 });
 
 describe("parsePrNumberFromUrl", () => {

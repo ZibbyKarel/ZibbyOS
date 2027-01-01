@@ -12,7 +12,7 @@ import type {
   TaskRouting,
   TaskTarget,
 } from "@zibby/contracts";
-import { isBlocked } from "@zibby/contracts";
+import { isGated, stackParent } from "@zibby/contracts";
 import { parsePrNumber } from "../git-host/git-host-url";
 import { ActivityLogService } from "../activity/activity-log.service";
 import { ApprovalsService } from "../approvals/approvals.service";
@@ -29,7 +29,12 @@ import { TaskRunsService } from "../tasks/task-runs.service";
 import { TaskSchedulerService } from "../tasks/task-scheduler.service";
 import { writeRoadmapBackRef } from "./roadmap-back-ref";
 import { RoadmapDecompositionService } from "./roadmap-decomposition.service";
-import { bareName, buildRoadmapRoutingText, buildRoadmapTaskText } from "./roadmap-task-text";
+import {
+  bareName,
+  buildRoadmapRoutingText,
+  buildRoadmapTaskText,
+  stackedNote,
+} from "./roadmap-task-text";
 import { InvalidDuplicateError, RoadmapItemLifecycleError } from "./roadmap.errors";
 import { RoadmapStore } from "./roadmap.store";
 import { RoutingProposalStore } from "./routing-proposal.store";
@@ -101,9 +106,11 @@ export function assertDuplicateTarget(
  * if the item is already `enqueued`, also attempts a drain.
  *
  * **The gate.** {@link drain} lists a project's `enqueued` items, sorts them FIFO by
- * `enqueuedAt`, and releases (creates a task for) every one NOT `isBlocked` (imported
+ * `enqueuedAt`, and releases (creates a task for) every one NOT `isGated` (imported
  * from `@zibby/contracts`, never reimplemented). It asks one question only — "are
- * this item's dependencies done" — and answers it for as many items as qualify.
+ * this item's dependencies done, or can it stack on its one awaiting-merge parent" —
+ * and answers it for as many items as qualify. A stacked release (todo-1) starts from
+ * the parent run's `branch` and opens its PR against it (`baseBranch`/`prBaseBranch`).
  *
  * **Concurrency is deliberately NOT this gate's job.** The gate releases everything
  * unblocked; how much actually runs is decided by the machine fuse
@@ -513,7 +520,7 @@ export class RoadmapGateService {
     const own = items.filter((i) => i.source.kind === "manual");
 
     const todoTaskIds = own
-      .filter((i) => i.level !== "epic" && i.lifecycle === "todo" && !isBlocked(i, get))
+      .filter((i) => i.level !== "epic" && i.lifecycle === "todo" && !isGated(i, get))
       .filter((i) => !(i.parentId && get(i.parentId)?.resolution)) // closed epic
       .map((i) => i.id);
     if (todoTaskIds.length > 0) await this.playBulk(projectId, todoTaskIds);
@@ -661,7 +668,7 @@ export class RoadmapGateService {
 
     const prUrl = task.outcome.pr?.url;
     if (prUrl) {
-      await this.markAwaitingMerge(projectId, item.id, last, prUrl);
+      await this.markAwaitingMerge(projectId, item.id, last, prUrl, task.outcome.pr?.branch);
       return false;
     }
     if (task.output?.type === "file") {
@@ -738,7 +745,7 @@ export class RoadmapGateService {
       // flight, waiting on the operator.
       const parked = await this.pendingRoutingItemIds(projectId);
       for (const item of enqueued) {
-        if (isBlocked(item, get)) continue;
+        if (isGated(item, get)) continue;
         if (parked.has(item.id)) continue;
         try {
           await this.release(project, item, items);
@@ -813,7 +820,23 @@ export class RoadmapGateService {
     // The assignee stays on the item (never cleared here), so a restart goes to the same target.
     const target = approvedTarget ?? override?.target ?? item.assignee;
     const worded = override?.text ? { ...item, description: override.text } : item;
-    const text = buildRoadmapTaskText(worded, allItems);
+    // todo-1 — stacked on an awaiting-merge parent: the worktree starts from the parent's
+    // branch and the PR targets it. The note is prepended (truncation cuts from the end)
+    // and reaches the actor only — `routingText` stays built from `worded`.
+    const get = (id: string) => allItems.find((i) => i.id === id);
+    const parent = stackParent(item, get);
+    const parentRun = parent?.runs.at(-1);
+    const stack =
+      parent && parentRun?.branch
+        ? { parent, run: parentRun, branch: parentRun.branch }
+        : undefined;
+    const actorWorded = stack
+      ? {
+          ...worded,
+          description: `${stackedNote(stack.parent, stack.run)}\n\n${worded.description}`,
+        }
+      : worded;
+    const text = buildRoadmapTaskText(actorWorded, allItems);
     // The item's own words, footer-free. Used for BOTH routing stages: stage 1 here and
     // stage 2 inside `createTask` (via `CreateTaskInput.routingText`), so the framing
     // `text` carries for the actor never reaches a ranker.
@@ -839,10 +862,11 @@ export class RoadmapGateService {
       {
         source: "roadmap",
         title: override?.title ?? item.name,
-        text: contextFile ? buildRoadmapTaskText(worded, allItems, contextFile) : text,
+        text: contextFile ? buildRoadmapTaskText(actorWorded, allItems, contextFile) : text,
         routingText,
         paths: local.path ? [local.path] : [],
         ...(attachmentSetId ? { attachmentSetId } : {}),
+        ...(stack ? { baseBranch: stack.branch, prBaseBranch: stack.branch } : {}),
         output,
       },
       Date.now(),
@@ -880,6 +904,7 @@ export class RoadmapGateService {
       ...(result.outcome === "dispatched" ? { runRef: result.runRef } : {}),
       startedAt: now,
       outcome: "running",
+      ...(stack ? { stackedOn: stack.parent.id } : {}),
     };
     // The override is one-shot: consumed here (and by `markReleaseFailed`), so a later restart
     // uses the issue's own words. Only a routing park keeps it, for the approval's release.
@@ -893,7 +918,7 @@ export class RoadmapGateService {
     }));
     void this.activity.record({
       kind: "roadmap-item-dispatched",
-      summary: `Roadmap item dispatched: ${bareName(item)}`,
+      summary: `Roadmap item dispatched: ${bareName(item)}${stack ? ` (stacked on ${bareName(stack.parent)})` : ""}`,
       refs: { projectId: item.projectId, itemId: item.id, taskId: result.task.id },
     });
   }
@@ -1244,6 +1269,7 @@ export class RoadmapGateService {
     itemId: string,
     run: RoadmapItemRun,
     prUrl: string,
+    branch?: string,
   ): Promise<void> {
     const now = new Date().toISOString();
     const prNumber = parsePrNumberFromUrl(prUrl);
@@ -1264,6 +1290,7 @@ export class RoadmapGateService {
               outcome: "awaiting-merge" as const,
               prUrl,
               ...(prNumber !== undefined ? { prNumber } : {}),
+              ...(branch ? { branch } : {}),
             }
           : r,
       ),
