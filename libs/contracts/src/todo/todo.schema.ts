@@ -9,6 +9,9 @@ export const TODO_TEXT_MAX = 2000;
 /** Most origin links one (merged) note keeps. */
 export const TODO_MAX_SOURCES = 20;
 
+/** How long a note turned into a task stays listed, checked, before it is pruned. */
+export const TODO_HANDLED_KEEP_MS = 7 * 24 * 60 * 60 * 1000;
+
 /** One place a note came from (e.g. a Slack message); server-set, never in the create body. */
 export const TodoSourceSchema = z.object({
   url: z.url(),
@@ -32,6 +35,8 @@ export const TodoItemSchema = z.object({
   sourceUrl: z.url().optional(),
   /** Every place this (possibly merged) note came from; server-set. */
   sources: z.array(TodoSourceSchema).max(TODO_MAX_SOURCES).optional(),
+  /** Server-set: a task was created from this note (the note stays as a trace). */
+  handled: z.object({ taskId: z.string().min(1), at: z.iso.datetime() }).optional(),
 });
 export type TodoItem = z.infer<typeof TodoItemSchema>;
 
@@ -51,6 +56,13 @@ export const ProjectTodoItemSchema = z.object({
   done: z.boolean(),
 });
 export type ProjectTodoItem = z.infer<typeof ProjectTodoItemSchema>;
+
+/** A task's pointer to the project TODO line it was played from. */
+export const ProjectTodoRefSchema = z.strictObject({
+  projectId: z.string().min(1),
+  number: z.number().int().min(1),
+});
+export type ProjectTodoRef = z.infer<typeof ProjectTodoRefSchema>;
 
 export const ProjectTodoListSchema = z.object({ items: z.array(ProjectTodoItemSchema) });
 export type ProjectTodoList = z.infer<typeof ProjectTodoListSchema>;

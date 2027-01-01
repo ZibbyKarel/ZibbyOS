@@ -58,6 +58,7 @@ describe("RoadmapGateService", () => {
     get: ReturnType<typeof vi.fn>;
     setRoadmapRef: ReturnType<typeof vi.fn>;
     setClassification: ReturnType<typeof vi.fn>;
+    list: ReturnType<typeof vi.fn>;
   };
   let taskRuns: {
     resume: ReturnType<typeof vi.fn>;
@@ -144,6 +145,7 @@ describe("RoadmapGateService", () => {
       get: vi.fn(async () => task()),
       setRoadmapRef: vi.fn(async () => task()),
       setClassification: vi.fn(async () => task()),
+      list: vi.fn(async () => []),
     };
     taskRuns = {
       resume: vi.fn(async () => ({ runId: "run-2" })),
@@ -178,6 +180,60 @@ describe("RoadmapGateService", () => {
 
   afterEach(async () => {
     await fs.rm(dir, { recursive: true, force: true });
+  });
+
+  describe("goal-owned items", () => {
+    it.each(["play", "restart", "resume"] as const)("%s refuses a goal-owned item", async (op) => {
+      await store.put(item({ goalId: "g1", lifecycle: op === "play" ? "todo" : "failed" }));
+      const run = makeGate()[op]("acme", "item-1");
+      await expect(run).rejects.toThrow(RoadmapItemLifecycleError);
+      await expect(run).rejects.toThrow("driven by goal g1");
+      expect(taskScheduler.createTask).not.toHaveBeenCalled();
+    });
+
+    it("playBulk skips a goal-owned todo item", async () => {
+      await store.put(item({ goalId: "g1" }));
+      await makeGate().playBulk("acme", ["item-1"]);
+      expect((await store.get("acme", "item-1")).lifecycle).toBe("todo");
+      expect(taskScheduler.createTask).not.toHaveBeenCalled();
+    });
+
+    it("autoPickup never plays a goal-owned todo item", async () => {
+      await store.put(item());
+      await store.put(item({ id: "goal-g1-a", goalId: "g1" }));
+      await makeGate().autoPickup("acme");
+      expect(taskScheduler.createTask).toHaveBeenCalledTimes(1);
+      expect((await store.get("acme", "goal-g1-a")).lifecycle).toBe("todo");
+    });
+
+    it("reconcileRunning leaves a goal-owned running item alone", async () => {
+      scheduledTasks.get.mockResolvedValue(
+        task({ outcome: { status: "error", summary: "boom" } } as never),
+      );
+      await store.put(
+        item({
+          goalId: "g1",
+          lifecycle: "running",
+          runs: [{ taskId: "task-1", startedAt: NOW, outcome: "running" }],
+        }),
+      );
+      await makeGate().reconcileRunning("acme");
+      expect((await store.get("acme", "item-1")).lifecycle).toBe("running");
+    });
+
+    it("reconcileAwaitingMerge leaves a goal-owned item alone", async () => {
+      projectPr.isMerged.mockResolvedValue(true);
+      await store.put(
+        item({
+          goalId: "g1",
+          lifecycle: "awaiting-merge",
+          runs: [{ taskId: "task-1", prNumber: 3, startedAt: NOW, outcome: "awaiting-merge" }],
+        }),
+      );
+      await makeGate().reconcileAwaitingMerge("acme");
+      expect((await store.get("acme", "item-1")).lifecycle).toBe("awaiting-merge");
+      expect(projectPr.isMerged).not.toHaveBeenCalled();
+    });
   });
 
   describe("ticket context", () => {
@@ -836,6 +892,16 @@ describe("RoadmapGateService", () => {
       expect(taskScheduler.createTask).not.toHaveBeenCalled();
       expect((await store.get("acme", "a")).limitHold?.reason).toBe("attempts");
       expect(heldActivity()).toHaveLength(1);
+    });
+
+    it("counts the ticket's PR review passes against ticketMaxAttempts", async () => {
+      resolvedProjects.resolveBudgetStrict.mockResolvedValue({ ticketMaxAttempts: 2 });
+      scheduledTasks.list.mockResolvedValue([
+        { id: "pass", projectId: "acme", roadmapItemId: "a", reworkOfTaskId: "t0" },
+      ]);
+      await store.put(enqueued("a", { runs: [spent] }));
+      await makeGate().drainProject("acme");
+      expect((await store.get("acme", "a")).limitHold).toMatchObject({ used: 2, cap: 2 });
     });
 
     it("holds at the cost cap on the ticket's ledger spend", async () => {

@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { cn } from "../../utils/cn";
 import { Checkbox } from "../Checkbox/Checkbox";
 
 export enum PaperSheetTestId {
@@ -31,6 +32,8 @@ export interface PaperLineProps {
   /** Accessible name of the checkbox. */
   checkLabel: string;
   onCheck: () => void;
+  /** Done: the box is ticked and the text muted and struck through. */
+  checked?: boolean;
   /** Always-visible trailing meta (age, source link). */
   meta?: ReactNode;
   /** Trailing controls, revealed on hover / focus. */
@@ -40,7 +43,15 @@ export interface PaperLineProps {
 }
 
 /** One ruled line: checkbox, text with `@ # /` tokens as chips, meta, hover actions. */
-export function PaperLine({ text, checkLabel, onCheck, meta, action, rowKey }: PaperLineProps) {
+export function PaperLine({
+  text,
+  checkLabel,
+  onCheck,
+  checked = false,
+  meta,
+  action,
+  rowKey,
+}: PaperLineProps) {
   return (
     <div
       className="group flex min-h-[36px] items-center gap-[12px] pl-[14px] pr-[10px]"
@@ -48,10 +59,13 @@ export function PaperLine({ text, checkLabel, onCheck, meta, action, rowKey }: P
       data-testid={PaperSheetTestId.Line}
     >
       <span className="grid w-[22px] flex-none place-items-center">
-        <Checkbox checked={false} label={checkLabel} onChange={onCheck} size="sm" />
+        <Checkbox checked={checked} label={checkLabel} onChange={onCheck} size="sm" />
       </span>
       <span
-        className="min-w-0 flex-1 truncate pl-[6px] text-body text-ink"
+        className={cn(
+          "min-w-0 flex-1 truncate pl-[6px] text-body",
+          checked ? "text-ink-3 line-through" : "text-ink",
+        )}
         data-testid={PaperSheetTestId.Text}
       >
         {text.split(MENTION).map((part, i) =>

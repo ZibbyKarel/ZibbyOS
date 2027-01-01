@@ -115,6 +115,7 @@ export * from "./roadmap/roadmap-play.schema";
 export * from "./roadmap/roadmap-board.schema";
 export * from "./roadmap/decomposition-artifact.schema";
 export * from "./roadmap/routing-proposal.schema";
+export * from "./roadmap/roadmap-plan.schema";
 export * from "./roadmap/roadmap.contract";
 export * from "./inbox/inbox.schema";
 export * from "./inbox/inbox.contract";

@@ -58,8 +58,8 @@ function hueDotStyle(hue: string): CSSProperties {
 }
 
 /**
- * The right-hand side of the roadmap tab (125d): the selected epic's 3-column
- * task board — `TO DO | IN PROGRESS | DONE`, the design mock's own columns.
+ * The right-hand side of the roadmap tab (125d): the selected epic's task
+ * board — `TO DO | IN PROGRESS | DONE`, plus a triage column while a ticket waits there.
  * `archived` items are filtered off entirely (D-004) and blocked ones live at
  * the bottom of TO DO behind their badge (see `BOARD_COLUMNS`). Hovering a card
  * highlights its blockers and dependents across every column (local state only,
@@ -86,6 +86,7 @@ export function RoadmapBoard({ epic, items, onSelectItem, onSelectEpic }: Roadma
   }
 
   const columnLabel: Record<BoardColumn, string> = {
+    triage: t("board.columns.triage"),
     ready: t("board.columns.ready"),
     "in-progress": t("board.columns.inProgress"),
     done: t("board.columns.done"),
@@ -118,7 +119,9 @@ export function RoadmapBoard({ epic, items, onSelectItem, onSelectEpic }: Roadma
       </Stack>
 
       <BoardColumns
-        columns={BOARD_COLUMNS.map((column) => ({
+        columns={BOARD_COLUMNS.filter(
+          (column) => column !== "triage" || groups.triage.length > 0,
+        ).map((column) => ({
           id: column,
           label: columnLabel[column],
           count: groups[column].length,

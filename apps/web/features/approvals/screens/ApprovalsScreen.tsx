@@ -115,7 +115,12 @@ export function ApprovalsScreen() {
       key: "request",
       label: t("columns.request"),
       width: "flex",
-      render: (a) => downloadText(a)?.request ?? a.text ?? a.detail,
+      // A roadmap plan or a chat change holds whole documents: the row names it, the sheet shows it.
+      render: (a) =>
+        downloadText(a)?.request ??
+        (a.kind === "roadmap-plan" || a.kind === "self-api-edit"
+          ? a.detail.split("\n")[0]
+          : (a.text ?? a.detail)),
     },
     {
       key: "department",

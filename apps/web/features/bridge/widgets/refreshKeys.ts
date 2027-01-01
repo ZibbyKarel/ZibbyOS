@@ -4,6 +4,7 @@ import { getAiProvidersQueryKey } from "../../ai-providers/queries/useAiProvider
 import { getAiProvidersSpendQueryKey } from "../../ai-providers/queries/useAiProvidersSpendQuery";
 import { getApprovalsQueryKey } from "../../approvals/queries/keys";
 import { getAutomationsQueryKey } from "../../automations/queries/useAutomationsQuery";
+import { getBriefingQueryKey } from "../../briefing/queries/useBriefingQuery";
 import { getCompaniesQueryKey } from "../../companies/queries/useCompaniesQuery";
 import { getConnectedServicesQueryKey } from "../../connected-services/queries/useConnectedServicesQuery";
 import { getDownloadBatchesQueryKey, getDownloadCollectorQueryKey } from "../../downloads/queries";
@@ -53,4 +54,5 @@ export const WIDGET_REFRESH_KEYS: Partial<Record<WidgetType, readonly QueryKey[]
   automations: [getAutomationsQueryKey()],
   downloads: [getDownloadBatchesQueryKey(), getDownloadCollectorQueryKey()],
   board: [getRoadmapBoardQueryKey()],
+  needsYou: [getBriefingQueryKey()],
 };

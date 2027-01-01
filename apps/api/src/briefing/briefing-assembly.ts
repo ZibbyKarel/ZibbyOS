@@ -2,6 +2,7 @@ import {
   BRIEFING_ALERTS_MAX,
   INITIATIVE_SEVERITY_RANK,
   InitiativeSeveritySchema,
+  OPERATOR_QUESTION_ACTION,
 } from "@zibby/contracts";
 import type {
   ActivityEntry,
@@ -19,6 +20,7 @@ import type {
   GoalState,
   LoopRun,
   Proposal,
+  RoadmapItem,
   ScheduledTask,
   WorkflowRun,
 } from "@zibby/contracts";
@@ -86,6 +88,8 @@ export interface BriefingInput {
   goals?: GoalWithState[];
   /** Open system proposals (`ProposalsService.list`) — each a needs-you decision. */
   proposals?: Proposal[];
+  /** Roadmap items in `awaiting-merge` — PRs waiting for the operator's merge. */
+  awaitingMerge?: RoadmapItem[];
 }
 
 /** Activity kinds that count as "ZIBBY did this for you". */
@@ -96,6 +100,7 @@ const DID_KINDS = new Set<ActivityEntry["kind"]>([
   "workflow-finished",
   "approval-approved",
   "self-api-write",
+  "self-api-write-failed",
   "skill-updated",
   // Tier 2 (act, then report): what autonomy or an Automat action let through without a click.
   "autopilot-action",
@@ -142,6 +147,7 @@ export function assembleBriefing(input: BriefingInput): Briefing {
     input.goals ?? [],
     input.todoRuns ?? [],
     input.proposals ?? [],
+    input.awaitingMerge ?? [],
   );
   const { alerts, alertsMore } = buildAlerts(input.activity);
   const didForYou = buildDidForYou(input.activity);
@@ -293,14 +299,31 @@ function buildNeedsYou(
   goals: GoalWithState[],
   todoRuns: WorkflowRun[],
   proposals: Proposal[],
+  awaitingMerge: RoadmapItem[],
 ): BriefingNeedsYouItem[] {
-  const fromApprovals: BriefingNeedsYouItem[] = approvals.map((a) => ({
-    kind: "approval",
-    id: a.id,
-    summary: `${a.skill} wants to ${a.action}`,
-    at: a.requestedAt,
-    refs: { approvalId: a.id, runRef: a.runId, action: a.action },
-  }));
+  const fromApprovals: BriefingNeedsYouItem[] = approvals.map((a) => {
+    const question = a.action === OPERATOR_QUESTION_ACTION;
+    return {
+      kind: question ? "question" : "approval",
+      id: a.id,
+      summary: question ? a.detail.slice(0, 300) : `${a.skill} wants to ${a.action}`,
+      at: a.requestedAt,
+      refs: { approvalId: a.id, runRef: a.runId, action: a.action },
+    };
+  });
+  const fromMerges: BriefingNeedsYouItem[] = awaitingMerge.map((item) => {
+    const run = item.runs.at(-1);
+    const number = run?.prNumber ? ` #${run.prNumber}` : "";
+    const url = run?.prUrl ? ` ${run.prUrl}` : "";
+    return {
+      kind: "pr-merge",
+      id: `${item.projectId}:${item.id}`,
+      summary: `PR${number} "${item.name}" waits for your merge${url}`,
+      at: run?.finishedAt ?? item.updatedAt,
+      refs: { projectId: item.projectId, itemId: item.id },
+      projectId: item.projectId,
+    };
+  });
   const fromParked: BriefingNeedsYouItem[] = parkedRuns.map((r) => ({
     kind: "parked",
     id: r.workflowRunId,
@@ -399,6 +422,7 @@ function buildNeedsYou(
     }));
   return [
     ...fromApprovals,
+    ...fromMerges,
     ...fromProposals,
     ...fromParked,
     ...fromParkedLoops,
@@ -496,6 +520,8 @@ function isFailed(e: ActivityEntry): boolean {
 export function deterministicHeadline(needsYou: BriefingNeedsYouItem[]): string {
   if (needsYou.length === 0) return "Nothing needs you.";
   const approvals = needsYou.filter((n) => n.kind === "approval").length;
+  const questions = needsYou.filter((n) => n.kind === "question").length;
+  const merges = needsYou.filter((n) => n.kind === "pr-merge").length;
   const parked = needsYou.filter((n) => n.kind === "parked").length;
   const redCi = needsYou.filter((n) => n.kind === "ci-red").length;
   const goals = needsYou.filter((n) => n.kind === "goal").length;
@@ -503,6 +529,8 @@ export function deterministicHeadline(needsYou: BriefingNeedsYouItem[]): string 
   const proposals = needsYou.filter((n) => n.kind === "proposal").length;
   const parts: string[] = [];
   if (approvals > 0) parts.push(`${approvals} ${plural(approvals, "approval", "approvals")}`);
+  if (questions > 0) parts.push(`${questions} agent ${plural(questions, "question", "questions")}`);
+  if (merges > 0) parts.push(`${merges} ${plural(merges, "PR", "PRs")} to merge`);
   if (parked > 0) parts.push(`${parked} parked ${plural(parked, "run", "runs")}`);
   if (redCi > 0) parts.push(`${redCi} red CI`);
   if (goals > 0) parts.push(`${goals} parked ${plural(goals, "goal", "goals")}`);

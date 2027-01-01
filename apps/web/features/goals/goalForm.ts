@@ -11,6 +11,8 @@ import {
   type GoalDirectorConfig,
   type GoalEngine,
   type GoalScope,
+  type GoalVerb,
+  GoalVerbSchema,
   type UpdateGoalInput,
 } from "@zibby/contracts";
 import { slug } from "../../utils/slug";
@@ -47,6 +49,8 @@ export interface GoalFormValues {
   directorEffort: AgentThinking;
   /** Planner engine only; blank = the default model. */
   plannerModel: AgentModel | "";
+  /** The goal's `triage-ticket` verb: it decides on tickets agents filed. Opt-in. */
+  triageTickets: boolean;
 }
 
 /** The director's defaults (the backend's own: opus / high). */
@@ -77,6 +81,7 @@ export const EMPTY_GOAL_FORM: GoalFormValues = {
   directorModel: DEFAULT_DIRECTOR_MODEL,
   directorEffort: DEFAULT_DIRECTOR_EFFORT,
   plannerModel: "",
+  triageTickets: false,
 };
 
 /** A blank input is "not set" (undefined); anything else is its number, so junk stays NaN and fails validation. */
@@ -125,6 +130,7 @@ export function goalToFormValues(goal: Goal): GoalFormValues {
     directorModel: goal.director?.model ?? DEFAULT_DIRECTOR_MODEL,
     directorEffort: goal.director?.effort ?? DEFAULT_DIRECTOR_EFFORT,
     plannerModel: goal.plannerModel ?? "",
+    triageTickets: goal.verbs?.includes("triage-ticket") ?? false,
   };
 }
 
@@ -211,10 +217,31 @@ function engineOf(
   return v.plannerModel ? { plannerModel: v.plannerModel } : {};
 }
 
+/** Triage is all the goal may do: removing it would leave the empty list the schema rejects. */
+export function triageToggleLocked(verbs: GoalVerb[] | undefined): boolean {
+  return verbs?.length === 1 && verbs[0] === "triage-ticket";
+}
+
+/**
+ * The `verbs` to send, or `undefined` to leave them alone. Never `null` or empty: `null` clears
+ * the list, which widens the goal to every verb.
+ */
+function verbsOf(v: GoalFormValues, previous?: GoalVerb[]): GoalVerb[] | undefined {
+  const had = previous?.includes("triage-ticket") ?? false;
+  if (v.triageTickets === had) return undefined;
+  if (v.triageTickets) {
+    // A goal without a list never triages; listing every verb adds it and keeps the rest.
+    return previous ? [...previous, "triage-ticket"] : [...GoalVerbSchema.options];
+  }
+  const rest = previous!.filter((verb) => verb !== "triage-ticket");
+  return rest.length > 0 ? rest : undefined;
+}
+
 /** The create body (strict contract type). New goals start paused; the operator switches them on from the detail page. */
 export function buildCreateGoalInput(v: GoalFormValues): CreateGoalInput {
   const budget = budgetOf(v);
   const directional = directionalOf(v);
+  const verbs = verbsOf(v);
   return {
     id: slug(v.name, { fallback: "goal", maxLength: 64 }),
     name: v.name.trim(),
@@ -226,6 +253,7 @@ export function buildCreateGoalInput(v: GoalFormValues): CreateGoalInput {
     ceiling: v.ceiling,
     ...(directional ? { directional } : {}),
     ...engineOf(v),
+    ...(verbs ? { verbs } : {}),
     enabled: false,
   };
 }
@@ -238,8 +266,10 @@ export function buildUpdateGoalInput(
   v: GoalFormValues,
   previous?: GoalDirectional,
   previousDirector?: GoalDirectorConfig,
+  previousVerbs?: GoalVerb[],
 ): UpdateGoalInput {
   const timing = timingOf(v);
+  const verbs = verbsOf(v, previousVerbs);
   return {
     name: v.name.trim(),
     outcome: v.outcome.trim(),
@@ -267,6 +297,7 @@ export function buildUpdateGoalInput(
       : {}),
     // A blank planner model cannot clear a stored one (not a clearable field): it leaves it as is.
     ...(v.plannerModel ? { plannerModel: v.plannerModel } : {}),
+    ...(verbs ? { verbs } : {}),
   };
 }
 

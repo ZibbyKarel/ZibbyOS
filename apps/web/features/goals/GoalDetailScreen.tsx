@@ -41,7 +41,7 @@ import { GoalStepsPanel } from "./components/GoalStepsPanel";
 import { GoalSettingsPanel } from "./components/GoalSettingsPanel";
 import { GoalUpcoming } from "./components/GoalUpcoming";
 import { GoalWaitingCard } from "./components/GoalWaitingCard";
-import { buildUpdateGoalInput, goalToFormValues } from "./goalForm";
+import { buildUpdateGoalInput, goalToFormValues, triageToggleLocked } from "./goalForm";
 import { isGoalNotFound } from "./goalView";
 import {
   useDeleteGoalMutation,
@@ -350,13 +350,14 @@ function GoalDetail({ goal }: { goal: Goal }) {
             update.mutate(
               {
                 params: { id: goal.id },
-                body: buildUpdateGoalInput(values, goal.directional, goal.director),
+                body: buildUpdateGoalInput(values, goal.directional, goal.director, goal.verbs),
               },
               { onSuccess: () => setEditing(false) },
             )
           }
           pending={update.isPending}
           submitLabel={tk("common.save")}
+          triageLocked={triageToggleLocked(goal.verbs)}
         />
       ) : (
         <>

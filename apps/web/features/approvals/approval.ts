@@ -302,6 +302,8 @@ export function approvalOrigin(
     }
     case "routing-proposal":
       return { origin: "roadmap", ...url };
+    case "roadmap-plan":
+      return { origin: "chat", href: "/dashboard/board", ...url };
     // Phase 129 P2 / todo-11 — runId is the review/rebase/address-comments task; sourceUrl is the PR.
     case "pr-review":
     case "pr-rebase":
@@ -324,6 +326,8 @@ export function approvalOrigin(
     case "proposed-task":
     case "handoff-proposal":
       return { origin: "system", ...url };
+    case "self-api-edit":
+      return { origin: "chat", ...url };
     case "download-batch":
       return { origin: "system", href: "/work/downloads", ...url };
   }

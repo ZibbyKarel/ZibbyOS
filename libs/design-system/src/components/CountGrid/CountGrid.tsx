@@ -23,6 +23,8 @@ export interface CountGridProps {
   items: readonly CountGridItem[];
   /** Router-aware anchor (next/link). */
   linkComponent?: SubNavLinkComponent;
+  /** Two columns give long labels room; three by default. */
+  cols?: 2 | 3;
   ref?: Ref<HTMLDivElement>;
 }
 
@@ -34,12 +36,14 @@ const SQ: Record<SegmentedBarTone, string> = {
   idle: "bg-ink-3",
 };
 
-/** Counts by state: dot + sentence-case label + mono number on one line, in a 3-column grid whose cells deep-link (design `.pj-c`). */
-export function CountGrid({ items, linkComponent, ref }: CountGridProps) {
+const COLS: Record<2 | 3, string> = { 2: "grid-cols-2", 3: "grid-cols-3" };
+
+/** Counts by state: dot + sentence-case label + mono number on one line, in a 2- or 3-column grid whose cells deep-link (design `.pj-c`). */
+export function CountGrid({ items, linkComponent, cols = 3, ref }: CountGridProps) {
   const Link = linkComponent ?? "a";
   return (
     <div
-      className="-mx-[6px] grid grid-cols-3 gap-x-[4px] gap-y-[2px]"
+      className={cn("-mx-[6px] grid gap-x-[4px] gap-y-[2px]", COLS[cols])}
       data-testid={CountGridTestId.Root}
       ref={ref}
     >

@@ -539,6 +539,19 @@ activity entry.
 The HTTP route never starts an auto run: the body schema is strict, so `{ …, auto: true }` is a
 400, and the controller calls `start(body)` with no options.
 
+### The origin task and the ticket caps
+
+When the pass starts, ZIBBY looks for the task that opened the PR: the newest task in the same
+project whose PR output is this repository and number (PR-action tasks never count). It stamps
+`reworkOfTaskId` on the pass, plus the origin's `roadmapItemId`/`roadmapItemLabel`, so the run
+feed shows the pass inside the original run. Only what the server read itself is matched; PR
+content never chooses the origin. A PR no ZIBBY task opened gets no link.
+
+An **automatic** pass (PR automation or a goal) on a ticket counts as an attempt and is refused
+once the ticket's `ticketMaxAttempts` or `ticketCostCapUsd` is used up, or when either cannot be
+read. A `ticket-held` activity entry says so once per reason. The operator's own click is not
+bounded. The merge gate and the push approval are unchanged.
+
 ## Automatic review & comment handling (todo-16)
 
 `PrAutomationService` (`apps/api/src/inbox/pr-automation.service.ts`) is a heartbeat that starts

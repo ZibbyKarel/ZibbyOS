@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
-import type { Goal } from "@zibby/contracts";
+import { type Goal, GoalVerbSchema } from "@zibby/contracts";
 import {
   EMPTY_GOAL_FORM,
   buildCreateGoalInput,
   buildUpdateGoalInput,
   goalToFormValues,
   isGoalFormValid,
+  triageToggleLocked,
 } from "./goalForm";
 
 const base = { ...EMPTY_GOAL_FORM, name: "Moje PR", outcome: "Všechny PR jsou zelené." };
@@ -76,6 +77,7 @@ describe("buildUpdateGoalInput", () => {
       outcome: "O",
       scope: { kind: "projects", projectIds: ["a"] },
       cadence: { every: "day", hour: 7 },
+      verbs: ["triage-ticket", "start-task"],
       cycleHours: 4,
       budget: { maxRunsPerCycle: 3 },
       ceiling: "tier1",
@@ -83,6 +85,7 @@ describe("buildUpdateGoalInput", () => {
       createdAt: "2026-11-26T10:00:00.000Z",
       updatedAt: "2026-11-26T10:00:00.000Z",
     };
+    expect(goalToFormValues(goal).triageTickets).toBe(true);
     const body = buildUpdateGoalInput(goalToFormValues(goal));
     expect(body).toMatchObject({
       scope: goal.scope,
@@ -221,5 +224,47 @@ describe("engine fields", () => {
       engine: "planner",
     });
     expect(buildUpdateGoalInput({ ...values, engine: "planner" })).not.toHaveProperty("director");
+  });
+});
+
+describe("ticket triage verb", () => {
+  const on = { ...base, triageTickets: true };
+  const off = { ...base, triageTickets: false };
+  const update = (v: typeof base, previous?: Parameters<typeof buildUpdateGoalInput>[3]) =>
+    buildUpdateGoalInput(v, undefined, undefined, previous);
+
+  it("reads the toggle off a goal's verbs", () => {
+    const goal = { ...buildCreateGoalInput(base), createdAt: "", updatedAt: "" } as unknown as Goal;
+    expect(goalToFormValues(goal).triageTickets).toBe(false);
+    expect(goalToFormValues({ ...goal, verbs: ["triage-ticket"] }).triageTickets).toBe(true);
+  });
+
+  it("creates a goal that triages with every verb listed", () => {
+    expect(buildCreateGoalInput(on).verbs).toEqual(GoalVerbSchema.options);
+    expect("verbs" in buildCreateGoalInput(off)).toBe(false);
+  });
+
+  it("lists every verb when a goal without a list starts to triage", () => {
+    expect(update(on).verbs).toEqual(GoalVerbSchema.options);
+  });
+
+  it("keeps a stored verb list and only adds triage-ticket", () => {
+    expect(update(on, ["start-task"]).verbs).toEqual(["start-task", "triage-ticket"]);
+  });
+
+  it("removes only triage-ticket when it is switched off", () => {
+    expect(update(off, ["start-task", "triage-ticket"]).verbs).toEqual(["start-task"]);
+  });
+
+  it("sends no verbs when the toggle did not change", () => {
+    expect("verbs" in update(off)).toBe(false);
+    expect("verbs" in update(on, ["merge", "triage-ticket"])).toBe(false);
+  });
+
+  it("never sends an empty or null verb list", () => {
+    expect("verbs" in update(off, ["triage-ticket"])).toBe(false);
+    expect(triageToggleLocked(["triage-ticket"])).toBe(true);
+    expect(triageToggleLocked(["start-task", "triage-ticket"])).toBe(false);
+    expect(triageToggleLocked(undefined)).toBe(false);
   });
 });

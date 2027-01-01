@@ -147,6 +147,16 @@ describe("ActivityEntrySchema", () => {
     ).toBe(true);
   });
 
+  it("accepts the self-api-write-failed kind", () => {
+    expect(
+      ActivityEntrySchema.safeParse({
+        ...base,
+        kind: "self-api-write-failed",
+        refs: { action: "workflows.updateWorkflow", approvalId: "a1" },
+      }).success,
+    ).toBe(true);
+  });
+
   it("enumerates the whole accountability vocabulary", () => {
     expect(ActivityKindSchema.options).toContain("gate-decision");
     expect(ActivityKindSchema.options).toContain("briefing-generated");

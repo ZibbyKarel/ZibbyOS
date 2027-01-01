@@ -31,6 +31,7 @@ import { GoalVerifierService } from "./goal-verifier.service";
 import { GoalMergeService } from "./goal-merge.service";
 import { GoalMessageService } from "./goal-message.service";
 import { GoalPlannerService } from "./goal-planner.service";
+import { GoalRoadmapMirrorService } from "./goal-roadmap-mirror";
 import { GoalTicketTriage, TicketFactsSource } from "./goal-ticket-triage";
 import { GoalWorkHandlers } from "./goal-work-handlers";
 import { GoalsModule } from "./goals.module";
@@ -108,6 +109,8 @@ import { GoalsModule } from "./goals.module";
     GoalDecisionService,
     // The `merge` action under an operator-set merge grant (ProjectPrService from ProjectsModule).
     GoalMergeService,
+    // Steps → roadmap items (RoadmapModule is global).
+    GoalRoadmapMirrorService,
     GoalEngineService,
     { provide: GOAL_DIRECTOR_ENGINE, useExisting: GoalEngineService },
   ],

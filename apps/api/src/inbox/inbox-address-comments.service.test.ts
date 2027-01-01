@@ -47,6 +47,9 @@ describe("InboxAddressCommentsService", () => {
   let board: string | undefined;
   let service: InboxAddressCommentsService;
   let refuse: boolean;
+  let budget: { ticketMaxAttempts?: number; ticketCostCapUsd?: number } | undefined;
+  let spend: number;
+  let record: ReturnType<typeof vi.fn>;
   const broker = (() => {
     const inner = passthroughBroker();
     return {
@@ -70,6 +73,9 @@ describe("InboxAddressCommentsService", () => {
   beforeEach(async () => {
     followUpsArtifact = null;
     refuse = false;
+    budget = undefined;
+    spend = 0;
+    record = vi.fn(async () => {});
     broker.actions.length = 0;
     dir = await fs.mkdtemp(path.join(tmpdir(), "zibby-inbox-address-"));
     storage = new ScheduledTasksStorageService(path.join(dir, "tasks"));
@@ -196,6 +202,7 @@ describe("InboxAddressCommentsService", () => {
       } as never,
       {
         resolveIntegrations: async () => integrations,
+        resolveBudgetStrict: async () => budget,
         jiraProjectKey: async (_p: Project, jira?: Integration) =>
           board ?? (jira?.config.kind === "jira" ? jira.config.projectKey : undefined),
       } as never,
@@ -221,6 +228,12 @@ describe("InboxAddressCommentsService", () => {
       broker,
       undefined,
       fetchImpl as unknown as typeof fetch,
+      undefined,
+      {
+        get: async () => ({ createdAt: "2027-01-01T00:00:00.000Z", runs: [{ taskId: "task_o" }] }),
+      } as never,
+      { ticketSpendUsd: async () => spend } as never,
+      { record } as never,
     );
     service.onModuleInit();
   });
@@ -266,6 +279,71 @@ describe("InboxAddressCommentsService", () => {
       ownPr: false,
       state: "running",
     });
+  });
+
+  const seedOrigin = async () => {
+    await storage.createDispatched(
+      "task_o",
+      { text: "impl" },
+      "wr_o",
+      { kind: "workflow", id: "delivery", name: "delivery" },
+      Date.now(),
+      "acme",
+    );
+    await storage.writeOutcome("task_o", {
+      status: "done",
+      summary: "PR",
+      finishedAt: new Date().toISOString(),
+      pr: { url: "https://github.com/acme/app/pull/7", additions: 1, deletions: 0 },
+    });
+    await storage.setRoadmapRef("task_o", "item_1", "CZ-1");
+  };
+  const auto = () =>
+    service.start({ projectId: "acme", repo: "acme/app", number: 7 }, { auto: true });
+  const finish = (id: string) =>
+    storage.setPrAddressComments(id, (c) => (c ? { ...c, state: "pushed" } : c));
+
+  it("binds the pass to the task that opened the PR and its ticket, again on a second pass", async () => {
+    await seedOrigin();
+    await start();
+    expect(await storage.get("task_b1")).toMatchObject({
+      reworkOfTaskId: "task_o",
+      roadmapItemId: "item_1",
+      roadmapItemLabel: "CZ-1",
+    });
+    await finish("task_b1");
+    await start();
+    expect((await storage.get("task_b2")).reworkOfTaskId).toBe("task_o");
+  });
+
+  it("a pass on a PR no task opened carries no rework link", async () => {
+    await start();
+    const pass = await storage.get("task_b1");
+    expect(pass.reworkOfTaskId).toBeUndefined();
+    expect(pass.roadmapItemId).toBeUndefined();
+  });
+
+  it("refuses an automatic pass once the ticket's attempts are used up, and says so once", async () => {
+    budget = { ticketMaxAttempts: 2 };
+    await seedOrigin();
+    await auto(); // attempt 2 of 2: the run that opened the PR plus this pass
+    await finish("task_b1");
+    await expect(auto()).rejects.toThrow(/attempts cap is used up \(2\/2\)/);
+    await expect(auto()).rejects.toThrow(PrRefusedError);
+    expect(createTask).toHaveBeenCalledTimes(1);
+    expect(record).toHaveBeenCalledTimes(1);
+    expect(record.mock.calls[0]?.[0]).toMatchObject({ kind: "ticket-held" });
+    // The operator's own click is not bounded.
+    await start();
+    expect(createTask).toHaveBeenCalledTimes(2);
+  });
+
+  it("refuses an automatic pass once the ticket's cost cap is spent", async () => {
+    budget = { ticketCostCapUsd: 5 };
+    spend = 5;
+    await seedOrigin();
+    await expect(auto()).rejects.toThrow(/cost cap is used up/);
+    expect(createTask).not.toHaveBeenCalled();
   });
 
   it.each([

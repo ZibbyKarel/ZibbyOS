@@ -56,7 +56,11 @@ describe("TodoWidgetCard", () => {
     render(<TodoWidgetCard widget={widget} />);
     await userEvent.click(screen.getByTestId(`${TodoWidgetCardTestId.Play}-2`));
     expect(create.mock.calls[0]?.[0]).toEqual({
-      body: { title: "Fix the login bug", text: "Fix the login bug" },
+      body: {
+        title: "Fix the login bug",
+        text: "Fix the login bug",
+        projectTodo: { projectId: "acme", number: 2 },
+      },
     });
     expect(screen.getByTestId("run-card")).toBeInTheDocument();
   });

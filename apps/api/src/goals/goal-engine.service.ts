@@ -58,6 +58,7 @@ import {
 } from "./goal-director.port";
 import { GOAL_PLANNER, type GoalPlanner, PlannerLimitError, goalPlanNoteId } from "./goal-planner";
 import { isPlannerRun } from "./goal-synthetic-agents";
+import { GoalRoadmapMirrorService } from "./goal-roadmap-mirror";
 import { GoalStateStore } from "./goal-state.store";
 import { GoalVerifierService } from "./goal-verifier.service";
 import { GoalsStorageService } from "./goals.storage.service";
@@ -143,6 +144,8 @@ export class GoalEngineService extends TickingWatcherBase implements OnModuleIni
     @Optional() @Inject(GOAL_DIRECTOR) private readonly director?: GoalDirectorPort,
     /** Reads a finished run's summary.md for its finding; absent = the task fact alone. */
     @Optional() private readonly taskRuns?: TaskRunsService,
+    /** Writes each stored instance's steps to the roadmap; absent = no mirror. */
+    @Optional() private readonly roadmapMirror?: GoalRoadmapMirrorService,
   ) {
     super();
     this.log = logger.child(GoalEngineService.name);
@@ -704,6 +707,7 @@ export class GoalEngineService extends TickingWatcherBase implements OnModuleIni
     });
     if (!dropped) {
       await this.flush(goal, state.cycle.index, ctx.effects);
+      await this.roadmapMirror?.sync(goal, key, fresh.instances[key]);
       return;
     }
     await this.store.appendTimeline(goal.id, {
@@ -986,6 +990,7 @@ export class GoalEngineService extends TickingWatcherBase implements OnModuleIni
     });
     if (!dropped) {
       await this.flush(goal, state.cycle.index, ctx.effects);
+      await this.roadmapMirror?.sync(goal, key, fresh.instances[key]);
       return true;
     }
     await this.store.appendTimeline(goal.id, {

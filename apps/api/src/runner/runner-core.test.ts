@@ -2,7 +2,7 @@ import { promises as fs } from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import type { IntendedAction } from "@zibby/contracts";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { initInstanceRole, resetInstanceRoleForTest } from "../shared/instance-role";
 import { formatClaudeStreamLine } from "./claude-stream-format";
@@ -147,6 +147,37 @@ describe("RunnerCore", () => {
     expect(log).toContain("PROGRESS 55");
     expect(core.get(run.runId).status).toBe("done");
     expect(core.get(run.runId).pct).toBe(100);
+  });
+
+  it("does not report done for a run that ended while its log was being read", async () => {
+    const core = new RunnerCore(dir, strategy);
+    await core.init();
+    const run = await core.start({
+      kind: "agent",
+      ownerId: "agent-tail",
+      command: NODE,
+      args: ["-e", "console.log('head'); setTimeout(() => console.log('tail'), 400)"],
+      cwd: path.join(dir, "agent-tail_sandbox"),
+      extra: { label: "tail" },
+    });
+    const open = fs.open.bind(fs);
+    const spy = vi.spyOn(fs, "open").mockImplementationOnce(async (...args) => {
+      const fd = await open(...args);
+      const close = fd.close.bind(fd);
+      // The run writes its last line and ends between our read and the answer.
+      fd.close = async () => {
+        await waitForStatus(core, run.runId, "done");
+        await close();
+      };
+      return fd;
+    });
+    const first = await core.readLog(run.runId, 0);
+    spy.mockRestore();
+    expect(first.content).not.toContain("tail");
+    expect(first.done).toBe(false);
+    const rest = await core.readLog(run.runId, first.nextOffset);
+    expect(rest.content).toContain("tail");
+    expect(rest.done).toBe(true);
   });
 
   it("spreads spec.env into the child process (per-project env/secrets seam)", async () => {

@@ -1179,6 +1179,9 @@ export class RunnerCore<R extends BaseRun> {
   async readLog(runId: string, offset: number): Promise<RunLogChunk> {
     const handle = this.runs.get(runId);
     const file = this.resolveLogFile(runId);
+    // Read BEFORE the file: a run that ends during the read may have written more than we saw,
+    // and the caller stops at `done`.
+    const runDone = handle ? handle.run.status === "done" || handle.run.status === "error" : true;
 
     let content = "";
     // Where this chunk ends — and so where the caller resumes next read. Capped to
@@ -1214,7 +1217,6 @@ export class RunnerCore<R extends BaseRun> {
     // historical, handle-less) run with bytes still past this capped chunk must
     // keep the stream open so the rest drains, never truncate at the cap.
     const atEof = nextOffset >= fileSize;
-    const runDone = handle ? handle.run.status === "done" || handle.run.status === "error" : true;
     return { content, nextOffset, done: atEof && runDone };
   }
 

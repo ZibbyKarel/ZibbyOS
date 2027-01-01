@@ -8,6 +8,7 @@ import {
   RoadmapItemRunSchema,
   RoadmapItemSchema,
   UpdateRoadmapItemSchema,
+  isGoalOwned,
   resolveRoadmapConfig,
   roadmapItemIdForSource,
 } from "./roadmap-item.schema";
@@ -258,5 +259,24 @@ describe("RoadmapItemRunSchema stack fields (todo-1)", () => {
 
   it("rejects a stackedOn that is not a roadmap item id", () => {
     expect(RoadmapItemRunSchema.safeParse({ ...run, stackedOn: "../x" }).success).toBe(false);
+  });
+});
+
+describe("goalId", () => {
+  it("parses goalId and UpdateRoadmapItemSchema strips it", () => {
+    const item = RoadmapItemSchema.parse({
+      id: "goal-g1",
+      projectId: "acme",
+      level: "epic",
+      name: "Goal",
+      source: { kind: "manual" },
+      lifecycle: "todo",
+      goalId: "g1",
+      createdAt: "2027-01-01T00:00:00.000Z",
+      updatedAt: "2027-01-01T00:00:00.000Z",
+    });
+    expect(item.goalId).toBe("g1");
+    expect(isGoalOwned(item)).toBe(true);
+    expect(UpdateRoadmapItemSchema.parse({ name: "x", goalId: "g2" })).toEqual({ name: "x" });
   });
 });

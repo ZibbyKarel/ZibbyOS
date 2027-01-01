@@ -88,6 +88,8 @@ export interface TaskCommandLineProps {
   issue?: InboxRoadmapItem;
   /** A TODO note id the server removes once the task exists. */
   todoId?: string;
+  /** A prior workflow run this task starts from (see `useTaskSubmit`). */
+  fromRunRef?: string;
   /** Run past the concurrency cap (see `useTaskSubmit`). */
   immediate?: boolean;
   /** Hides the inline project chip (the project is fixed, e.g. by a linked issue). */
@@ -148,6 +150,7 @@ export function TaskCommandLine({
   fallbackTarget,
   issue,
   todoId,
+  fromRunRef,
   immediate,
   hideProject = false,
   rows,
@@ -233,6 +236,7 @@ export function TaskCommandLine({
     chosenTarget: draftTarget ?? fallbackTarget ?? null,
     issue,
     todoId,
+    fromRunRef,
     immediate,
     isLoop,
     loop,

@@ -8,6 +8,13 @@ import { ProjectIdSchema } from "../projects/project.schema";
 import { DepartmentIdSchema } from "../departments/department.schema";
 import { TeamIdSchema } from "../teams/team.schema";
 import { AutonomyLocationSchema } from "../autonomy/autonomy.schema";
+import { ProjectTodoRefSchema } from "../todo/todo.schema";
+
+/** A run id whose latest output a new task starts from; filename-safe by construction. */
+const FromRunRefSchema = z
+  .string()
+  .regex(/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/)
+  .max(200);
 
 /**
  * Metadata for one uploaded attachment. The bytes live on disk under the set's dir
@@ -865,6 +872,15 @@ export const ScheduledTaskSchema = z.object({
    */
   roadmapItemLabel: z.string().max(512).optional(),
   /**
+   * The task that opened the PR this review pass addresses. Server-written provenance (set by
+   * `InboxAddressCommentsService.start`), never part of `CreateTaskInput`.
+   */
+  reworkOfTaskId: z.string().min(1).optional(),
+  /** Server-stamped from `CreateTaskInput.projectTodo`: `text` is the line at create time. */
+  projectTodo: ProjectTodoRefSchema.extend({ text: z.string() }).optional(),
+  /** Persisted so a queued or deferred task still starts from that run's output. */
+  fromRunRef: FromRunRefSchema.optional(),
+  /**
    * LEGACY (read-only): the parent of a subtask created by the retired chain feature.
    * Nothing creates subtasks any more, but old task files keep these fields and they
    * must keep parsing; the `GET /api/tasks/parents` read model still groups by it.
@@ -1281,10 +1297,17 @@ export const CreateTaskInputSchema = z.object({
   engineModel: z.string().min(1).optional(),
   /**
    * The TODO note this task was created from (the new-task sheet's `todo` preset). After the
-   * task is created the server deletes that note — a missing note is ignored and a
-   * failed delete never fails the create. Not persisted on the task.
+   * task is created the server stamps that note `handled` — a missing note is ignored and a
+   * failed write never fails the create. Not persisted on the task.
    */
   todoId: z.string().min(1).optional(),
+  /**
+   * The project TODO line this task was played from. The server keeps it only while the line is
+   * open, and ticks the line when the run ends `done`.
+   */
+  projectTodo: ProjectTodoRefSchema.optional(),
+  /** Start from this run's output: it is copied into the new run's `context/from-run/`. */
+  fromRunRef: FromRunRefSchema.optional(),
 });
 export type CreateTaskInput = z.infer<typeof CreateTaskInputSchema>;
 

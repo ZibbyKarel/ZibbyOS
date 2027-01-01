@@ -17,6 +17,7 @@ import { ChatRunWatchService } from "./chat-run-watch.service";
 import { ChatSessionService } from "./chat-session.service";
 import { ChatToolResultRegistry } from "./chat-tool-result.registry";
 import { ChatToolsService } from "./chat-tools.service";
+import { RoadmapPlanInvalidError, RoadmapPlanService } from "../roadmap/roadmap-plan.service";
 import { SelfApiExecutor } from "./self-api/self-api.executor";
 
 const getStatus = vi.fn<() => Promise<string>>();
@@ -39,6 +40,7 @@ const checkFolder = vi.fn();
 const watchRun = vi.fn();
 const proposeDownloads = vi.fn();
 const currentChain = vi.fn<(id: string) => number>();
+const proposePlan = vi.fn();
 
 /**
  * HTTP e2e for the chat MCP endpoint's NEW auth guard (T9). Same real-listening-port
@@ -93,6 +95,7 @@ describe("POST /api/chat/mcp — ChatMcpAuthGuard", () => {
         },
         { provide: ChatRunWatchService, useValue: { watch: watchRun } },
         { provide: ChatSessionService, useValue: { currentChain } },
+        { provide: RoadmapPlanService, useValue: { propose: proposePlan } },
         ChatToolResultRegistry,
         ChatMcpAuthService,
         ChatMcpAuthGuard,
@@ -127,6 +130,7 @@ describe("POST /api/chat/mcp — ChatMcpAuthGuard", () => {
     checkFolder.mockReset();
     watchRun.mockReset();
     currentChain.mockReset();
+    proposePlan.mockReset();
   });
 
   const listToolsBody = {
@@ -196,6 +200,7 @@ describe("POST /api/chat/mcp — ChatMcpAuthGuard", () => {
       "open_url",
       "propose_downloads",
       "propose_pr_replies",
+      "propose_roadmap_plan",
       "publish_canvas",
       "read_knowledge_base_note",
       "recall_memory",
@@ -214,6 +219,63 @@ describe("POST /api/chat/mcp — ChatMcpAuthGuard", () => {
     expect(getStatus).toHaveBeenCalledTimes(1);
 
     await client.close();
+  });
+
+  describe("propose_roadmap_plan", () => {
+    const epics = [
+      {
+        key: "api",
+        projectId: "acme",
+        name: "API",
+        tasks: [
+          { key: "a", name: "A" },
+          { key: "b", name: "B", dependsOn: ["a"] },
+        ],
+      },
+    ];
+    const call = async (token: string) => {
+      const transport = new StreamableHTTPClientTransport(new URL(`${baseUrl}/api/chat/mcp`), {
+        requestInit: { headers: { Authorization: `Bearer ${token}` } },
+      });
+      const client = new Client({ name: "chat-mcp-test-client", version: "1.0.0" });
+      await client.connect(transport);
+      const result = (await client.callTool({
+        name: "propose_roadmap_plan",
+        arguments: { direction: "Launch", epics },
+      })) as { content: Array<{ text: string }>; isError?: boolean };
+      await client.close();
+      return result;
+    };
+    const stored = {
+      plan: { id: "roadmap-plan_1", epics: [{ projectId: "acme", tasks: [{}, {}] }] },
+    };
+
+    it("stores the plan and says nothing started", async () => {
+      proposePlan.mockResolvedValue(stored);
+      const result = await call(auth.bearerToken);
+      expect(proposePlan).toHaveBeenCalledWith(
+        expect.objectContaining({ direction: "Launch" }),
+        expect.any(String),
+      );
+      expect(result.content[0]?.text).toContain("waits for the operator's approval");
+      expect(result.content[0]?.text).toContain("1 epics, 2 tasks across 1 projects");
+    });
+
+    it("returns the validation error as a tool error", async () => {
+      proposePlan.mockRejectedValue(new RoadmapPlanInvalidError(['unknown project "acme"']));
+      const result = await call(auth.bearerToken);
+      expect(result.isError).toBe(true);
+      expect(result.content[0]?.text).toContain('unknown project "acme"');
+    });
+
+    it("requests approval in an interactive turn too", async () => {
+      proposePlan.mockResolvedValue(stored);
+      const spy = vi.spyOn(auth, "isInteractive").mockReturnValue(true);
+      const result = await call(auth.bearerToken);
+      spy.mockRestore();
+      expect(proposePlan).toHaveBeenCalledTimes(1);
+      expect(result.content[0]?.text).toContain("waits for the operator's approval");
+    });
   });
 
   it("propose_downloads forwards the links and drops a downloads card; show_widget shows one too", async () => {
@@ -732,11 +794,28 @@ describe("POST /api/chat/mcp — ChatMcpAuthGuard", () => {
         name: "api_call",
         arguments: { operation: "projects.updateProject", params: { id: "x" }, body: {} },
       });
-      expect(selfApiCall).toHaveBeenCalledWith("projects.updateProject", {
-        params: { id: "x" },
-        body: {},
-      });
+      expect(selfApiCall).toHaveBeenCalledWith(
+        "projects.updateProject",
+        { params: { id: "x" }, body: {} },
+        expect.objectContaining({ interactive: false }),
+      );
       expect(res.isError).toBe(true);
+    });
+
+    it("api_call passes the turn profile", async () => {
+      selfApiCall.mockResolvedValue({ ok: true, text: "ok" });
+      const spy = vi.spyOn(auth, "isInteractive").mockReturnValue(true);
+      const mcpClient = await connect();
+      await mcpClient.callTool({
+        name: "api_call",
+        arguments: { operation: "teams.listTeams" },
+      });
+      spy.mockRestore();
+      expect(selfApiCall).toHaveBeenLastCalledWith(
+        "teams.listTeams",
+        {},
+        expect.objectContaining({ interactive: true, conversationId: expect.any(String) }),
+      );
     });
 
     it("api_call returns a success as plain text", async () => {

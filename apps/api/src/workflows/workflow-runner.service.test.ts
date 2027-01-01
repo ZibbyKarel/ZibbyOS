@@ -154,7 +154,12 @@ async function makeHarness(dir: string): Promise<Harness> {
     // Activity log double (Phase 45): record() is fire-and-forget and never throws.
     { record: vi.fn(async () => {}) } as never,
     // Artifact registry double (N2a): delivery sinks write provenance records.
-    { record: vi.fn(async () => {}) } as never,
+    {
+      record: vi.fn(async () => {}),
+      list: vi.fn(async () => [
+        { kind: "pr", locator: "https://example.test/pr/1", producedBy: { runRef: "research_1" } },
+      ]),
+    } as never,
     // ProjectLocalService double (Phase 77): unused here since `projects.get` always
     // resolves null, so the git-worktree/clone-if-missing branch never runs — see
     // workflow-runner.project-local.test.ts for its dedicated dispatch coverage.
@@ -340,7 +345,7 @@ describe("WorkflowRunnerService — listRunFiles", () => {
   });
 
   afterEach(async () => {
-    await fs.rm(dir, { recursive: true, force: true });
+    await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
 
   it("lists the run tree: symlinks inside the root, no dotfiles, no escapes, dirs first", async () => {
@@ -403,7 +408,7 @@ describe("WorkflowRunnerService — runFilePath", () => {
   });
 
   afterEach(async () => {
-    await fs.rm(dir, { recursive: true, force: true });
+    await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
 
   it("resolves a file inside the run folder", async () => {
@@ -456,7 +461,7 @@ describe("WorkflowRunnerService — autonomy pr-review gate (Phase 4)", () => {
     });
   });
   afterEach(async () => {
-    await fs.rm(dir, { recursive: true, force: true });
+    await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
 
   /** Park the seeded run at its final gate as a pr-review sign-off (`suggestedReviewEvent` set). */
@@ -514,7 +519,7 @@ describe("WorkflowRunnerService — stage gates & resume", () => {
   });
 
   afterEach(async () => {
-    await fs.rm(dir, { recursive: true, force: true });
+    await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
 
   it("ask: holds the stage, parks the aggregate, and raises a workflow-stage approval", async () => {
@@ -1013,7 +1018,7 @@ describe("WorkflowRunnerService — stage gates & resume", () => {
           get: vi.fn(async () => ({ id: "writer", instructions: "AGENT-INSTR", thinking: "high" })),
         };
       });
-      afterEach(() => fs.rm(root, { recursive: true, force: true }));
+      afterEach(() => fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
 
       const buildAt = (phase: WorkflowPhase) =>
         (
@@ -1086,7 +1091,7 @@ describe("WorkflowRunnerService — stage gates & resume", () => {
         svc.agents = { get: vi.fn(async () => ({ id: "writer", instructions: "AGENT-INSTR" })) };
         svc.vault = { root: path.join(root, "vault") };
       });
-      afterEach(() => fs.rm(root, { recursive: true, force: true }));
+      afterEach(() => fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
 
       const stage = () => path.join(root, "run", "stage");
       const buildIn = (phase: WorkflowPhase) =>
@@ -3015,6 +3020,48 @@ describe("WorkflowRunnerService — stage gates & resume", () => {
       expect(await fs.readFile(consumesLink, "utf8")).toBe("chain content here");
     });
 
+    it("fromRun copies the prior artifact read-only into context/from-run/ and names it", async () => {
+      vi.spyOn(h.service, "readLatestArtifact").mockImplementation(async (id) =>
+        id === "research_1" ? { name: "brief.md", content: "prior output" } : null,
+      );
+      scriptRunStage(async (_phaseId, cwd) => {
+        await fs.writeFile(path.join(cwd, "out.md"), "done", "utf8");
+      });
+      const start = (fromRun: string) => {
+        const none = undefined;
+        return h.service.start(
+          "release",
+          none,
+          none,
+          none,
+          none,
+          none,
+          "build it",
+          none,
+          none,
+          none,
+          fromRun,
+        );
+      };
+
+      const run = await start("research_1");
+      const copy = path.join(run.cwd, "context", "from-run", "brief.md");
+      expect(await fs.readFile(copy, "utf8")).toBe("prior output");
+      expect((await fs.stat(copy)).mode & 0o222).toBe(0);
+      const input = await fs.readFile(path.join(run.cwd, "context", "input.md"), "utf8");
+      expect(input).toContain("build it\n\n## Výstup běhu research_1");
+      expect(input).toContain("context/from-run/brief.md");
+      expect(input).toContain("- pr: https://example.test/pr/1");
+
+      await vi.waitFor(() => expect(run.status).toBe("done"));
+
+      const plain = await start("unknown_1");
+      await vi.waitFor(() => expect(plain.status).toBe("done"));
+      expect(await fs.readFile(path.join(plain.cwd, "context", "input.md"), "utf8")).toBe(
+        "build it",
+      );
+    });
+
     it("writes context/input.md for a first phase without consumes, without handing it off", async () => {
       (
         h.service as unknown as { workflows: { get: ReturnType<typeof vi.fn> } }
@@ -3261,7 +3308,7 @@ describe("operator pause (D-PAUSE)", () => {
   });
 
   afterEach(async () => {
-    await fs.rm(dir, { recursive: true, force: true });
+    await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
 
   const svc = () =>
@@ -3653,7 +3700,7 @@ describe("operator messages (D-MSG)", () => {
   });
 
   afterEach(async () => {
-    await fs.rm(dir, { recursive: true, force: true });
+    await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
 
   const svc = () =>
@@ -3834,7 +3881,7 @@ describe("workflow branching (when / consumes-by-name / gate presenter)", () => 
     h = await makeHarness(dir);
   });
   afterEach(async () => {
-    await fs.rm(dir, { recursive: true, force: true });
+    await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
 
   const svc = () =>
@@ -4039,7 +4086,7 @@ describe("system phases (in-process actions)", () => {
     h = await makeHarness(dir);
   });
   afterEach(async () => {
-    await fs.rm(dir, { recursive: true, force: true });
+    await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
 
   it("runs the action in-process, writes produces read-only and continues", async () => {
@@ -4159,7 +4206,7 @@ describe("parallel phases — branch settle + restart", () => {
     internals().workflows.get = vi.fn(async () => parallelWorkflow);
   });
   afterEach(async () => {
-    await fs.rm(dir, { recursive: true, force: true });
+    await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
 
   it("restart: a running parent with pendingBranches is not failed; a vanished child fails its branch, a parked one parks the parent", async () => {

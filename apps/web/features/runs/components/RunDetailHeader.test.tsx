@@ -80,6 +80,17 @@ describe("RunDetailHeader", () => {
     projectsRef.current = [];
   });
 
+  it("links a review pass back to its original run", async () => {
+    renderHeader({ reworkOf: { taskId: "task_o", runId: "wr_o" } });
+    await userEvent.click(screen.getByTestId(RunDetailHeaderTestId.OriginRunLink));
+    expect(push).toHaveBeenCalledWith("/activity/runs/wr_o");
+  });
+
+  it("offers no link when the original run is gone", () => {
+    renderHeader({ reworkOf: { taskId: "task_o" } });
+    expect(screen.queryByTestId(RunDetailHeaderTestId.OriginRunLink)).not.toBeInTheDocument();
+  });
+
   it("shows engine and model for an opencode run, nothing for a Claude run", () => {
     renderHeader({ engine: "opencode", engineModel: "opencode/big-pickle" });
     expect(screen.getByTestId(RunDetailHeaderTestId.Engine)).toHaveTextContent(

@@ -170,6 +170,21 @@ describe("StuckRunWatcherService", () => {
     expect(calls).toEqual(["markStuck", "stop", "resume"]);
   });
 
+  it("forgets the wait of a run that is no longer live", async () => {
+    const watcher = make();
+    run.status = "awaiting-approval";
+    await watcher.tick(at(600));
+
+    task = { ...task, status: "cancelled" };
+    await watcher.tick(at(601));
+    task = { ...task, status: "dispatched" };
+    run.status = "running";
+    await watcher.tick(at(602));
+
+    // Without the forgotten wait the run is judged by its log, silent since minute 0.
+    expect(calls).toContain("markStuck");
+  });
+
   it("stuckRunMinutes 0 disables it", async () => {
     await make({ stuckRunMinutes: 0 }).tick(at(999));
     expect(calls).toEqual([]);
