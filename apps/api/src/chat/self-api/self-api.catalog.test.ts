@@ -1,3 +1,4 @@
+import { appContract } from "@zibby/contracts";
 import { describe, expect, it } from "vitest";
 import { SELF_API_ALLOWLIST, buildSelfApiCatalog } from "./self-api.catalog";
 
@@ -195,5 +196,36 @@ describe("buildSelfApiCatalog", () => {
       }),
     ).toThrow(/mergeOnto/);
     expect(catalog.get("projects.updateProject")?.mergeOnto).toEqual(["identity"]);
+  });
+});
+
+describe("roadmap operations", () => {
+  it("exposes roadmap reads and create/update writes", () => {
+    const catalog = buildSelfApiCatalog();
+    for (const name of [
+      "getRoadmapBoard",
+      "listRoadmapItems",
+      "getRoadmapItem",
+      "getRoadmapConfig",
+    ])
+      expect(catalog.get(`roadmap.${name}`)?.tier).toBe("read");
+    for (const name of ["createRoadmapItem", "updateRoadmapItem"])
+      expect(catalog.get(`roadmap.${name}`)?.tier).toBe("write");
+  });
+
+  it.each([
+    "playRoadmapItem",
+    "playRoadmapItems",
+    "overrideRoadmapItem",
+    "restartRoadmapItem",
+    "resumeRoadmapItem",
+    "acceptRoadmapItem",
+    "closeRoadmapItem",
+    "reopenRoadmapItem",
+    "putRoadmapConfig",
+  ])("never lets the chat reach roadmap.%s", (route) => {
+    expect(() => buildSelfApiCatalog(appContract, { roadmap: { [route]: "write" } })).toThrow(
+      /denied \(Law 1 floor\)/,
+    );
   });
 });

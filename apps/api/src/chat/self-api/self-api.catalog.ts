@@ -207,6 +207,22 @@ export const SELF_API_ALLOWLIST: SelfApiAllowlist = {
     },
   },
   machine: { getMachineConfig: "read", updateMachineConfig: "write" },
+  // Read and file tickets only. Starting them from the chat goes through a `roadmap-plan`
+  // approval (`propose_roadmap_plan`); play/restart/decide routes are denied below.
+  roadmap: {
+    getRoadmapBoard: "read",
+    listRoadmapItems: "read",
+    getRoadmapItem: "read",
+    getRoadmapConfig: "read",
+    createRoadmapItem: {
+      tier: "write",
+      allowKeys: ["level", "name", "description", "parentId", "dependsOn", "assignee"],
+    },
+    updateRoadmapItem: {
+      tier: "write",
+      allowKeys: ["name", "description", "level", "parentId", "dependsOn", "assignee"],
+    },
+  },
 };
 
 /**
@@ -255,6 +271,16 @@ const DENIED_ROUTES = new Set([
   "automations.triggerAutomation",
   "taskRuns.stopTaskRun",
   "taskRuns.resumeTaskRun",
+  // Starting, overriding or deciding roadmap work, and its automation switches.
+  "roadmap.playRoadmapItem",
+  "roadmap.playRoadmapItems",
+  "roadmap.overrideRoadmapItem",
+  "roadmap.restartRoadmapItem",
+  "roadmap.resumeRoadmapItem",
+  "roadmap.acceptRoadmapItem",
+  "roadmap.closeRoadmapItem",
+  "roadmap.reopenRoadmapItem",
+  "roadmap.putRoadmapConfig",
 ]);
 
 interface RouteShape {

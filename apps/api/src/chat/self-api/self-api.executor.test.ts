@@ -223,6 +223,17 @@ describe("SelfApiExecutor", () => {
   });
 
   describe("body policy", () => {
+    it.each(["overrideBlocked", "output"])("refuses %s on createRoadmapItem", async (key) => {
+      const fn = stub("roadmap.createRoadmapItem", async () => ({ status: 201, body: {} }));
+      const res = await exec.call("roadmap.createRoadmapItem", {
+        params: { projectId: "p" },
+        body: { level: "task", name: "x", [key]: true },
+      });
+      expect(res.ok).toBe(false);
+      expect(res.text).toContain(key);
+      expect(fn).not.toHaveBeenCalled();
+    });
+
     it("rejects a key outside allowKeys without calling the API", async () => {
       const fn = stub("projects.updateProject", async () => ({ status: 200, body: {} }));
       const res = await exec.call("projects.updateProject", {

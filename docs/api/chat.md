@@ -406,6 +406,21 @@ Server id `zibby`:
 | `open_folder`                                               | `MachineService` (via `ChatToolsService.proposeOpenFolder`) | PROPOSEs opening a named folder in the operator's file manager — still approval-gated. To just show a folder inside ZibbyOS use `show_folder`.                                                                                                                                                                                                                                                                         |
 | `search_downloads` / `propose_downloads` / `list_downloads` | `DownloadToolsService`                                      | Search a file hoster, PROPOSE a batch of at most 50 file or magnet links, list batches. Proposing parks a `download-batch` approval and drops a `downloads` card; nothing downloads before the operator approves. In an interactive turn (token minted with the `interactive` profile) `propose_downloads` is the operator's add instead: straight to the end of the queue, no approval (see `docs/api/downloads.md`). |
 
+### Self-API: roadmap operations
+
+`api_call` reaches the roadmap with these operations (`self-api.catalog.ts`):
+
+| Operation                                                                           | Tier  | Body keys                                                 |
+| ----------------------------------------------------------------------------------- | ----- | --------------------------------------------------------- |
+| `roadmap.getRoadmapBoard`, `listRoadmapItems`, `getRoadmapItem`, `getRoadmapConfig` | read  | —                                                         |
+| `roadmap.createRoadmapItem`                                                         | write | `level, name, description, parentId, dependsOn, assignee` |
+| `roadmap.updateRoadmapItem`                                                         | write | `name, description, level, parentId, dependsOn, assignee` |
+
+Play, restart, resume, override, accept, close, reopen and `putRoadmapConfig` are denied routes
+(Law 1 floor): the chat starts roadmap work only through a `roadmap-plan` approval. An item
+filed this way is an ordinary `todo` ticket, so a project whose automation picks up `todo`
+tickets will start it like any other.
+
 ### Canvas — `publish_canvas`
 
 `publish_canvas({title, html, id?, note?})` publishes a visual / interactive answer through
