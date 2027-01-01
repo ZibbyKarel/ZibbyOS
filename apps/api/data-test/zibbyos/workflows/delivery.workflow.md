@@ -41,9 +41,13 @@ phases:
     produces: docs.md
     model: sonnet
     thinking: low
-outputs:
-  - type: pr
-    from: docs.md
+  - id: pr-autor
+    type: agent
+    agent: pr-autor
+    consumes: docs.md
+    produces: pr-draft.md
+    model: sonnet
+    thinking: medium
 desc: >-
   Postav, oprav nebo implementuj feature či bug v projektu — build, fix,
   implement a feature or bug; deliver, postavit, opravit, implementovat, dodat,
