@@ -6,6 +6,7 @@ import { OperatorTokenService } from "../approvals/operator-token.service";
 import { unknownDepartment422 } from "../departments/departments.errors";
 import { DepartmentsStorageService } from "../departments/departments.storage.service";
 import { makeErrorMapper } from "../shared/http/error-mapping";
+import { workflowPinsChanged } from "./engine-pins";
 import {
   InvalidWorkflowError,
   InvalidWorkflowIdError,
@@ -54,16 +55,7 @@ export class WorkflowsController {
   ): Promise<void> {
     if (!phases) return;
     const stored = id ? ((await this.storage.get(id).catch(() => null))?.phases ?? []) : [];
-    const changed = phases.some((p) => {
-      const cur = stored.find((s) => s.id === p.id);
-      if (p.engine !== cur?.engine || p.engineModel !== cur?.engineModel) return true;
-      // Inline agent branches carry their own engine pin: compared per branch id
-      // within the same phase id; a branch without a stored twin counts as unpinned.
-      return (p.branches ?? []).some((b) => {
-        const curB = cur?.branches?.find((s) => s.id === b.id);
-        return b.engine !== curB?.engine || b.engineModel !== curB?.engineModel;
-      });
-    });
+    const changed = workflowPinsChanged(stored, phases);
     requireOperatorTokenIf(
       changed,
       this.tokens,
