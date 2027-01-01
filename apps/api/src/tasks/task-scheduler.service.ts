@@ -86,6 +86,9 @@ import { sumStageCosts } from "./task-runs.service";
 import { taskTargetId } from "./task-target";
 import { isPrimaryInstance } from "../shared/instance-role";
 
+/** Cap on a prior run's output pasted into an agent prompt. */
+const FROM_RUN_MAX_CHARS = 20_000;
+
 /** A create input with its attachment set resolved once (Task 6 — resolve, then thread). */
 /**
  * A create input as server-side callers may pass it: the public contract plus
@@ -1149,6 +1152,7 @@ export class TaskSchedulerService
       input.immediate,
       input.baseBranch,
       engineOverrideOf(input),
+      input.fromRunRef,
     );
     if (!dispatched) throw new EmptyCatalogError();
     if (isQueued(dispatched)) {
@@ -1222,6 +1226,7 @@ export class TaskSchedulerService
             task.immediate,
             task.baseBranch,
             engineOverrideOf(task),
+            task.fromRunRef,
           );
           if (!dispatched) {
             await this.failPending(
@@ -1343,6 +1348,7 @@ export class TaskSchedulerService
         task.immediate,
         task.baseBranch,
         engineOverrideOf(task),
+        task.fromRunRef,
       ));
     if (!dispatched) {
       await this.storage.markFailed(task.id, "No agents or workflows available to route to");
@@ -1576,6 +1582,8 @@ export class TaskSchedulerService
     baseBranch?: string,
     /** The firing automation's engine override — applied to an agent target's run only. */
     engineOverride?: EngineOverride,
+    /** "Use the output of run X": handed to the new run as data. */
+    fromRunRef?: string,
   ): Promise<Dispatched | QueuedDispatch | null> {
     // Build the run-attachments reference ONCE: an absolute dir (from storage) plus
     // the filenames, or undefined when the task carries no attachment set.
@@ -1651,6 +1659,11 @@ export class TaskSchedulerService
         return { queued: true, target, classification };
       }
     }
+    // A workflow copies the prior output into its context/; every other runner gets it inline.
+    const prompt =
+      fromRunRef && target.kind !== "workflow"
+        ? await this.withPriorOutput(text, fromRunRef)
+        : text;
     if (target.kind === "agent") {
       // An old agent id from persisted data runs as its generic agent + the old id's skill.
       const legacy = await resolveLegacyAgent(this.agentsStore, target.id, target.skills);
@@ -1668,7 +1681,7 @@ export class TaskSchedulerService
           try {
             return await this.agentRunner.start(
               agentId,
-              text,
+              prompt,
               projectId ?? "",
               paths,
               title,
@@ -1717,7 +1730,11 @@ export class TaskSchedulerService
             undefined,
             runAttachments,
             // Only when set, so every non-handover call keeps its exact arity.
-            ...(baseBranch ? ([baseBranch] as const) : ([] as const)),
+            ...(fromRunRef
+              ? ([baseBranch, fromRunRef] as const)
+              : baseBranch
+                ? ([baseBranch] as const)
+                : ([] as const)),
           ),
         (r) => r.workflowRunId,
         (r) =>
@@ -1735,7 +1752,7 @@ export class TaskSchedulerService
         () =>
           this.loopRunner.start(
             loopId,
-            text,
+            prompt,
             projectId ?? "",
             paths,
             title,
@@ -1767,7 +1784,7 @@ export class TaskSchedulerService
       slot,
       () =>
         this.agentRunner.startOrchestrator(
-          text,
+          prompt,
           paths,
           title,
           taskId,
@@ -1780,6 +1797,13 @@ export class TaskSchedulerService
       (r) => TERMINAL_AGENT.has(this.liveStatus(() => this.agentRunner.get(r.runId), r)),
     );
     return { runRef: run.runId, target, classification };
+  }
+
+  /** The task text plus the prior run's latest artifact, capped; unchanged when there is none. */
+  private async withPriorOutput(text: string, fromRunRef: string): Promise<string> {
+    const artifact = await this.workflowRunner.readLatestArtifact(fromRunRef).catch(() => null);
+    if (!artifact) return text;
+    return `${text}\n\n---\n## Výstup běhu ${fromRunRef}\n${artifact.content.slice(0, FROM_RUN_MAX_CHARS)}`;
   }
 
   /** Whether a dispatched run still holds its run slot (in memory: lost on restart). */

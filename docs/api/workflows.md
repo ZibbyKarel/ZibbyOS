@@ -941,6 +941,10 @@ folders, created in `start()`:
   unless it is blank, except an `openaiModel` phase; tool phases get no task at all. A resumed or re-driven
   phase with nothing produced upstream receives it as its handoff
   (`recomputeHandoff`).
+  A task created with `fromRunRef` gets that run's latest artifact copied read-only into
+  `context/from-run/<name>`, listed under a `## Výstup běhu <runRef>` section of
+  `context/input.md` with its registered deliveries; an unknown run or one with no artifact
+  adds nothing and never fails the new run.
   A task's attachment set (when the task targets a workflow) is copied into `context/attachments/<name>` and listed
   under a `## Přílohy` section appended to `context/input.md`; unsafe names
   (separator or `..`) are skipped with a warning.

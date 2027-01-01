@@ -572,6 +572,8 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
     attachments?: RunAttachments,
     /** todo-8 handover: cut the run's worktree from this existing local branch. */
     baseBranch?: string,
+    /** "Use the output of run X": its latest artifact is copied into `context/from-run/`. */
+    fromRun?: string,
   ): Promise<WorkflowRun> {
     // Throws WorkflowNotFoundError / InvalidWorkflowIdError when unknown → 404.
     const workflow = await this.workflows.get(workflowId);
@@ -628,6 +630,11 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
         const section = `## Přílohy\n${copied.map((n) => `- context/attachments/${n}`).join("\n")}`;
         input = input === undefined ? section : `${input}\n\n${section}`;
       }
+    }
+
+    if (fromRun) {
+      const section = await this.priorRunSection(fromRun, contextDir);
+      if (section) input = [input?.trim(), section].filter(Boolean).join("\n\n");
     }
 
     const firstPhase = workflow.phases[0];
@@ -779,6 +786,32 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
         : this.drive(run, workflow, project),
     );
     return run;
+  }
+
+  /**
+   * Copy `fromRun`'s latest artifact into `context/from-run/` and list it with the run's
+   * registered deliveries. Null when there is nothing to take; never fails the new run.
+   */
+  private async priorRunSection(fromRun: string, contextDir: string): Promise<string | null> {
+    try {
+      const artifact = await this.readLatestArtifact(fromRun);
+      if (!artifact) return null;
+      const name = path.basename(artifact.name);
+      const dir = path.join(contextDir, "from-run");
+      await fs.mkdir(dir, { recursive: true });
+      await fs.writeFile(path.join(dir, name), artifact.content, "utf8");
+      await fs.chmod(path.join(dir, name), 0o444).catch(() => {});
+      const delivered = (await this.artifacts.list().catch(() => []))
+        .filter((r) => r.producedBy.runRef === fromRun)
+        .map((r) => `- ${r.kind}: ${r.locator}`);
+      return [`## Výstup běhu ${fromRun}`, `- context/from-run/${name}`, ...delivered].join("\n");
+    } catch (error) {
+      this.log.warn("prior run output not attached", {
+        fromRun,
+        err: error instanceof Error ? error.message : String(error),
+      });
+      return null;
+    }
   }
 
   /**

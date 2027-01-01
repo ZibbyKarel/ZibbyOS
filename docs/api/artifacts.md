@@ -10,8 +10,9 @@ workflow delivery sinks at the moment they deliver. It is what makes "where did
 this file/PR come from?" always answerable (root `CLAUDE.md`'s Law 5 — always
 answerable). It also backed the retired chains feature (N2b), which bound a
 downstream workflow's input to an upstream run's output long after that run had
-been evicted from memory; that consumer is gone, but the provenance registry it
-relied on remains.
+been evicted from memory. That feature is gone; the prompt-side reader today is a
+task started with `fromRunRef`, which lists the prior run's registered deliveries
+in the new run's input (`docs/api/tasks.md`).
 
 ## Pieces
 
@@ -62,9 +63,8 @@ handoff name keep distinct records (the kind is part of the id).
    write hiccuped.
 4. `ArtifactsStorageService.listFiltered({ projectId?, workflowId? })` is the
    read path: newest-first (`compare` sorts by `createdAt` descending),
-   optionally scoped to a project and/or workflow. (The retired chains feature
-   read the full unfiltered list to resolve a chain's upstream binding; that
-   consumer is gone, the read path remains.)
+   optionally scoped to a project and/or workflow. (`fromRunRef` filters the
+   full list by `producedBy.runRef` to name a prior run's deliveries to the new run.)
 
 ## Endpoints (`/api/artifacts`)
 

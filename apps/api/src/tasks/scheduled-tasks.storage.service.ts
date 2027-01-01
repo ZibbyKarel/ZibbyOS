@@ -54,6 +54,7 @@ function provenanceFields(
   | "engineModel"
   | "priority"
   | "projectTodo"
+  | "fromRunRef"
 > {
   return {
     ...(input.source ? { source: input.source } : {}),
@@ -62,6 +63,7 @@ function provenanceFields(
     ...(input.goalId ? { goalId: input.goalId } : {}),
     ...(input.priority ? { priority: input.priority } : {}),
     ...(input.projectTodoStamp ? { projectTodo: input.projectTodoStamp } : {}),
+    ...(input.fromRunRef ? { fromRunRef: input.fromRunRef } : {}),
     ...(input.engine ? { engine: input.engine, engineModel: input.engineModel } : {}),
   };
 }

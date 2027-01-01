@@ -10,6 +10,12 @@ import { TeamIdSchema } from "../teams/team.schema";
 import { AutonomyLocationSchema } from "../autonomy/autonomy.schema";
 import { ProjectTodoRefSchema } from "../todo/todo.schema";
 
+/** A run id whose latest output a new task starts from; filename-safe by construction. */
+const FromRunRefSchema = z
+  .string()
+  .regex(/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/)
+  .max(200);
+
 /**
  * Metadata for one uploaded attachment. The bytes live on disk under the set's dir
  * (`data/tasks/attachments/<setId>/`); this is only what the UI and the run manifest
@@ -872,6 +878,8 @@ export const ScheduledTaskSchema = z.object({
   reworkOfTaskId: z.string().min(1).optional(),
   /** Server-stamped from `CreateTaskInput.projectTodo`: `text` is the line at create time. */
   projectTodo: ProjectTodoRefSchema.extend({ text: z.string() }).optional(),
+  /** Persisted so a queued or deferred task still starts from that run's output. */
+  fromRunRef: FromRunRefSchema.optional(),
   /**
    * LEGACY (read-only): the parent of a subtask created by the retired chain feature.
    * Nothing creates subtasks any more, but old task files keep these fields and they
@@ -1298,6 +1306,8 @@ export const CreateTaskInputSchema = z.object({
    * open, and ticks the line when the run ends `done`.
    */
   projectTodo: ProjectTodoRefSchema.optional(),
+  /** Start from this run's output: it is copied into the new run's `context/from-run/`. */
+  fromRunRef: FromRunRefSchema.optional(),
 });
 export type CreateTaskInput = z.infer<typeof CreateTaskInputSchema>;
 

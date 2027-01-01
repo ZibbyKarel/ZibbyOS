@@ -599,3 +599,14 @@ describe("projectTodo", () => {
     expect(stored?.text).toBe("fix x");
   });
 });
+
+describe("fromRunRef", () => {
+  it("accepts a run id and refuses anything that could leave the runs folder", () => {
+    const parse = (fromRunRef: string) =>
+      CreateTaskInputSchema.safeParse({ text: "x", fromRunRef }).success;
+    expect(parse("release_100")).toBe(true);
+    for (const bad of ["", "..", "../x", "a/b", ".hidden", "a".repeat(201)]) {
+      expect(parse(bad)).toBe(false);
+    }
+  });
+});

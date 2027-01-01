@@ -69,6 +69,8 @@ Body: {
                                # from; stamped handled after the task is created (best-effort)
   projectTodo?: { projectId, number }  # vault TODO line to tick when the run is done
                                # (docs/api/todo.md)
+  fromRunRef?: string          # start from that workflow run's latest artifact: a workflow run
+                               # gets it in context/from-run/, an agent run appended to the prompt
   scheduledAt?: number         # epoch ms; absent or in the past → immediate dispatch
   output?: TaskOutput          # what happens to the finished work (PR / file / void).
                                # Absent = inherit (a workflow target keeps its own
