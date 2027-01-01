@@ -33,6 +33,19 @@ import { TorrentProvider } from "./providers/torrent.provider";
 import { WebshareProvider } from "./providers/webshare.provider";
 
 /** The real approvals service and store with the real queue; only the hoster is fake. */
+/** Runs after the real `createStaging`, to die there. */
+const staging = vi.hoisted(() => ({ after: vi.fn(async () => {}) }));
+vi.mock("./torrent/torrent-transfer", async (importOriginal) => {
+  const real = await importOriginal<typeof import("./torrent/torrent-transfer")>();
+  return {
+    ...real,
+    createStaging: async (...args: Parameters<typeof real.createStaging>) => {
+      await real.createStaging(...args);
+      await staging.after();
+    },
+  };
+});
+
 describe("download-batch approval", () => {
   let root: string;
   let home: string;
@@ -430,6 +443,26 @@ describe("download-batch approval", () => {
       await expect(downloads.inspectTorrent(file)).rejects.toBeInstanceOf(DownloadConflictError);
       engine.release(HASH);
       await untilStates(downloads, batch.id, ["done"]);
+    });
+
+    it("a crash while the file goes into staging is finished at the next boot", async () => {
+      const first = await boot();
+      engine.add(HASH, PACK);
+      const reached = new Promise<void>((resolve) =>
+        staging.after.mockImplementationOnce(() => {
+          resolve();
+          return new Promise(() => {}); // the process dies right after the folder is made
+        }),
+      );
+      void upload(first.runner, fakeTorrentFile(HASH, PACK));
+      await reached;
+      const [batch] = await first.downloads.list();
+      expect(batch?.items[0]?.partPath).toMatch(/Pack\.torrent\.part$/);
+      // Its stop waits for the hung mutation, as a dead process does not.
+      const second = await boot();
+      await untilStates(second.downloads, batch?.id ?? "", ["done"]);
+      expect(engine.calls).toEqual([`download ${HASH}`]);
+      expect(await inFolder()).toEqual(["Pack"]);
     });
 
     it("a crash between staging and start is finished at the next boot", async () => {

@@ -198,47 +198,55 @@ const writeMeta = (staging: string, torrentFile: Uint8Array) =>
   writeFile(path.join(staging, META_FILE), torrentFile, { flag: "wx" });
 
 /**
- * Claims a staging folder and puts the metadata into it, where `savedMeta` finds it: an attempt
- * then needs no swarm for the metadata. Leaves nothing behind when it fails.
+ * First `<folder>/<name(n)>.torrent.part` whose final name and staging folder are both free. Creates
+ * nothing but the destination folder, so the path can be stored before the staging folder exists.
  */
-export async function stageTorrent(o: {
+export async function planStaging(o: {
   /** Real path of the destination folder. */
   folder: string;
   home: string;
   denied?: readonly string[];
   /** Final name, already stable ({@link stableFileName}). */
   name: string;
-  torrentFile: Uint8Array;
 }): Promise<string> {
   await prepareFolder(o.folder, o.home, o.denied);
-  const staging = await claimStaging(o.folder, o.name);
+  for (let n = 0; n < MAX_NAME_TRIES; n++) {
+    const target = path.join(o.folder, numberedName(o.name, n));
+    const staging = `${target}${TORRENT_PART_SUFFIX}`;
+    if (!(await exists(target)) && !(await exists(staging))) return staging;
+  }
+  throw new DownloadError("write-failed", "no free file name found", false);
+}
+
+/**
+ * Creates the planned staging folder and puts the metadata into it, where `savedMeta` finds it: an
+ * attempt then needs no swarm for the metadata. Leaves nothing behind when it fails.
+ */
+export async function createStaging(staging: string, torrentFile: Uint8Array): Promise<void> {
+  await mkdir(staging).catch((error: NodeJS.ErrnoException) => {
+    if (error.code !== "EEXIST") throw error;
+    throw new DownloadError("write-failed", "the staging folder already exists", false);
+  });
+  // The folder may have been swapped for a link since the check.
+  if (!(await isStaging(staging))) {
+    await rmdir(staging).catch(() => undefined);
+    throw new DownloadError("destination-denied", "the folder is a link", false);
+  }
   try {
-    await writeMeta(staging, o.torrentFile);
+    await writeMeta(staging, torrentFile);
   } catch (error) {
     await removePart(staging, { folder: true }).catch(() => undefined);
     throw error;
   }
-  return staging;
 }
 
-/** Create a fresh staging folder whose final name is free too. */
-async function claimStaging(folder: string, name: string): Promise<string> {
-  for (let n = 0; n < MAX_NAME_TRIES; n++) {
-    const target = path.join(folder, numberedName(name, n));
-    if (await exists(target)) continue;
-    const staging = `${target}${TORRENT_PART_SUFFIX}`;
-    try {
-      await mkdir(staging);
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === "EEXIST") continue;
-      throw error;
-    }
-    // The folder may have been swapped for a link since the check.
-    if (await isStaging(staging)) return staging;
-    await rmdir(staging).catch(() => undefined);
-    throw new DownloadError("destination-denied", "the folder is a link", false);
-  }
-  throw new DownloadError("write-failed", "no free file name found", false);
+/** {@link planStaging} and {@link createStaging} in one step. */
+export async function stageTorrent(
+  o: Parameters<typeof planStaging>[0] & { torrentFile: Uint8Array },
+): Promise<string> {
+  const staging = await planStaging(o);
+  await createStaging(staging, o.torrentFile);
+  return staging;
 }
 
 /**

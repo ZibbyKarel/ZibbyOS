@@ -24,6 +24,8 @@ import { planLayout } from "./torrent-layout";
 import {
   TorrentStalledError,
   type TorrentTransferOptions,
+  createStaging,
+  planStaging,
   savedMeta,
   stableFileName,
   stageTorrent,
@@ -131,6 +133,21 @@ describe("transferTorrent", () => {
   }
 
   describe("publishing", () => {
+    it("plans a staging path without creating it", async () => {
+      await mkdir(at("Pack"));
+      const planned = await planStaging({ folder, home, name: "Pack" });
+      expect(planned).toBe(at("Pack (1).torrent.part"));
+      expect(await readdir(folder)).toEqual(["Pack"]);
+    });
+
+    it("createStaging refuses an existing folder", async () => {
+      await mkdir(at("Pack.torrent.part"));
+      await expect(createStaging(at("Pack.torrent.part"), Buffer.from("x"))).rejects.toMatchObject({
+        reason: "write-failed",
+      });
+      expect(await readdir(at("Pack.torrent.part"))).toEqual([]);
+    });
+
     it("publishes only the selected files", async () => {
       const C = Buffer.from("xyz");
       const three = { name: "Pack", files: [...PACK.files, { path: ["c.bin"], body: C }] };

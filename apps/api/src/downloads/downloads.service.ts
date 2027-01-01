@@ -76,9 +76,10 @@ import { type TorrentLayout, planLayout } from "./torrent/torrent-layout";
 import { type TorrentSelection, planSelection } from "./torrent/torrent-selection";
 import {
   TorrentStalledError,
+  createStaging,
+  planStaging,
   savedMeta,
   stableFileName,
-  stageTorrent,
   transferTorrent,
 } from "./torrent/torrent-transfer";
 import { magnetOf } from "./torrent/uploaded-torrent";
@@ -1103,21 +1104,34 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     return this.mutation(async () => {
       const batch = this.owned(id);
       const [item] = this.pick(batch, {});
-      const partPath = await stageTorrent({
-        folder: item ? this.folderOf(batch, item) : batch.destination,
+      const cancelled = () => new DownloadConflictError("The download was cancelled");
+      if (!item) throw cancelled();
+      const partPath = await planStaging({
+        folder: this.folderOf(batch, item),
         home: this.options.home,
         denied: await this.deniedRoots(),
         name,
-        torrentFile,
       }).catch(rethrowInvalid);
-      // Cancelled meanwhile: the cancel saw no staging folder, so nobody else removes it.
-      if (item?.state !== "proposed" || this.batches.get(id) !== batch) {
-        await removePart(partPath, { folder: true });
-        throw new DownloadConflictError("The download was cancelled");
-      }
+      const isCancelled = () => item.state !== "proposed" || this.batches.get(id) !== batch;
+      if (isCancelled()) throw cancelled();
+      // Write-ahead: a crash from here on leaves a folder some item knows of.
       const { size, fileCount } = selection;
       this.set(item, { partPath, name, size, fileCount, selectedFiles });
       await this.commit(batch);
+      try {
+        await createStaging(partPath, torrentFile);
+      } catch (error) {
+        this.set(item, { partPath: null });
+        await this.commit(batch);
+        rethrowInvalid(error);
+      }
+      // Cancelled meanwhile: the cancel may have looked for the folder before it was there.
+      if (isCancelled()) {
+        await removePart(partPath, { folder: true });
+        this.set(item, { partPath: null });
+        await this.commit(batch);
+        throw cancelled();
+      }
     });
   }
 

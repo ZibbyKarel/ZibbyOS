@@ -532,6 +532,8 @@ that goes straight to the end of the queue, like every operator add, not to the 
 - A torrent with the `private` flag is refused (422): private trackers count upload, and ZIBBY never uploads, so the
   operator's account there would suffer.
 - A torrent an unfinished item already has is refused (409). A finished one is downloaded again under a numbered name.
+- The staging path is stored on the item before the folder is made, so a crash in between leaves no folder that no item
+  knows of.
 - `POST /downloads/torrents/inspect` (operator token) reads a file and answers `{ name, size, files }`, where each file
   has its `index`, `path` and `length`; it stores nothing and refuses what an upload refuses.
 - The upload takes `selectedFiles` (indexes from the inspect answer). Only those files are published; bytes of others
