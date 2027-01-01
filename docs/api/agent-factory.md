@@ -7,7 +7,7 @@ Tier-3 approval gate. _Detects ≠ activates_ — nothing here dispatches or
 widens capability on its own; only an approved decision makes a candidate
 dispatchable. Sibling to `docs/api/gaps.md` (recurring manual tasks →
 automation suggestions) and `docs/api/patterns.md` (approval history → gate-rule
-proposals) — same template (`GapDetectorService`/`ProposedTaskFlowService`)
+proposals) — same template (`GapDetectorService`)
 applied to the classifier's escape hatch instead.
 
 ## Pieces

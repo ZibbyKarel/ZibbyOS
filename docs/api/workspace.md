@@ -28,7 +28,7 @@ apps/api/src` turns up only those call sites, never a route).
   loop's maker/verifier cycle iterates in.
 - `apps/api/src/tasks/task-output.service.ts` — calls `checkpoint`,
   `commitLog`, and `diffstat` when a task's `pr` output is assembled at
-  terminal, and `openPr` once the operator has approved the gate.
+  terminal, and `openPr` when the task's `pr` output is delivered (Tier-2).
 
 ## Flow
 
@@ -37,7 +37,14 @@ apps/api/src` turns up only those call sites, never a route).
    otherwise it falls back to a direct checkout (non-git projects never get an
    isolated branch).
 2. **`createWorktree({ projectPath, runId, slug, dir, taskText? })`** — cuts a fresh
-   worktree at `dir` off the project's current `HEAD`, on branch
+   worktree at `dir` from, in this order: a hand-over `baseBranch` (`refs/heads/<b>`,
+   todo-8) if it resolves; else, after `git fetch origin` (its only network call besides
+   the `worktree add` timeout bound), `origin/<projectBaseBranch>` if it resolves; else
+   `origin/<remote default branch>` (`originDefaultBranch`: `symbolic-ref origin/HEAD` →
+   `git remote show origin` → fallback) — see [Project base branch](#project-base-branch).
+   If the fetch fails (offline / no remote) it falls back to local `HEAD`, logs a warning
+   and never throws. `baseRef` is the resolved sha of that ref; the operator's checkout is
+   never checked out, reset or pulled. The branch is
    `zibby/<runId>-<slug>` (the slug is sanitized by the pure, unit-tested
    `sanitizeBranchSlug` helper: lowercase, `[a-z0-9-]` only, capped at 60
    chars, empty input becomes `run`). When `taskText` contains a Jira issue key
@@ -61,13 +68,14 @@ apps/api/src` turns up only those call sites, never a route).
 4. **`commitLog` / `diffstat`** — `git log --oneline <baseRef>..HEAD` (and, for
    `diffstat`, also `git diff --stat`) since the branch was cut. Feeds the
    resume-context block a resumed/retried phase is prefixed with, and the
-   human-readable diff the PR gate shows for the Tier-3 decision. Both are
+   human-readable diff the PR gate shows for the operator's review of the opened PR. Both are
    best-effort: a missing/cleaned worktree yields an empty string rather than
    throwing.
 5. **`openPr({ cwd, branch?, title, bodyFile? | body? })`** — `git push -u
-origin <branch>` then `gh pr create`. This is the actual outward, Tier-3
-   action a `pr` output performs — but **only ever called after the operator
-   has approved the gate**; the runner never calls it before approval. `branch`
+origin <branch>` then `gh pr create`. This is the actual outward
+   action a `pr` output performs, the one sanctioned autonomous push (Tier-2,
+   act-then-report). It is called when a `pr` output is delivered, or when a legacy
+   parked gate is approved. The work-branch guard is unchanged. `branch`
    is passed explicitly when the caller already evicted the worktree (a
    task-output gate pushes from the repo dir at terminal, since the branch ref
    outlives `git worktree remove` — commit ≠ push); otherwise it's derived from
@@ -144,7 +152,7 @@ method above is called in-process by the runners.
   own repo works in a worktree that is never the running builder's checkout)
   is documented in `../ops/self-development.md`.
 - The `pr` task/workflow output kind that drives `checkpoint` → `diffstat` →
-  (gate approval) → `openPr` is documented in `./tasks.md` and `./workflows.md`.
+  `openPr` (opened immediately, Tier-2) is documented in `./tasks.md` and `./workflows.md`.
 
 <!-- Last reviewed 2026-10-23: still accurate after the verify-phase / project-checks removal (D-024). -->
 

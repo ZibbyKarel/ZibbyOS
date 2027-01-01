@@ -193,15 +193,15 @@ in-flight `onMerge`, say) can never both decide to release the same item.
 
 **Concurrency is deliberately NOT this gate's job.** A drain releases every
 unblocked item it finds, however many that is. How many actually execute is decided
-downstream by capacity: a released task queues until an employee for its first stage is
-free and the machine fuse (`maxWorkingAgents`) has room — see
-[tasks.md](./tasks.md). (A roadmap-only cap and the system-wide `maxConcurrentRuns` were
-both removed.)
+downstream by capacity: a released task queues until a run slot is free: the global
+`maxConcurrentRuns` (default `3`) and the project's optional `budget.maxConcurrent` — see
+[tasks.md](./tasks.md) → _Run slots_. (A roadmap-only cap was removed; there is no
+per-stage staffing.)
 
 The visible consequence: a released item is `running` the moment its
 `ScheduledTask` exists, even while the scheduler holds that task `queued`. So a
-bulk play of twenty puts twenty cards in IN PROGRESS while three actually
-execute. That is the scheduler's business, not the gate's — the board reflects
+bulk play of twenty puts twenty cards in IN PROGRESS while the run slots (global `maxConcurrentRuns` and the
+project's `budget.maxConcurrent`) cap how many actually execute. That is the scheduler's business, not the gate's — the board reflects
 "dispatched", the scheduler decides "started".
 
 ### Play → task (release)

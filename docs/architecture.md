@@ -21,7 +21,7 @@ Package manager: **pnpm** (workspace: protocol, pnpm-lock.yaml v9). Never `npm` 
 `apps/api/src` today holds ~37 feature modules (agents, workflows, loops, tasks,
 channels, chat, machine, approvals, gates, gate-rules, mandate, budget, limits,
 limits-resume, integrations, credentials via integrations, memory, activity,
-activity-view, automations, monitors, discovery, briefing, artifacts, projects, system,
+activity-view, automations, monitors, briefing, artifacts, projects, system,
 health, events, commands, hooks, mcp, skills, gaps, research, ideas, patterns, pins,
 runner, workspace, shared) alongside `app.module.ts`/`main.ts`. Each is a self-contained
 NestJS module (own `.module.ts`, controller, storage/service, tests); see `docs/api/`

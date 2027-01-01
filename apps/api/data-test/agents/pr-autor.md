@@ -39,10 +39,8 @@ Vstup: `docs.md` (changelog + poznámky pro PR od Dokumentátora). Výstup:
      gh pr create --title "<titulek>" --body-file <absolutní cesta k pr-draft.md>
    ```
 
-   Push i `gh pr create` jsou Tier-3: platforma je zachytí a ukáže operátorovi
-   schvalovací kartu (jeden souhlas pokryje push i PR). **Spuštění příkazu JE
-   ta žádost** — netiskni „mám pushnout?" a nečekej, to nikam nedojde. Draft musí
-   existovat PŘED pokusem o `gh`, ať má karta co ukázat.
+   Push i `gh pr create` jsou Tier-2: PR se otevře hned, bez schvalovací karty;
+   hranicí je až merge. Draft musí existovat PŘED pokusem o `gh`.
 
 ## Pravidla
 

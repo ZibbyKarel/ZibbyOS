@@ -444,8 +444,8 @@ export class TaskSchedulerService
     now: number = Date.now(),
     trustedProjectId?: string | null,
     /**
-     * Phase 10: a pre-chosen target that bypasses classification (an approved
-     * proposed-task whose suggested target is a loop/agent/workflow). The immediate
+     * Phase 10: a pre-chosen target that bypasses classification (e.g. a loop/agent/workflow
+     * target; legacy approved proposed-tasks carried one too). The immediate
      * dispatch path routes straight to it; absent → classify as before.
      */
     explicitTarget?: TaskTarget,
@@ -454,7 +454,7 @@ export class TaskSchedulerService
      * titling, classification and the run spawn — is deferred to the BACKGROUND: the
      * task is persisted `pending` and returned immediately so the dialog can redirect
      * to its run without waiting on the spawn. Synchronous server callers (chat,
-     * channel triage, proposed-task) leave it `false`, keeping their existing
+     * channel triage) leave it `false`, keeping their existing
      * fail-fast (`EmptyCatalogError`/`runRef`) semantics intact.
      */
     background = false,
@@ -508,8 +508,8 @@ export class TaskSchedulerService
       : [];
     const resolvedInput: CreateTaskInputResolved = { ...input, attachments };
     // Phase 11: the unified composer carries a pre-chosen target on the wire (a
-    // scheduled loop's loop). A server-side `explicitTarget` arg (proposed-task
-    // resume) still wins when both are present.
+    // scheduled loop's loop). A server-side `explicitTarget` arg (legacy proposed-task
+    // resume, read-compat only) still wins when both are present.
     const rawTarget = explicitTarget ?? input.target;
     // Phase 91: an explicit department target is resolved to a concrete workflow
     // target HERE — before either persistence path below (scheduled or immediate)
@@ -1468,8 +1468,8 @@ export class TaskSchedulerService
     projectId: string | undefined,
     /**
      * Phase 10: a pre-chosen target that BYPASSES classification — a loop is never
-     * auto-classified, so a loop-targeted task (the loops contract / an approved
-     * proposed-task) carries its target explicitly. Absent → classify as before.
+     * auto-classified, so a loop-targeted task (the loops contract / a legacy
+     * proposed-task, read-compat only) carries its target explicitly. Absent → classify as before.
      */
     explicitTarget?: TaskTarget,
     /**
@@ -1683,7 +1683,7 @@ export class TaskSchedulerService
     // Phase 4a (Agent Factory telemetry): record a fallback ONLY when the
     // classifier itself picked the orchestrator (its terminal "nothing matched
     // confidently" rule) — an explicit `orchestrator` target (a directed override,
-    // e.g. an approved proposed-task) is a deliberate choice, not an escape, and
+    // e.g. a legacy approved proposed-task) is a deliberate choice, not an escape, and
     // must not count toward the Agent Factory's recurrence tally.
     if (!explicitTarget) {
       const normalizedSummary = normalizeSummary(text);
