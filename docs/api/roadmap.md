@@ -802,6 +802,10 @@ tasks: [{ key, name, description, dependsOn }] }] }`.
   plan order. Only a `pending` plan is applied, so a repeated decision creates nothing. A failure
   marks the plan `failed` with `error`; items already created stay and are listed in
   `createdItemIds`. Rejecting marks it `rejected`.
+- A failed plan is recorded in the activity log (`roadmap-item-outcome`, `status: "failed"`,
+  `action: "roadmap.plan.dispatch"`, `runRef` = plan id).
+- At boot the primary instance fails (and records) any `pending` plan whose approval is already
+  approved: it was interrupted while being applied. It is not applied again.
 - Files: `<data>/roadmap-plans/<id>.json` (`ROADMAP_PLANS_DIR` overrides).
 
 ## Decomposition (125g)

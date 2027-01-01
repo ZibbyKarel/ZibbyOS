@@ -3,6 +3,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import type { RoadmapItem, RoadmapPlanInput } from "@zibby/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { initInstanceRole, resetInstanceRoleForTest } from "../shared/instance-role";
 import { RoadmapPlanInvalidError, RoadmapPlanService } from "./roadmap-plan.service";
 import { RoadmapPlanStore } from "./roadmap-plan.store";
 
@@ -35,7 +36,12 @@ describe("RoadmapPlanService", () => {
   let store: RoadmapPlanStore;
   let put: ReturnType<typeof vi.fn>;
   let playBulk: ReturnType<typeof vi.fn>;
-  let approvals: { requestApproval: ReturnType<typeof vi.fn>; register: ReturnType<typeof vi.fn> };
+  let approvals: {
+    requestApproval: ReturnType<typeof vi.fn>;
+    register: ReturnType<typeof vi.fn>;
+    list: ReturnType<typeof vi.fn>;
+  };
+  let record: ReturnType<typeof vi.fn>;
   let service: RoadmapPlanService;
 
   const items = () => put.mock.calls.map(([i]) => i as RoadmapItem);
@@ -45,7 +51,12 @@ describe("RoadmapPlanService", () => {
     store = new RoadmapPlanStore(dir);
     put = vi.fn(async (item: RoadmapItem) => item);
     playBulk = vi.fn(async () => []);
-    approvals = { requestApproval: vi.fn(async () => ({ id: "ap-1" })), register: vi.fn() };
+    approvals = {
+      requestApproval: vi.fn(async () => ({ id: "ap-1" })),
+      register: vi.fn(),
+      list: vi.fn(async () => []),
+    };
+    record = vi.fn(async () => undefined);
     const projects = {
       get: vi.fn(async (id: string) => {
         if (id !== "acme" && id !== "beta") throw new Error("not found");
@@ -58,6 +69,7 @@ describe("RoadmapPlanService", () => {
       { playBulk } as never,
       projects as never,
       approvals as never,
+      { record } as never,
       logger,
     );
   });
@@ -179,6 +191,18 @@ describe("RoadmapPlanService", () => {
     expect(stored).toMatchObject({ status: "failed", error: "disk full" });
     expect(stored.createdItemIds?.acme).toHaveLength(3);
 
+    expect(record).toHaveBeenCalledTimes(1);
+    expect(record).toHaveBeenCalledWith({
+      kind: "roadmap-item-outcome",
+      summary: "Roadmap plan failed: disk full",
+      refs: {
+        runRef: plan.id,
+        action: "roadmap.plan.dispatch",
+        status: "failed",
+        approvalId: "ap-1",
+      },
+    });
+
     put.mockClear();
     playBulk.mockClear();
     await service.resume(plan.id);
@@ -193,5 +217,43 @@ describe("RoadmapPlanService", () => {
     expect((await store.get(plan.id)).status).toBe("rejected");
     expect(put).not.toHaveBeenCalled();
     expect(playBulk).not.toHaveBeenCalled();
+  });
+
+  it("at boot, an approved but still pending plan fails without being applied", async () => {
+    const { plan } = await service.propose(input);
+    const other = await service.propose(input);
+    approvals.list.mockResolvedValue([{ id: "ap-9", kind: "roadmap-plan", runId: plan.id }]);
+    await service.onApplicationBootstrap();
+
+    expect(approvals.list).toHaveBeenCalledWith("approved");
+    const stored = await store.get(plan.id);
+    expect(stored.status).toBe("failed");
+    expect(stored.error).toContain("may already exist");
+    expect((await store.get(other.plan.id)).status).toBe("pending");
+    expect(record).toHaveBeenCalledTimes(1);
+    expect(record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        summary: `Roadmap plan failed: ${stored.error}`,
+        refs: expect.objectContaining({ runRef: plan.id, approvalId: "ap-9" }),
+      }),
+    );
+
+    await service.resume(plan.id);
+    await service.onApplicationBootstrap();
+    expect(record).toHaveBeenCalledTimes(1);
+    expect(put).not.toHaveBeenCalled();
+    expect(playBulk).not.toHaveBeenCalled();
+  });
+
+  it("a secondary instance leaves pending plans alone at boot", async () => {
+    const { plan } = await service.propose(input);
+    approvals.list.mockResolvedValue([{ id: "ap-9", kind: "roadmap-plan", runId: plan.id }]);
+    vi.stubEnv("ZIBBY_ROLE", "secondary");
+    initInstanceRole({ port: 0 });
+    await service.onApplicationBootstrap();
+    vi.unstubAllEnvs();
+    resetInstanceRoleForTest();
+    expect((await store.get(plan.id)).status).toBe("pending");
+    expect(record).not.toHaveBeenCalled();
   });
 });

@@ -1,12 +1,14 @@
-import { Injectable, type OnModuleInit } from "@nestjs/common";
+import { Injectable, type OnApplicationBootstrap, type OnModuleInit } from "@nestjs/common";
 import {
   type RoadmapItem,
   type RoadmapPlan,
   type RoadmapPlanInput,
   RoadmapPlanInputSchema,
 } from "@zibby/contracts";
+import { ActivityLogService } from "../activity/activity-log.service";
 import { ApprovalsService, type ResumableRunner } from "../approvals/approvals.service";
 import { ProjectsStorageService } from "../projects/projects.storage.service";
+import { isPrimaryInstance } from "../shared/instance-role";
 import { collisionResistantId, withPathLock } from "../shared/file-storage";
 import { LoggerService, type ScopedLogger } from "../shared/logging/logger.service";
 import { RoadmapGateService } from "./roadmap-gate.service";
@@ -47,7 +49,7 @@ function dependencyOrder(tasks: readonly PlanTask[]): PlanTask[] | null {
  * created before. The approval is never auto-approved (no producer approves this kind).
  */
 @Injectable()
-export class RoadmapPlanService implements OnModuleInit, ResumableRunner {
+export class RoadmapPlanService implements OnModuleInit, OnApplicationBootstrap, ResumableRunner {
   private readonly log: ScopedLogger;
 
   constructor(
@@ -56,6 +58,7 @@ export class RoadmapPlanService implements OnModuleInit, ResumableRunner {
     private readonly gate: RoadmapGateService,
     private readonly projects: ProjectsStorageService,
     private readonly approvals: ApprovalsService,
+    private readonly activity: ActivityLogService,
     logger: LoggerService,
   ) {
     this.log = logger.child(RoadmapPlanService.name);
@@ -63,6 +66,36 @@ export class RoadmapPlanService implements OnModuleInit, ResumableRunner {
 
   onModuleInit(): void {
     this.approvals.register("roadmap-plan", this);
+  }
+
+  /**
+   * A `pending` plan whose approval is already approved was interrupted while being applied
+   * (or never started). It is failed, not applied again: some items may already exist. Only
+   * the primary does this, so a second instance cannot fail a plan being applied right now.
+   */
+  async onApplicationBootstrap(): Promise<void> {
+    if (!isPrimaryInstance()) return;
+    try {
+      const approved = new Map(
+        (await this.approvals.list("approved"))
+          .filter((a) => a.kind === "roadmap-plan")
+          .map((a) => [a.runId, a.id]),
+      );
+      for (const plan of await this.plans.list()) {
+        const approvalId = approved.get(plan.id);
+        if (plan.status !== "pending" || !approvalId) continue;
+        await this.fail(
+          { ...plan, approvalId },
+          "ZIBBY stopped before the approved plan was fully applied; it was not applied again. " +
+            "Some of its items may already exist: check the board and propose the rest anew.",
+          plan.createdItemIds ?? {},
+        );
+      }
+    } catch (error) {
+      this.log.warn("interrupted roadmap plans could not be checked", {
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
   }
 
   async propose(
@@ -106,10 +139,9 @@ export class RoadmapPlanService implements OnModuleInit, ResumableRunner {
       try {
         plan = await this.plans.get(runId);
       } catch (error) {
-        this.log.warn("approved roadmap plan is unreadable", {
-          planId: runId,
-          error: error instanceof Error ? error.message : String(error),
-        });
+        const message = error instanceof Error ? error.message : String(error);
+        this.log.warn("approved roadmap plan is unreadable", { planId: runId, error: message });
+        this.recordFailure(runId, `the approved plan is unreadable: ${message}`);
         return;
       }
       if (plan.status !== "pending") return;
@@ -126,7 +158,6 @@ export class RoadmapPlanService implements OnModuleInit, ResumableRunner {
   }
 
   private async apply(plan: RoadmapPlan): Promise<void> {
-    const decidedAt = new Date().toISOString();
     const createdItemIds: Record<string, string[]> = {};
     // Never throws: the decision is already stored, a failure is recorded on the plan.
     try {
@@ -187,14 +218,44 @@ export class RoadmapPlanService implements OnModuleInit, ResumableRunner {
           tasks.map((t) => ids.get(t.key)!),
         );
       }
+      const decidedAt = new Date().toISOString();
       await this.plans.save({ ...plan, status: "applied", createdItemIds, decidedAt });
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      this.log.warn("roadmap plan could not be applied", { planId: plan.id, error: message });
-      await this.plans
-        .save({ ...plan, status: "failed", error: message, createdItemIds, decidedAt })
-        .catch(() => undefined);
+      await this.fail(plan, message, createdItemIds);
     }
+  }
+
+  /** Stores the plan as `failed` and tells the operator; never throws. */
+  private async fail(
+    plan: RoadmapPlan,
+    error: string,
+    createdItemIds: Record<string, string[]>,
+  ): Promise<void> {
+    this.log.warn("roadmap plan could not be applied", { planId: plan.id, error });
+    await this.plans
+      .save({
+        ...plan,
+        status: "failed",
+        error,
+        createdItemIds,
+        decidedAt: new Date().toISOString(),
+      })
+      .catch(() => undefined);
+    this.recordFailure(plan.id, error, plan.approvalId);
+  }
+
+  private recordFailure(planId: string, error: string, approvalId?: string): void {
+    void this.activity.record({
+      kind: "roadmap-item-outcome",
+      summary: `Roadmap plan failed: ${error}`,
+      refs: {
+        runRef: planId,
+        action: "roadmap.plan.dispatch",
+        status: "failed",
+        ...(approvalId ? { approvalId } : {}),
+      },
+    });
   }
 
   /** Every reason the plan cannot be applied as written. */
