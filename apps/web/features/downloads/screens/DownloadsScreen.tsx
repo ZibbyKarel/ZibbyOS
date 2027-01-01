@@ -27,6 +27,7 @@ import { PageContainer } from "../../../components/PageContainer/PageContainer";
 import { DownloadCollector } from "../components/DownloadCollector";
 import { DownloadItemRow } from "../components/DownloadItemRow";
 import { AddLinksDialog } from "../components/AddLinksDialog";
+import { DownloadQueueControls } from "../components/DownloadQueueControls";
 import { ChangeDestinationDialog } from "../components/ChangeDestinationDialog";
 import {
   type DownloadEntry,
@@ -37,7 +38,6 @@ import {
   isFinished,
   overallEntries,
   overallProgress,
-  stopLosesProgress,
 } from "../downloads";
 import { isFolderRefusal } from "../folderRefusal";
 import {
@@ -45,7 +45,6 @@ import {
   usePauseDownloadMutation,
   useResumeDownloadMutation,
   useRetryDownloadMutation,
-  useSetDownloadControlMutation,
   useSetItemDestinationMutation,
 } from "../mutations";
 import {
@@ -127,8 +126,6 @@ export function DownloadsScreen() {
   const { data: batches = [], isPending, isError, refetch } = useDownloadBatchesQuery();
   const { data: providers = [] } = useDownloadProvidersQuery();
   const { data: control } = useDownloadControlQuery();
-  const setControl = useSetDownloadControlMutation();
-  const [confirming, setConfirming] = useState(false);
   const [limit, setLimit] = useState(HISTORY_PAGE);
   const [tab, setTab] = useUrlParam("tab", "progress");
   const [adding, setAdding] = useState(false);
@@ -157,11 +154,6 @@ export function DownloadsScreen() {
     .join(", ");
 
   const stopped = control?.stopped === true;
-  const setStopped = (value: boolean) => {
-    setConfirming(false);
-    setControl.mutate({ body: { stopped: value } });
-  };
-
   // Bulk controls: client-side loops over the per-item routes, applied to the picked rows the state allows.
   const runBulk = async (run: (vars: ItemVars) => Promise<unknown>, targets: DownloadEntry[]) => {
     setBulkConfirm(false);
@@ -382,55 +374,7 @@ export function DownloadsScreen() {
                   {t("page.stopped")}
                 </Typography>
               ) : null}
-              {confirming ? (
-                <>
-                  <Typography role="alert" size="xs" tone="warn" type="note">
-                    {t("page.stopWarning")}
-                  </Typography>
-                  <Button
-                    data-testid={DownloadsScreenTestId.StopConfirm}
-                    disabled={setControl.isPending}
-                    intent="ghost"
-                    onClick={() => setStopped(true)}
-                    size="sm"
-                  >
-                    {t("page.stopAnyway")}
-                  </Button>
-                  <Button
-                    data-testid={DownloadsScreenTestId.StopBack}
-                    intent="ghost"
-                    onClick={() => setConfirming(false)}
-                    size="sm"
-                  >
-                    {t("page.stopBack")}
-                  </Button>
-                </>
-              ) : (
-                <>
-                  <Button
-                    data-testid={DownloadsScreenTestId.Start}
-                    disabled={!stopped || setControl.isPending}
-                    icon="play"
-                    intent="ghost"
-                    onClick={() => setStopped(false)}
-                    size="sm"
-                  >
-                    {t("page.startDownloads")}
-                  </Button>
-                  <Button
-                    data-testid={DownloadsScreenTestId.Stop}
-                    disabled={control === undefined || stopped || setControl.isPending}
-                    icon="stop"
-                    intent="ghost"
-                    onClick={() =>
-                      stopLosesProgress(batches, providers) ? setConfirming(true) : setStopped(true)
-                    }
-                    size="sm"
-                  >
-                    {t("page.stopAll")}
-                  </Button>
-                </>
-              )}
+              <DownloadQueueControls />
               <Button
                 data-testid={DownloadsScreenTestId.Add}
                 icon="plus"
@@ -442,13 +386,6 @@ export function DownloadsScreen() {
               </Button>
             </Row>
           </Row>
-          {setControl.error ? (
-            <Typography role="alert" size="xs" tone="bad" type="note">
-              {isOperatorTokenError(setControl.error)
-                ? tApprovals("operatorTokenMissing")
-                : t("row.failed")}
-            </Typography>
-          ) : null}
           {bulkProblem ? (
             <Typography
               data-testid={DownloadsScreenTestId.BulkProblem}

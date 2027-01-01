@@ -5033,7 +5033,6 @@
         "deleteLabel": "Delete service {name}"
       },
       "downloads": {
-        "open": "Open downloads",
         "active": "{count} active",
         "collected": "{count, plural, one {# link in the collector} other {# links in the collector}}"
       },

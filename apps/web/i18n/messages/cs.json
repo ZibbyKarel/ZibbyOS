@@ -5033,7 +5033,6 @@
         "deleteLabel": "Smazat službu {name}"
       },
       "downloads": {
-        "open": "Otevřít stahování",
         "active": "{count, plural, one {# aktivní} few {# aktivní} other {# aktivních}}",
         "collected": "{count, plural, one {# odkaz ve sběrači} few {# odkazy ve sběrači} other {# odkazů ve sběrači}}"
       },
