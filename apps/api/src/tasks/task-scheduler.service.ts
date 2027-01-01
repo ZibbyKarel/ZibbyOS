@@ -81,7 +81,6 @@ import {
   TERMINAL_AGENT,
   TERMINAL_LOOP,
   TERMINAL_WORKFLOW,
-  UNCOUNTED_SLOT,
   agentTaskTarget,
   continuedText,
   isQueued,
@@ -91,6 +90,7 @@ import {
   workflowTaskTarget,
 } from "./task-scheduler.helpers";
 import { TaskOutcomeWriter } from "./task-outcome-writer";
+import { TaskRunSlotKeeper } from "./task-run-slot-keeper";
 
 export {
   DepartmentEmptyRosterError,
@@ -138,30 +138,14 @@ export class TaskSchedulerService
    * by design: the approval record is the durable source of truth across restart.
    */
   private readonly budgetApproved = new Set<string>();
-  /**
-   * The run slot each in-flight dispatched run holds, keyed by its run ref (agent
-   * `runId`, `workflowRunId` or `loopRunId`) — taken in {@link dispatch}, released on
-   * the run's terminal status. Runs a run starts itself (a workflow's sub-run, a
-   * loop's maker/verifier iterations) are not dispatched here and ride on the
-   * parent's slot.
-   */
-  private readonly runSlots = new Map<string, RunSlot>();
-  /**
-   * Runs that gave their slot back when they parked / awaited an approval, keyed by run
-   * ref → the backing task id. Only these need a slot re-taken to continue; a run that
-   * never held a counted slot (immediate, a sub-run) is not listed and resumes freely.
-   */
-  private readonly parkedReleased = new Map<string, string>();
-  /** Resume closures of approvals decided while the run held no slot, run once one is taken. */
-  private readonly deferredResumes = new Map<string, () => Promise<void>>();
-  /** Runs mid-continue under a freshly taken slot (their `running` event must not re-take one). */
-  private readonly resuming = new Set<string>();
   /** The exclusive-MCP-server locks a dispatched single-agent run holds, by run id. */
   private readonly agentMcpLocks = new Map<string, () => void>();
   /** A drain is queued behind `scheduler:drain` but not started — see {@link requestDrain}. */
   private drainRequested = false;
 
   private readonly outcomes: TaskOutcomeWriter;
+
+  private readonly slotKeeper: TaskRunSlotKeeper;
 
   constructor(
     private readonly storage: ScheduledTasksStorageService,
@@ -223,6 +207,15 @@ export class TaskSchedulerService
       this.log,
       projectTodo,
     );
+    this.slotKeeper = new TaskRunSlotKeeper(
+      storage,
+      agentRunner,
+      workflowRunner,
+      loopRunner,
+      slots,
+      budget,
+      (taskId, run) => this.queueContinue(taskId, run),
+    );
   }
 
   /** The workflow runner, for `InboxAddressCommentsService` (it cannot inject it without a module cycle). */
@@ -245,36 +238,36 @@ export class TaskSchedulerService
         if (run.taskId) void this.outcomes.writeAgentOutcome(run.taskId, run);
         if (TERMINAL_AGENT.has(run.status)) {
           // Release this run's slot; the release notifies `onFreed` → drain.
-          this.releaseRunSlot(run.runId);
+          this.slotKeeper.releaseRunSlot(run.runId);
           this.agentMcpLocks.get(run.runId)?.();
           this.agentMcpLocks.delete(run.runId);
           this.requestDrain();
         } else if (run.status === "awaiting-approval") {
-          this.releaseOnPark(run.runId, run.taskId);
+          this.slotKeeper.releaseOnPark(run.runId, run.taskId);
         } else if (run.status === "running") {
-          this.reclaimOnRunning(run.runId);
+          this.slotKeeper.reclaimOnRunning(run.runId);
         }
       }),
       this.workflowRunner.onRunStatus((run) => {
         if (run.taskId) void this.outcomes.writeWorkflowOutcome(run.taskId, run);
         if (TERMINAL_WORKFLOW.has(run.status)) {
-          this.releaseRunSlot(run.workflowRunId);
+          this.slotKeeper.releaseRunSlot(run.workflowRunId);
           this.requestDrain();
         } else if (run.status === "parked") {
-          this.releaseOnPark(run.workflowRunId, run.taskId);
+          this.slotKeeper.releaseOnPark(run.workflowRunId, run.taskId);
         } else if (run.status === "running") {
-          this.reclaimOnRunning(run.workflowRunId);
+          this.slotKeeper.reclaimOnRunning(run.workflowRunId);
         }
       }),
       this.loopRunner.onRunStatus((run) => {
         if (run.taskId) void this.outcomes.writeLoopOutcome(run.taskId, run);
         if (TERMINAL_LOOP.has(run.status)) {
-          this.releaseRunSlot(run.loopRunId);
+          this.slotKeeper.releaseRunSlot(run.loopRunId);
           this.requestDrain();
         } else if (run.status === "parked") {
-          this.releaseOnPark(run.loopRunId, run.taskId);
+          this.slotKeeper.releaseOnPark(run.loopRunId, run.taskId);
         } else if (run.status === "running") {
-          this.reclaimOnRunning(run.loopRunId);
+          this.slotKeeper.reclaimOnRunning(run.loopRunId);
         }
       }),
       this.slots.onFreed(() => this.requestDrain()),
@@ -283,7 +276,7 @@ export class TaskSchedulerService
     if (this.mcpLocks) this.unsubscribes.push(this.mcpLocks.onFreed(() => this.requestDrain()));
     // Approvals decided on a run that gave its slot back wait for one (see slotGate).
     const gate = (kind: "agent" | "workflow", ref: string, resume: () => Promise<void>) =>
-      this.slotGate(kind, ref, resume);
+      this.slotKeeper.slotGate(kind, ref, resume);
     this.workflowRunner.setSlotGate?.(gate);
     this.agentRunner.setSlotGate?.(gate);
     // The active-work overview drops tasks whose agent or loop run is dead.
@@ -344,7 +337,7 @@ export class TaskSchedulerService
     if (!isPrimaryInstance()) return;
     void this.outcomes
       .sweepOutcomes()
-      .then(() => this.holdSurvivorSlots())
+      .then(() => this.slotKeeper.holdSurvivorSlots())
       .then(() => this.markRecovered())
       .then(() => this.drainQueues())
       .then(() => this.recoverPending());
@@ -1415,7 +1408,12 @@ export class TaskSchedulerService
         if (!fresh.immediate) {
           if (!this.slots.hasRoom()) continue; // the global cap is full — nothing can start
           // This project's cap is full — skip it, other projects may still start.
-          if (!this.slots.hasRoom(fresh.projectId, await this.projectRunCap(fresh.projectId))) {
+          if (
+            !this.slots.hasRoom(
+              fresh.projectId,
+              await this.slotKeeper.projectRunCap(fresh.projectId),
+            )
+          ) {
             continue;
           }
         }
@@ -1561,7 +1559,7 @@ export class TaskSchedulerService
     if (mcpIds.length && !this.mcpLocks?.isFree(mcpIds)) {
       return { queued: true, target, classification };
     }
-    const slot = await this.takeRunSlot(projectId, immediate);
+    const slot = await this.slotKeeper.takeRunSlot(projectId, immediate);
     if (!slot) return { queued: true, target, classification };
     let releaseMcp: (() => void) | null = null;
     if (mcpIds.length) {
@@ -1587,7 +1585,7 @@ export class TaskSchedulerService
           : baseBranch
             ? [baseBranch]
             : [];
-      const run = await this.startHolding(
+      const run = await this.slotKeeper.startHolding(
         slot,
         async () => {
           try {
@@ -1612,7 +1610,9 @@ export class TaskSchedulerService
         },
         (r) => r.runId,
         (r) => {
-          const ended = TERMINAL_AGENT.has(this.liveStatus(() => this.agentRunner.get(r.runId), r));
+          const ended = TERMINAL_AGENT.has(
+            this.slotKeeper.liveStatus(() => this.agentRunner.get(r.runId), r),
+          );
           if (releaseMcp) {
             if (ended) releaseMcp();
             else this.agentMcpLocks.set(r.runId, releaseMcp);
@@ -1628,7 +1628,7 @@ export class TaskSchedulerService
       // the run's context/attachments/ and lists them in the first phase's input.
       // The task's text is the workflow's first-phase input (its `consumes`, e.g. a
       // brief) — without it every stage runs blind to what the operator asked for.
-      const run = await this.startHolding(
+      const run = await this.slotKeeper.startHolding(
         slot,
         () =>
           this.workflowRunner.start(
@@ -1650,7 +1650,9 @@ export class TaskSchedulerService
           ),
         (r) => r.workflowRunId,
         (r) =>
-          TERMINAL_WORKFLOW.has(this.liveStatus(() => this.workflowRunner.get(r.workflowRunId), r)),
+          TERMINAL_WORKFLOW.has(
+            this.slotKeeper.liveStatus(() => this.workflowRunner.get(r.workflowRunId), r),
+          ),
       );
       return { runRef: run.workflowRunId, target, classification };
     }
@@ -1659,7 +1661,7 @@ export class TaskSchedulerService
       // Phase 10: route a loop-targeted task through the outer-loop runner. It flows
       // the projectId/taskId through so the loop writes its outcome back exactly like
       // any other dispatched run. Its maker/verifier iterations ride on this slot.
-      const run = await this.startHolding(
+      const run = await this.slotKeeper.startHolding(
         slot,
         () =>
           this.loopRunner.start(
@@ -1673,7 +1675,8 @@ export class TaskSchedulerService
             runAttachments,
           ),
         (r) => r.loopRunId,
-        (r) => TERMINAL_LOOP.has(this.liveStatus(() => this.loopRunner.get(r.loopRunId), r)),
+        (r) =>
+          TERMINAL_LOOP.has(this.slotKeeper.liveStatus(() => this.loopRunner.get(r.loopRunId), r)),
       );
       return { runRef: run.loopRunId, target, classification };
     }
@@ -1692,7 +1695,7 @@ export class TaskSchedulerService
     }
     // Terminal fallback: the orchestrator session self-delegates to the right
     // subagent(s) or does the task directly — a task never no-ops.
-    const run = await this.startHolding(
+    const run = await this.slotKeeper.startHolding(
       slot,
       () =>
         this.agentRunner.startOrchestrator(
@@ -1706,7 +1709,7 @@ export class TaskSchedulerService
           ...(baseBranch ? ([baseBranch] as const) : ([] as const)),
         ),
       (r) => r.runId,
-      (r) => TERMINAL_AGENT.has(this.liveStatus(() => this.agentRunner.get(r.runId), r)),
+      (r) => TERMINAL_AGENT.has(this.slotKeeper.liveStatus(() => this.agentRunner.get(r.runId), r)),
     );
     return { runRef: run.runId, target, classification };
   }
@@ -1720,7 +1723,7 @@ export class TaskSchedulerService
 
   /** Whether a dispatched run still holds its run slot (in memory: lost on restart). */
   holdsRunSlot(runRef: string): boolean {
-    return this.runSlots.has(runRef);
+    return this.slotKeeper.runSlots.has(runRef);
   }
 
   /**
@@ -1751,13 +1754,13 @@ export class TaskSchedulerService
     const target = task.target ?? ORCHESTRATOR_TARGET;
     const classification = task.classification;
     // An operator continue always counts toward the caps (never `task.immediate`).
-    const slot = await this.takeRunSlot(task.projectId, false);
+    const slot = await this.slotKeeper.takeRunSlot(task.projectId, false);
     if (!slot) return { queued: true, target, classification };
-    this.resuming.add(runRef);
+    this.slotKeeper.resuming.add(runRef);
     try {
       return await this.continueUnderSlot(task, slot, { kind, runRef, note, parked, skip });
     } finally {
-      this.resuming.delete(runRef);
+      this.slotKeeper.resuming.delete(runRef);
     }
   }
 
@@ -1769,30 +1772,32 @@ export class TaskSchedulerService
   ): Promise<Dispatched | QueuedDispatch | null> {
     const target = task.target ?? ORCHESTRATOR_TARGET;
     const classification = task.classification;
-    this.parkedReleased.delete(runRef);
+    this.slotKeeper.parkedReleased.delete(runRef);
     const hold = <R>(
       start: () => Promise<R | null>,
       refOf: (r: R) => string,
       ended: (r: R) => boolean,
     ) =>
-      this.startHolding(
+      this.slotKeeper.startHolding(
         slot,
         start,
         (r) => (r ? refOf(r) : ""),
         (r) => !r || ended(r),
       );
     let ref: string | undefined;
-    const deferred = this.deferredResumes.get(runRef);
-    this.deferredResumes.delete(runRef);
+    const deferred = this.slotKeeper.deferredResumes.get(runRef);
+    this.slotKeeper.deferredResumes.delete(runRef);
     if (deferred && (kind === "workflow" || kind === "agent")) {
       // An approval decided while the run held no slot: perform it now, under the new one.
       const ended = (): boolean =>
         kind === "workflow"
           ? TERMINAL_WORKFLOW.has(
-              this.liveStatus(() => this.workflowRunner.get(runRef), { status: "running" }),
+              this.slotKeeper.liveStatus(() => this.workflowRunner.get(runRef), {
+                status: "running",
+              }),
             )
           : TERMINAL_AGENT.has(
-              this.liveStatus(() => this.agentRunner.get(runRef), { status: "running" }),
+              this.slotKeeper.liveStatus(() => this.agentRunner.get(runRef), { status: "running" }),
             );
       try {
         await hold(
@@ -1810,7 +1815,7 @@ export class TaskSchedulerService
           runRef,
           err: error instanceof Error ? error.message : String(error),
         });
-        this.parkedReleased.set(runRef, task.id);
+        this.slotKeeper.parkedReleased.set(runRef, task.id);
       }
       ref = runRef;
     } else if (parked && kind === "workflow") {
@@ -1821,14 +1826,17 @@ export class TaskSchedulerService
             : this.workflowRunner.resumeParked(runRef, note),
         (r) => r.workflowRunId,
         (r) =>
-          TERMINAL_WORKFLOW.has(this.liveStatus(() => this.workflowRunner.get(r.workflowRunId), r)),
+          TERMINAL_WORKFLOW.has(
+            this.slotKeeper.liveStatus(() => this.workflowRunner.get(r.workflowRunId), r),
+          ),
       );
       ref = run?.workflowRunId;
     } else if (parked && kind === "loop") {
       const run = await hold(
         () => this.loopRunner.resumeParked(runRef, note),
         (r) => r.loopRunId,
-        (r) => TERMINAL_LOOP.has(this.liveStatus(() => this.loopRunner.get(r.loopRunId), r)),
+        (r) =>
+          TERMINAL_LOOP.has(this.slotKeeper.liveStatus(() => this.loopRunner.get(r.loopRunId), r)),
       );
       ref = run?.loopRunId;
     } else if (kind === "workflow") {
@@ -1836,30 +1844,29 @@ export class TaskSchedulerService
         () => this.workflowRunner.continueFailed(runRef, note),
         (r) => r.workflowRunId,
         (r) =>
-          TERMINAL_WORKFLOW.has(this.liveStatus(() => this.workflowRunner.get(r.workflowRunId), r)),
+          TERMINAL_WORKFLOW.has(
+            this.slotKeeper.liveStatus(() => this.workflowRunner.get(r.workflowRunId), r),
+          ),
       );
       ref = run?.workflowRunId;
     } else if (kind === "loop") {
       const run = await hold(
         () => this.loopRunner.continueFailed(runRef),
         (r) => r.loopRunId,
-        (r) => TERMINAL_LOOP.has(this.liveStatus(() => this.loopRunner.get(r.loopRunId), r)),
+        (r) =>
+          TERMINAL_LOOP.has(this.slotKeeper.liveStatus(() => this.loopRunner.get(r.loopRunId), r)),
       );
       ref = run?.loopRunId;
     } else {
       const run = await hold(
         () => this.agentRunner.rerun(runRef, { note }),
         (r) => r.runId,
-        (r) => TERMINAL_AGENT.has(this.liveStatus(() => this.agentRunner.get(r.runId), r)),
+        (r) =>
+          TERMINAL_AGENT.has(this.slotKeeper.liveStatus(() => this.agentRunner.get(r.runId), r)),
       );
       ref = run?.runId;
     }
     return ref ? { runRef: ref, target, classification } : null;
-  }
-
-  /** The effective per-project run cap (company defaults merged), absent = global only. */
-  private async projectRunCap(projectId: string | undefined): Promise<number | undefined> {
-    return projectId ? this.budget.maxConcurrent(projectId) : undefined;
   }
 
   /** Exclusive MCP servers an agent's tools (plus confirmed grants) reference; none when unknown. */
@@ -1871,111 +1878,6 @@ export class TaskSchedulerService
     const agent = await this.agentsStore.get(agentId).catch(() => null);
     if (!agent) return [];
     return this.mcpLocks.exclusiveServersFor([...(agent.tools ?? []), ...(toolGrants ?? [])]);
-  }
-
-  /** A run slot under the global + project cap, or null when either is full. */
-  private async takeRunSlot(
-    projectId: string | undefined,
-    immediate?: boolean,
-  ): Promise<RunSlot | null> {
-    // ponytail: an immediate run is invisible to RunSlots, so any "N running" figure
-    // derived from inUse() will not include it.
-    if (immediate) return UNCOUNTED_SLOT;
-    return this.slots.tryTake(projectId, await this.projectRunCap(projectId));
-  }
-
-  private releaseRunSlot(runRef: string): void {
-    this.parkedReleased.delete(runRef);
-    this.deferredResumes.delete(runRef);
-    this.runSlots.get(runRef)?.();
-    this.runSlots.delete(runRef);
-  }
-
-  /**
-   * A run that parks (any reason) or waits on an approval is not working: give its
-   * counted slot back so a queued task can start (a parked run once pinned a project's
-   * only slot for hours). Uncounted slots (immediate runs) stay. The run is remembered
-   * so continuing it re-takes a slot first. Sub-runs never held one — they ride on the
-   * parent's slot — so this is a no-op for them.
-   */
-  private releaseOnPark(runRef: string, taskId: string | undefined): void {
-    const slot = this.runSlots.get(runRef);
-    if (!slot || slot === UNCOUNTED_SLOT) return;
-    this.runSlots.delete(runRef);
-    if (taskId) this.parkedReleased.set(runRef, taskId);
-    slot(); // notifies `onFreed` → drain
-  }
-
-  /**
-   * A released run went back to `running` by a path that bypasses the queue (the
-   * usage-limit auto-resume, a sub-run's mirror): best-effort re-take a slot so it is
-   * counted again — over-admitting past the cap rather than leaving it uncounted.
-   */
-  private reclaimOnRunning(runRef: string): void {
-    if (!this.parkedReleased.has(runRef) || this.runSlots.has(runRef)) return;
-    if (this.resuming.has(runRef) || this.deferredResumes.has(runRef)) return;
-    this.parkedReleased.delete(runRef);
-    this.runSlots.set(runRef, this.slots.tryTake() ?? UNCOUNTED_SLOT);
-  }
-
-  /**
-   * The approval path of "continue re-takes a slot": the runner calls this instead of
-   * resuming a decided approval directly. A run that still holds its slot (or never had
-   * a counted one) resumes now; one that gave its slot back queues a continue through
-   * the scheduler queue — same fairness as any dispatch — and `resume` runs once a slot
-   * is taken. The approval call returns as soon as the continue is queued.
-   */
-  private async slotGate(
-    kind: "agent" | "workflow",
-    runRef: string,
-    resume: () => Promise<void>,
-  ): Promise<void> {
-    const taskId = this.parkedReleased.get(runRef);
-    if (!taskId || this.runSlots.has(runRef)) {
-      await resume();
-      return;
-    }
-    this.deferredResumes.set(runRef, resume);
-    try {
-      await this.queueContinue(taskId, { kind, runRef, parked: true });
-    } catch (error) {
-      this.deferredResumes.delete(runRef);
-      throw error;
-    }
-  }
-
-  /**
-   * Start a run under an already-taken `slot` and record the slot for release on the
-   * run's terminal status. A spawn that throws never enters a registry, so the slot
-   * is released here. A run that ALREADY ended — a fast-failing child can emit its
-   * terminal status while `start()` is still awaiting (RunnerCore's sidecar write),
-   * so the `onRunStatus` release found nothing — releases it now instead of leaking.
-   */
-  private async startHolding<R>(
-    slot: RunSlot,
-    start: () => Promise<R>,
-    refOf: (run: R) => string,
-    endedAlready: (run: R) => boolean,
-  ): Promise<R> {
-    let run: R;
-    try {
-      run = await start();
-    } catch (error) {
-      slot();
-      throw error;
-    }
-    if (endedAlready(run)) slot();
-    else this.runSlots.set(refOf(run), slot);
-    return run;
-  }
-
-  /** The live registry status, or the returned snapshot's when already evicted. */
-  private liveStatus<S>(get: () => { status: S }, snapshot: { status: S }): S {
-    try {
-      return get().status;
-    } catch {
-      return snapshot.status;
-    }
   }
 
   /** Persist an immediately-dispatched task + its activity (the create path). */
@@ -2166,37 +2068,5 @@ export class TaskSchedulerService
       scheduledAt: task.scheduledAt,
       deferrals: task.limitDeferrals,
     });
-  }
-
-  /**
-   * Slots are in-memory: after a restart they start empty while runs that survived it keep
-   * working. Re-take one for every dispatched, still-working run (`running` / `paused-limit`
-   * — a parked or approval-waiting run holds none) BEFORE the boot drain, so the drain does
-   * not admit `maxConcurrentRuns` new runs on top of the survivors. The slot is released by
-   * the run's terminal status like any other. Immediate runs were never counted.
-   */
-  private async holdSurvivorSlots(): Promise<void> {
-    const tasks = await this.storage.list().catch((): ScheduledTask[] => []);
-    for (const task of tasks) {
-      const ref = task.runRef;
-      if (task.status !== "dispatched" || task.outcome || !ref || task.immediate) continue;
-      const cap = await this.projectRunCap(task.projectId).catch(() => undefined);
-      // Read the status AFTER the await and take the slot in the same tick: a settle
-      // event cannot slip between the two.
-      if (this.runSlots.has(ref)) continue;
-      let status: string;
-      try {
-        status =
-          task.target?.kind === "workflow"
-            ? this.workflowRunner.get(ref).status
-            : task.target?.kind === "loop"
-              ? this.loopRunner.get(ref).status
-              : this.agentRunner.get(ref).status;
-      } catch {
-        continue; // run unknown (deleted / another machine)
-      }
-      if (status !== "running" && status !== "paused-limit") continue;
-      this.runSlots.set(ref, this.slots.tryTake(task.projectId, cap) ?? UNCOUNTED_SLOT);
-    }
   }
 }
