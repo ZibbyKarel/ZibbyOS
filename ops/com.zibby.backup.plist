@@ -29,8 +29,9 @@
 
   <key>EnvironmentVariables</key>
   <dict>
-    <key>ZIBBY_DATA_DIR</key>
-    <string>⟨/Users/you/Workspace/ZibbyOS⟩/apps/api/data</string>
+    <!-- No ZIBBY_DATA_DIR: the default is the live data root, and the vault is `vaultPath`
+         from its machine/config.json (else ~/Documents/AI/Vault). Add it only for a custom
+         root; the vault fallback is then that root's `vault` folder. -->
     <key>ZIBBY_BACKUP_DIR</key>
     <string>⟨/Users/you/zibby-backups⟩</string>
     <key>PATH</key>
