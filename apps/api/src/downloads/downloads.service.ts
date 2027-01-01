@@ -23,10 +23,6 @@ import {
   type DownloadReason,
   type DownloadSearchHit,
   type DownloadSelection,
-  MAX_OPEN_PROPOSALS,
-  MAX_OPEN_PROPOSALS_PER_REQUESTER,
-  MAX_PROPOSALS_PER_WINDOW,
-  PROPOSAL_WINDOW_MS,
   type TorrentInspection,
   parseMagnet,
   trackerHosts,
@@ -77,6 +73,7 @@ import {
   DOWNLOADS_OPTIONS,
   type DownloadsOptions,
 } from "./downloads-options";
+import { ProposalLimiter } from "./proposal-limiter";
 import { DownloadsStore } from "./downloads.store";
 import {
   DOWNLOAD_PROVIDERS,
@@ -189,10 +186,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
   /** Broken transfers of an item that cost all its bytes; see {@link MAX_ZERO_RESTARTS}. */
   private readonly zeroRestarts = new WeakMap<DownloadItem, number>();
   private readonly writes = new Set<Promise<void>>();
-  /** Agent proposals being looked up right now (not stored yet), per requester. */
-  private readonly proposing = new Map<string, string[]>();
-  /** When each agent last proposed, for the rate limit. */
-  private readonly proposedAt = new Map<string, number[]>();
+  private readonly limiter = new ProposalLimiter();
   private timer: NodeJS.Timeout | undefined;
   private running = false;
   /** The operator stopped every download ({@link setStopped}). */
@@ -704,7 +698,11 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     /** Set for an agent (a run id, or `chat`): its proposals are capped and rate-limited. */
     agent?: string,
   ): Promise<DownloadBatch> {
-    const release = agent ? this.reserveProposal(input.urls, agent) : () => undefined;
+    const release = agent
+      ? this.limiter.reserve(input.urls, agent, [...this.batches.values()], (url) =>
+          this.linkKey(url),
+        )
+      : () => undefined;
     let id: string;
     try {
       ({ id } = await this.createBatch(input, agent));
@@ -747,51 +745,6 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     owned.approvalId = approval.id;
     owned.expiresAt = iso(Date.parse(approval.requestedAt) + DOWNLOAD_APPROVAL_TTL_MS);
     this.announce(owned);
-  }
-
-  /**
-   * Admit one more proposal of an agent or refuse it with a message the agent can act on. The
-   * returned function ends the reservation once the batch is stored (or failed).
-   */
-  private reserveProposal(urls: readonly string[], agent: string): () => void {
-    const keyOf = (links: readonly string[]) =>
-      [...new Set(links.map((url) => this.linkKey(url)))].sort().join("\n");
-    const key = keyOf(urls);
-    const open = [...this.batches.values()].filter(
-      (b) => b.requestedBy !== undefined && b.startedAt === null && b.items.some(isProposed),
-    );
-    const ours = open.filter((b) => b.requestedBy === agent);
-    const inFlight = this.proposing.get(agent) ?? [];
-    const same = open.find((b) => keyOf(b.items.map((i) => i.url)) === key);
-    if (same || inFlight.includes(key))
-      throw new DownloadConflictError(
-        same
-          ? `These links are already proposed (batch ${same.id}) and wait for the operator. Do not propose them again.`
-          : "These links are being proposed right now. Do not propose them again.",
-      );
-    const all = [...this.proposing.values()].reduce((n, keys) => n + keys.length, open.length);
-    if (ours.length + inFlight.length >= MAX_OPEN_PROPOSALS_PER_REQUESTER)
-      throw new DownloadConflictError(
-        `You already have ${MAX_OPEN_PROPOSALS_PER_REQUESTER} download proposals waiting for the operator. ` +
-          "Do not propose more until the operator has decided some of them.",
-      );
-    if (all >= MAX_OPEN_PROPOSALS)
-      throw new DownloadConflictError(
-        "Too many download proposals are waiting for the operator. Try again after they decided some.",
-      );
-    const now = Date.now();
-    const recent = (this.proposedAt.get(agent) ?? []).filter((t) => t > now - PROPOSAL_WINDOW_MS);
-    if (recent.length >= MAX_PROPOSALS_PER_WINDOW)
-      throw new DownloadConflictError(
-        "You propose downloads too fast. Wait a few minutes before proposing again.",
-      );
-    this.proposedAt.set(agent, [...recent, now]);
-    this.proposing.set(agent, [...inFlight, key]);
-    return () => {
-      const left = (this.proposing.get(agent) ?? []).filter((k) => k !== key);
-      if (left.length > 0) this.proposing.set(agent, left);
-      else this.proposing.delete(agent);
-    };
   }
 
   /**
