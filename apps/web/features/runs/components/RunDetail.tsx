@@ -62,6 +62,7 @@ import {
 import { RunInputView } from "./RunInputView";
 import { RunLiveFeed } from "./RunLiveFeed";
 import { RunOutputView, useContinueTaskContext } from "./RunOutputView";
+import { RunReviewPasses } from "./RunReviewPasses";
 import { RunStageRail } from "./RunStageRail";
 
 export enum RunDetailTestId {
@@ -411,6 +412,10 @@ export function RunDetail({
           {slot}
         </Container>
       )}
+      <RunReviewPasses
+        onOpen={(id) => router.push(`/activity/runs/${id}`)}
+        passes={run.reviewPasses ?? []}
+      />
       <RailSplit
         bodyRef={setBody}
         footer={

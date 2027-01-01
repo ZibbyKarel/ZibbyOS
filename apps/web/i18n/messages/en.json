@@ -2416,7 +2416,8 @@
       "about": {
         "goal": "Goal",
         "source": "Source",
-        "result": "Result"
+        "result": "Result",
+        "origin": "Continues"
       },
       "artifact": {
         "folder": "Output folder",
@@ -2426,7 +2427,8 @@
         "copyPath": "Copy path",
         "preview": "Preview",
         "modelUnavailable": "3D preview is not available in this browser"
-      }
+      },
+      "originRun": "Original run"
     },
     "artifacts": {
       "title": "Artifacts",
@@ -2497,6 +2499,9 @@
       "filesTruncated": "Only the first files are listed.",
       "unreadable": "This file can't be shown here",
       "unreadableHint": "Open the run folder to see it."
+    },
+    "reviewPasses": {
+      "title": "Review passes"
     }
   },
   "gates": {
