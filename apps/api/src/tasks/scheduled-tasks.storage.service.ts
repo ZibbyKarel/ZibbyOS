@@ -19,6 +19,8 @@ type CreateTaskInputWithAttachments = Omit<CreateTaskInput, "source"> & {
   source?: TaskSource;
   attachments?: Attachment[];
   baseBranch?: string;
+  /** Server-stamped by the scheduler from `projectTodo`; never client input. */
+  projectTodoStamp?: ScheduledTask["projectTodo"];
   /** Server-set stacked PR base (todo-1); never client input. */
   prBaseBranch?: string;
 };
@@ -44,7 +46,14 @@ function provenanceFields(
   input: CreateTaskInputWithAttachments,
 ): Pick<
   ScheduledTask,
-  "source" | "immediate" | "automationId" | "goalId" | "engine" | "engineModel" | "priority"
+  | "source"
+  | "immediate"
+  | "automationId"
+  | "goalId"
+  | "engine"
+  | "engineModel"
+  | "priority"
+  | "projectTodo"
 > {
   return {
     ...(input.source ? { source: input.source } : {}),
@@ -52,6 +61,7 @@ function provenanceFields(
     ...(input.automationId ? { automationId: input.automationId } : {}),
     ...(input.goalId ? { goalId: input.goalId } : {}),
     ...(input.priority ? { priority: input.priority } : {}),
+    ...(input.projectTodoStamp ? { projectTodo: input.projectTodoStamp } : {}),
     ...(input.engine ? { engine: input.engine, engineModel: input.engineModel } : {}),
   };
 }

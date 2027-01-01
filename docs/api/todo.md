@@ -63,6 +63,17 @@ last, does not count toward the 200 cap, never absorbs a new sourced note, and i
 first write 7 days after `handled.at` (`TODO_HANDLED_KEEP_MS`). Deleting it removes it at once. A
 missing note is ignored and a failure is logged, never thrown. See `docs/api/tasks.md`.
 
+## Closing a line from a task
+
+`POST /api/tasks` accepts `projectTodo: { projectId, number }` (the chat TODO card's play sends
+it). If the line is open the server stores `{ projectId, number, text }` on the task; otherwise the
+task is created without the link (logged). When the run ends `done`,
+`ProjectTodoService.closeByText` ticks the first open top-level line with that text (numbers move
+under pruning, so the stored number is not used), plus its open sub-items, and appends the PR as
+` ([<n>](<url>))`. Only a link, URL or `#n` tail is ignored when matching. A line that is gone,
+reworded or already ticked means nothing is written. Failed and loop runs never tick. A TODO tick
+is bookkeeping in the operator's vault, not a merge or any outside commitment.
+
 ## Damaged file
 
 Reads salvage valid records one by one. Before a write replaces a file that was unparseable

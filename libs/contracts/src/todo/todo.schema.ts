@@ -57,6 +57,13 @@ export const ProjectTodoItemSchema = z.object({
 });
 export type ProjectTodoItem = z.infer<typeof ProjectTodoItemSchema>;
 
+/** A task's pointer to the project TODO line it was played from. */
+export const ProjectTodoRefSchema = z.strictObject({
+  projectId: z.string().min(1),
+  number: z.number().int().min(1),
+});
+export type ProjectTodoRef = z.infer<typeof ProjectTodoRefSchema>;
+
 export const ProjectTodoListSchema = z.object({ items: z.array(ProjectTodoItemSchema) });
 export type ProjectTodoList = z.infer<typeof ProjectTodoListSchema>;
 

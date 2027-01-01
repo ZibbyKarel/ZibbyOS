@@ -582,3 +582,20 @@ describe("reworkOfTaskId", () => {
     expect("reworkOfTaskId" in CreateTaskInputSchema.shape).toBe(false);
   });
 });
+
+describe("projectTodo", () => {
+  const ref = { projectId: "p", number: 3 };
+
+  it("accepts only {projectId, number} on create and a text on the stored task", () => {
+    const input = { text: "x" };
+    expect(CreateTaskInputSchema.parse({ ...input, projectTodo: ref }).projectTodo).toEqual(ref);
+    for (const bad of [
+      { ...ref, text: "y" },
+      { ...ref, number: 0 },
+    ]) {
+      expect(CreateTaskInputSchema.safeParse({ ...input, projectTodo: bad }).success).toBe(false);
+    }
+    const stored = ScheduledTaskSchema.shape.projectTodo.parse({ ...ref, text: "fix x" });
+    expect(stored?.text).toBe("fix x");
+  });
+});

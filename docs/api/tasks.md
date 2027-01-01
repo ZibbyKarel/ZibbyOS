@@ -67,6 +67,8 @@ Body: {
                               # a workflow target gets it in <run>/context/attachments/
   todoId?: string              # the TODO note (docs/api/todo.md) this task was created
                                # from; stamped handled after the task is created (best-effort)
+  projectTodo?: { projectId, number }  # vault TODO line to tick when the run is done
+                               # (docs/api/todo.md)
   scheduledAt?: number         # epoch ms; absent or in the past → immediate dispatch
   output?: TaskOutput          # what happens to the finished work (PR / file / void).
                                # Absent = inherit (a workflow target keeps its own

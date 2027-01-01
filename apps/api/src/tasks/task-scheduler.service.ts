@@ -53,6 +53,7 @@ import { WorkflowsStorageService } from "../workflows/workflows.storage.service"
 import { ProjectsStorageService } from "../projects/projects.storage.service";
 import { matchProject } from "../projects/project-matcher";
 import { outsideLocks, withPathLock } from "../shared/file-storage";
+import { ProjectTodoService } from "../todo/project-todo.service";
 import { TodoStore } from "../todo/todo.store";
 import { MachineConfigStore } from "../machine/machine-config.store";
 import { LoggerService, type ScopedLogger } from "../shared/logging/logger.service";
@@ -95,6 +96,8 @@ export type ServerCreateTaskInput = Omit<CreateTaskInput, "source"> & {
   baseBranch?: string;
   /** Server-set stacked PR base (todo-1); never client input. */
   prBaseBranch?: string;
+  /** Server-stamped by `createTask` from `projectTodo`. */
+  projectTodoStamp?: ScheduledTask["projectTodo"];
   source: Exclude<TaskSource, "chain" | "handoff">;
 };
 
@@ -293,7 +296,7 @@ export class TaskSchedulerService
     @Optional()
     @Inject(ATTACHMENT_SET_REF_PROVIDER)
     private readonly attachmentRefProviders: AttachmentSetRefProvider[] = [],
-    /** The TODO notes — a task created with `todoId` removes its note. Optional like the above. */
+    /** The TODO notes — a task created with `todoId` marks its note handled. Optional like the above. */
     @Optional() private readonly todoStore?: TodoStore,
     /** Multi-company arming filter for boot recovery; absent = every company armed. */
     @Optional() private readonly machineConfig?: MachineConfigStore,
@@ -301,6 +304,8 @@ export class TaskSchedulerService
     @Optional() private readonly mcpLocks?: McpExclusiveLocksService,
     /** The budget guard's place (`actionAt`: the company may come through the team). */
     @Optional() private readonly autonomy?: AutonomyService,
+    /** Vault TODO lines a task was played from. Optional like the above. */
+    @Optional() private readonly projectTodo?: ProjectTodoService,
   ) {
     super();
     this.log = logger.child(TaskSchedulerService.name);
@@ -500,8 +505,10 @@ export class TaskSchedulerService
     background = false,
   ): Promise<CreateTaskResult> {
     if (!input.source) throw new Error("createTask: the creator must stamp a task source (O-18)");
+    const projectTodoStamp = await this.stampProjectTodo(input.projectTodo);
     const result = await this.createTaskInner(
-      input,
+      // Always overwritten: the stamp is the server's word, never the caller's.
+      { ...input, projectTodoStamp },
       now,
       trustedProjectId,
       explicitTarget,
@@ -511,6 +518,21 @@ export class TaskSchedulerService
     // for approval) — so the TODO note it came from is handled. Never fails the create.
     if (input.todoId) await this.markTodoNoteHandled(input.todoId, result.task.id);
     return result;
+  }
+
+  /** The TODO line as it reads now, or nothing when it is not open. Never fails the create. */
+  private async stampProjectTodo(
+    ref: CreateTaskInput["projectTodo"],
+  ): Promise<ScheduledTask["projectTodo"]> {
+    if (!ref) return undefined;
+    const line = await this.projectTodo?.findOpen(ref.projectId, ref.number).catch(() => null);
+    if (!line) {
+      this.log.warn(
+        `TODO line ${ref.projectId}#${ref.number} is not open; the task carries no link`,
+      );
+      return undefined;
+    }
+    return { ...ref, text: line.text };
   }
 
   /** Leave the task's trace on the TODO note it came from; a missing note is fine. */
@@ -2320,6 +2342,7 @@ export class TaskSchedulerService
           finishedAt: new Date().toISOString(),
           ...(pr ? { pr } : {}),
         });
+        if (status === "done") await this.projectTodo?.closeForTask(task, pr?.url);
         this.log.info("task outcome written", { taskId, runRef: run.runId, status: run.status });
         void this.activity.record({
           kind: "task-outcome",
@@ -2551,6 +2574,9 @@ export class TaskSchedulerService
           }
         }
         const task = await this.storage.writeOutcome(taskId, outcome);
+        if (outcome.status === "done") {
+          await this.projectTodo?.closeForTask(task, outcome.pr?.url);
+        }
         this.log.info("task outcome written", {
           taskId,
           runRef: run.workflowRunId,

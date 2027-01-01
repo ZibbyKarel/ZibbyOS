@@ -8,6 +8,7 @@ import { ProjectIdSchema } from "../projects/project.schema";
 import { DepartmentIdSchema } from "../departments/department.schema";
 import { TeamIdSchema } from "../teams/team.schema";
 import { AutonomyLocationSchema } from "../autonomy/autonomy.schema";
+import { ProjectTodoRefSchema } from "../todo/todo.schema";
 
 /**
  * Metadata for one uploaded attachment. The bytes live on disk under the set's dir
@@ -869,6 +870,8 @@ export const ScheduledTaskSchema = z.object({
    * `InboxAddressCommentsService.start`), never part of `CreateTaskInput`.
    */
   reworkOfTaskId: z.string().min(1).optional(),
+  /** Server-stamped from `CreateTaskInput.projectTodo`: `text` is the line at create time. */
+  projectTodo: ProjectTodoRefSchema.extend({ text: z.string() }).optional(),
   /**
    * LEGACY (read-only): the parent of a subtask created by the retired chain feature.
    * Nothing creates subtasks any more, but old task files keep these fields and they
@@ -1290,6 +1293,11 @@ export const CreateTaskInputSchema = z.object({
    * failed write never fails the create. Not persisted on the task.
    */
   todoId: z.string().min(1).optional(),
+  /**
+   * The project TODO line this task was played from. The server keeps it only while the line is
+   * open, and ticks the line when the run ends `done`.
+   */
+  projectTodo: ProjectTodoRefSchema.optional(),
 });
 export type CreateTaskInput = z.infer<typeof CreateTaskInputSchema>;
 

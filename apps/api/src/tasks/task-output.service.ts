@@ -31,6 +31,7 @@ import { LoggerService, type ScopedLogger } from "../shared/logging/logger.servi
 import { WorkflowsStorageService } from "../workflows/workflows.storage.service";
 import { WorkspaceService } from "../workspace/workspace.service";
 import { ScheduledTasksStorageService } from "./scheduled-tasks.storage.service";
+import { ProjectTodoService } from "../todo/project-todo.service";
 
 /**
  * Phase 129 P2 — the file a PR-inbox `code-reviewer` run writes its review into, at
@@ -253,6 +254,8 @@ export class TaskOutputService implements OnModuleInit {
     @Optional() private readonly resolvedProjects?: ResolvedProjectService,
     // THIS machine's config — `generatedRoot` backs `dest: generated` file outputs.
     @Optional() private readonly machineConfig?: MachineConfigStore,
+    // Vault TODO lines a task was played from.
+    @Optional() private readonly projectTodo?: ProjectTodoService,
   ) {
     this.log = logger.child(TaskOutputService.name);
   }
@@ -1033,6 +1036,7 @@ export class TaskOutputService implements OnModuleInit {
       const po = task.pendingOutput;
 
       let note: string;
+      let prUrl: string | undefined;
       if (decision === "approved") {
         // Legacy gated-resolve path (pre-Tier-2-unify parked approval) — only
         // `pendingOutput`'s repoPath/branch survive the park, so `prOpenMode` can't be
@@ -1049,6 +1053,7 @@ export class TaskOutputService implements OnModuleInit {
           origin: { taskId: task.id },
           ...(project?.baseBranch ? { baseBranch: project.baseBranch } : {}),
         });
+        prUrl = result?.url;
         note = result
           ? `PR otevřen: ${result.url}`
           : "PR push selhal (soft) — práce je commitnutá na branchi a bezpečná";
@@ -1062,6 +1067,7 @@ export class TaskOutputService implements OnModuleInit {
         summary: note,
         finishedAt: new Date().toISOString(),
       });
+      if (prUrl) await this.projectTodo?.closeForTask(updated, prUrl);
       this.log.info("task output gate resolved", { taskId, decision });
       void this.activity.record({
         kind: "task-outcome",

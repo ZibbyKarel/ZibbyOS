@@ -510,6 +510,90 @@ describe("TaskSchedulerService — task → run → outcome linkage", () => {
     expect(await attachmentStorage.list(referenced)).toHaveLength(1);
   });
 
+  describe("projectTodo (a task played from a vault TODO line)", () => {
+    const findOpen = vi.fn();
+    const closeForTask = vi.fn(async () => {});
+    const build = () => {
+      const logger = {
+        child: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }),
+      };
+      const scheduler = new TaskSchedulerService(
+        storage,
+        classifier as never,
+        agentRunner as never,
+        workflowRunner as never,
+        workflowsStore as never,
+        agentsStore as never,
+        new RunSlots(fakeSystemConfigStore()),
+        loopRunner as never,
+        logger as never,
+        fakeTrace as never,
+        activity as never,
+        {
+          list: async () => [],
+          get: async () => {
+            throw new Error("no project");
+          },
+        } as never,
+        fakeBudget as never,
+        fakeApprovals as never,
+        fakeGates as never,
+        fakeLimits as never,
+        taskOutput as never,
+        systemConfig,
+        { name: async () => null } as never,
+        attachmentStorage,
+        { register: () => {} } as never,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        { findOpen, closeForTask } as never,
+      );
+      scheduler.onModuleInit();
+      return scheduler;
+    };
+    const projectTodo = { projectId: "p", number: 3 };
+
+    beforeEach(() => {
+      findOpen.mockReset();
+      closeForTask.mockClear();
+    });
+
+    it("stamps the line text when the line is open and drops the link when it is not", async () => {
+      findOpen.mockResolvedValueOnce({ number: 3, text: "fix x", done: false });
+      const stamped = await build().createTask({ source: "operator", text: "do", projectTodo });
+      expect((await storage.get(stamped.task.id)).projectTodo).toEqual({
+        ...projectTodo,
+        text: "fix x",
+      });
+
+      findOpen.mockResolvedValueOnce(null);
+      const bare = await build().createTask({ source: "operator", text: "do", projectTodo });
+      expect((await storage.get(bare.task.id)).projectTodo).toBeUndefined();
+    });
+
+    it("ticks the line for a done run only", async () => {
+      findOpen.mockResolvedValue({ number: 3, text: "fix x", done: false });
+      const scheduler = build();
+      const done = await scheduler.createTask({ source: "operator", text: "do", projectTodo });
+      agentListener?.(agentRun({ status: "done", taskId: done.task.id }));
+      await vi.waitFor(() => expect(closeForTask).toHaveBeenCalledTimes(1));
+      expect(closeForTask).toHaveBeenCalledWith(
+        expect.objectContaining({ id: done.task.id }),
+        undefined,
+      );
+
+      const failed = await scheduler.createTask({ source: "operator", text: "do", projectTodo });
+      agentListener?.(agentRun({ status: "error", taskId: failed.task.id }));
+      await vi.waitFor(async () => {
+        expect((await storage.get(failed.task.id)).outcome?.status).toBe("error");
+      });
+      expect(closeForTask).toHaveBeenCalledTimes(1);
+    });
+  });
+
   describe("todoId (a task created from a TODO note marks it handled)", () => {
     function withTodo(
       todo: { markHandled: (id: string, taskId: string) => Promise<boolean> },
