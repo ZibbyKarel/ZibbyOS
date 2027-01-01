@@ -488,9 +488,9 @@ per download, and the call succeeds only after the process is gone (waited for a
   not "the download moves". After 6 silent intervals (about a minute) the API kills it. They are counted in ticks, so a
   Mac waking from sleep costs one tick, not the process. A busy child is not silent: hashing the data on disk reads it
   piece by piece and yields between the pieces, however large the torrent is. What this catches is a loop that never
-  yields. It does not catch a child that lives but never becomes ready: there is no time limit for that, because the
-  check of a large file already on disk reports nothing until it ends; such a child holds its slot until the operator
-  skips it. A download that is ready but gets nothing is the 5-minute stall (see In the queue).
+  yields. A child that lives but never becomes ready is caught by the check's own progress: while it checks the data on
+  disk, it reports how many bytes it has looked at (`checking`), and 5 minutes without a new one is a stall (staging
+  kept, no retry used). A download that is ready but gets nothing is the 5-minute stall too (see In the queue).
 - A process that ends without a result, closes the pipe, stops responding for a minute, sends a malformed or oversized
   message, or reports the end before every byte is verified is a `TorrentEngineCrashedError` (see In the queue). The start of its stderr goes to
   the API log, and so does the text of an error it reports: the item gets a fixed message instead.
@@ -580,7 +580,8 @@ gone or nothing in it verifies.
 
 - An attempt looks for metadata for at most 90 s, holding a download slot, then the item waits with `no-peers`.
 - 5 minutes without a new verified byte is a stall: the item waits with `no-peers`, keeps its staging and uses up no
-  retry. The clock starts after the data on disk was hashed.
+  retry. The check of the data on disk has its own 5 minutes per reported byte; the clock for verified bytes starts
+  after it.
 - An engine crash is retried like a network error and keeps the staging folder. The third crash without a new verified
   byte in between fails the item with `invalid-torrent` and "the torrent engine crashed"; its staging folder still
   stays, so a retry by the operator continues from it. It is deleted with the item's batch (clear history, or the batch

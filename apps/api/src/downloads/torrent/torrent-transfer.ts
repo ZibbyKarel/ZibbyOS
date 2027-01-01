@@ -292,6 +292,11 @@ async function download(o: TorrentTransferOptions, staging: string): Promise<voi
   const stall = new AbortController();
   let timer: NodeJS.Timeout | undefined;
   let best: number | null = null;
+  let checked: number | null = null;
+  const armStall = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => stall.abort(), o.stallMs);
+  };
   try {
     await o.engine.download(o.source, {
       torrentFile: o.meta.torrentFile,
@@ -299,20 +304,28 @@ async function download(o: TorrentTransferOptions, staging: string): Promise<voi
       paths: o.layout.paths,
       files: o.files,
       signal: AbortSignal.any([o.signal, stall.signal]),
+      onChecking: (bytes) => {
+        if (best !== null || (checked !== null && bytes <= checked)) return;
+        checked = bytes;
+        armStall();
+      },
       onProgress: (p) => {
         const isNew = best !== null && p.verified > best;
-        // Hashing the data on disk ends with the first report, so it never counts as a stall.
+        // The check of the data on disk ends with the first report. Until then it has a clock of its
+        // own, which runs only while the engine reports what it checked.
         if (best === null || isNew) {
           best = p.verified;
-          clearTimeout(timer);
-          timer = setTimeout(() => stall.abort(), o.stallMs);
+          armStall();
         }
         o.onProgress({ ...p, isNew });
       },
     });
   } catch (error) {
     if (stall.signal.aborted && !o.signal.aborted)
-      throw new TorrentStalledError("no new data from the swarm", { cause: error });
+      throw new TorrentStalledError(
+        best === null ? "the check of the data on disk stopped" : "no new data from the swarm",
+        { cause: error },
+      );
     throw error;
   } finally {
     clearTimeout(timer);

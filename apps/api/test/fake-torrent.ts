@@ -18,6 +18,11 @@ export interface FakeTorrent {
   crashes?: ("cold" | "after-data")[];
   /** How long the engine hashes the data on disk before its first `onProgress`. */
   hashMs?: number;
+  /**
+   * The check reports what it looked at: "moves" through `hashMs`, "stuck" never ends, "late" reports
+   * once more after the first `onProgress`.
+   */
+  checking?: "moves" | "stuck" | "late";
 }
 
 const TICK_MS = 5;
@@ -117,11 +122,23 @@ export class FakeTorrentEngine implements TorrentEngine {
       throw new InvalidTorrentError("one path per file is required");
     const targets = o.paths.map((p) => path.join(o.dir, p));
 
+    if (t.checking === "stuck") {
+      o.onChecking?.(0);
+      o.onChecking?.(1);
+      return orAbort(o.signal, new Promise<never>(() => {}));
+    }
+    let looked = 0;
+    const checking =
+      t.checking === "moves" ? setInterval(() => o.onChecking?.(++looked), TICK_MS) : undefined;
     if (t.hashMs) {
       let timer: NodeJS.Timeout | undefined;
       const hashed = new Promise<void>((resolve) => (timer = setTimeout(resolve, t.hashMs)));
-      await orAbort(o.signal, hashed).finally(() => clearTimeout(timer));
+      await orAbort(o.signal, hashed).finally(() => {
+        clearTimeout(timer);
+        clearInterval(checking);
+      });
     }
+    clearInterval(checking);
     const chosen = new Set(o.files);
     // Padding is written too, as the real engine does, but never counted.
     const wanted = t.files.flatMap((file, i) =>
@@ -138,6 +155,7 @@ export class FakeTorrentEngine implements TorrentEngine {
         ),
       );
     o.onProgress({ verified, peers: 0 });
+    if (t.checking === "late") o.onChecking?.(1);
 
     /**
      * Brings the first `upTo` bytes of the torrent to disk. Empty files are left out: they have no

@@ -618,6 +618,34 @@ describe("transferTorrent", () => {
   });
 
   describe("stalls", () => {
+    it("a check of the data on disk that stops is a stall", async () => {
+      const partPath = await interrupted(PACK);
+      const { o } = await options({ ...PACK, checking: "stuck" }, { partPath, stallMs: 60 });
+      await expect(transferTorrent(o)).rejects.toThrow(
+        new TorrentStalledError("the check of the data on disk stopped"),
+      );
+      expect(await readFile(at("Pack.torrent.part", "content", "a.bin"))).toBeDefined();
+    });
+
+    it("a check that keeps moving is not a stall", async () => {
+      const partPath = await interrupted(PACK);
+      const { o } = await options(
+        { ...PACK, checking: "moves", hashMs: 300 },
+        { partPath, stallMs: 100 },
+      );
+      await expect(transferTorrent(o)).resolves.toMatchObject({ path: at("Pack") });
+    });
+
+    it("checking after the first report changes nothing", async () => {
+      const { o } = await options(
+        { ...PACK, checking: "late", download: "stall" },
+        { stallMs: 60 },
+      );
+      await expect(transferTorrent(o)).rejects.toThrow(
+        new TorrentStalledError("no new data from the swarm"),
+      );
+    });
+
     it("a stall throws TorrentStalledError and keeps staging", async () => {
       const { o, calls } = await options({ ...PACK, download: "stall" }, { stallMs: 60 });
       await expect(transferTorrent(o)).rejects.toBeInstanceOf(TorrentStalledError);
