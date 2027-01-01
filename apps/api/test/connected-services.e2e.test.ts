@@ -38,13 +38,7 @@ describe("Connected services API (e2e)", () => {
   afterAll(async () => {
     await app.close();
     await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
-    for (const k of [
-      "AGENTS_DIR",
-      "AGENT_RUNS_DIR",
-      "CONNECTED_SERVICES_DIR",
-      "TEST_BROWSER_PROFILES_DIR",
-    ])
-      delete process.env[k];
+    delete process.env.TEST_BROWSER_PROFILES_DIR;
   });
 
   it("lists services including their authCookies (the edit form needs them)", async () => {

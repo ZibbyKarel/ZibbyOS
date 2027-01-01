@@ -1119,7 +1119,7 @@ every literal that omits it.
 
 ### Running the API against this module locally
 
-`ROADMAP_DIR` defaults to `dataDir("roadmap")`, i.e. it follows `ZIBBY_DATA_DIR`.
+The roadmap store is `dataDir("roadmap")`, i.e. it follows `ZIBBY_DATA_DIR`.
 Booting the API with `ZIBBY_DATA_DIR` pointed at a **committed** fixture root
 (`apps/api/data-test`) is not read-only: the app seeds `automations/*.json` and
 reserializes the fixture agents/workflows as YAML on write. Use a throwaway root

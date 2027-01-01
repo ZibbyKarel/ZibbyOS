@@ -196,12 +196,6 @@ ZIBBY only appends episodic lines and links learned notes.
 | `TEST_WORKFLOW_DEMO_FAIL_PHASES`  | _(empty)_                    | Comma-separated phase IDs that should fail during demo runs — useful for testing failure paths.                                                |
 | `TEST_WORKFLOW_DEMO_EMIT_LEARNED` | _(empty)_                    | Phase ID whose demo stage also writes a deterministic `learned.md` next to its produces file — exercises the memory recorder's delivery trace. |
 
-### Scheduler
-
-| Variable             | Default | Description                                                                                                                    |
-| -------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `AUTOMATION_TICK_MS` | `60000` | Automation scheduler tick interval in milliseconds. Set to `0` to disable the background loop (tests drive the tick directly). |
-
 ### Rate limits
 
 | Variable            | Default     | Description                                                                                           |
