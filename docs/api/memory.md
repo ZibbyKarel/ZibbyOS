@@ -256,20 +256,24 @@ note's file, its owner (`project:`) and its `domain:`, and at the run's project 
 of the file that was checked. Grounding and run-facing `recall_memory` read the vault only through
 it. The default is no:
 
-| Note                                                            | Run with a project                    | Run without a project | Personal run |
-| --------------------------------------------------------------- | ------------------------------------- | --------------------- | ------------ |
-| owned by the run's project                                      | yes                                   | -                     | -            |
-| owned by another project, or `project:` is not text             | no                                    | no                    | no           |
-| `domain:` other than `work`                                     | no                                    | no                    | MOCs only    |
-| `review-rules.md` in the vault root                             | yes                                   | yes                   | no           |
-| MOC marked `domain: work`                                       | yes                                   | yes                   | yes          |
-| MOC or shelf with no `domain:`                                  | matched, or linked from another MOC   | yes                   | yes          |
-| North Star with no `project:`                                   | when it sits in the project's folder  | no                    | no           |
-| self-knowledge (`wiki/meta/`, legacy `knowledge/`)              | when the project owns the North Star  | no                    | no           |
-| section of a `distilled-*` note                                 | when its heading names the project id | no                    | no           |
-| review pack, goal plan (`goal-<goalId>-<instance>-plan`)        | no                                    | no                    | no           |
-| anything else (unowned topic page, daily note, Slack digest, …) | no                                    | no                    | no           |
+| Note                                                            | Run with a project                                                         | Run without a project | Personal run |
+| --------------------------------------------------------------- | -------------------------------------------------------------------------- | --------------------- | ------------ |
+| owned by the run's project                                      | yes                                                                        | -                     | -            |
+| owned by another project, or `project:` is not text             | no                                                                         | no                    | no           |
+| `domain:` other than `work`                                     | no                                                                         | no                    | MOCs only    |
+| `review-rules.md` in the vault root                             | yes                                                                        | yes                   | no           |
+| MOC marked `domain: work`                                       | yes                                                                        | yes                   | yes          |
+| MOC or shelf with no `domain:`                                  | matched, or linked from another MOC                                        | yes                   | yes          |
+| North Star with no `project:`                                   | when it sits in the project's folder                                       | no                    | no           |
+| self-knowledge (`wiki/meta/`, legacy `knowledge/`)              | when the project owns the North Star                                       | no                    | no           |
+| section of a `distilled-*` note                                 | when its project mark (or, with no mark, its heading) names the project id | no                    | no           |
+| review pack, goal plan (`goal-<goalId>-<instance>-plan`)        | no                                                                         | no                    | no           |
+| anything else (unowned topic page, daily note, Slack digest, …) | no                                                                         | no                    | no           |
 
+- A section of a `distilled-*` note may carry a mark, `<!-- zibby:project=<id> -->`, as the first
+  non-empty line under its heading. A marked section reaches only that project's runs, whatever
+  its heading says; the mark line is removed from the text a run receives. With no mark the
+  heading rule (whole-word project id) applies as before.
 - A shelf or MOC without `domain:` counts as work where it always did (`unmarkedMocs`): matched by
   term, loaded as the department shelf, linked from one of those, or recalled by a run without a
   project. A link in the project note and a project run's recall need `domain: work` on it. New

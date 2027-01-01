@@ -112,12 +112,42 @@ export function mentionsProject(text: string, projectId: string): boolean {
   return new RegExp(`(?<!${word})${escapeRegExp(projectId)}(?!${word})`, "iu").test(text);
 }
 
+/** The line a distiller puts under a section heading to say which project the section is about. */
+export const SECTION_PROJECT_MARK = (projectId: string): string =>
+  `<!-- zibby:project=${projectId} -->`;
+const MARK_LINE = /^<!-- zibby:project=(\S+) -->$/;
+
+/** Index of the mark line in `lines` (heading first): the first non-empty line after it. */
+function markLineIndex(lines: string[]): number {
+  const i = lines.findIndex((line, n) => n > 0 && line.trim() !== "");
+  return i > 0 && MARK_LINE.test((lines[i] ?? "").trim()) ? i : -1;
+}
+
+/**
+ * The project a section of a distilled note is marked with. `section` is the text after
+ * `## `, so its first line is the heading; only the first non-empty line below it counts,
+ * and only when it is exactly a mark. Pure.
+ */
+export function sectionProject(section: string): string | undefined {
+  const lines = section.split("\n");
+  const i = markLineIndex(lines);
+  return i < 0 ? undefined : MARK_LINE.exec((lines[i] ?? "").trim())?.[1];
+}
+
+/** `section` without its mark line (the model never needs to see it). */
+function withoutMark(section: string): string {
+  const lines = section.split("\n");
+  const i = markLineIndex(lines);
+  return i < 0 ? section : lines.filter((_, n) => n !== i).join("\n");
+}
+
 /**
  * THE rule. Deny by default: a note reaches a run only through a line below that says why.
- * `heading` is the `## ` line of one section of a distilled note: such a note mixes projects
- * and has no owner, so each section is judged on its own. Pure.
+ * `section` is the text of one `## ` section of a distilled note (heading first): such a note
+ * mixes projects and has no owner, so each section is judged on its own. Its project mark
+ * decides; with no mark, the heading must name the project. Pure.
  */
-export function mayReachRun(note: Checked, run: RunFacts, heading?: string): boolean {
+export function mayReachRun(note: Checked, run: RunFacts, section?: string): boolean {
   const { frontmatter } = note;
   // Rule packs have their own route (the `reviewPacks` phase); a goal plan is model output
   // shaped by untrusted facts (Law 4).
@@ -132,7 +162,12 @@ export function mayReachRun(note: Checked, run: RunFacts, heading?: string): boo
 
   if (run.projectId) {
     if (personal || (owner && owner !== run.projectId)) return false;
-    if (isDistilled(note)) return heading !== undefined && mentionsProject(heading, run.projectId);
+    if (isDistilled(note)) {
+      if (section === undefined) return false;
+      const mark = sectionProject(section);
+      if (mark !== undefined) return mark === run.projectId;
+      return mentionsProject(section.split("\n", 1)[0] ?? "", run.projectId);
+    }
     if (owner) return true;
     if (note.id === NORTH_STAR_ID) return ownsNorthStar(note, run.projectId, run.projectTitle);
     if (SELF_KNOWLEDGE_FILES.some((f) => isFile(note, f))) return run.ownsNorthStar === true;
@@ -179,7 +214,9 @@ export async function notesForRun(vault: VaultService, scope: RunScope): Promise
     const sections = (note.body ?? "")
       .split(/^## /m)
       .slice(1)
-      .filter((s) => mayReachRun(note, run, s.split("\n", 1)[0] ?? ""));
-    return sections.length > 0 ? [{ ...note, body: sections.map((s) => `## ${s}`).join("") }] : [];
+      .filter((s) => mayReachRun(note, run, s));
+    return sections.length > 0
+      ? [{ ...note, body: sections.map((s) => `## ${withoutMark(s)}`).join("") }]
+      : [];
   });
 }

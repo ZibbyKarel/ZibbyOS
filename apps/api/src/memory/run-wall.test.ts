@@ -5,7 +5,7 @@ import type { Note, NoteDomain } from "@zibby/contracts";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { GroundingService } from "./grounding.service";
 import { recallMemory } from "./recall.helper";
-import { mayReachRun } from "./run-wall";
+import { mayReachRun, notesForRun, sectionProject } from "./run-wall";
 import { VaultService } from "./vault.service";
 
 /**
@@ -378,6 +378,43 @@ describe("mayReachRun", () => {
       expect(may(heading)).toBe(false);
     }
     expect(mayReachRun(digest, {}, "acme")).toBe(false);
+  });
+
+  it("admits a marked section to its project only, whatever the heading says", () => {
+    const s = "Lesson about beta\n\n<!-- zibby:project=acme -->\n\nbody";
+    expect(mayReachRun(digest, { projectId: "acme" }, s)).toBe(true);
+    expect(mayReachRun(digest, { projectId: "beta" }, s)).toBe(false);
+  });
+
+  it("ignores a mark that is not the first line under the heading", () => {
+    const s = "acme notes\n\nintro\n<!-- zibby:project=beta -->";
+    expect(mayReachRun(digest, { projectId: "beta" }, s)).toBe(false);
+    expect(mayReachRun(digest, { projectId: "acme" }, s)).toBe(true);
+  });
+
+  it("strips the mark line from a section it returns", async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "run-wall-mark-"));
+    try {
+      await fs.mkdir(path.join(dir, "raw/runs"), { recursive: true });
+      await fs.writeFile(
+        path.join(dir, "raw/runs/distilled-2026-12-30.md"),
+        "---\ntags: [x]\n---\n## Lesson\n\n<!-- zibby:project=acme -->\n\nmarked-body\n",
+      );
+      const notes = await notesForRun(new VaultService(dir), { projectId: "acme" });
+      const body = notes.find((n) => n.id === "distilled-2026-12-30")?.body ?? "";
+      expect(body).toContain("## ");
+      expect(body).toContain("marked-body");
+      expect(body).not.toContain("zibby:project");
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("reads a section's project mark only as the first line under the heading", () => {
+    expect(sectionProject("h\n<!-- zibby:project=a-b -->\nx")).toBe("a-b");
+    expect(sectionProject("h\n\n  <!-- zibby:project=a -->")).toBe("a");
+    expect(sectionProject("h\nx\n<!-- zibby:project=a -->")).toBeUndefined();
+    expect(sectionProject("h")).toBeUndefined();
   });
 
   it("knows the global rules and self-knowledge by their file, not their id", () => {
