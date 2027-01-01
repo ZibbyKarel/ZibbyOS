@@ -507,11 +507,11 @@ still parsed first by WebTorrent inside the child, without the guard; that can e
 
 The packages are ESM, so `webtorrent-engine.ts` loads them with a real `import()` that `tsc` does not turn into
 `require()`, and only on first use. The API process itself loads only `parse-torrent`. Two overrides make the native
-dependencies load under the desktop's Node 20.19.1, in `pnpm-workspace.yaml` and again in the workspace file
+dependencies load under the desktop's Node 24 (Electron 45; re-verified on 24.24.0, linux-x64), in `pnpm-workspace.yaml` and again in the workspace file
 `apps/api/scripts/stage-prod.mjs` writes for the staged install (which runs with `--ignore-scripts`):
 
 - `node-datachannel: 0.33.7`: ships prebuilt binaries; 0.32.3 needs an install script.
-- `fs-native-extensions: 1.4.5`: 1.6.0 segfaults on import under Node 20.19.1.
+- `fs-native-extensions: 1.4.5`: 1.6.0 segfaulted on import under Node 20.19.1.
 
 uTP, UPnP, NAT-PMP, local peer discovery and web seeds are off; the DHT and peer exchange are on. There is no upload and no
 seeding: every wire's `unchoke` does nothing, so no peer can request a block, and the client is destroyed once all files

@@ -81,7 +81,8 @@ writeFileSync(
 );
 
 // The scratch dir is outside the workspace, so the root's overrides must be
-// repeated here (keep in step with pnpm-workspace.yaml).
+// repeated here (keep in step with pnpm-workspace.yaml). Webtorrent import re-verified under
+// Electron 45 / Node 24.24.0 (linux-x64).
 writeFileSync(
   path.join(deployDir, "pnpm-workspace.yaml"),
   "packages: []\noverrides:\n  node-datachannel: 0.33.7\n  fs-native-extensions: 1.4.5\n",

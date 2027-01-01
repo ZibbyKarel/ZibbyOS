@@ -3,7 +3,7 @@ packages:
   - "apps/*"
 overrides:
   multer: ">=2.2.0"
-  # webtorrent under Electron's Node 20: prebuilt binaries, and no segfault on load.
+  # webtorrent under Electron's Node 24: prebuilt binaries, and no segfault on load.
   node-datachannel: 0.33.7
   fs-native-extensions: 1.4.5
 allowBuilds:
