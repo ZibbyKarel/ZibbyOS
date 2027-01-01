@@ -122,6 +122,8 @@ export class WebTorrentEngine implements TorrentEngine {
   constructor(
     private readonly isBlockedPeer: (ip: string) => boolean = isBlockedIp,
     private readonly isBlockedTracker: (host: string) => boolean = isBlockedHost,
+    /** A test on loopback turns the DHT off here. */
+    private readonly clientOptions: object = {},
   ) {}
 
   async parse(torrentFile: Uint8Array): Promise<TorrentMeta> {
@@ -358,7 +360,7 @@ export class WebTorrentEngine implements TorrentEngine {
     signal.throwIfAborted();
     const WebTorrent = await load<ClientConstructor>("webtorrent");
     signal.throwIfAborted();
-    const client = new WebTorrent(CLIENT_OPTIONS);
+    const client = new WebTorrent({ ...CLIENT_OPTIONS, ...this.clientOptions });
     let fail: (error: unknown) => void = () => {};
     const failed = new Promise<never>((_, reject) => {
       fail = reject;

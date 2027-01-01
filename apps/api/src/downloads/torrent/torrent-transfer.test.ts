@@ -148,6 +148,18 @@ describe("transferTorrent", () => {
       expect(await readdir(at("Pack.torrent.part"))).toEqual([]);
     });
 
+    it.each([
+      [true, 2],
+      [false, 1],
+    ])("checks a resume from saved bits with a second pass (bits: %s)", async (saved, passes) => {
+      const { o } = await options(PACK);
+      const staging = at("Pack.torrent.part");
+      await mkdir(staging);
+      if (saved) await writeFile(path.join(staging, "bitfield"), Buffer.from([0x80]));
+      await transferTorrent({ ...o, partPath: staging });
+      expect(engine.calls).toHaveLength(passes);
+    });
+
     it("publishes only the selected files", async () => {
       const C = Buffer.from("xyz");
       const three = { name: "Pack", files: [...PACK.files, { path: ["c.bin"], body: C }] };

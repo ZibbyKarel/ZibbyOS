@@ -569,7 +569,8 @@ crashes (see In the queue). The next attempt reads the saved `meta.torrent` (sam
 metadata. While it downloads, the engine also saves which pieces are verified (`bitfield`, at most every 5 s). A resume
 trusts those bits the way WebTorrent does: it hashes a sample of them in each file and rechecks a whole file when a
 sampled piece fails; pieces not marked are downloaded again. A missing file, or one of the wrong length or kind, is
-ignored and all the data is hashed.
+ignored and all the data is hashed. Since saved bits can be ahead of the disk, a download that started from them ends
+with one more pass without them: every piece is hashed and a bad one is fetched again before anything is published.
 Those bytes do not count as speed. A restart entry (`resume-unavailable`) is written when the item's staging folder is
 gone or nothing in it verifies.
 

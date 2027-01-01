@@ -26,6 +26,7 @@ import {
   toWriteError,
 } from "../transfer";
 import {
+  BITFIELD_FILE,
   InvalidTorrentError,
   type TorrentEngine,
   TorrentEngineCrashedError,
@@ -164,7 +165,17 @@ async function run(o: TorrentTransferOptions): Promise<{ path: string; size: num
   // The files are sparse: their length says nothing about the space they already take.
   await assertSpace(o, Math.max(0, size - allocated));
 
+  const bitfield = path.join(staging, BITFIELD_FILE);
+  const resumed = await exists(bitfield);
   await download(o, staging);
+  // Saved bits can be ahead of the disk (power loss, a full disk), the library hashes only a sample
+  // of them and `verify` sees sizes only. Without them it hashes every piece and fetches the bad
+  // ones. A crash in between is safe: the next attempt finds the bits, or none and hashes all.
+  if (resumed) {
+    await rm(bitfield, { recursive: true, force: true });
+    await inspectStaging(staging);
+    await download(o, staging);
+  }
 
   await inspectStaging(staging);
   await removeUnplanned(path.join(staging, "content"), real);
