@@ -955,7 +955,7 @@ export class TaskOutputService implements OnModuleInit {
     const stats = await this.workspace.diffStats({ worktreePath: ws.path, baseRef: ws.baseRef });
     const title = (task.title?.trim() || firstLine(summary) || ws.branch).slice(0, 120);
 
-    const result = await this.workspace.openPr({
+    const openOpts = {
       cwd: repoPath,
       branch: ws.branch,
       title,
@@ -963,9 +963,28 @@ export class TaskOutputService implements OnModuleInit {
       // NS2 F0b — per-project draft PR mode; absent/`"ready"` keeps today's behavior.
       draft: project?.prOpenMode === "draft",
       origin: { taskId: task.id },
-      ...(project?.baseBranch ? { baseBranch: project.baseBranch } : {}),
       ...(await this.gitlabOpt(project)),
+    };
+    // todo-1 — a stacked task targets its dependency's branch; if that open fails (the
+    // parent branch may be gone), retry once against the project's own base.
+    let result = await this.workspace.openPr({
+      ...openOpts,
+      ...(task.prBaseBranch
+        ? { baseBranch: task.prBaseBranch }
+        : project?.baseBranch
+          ? { baseBranch: project.baseBranch }
+          : {}),
     });
+    if (!result && task.prBaseBranch) {
+      this.log.warn("stacked pr open failed — retrying against the project base", {
+        taskId: task.id,
+        prBaseBranch: task.prBaseBranch,
+      });
+      result = await this.workspace.openPr({
+        ...openOpts,
+        ...(project?.baseBranch ? { baseBranch: project.baseBranch } : {}),
+      });
+    }
     if (!result) {
       this.log.warn("pr output push failed (soft) — work is committed on the branch and safe", {
         taskId: task.id,
@@ -978,6 +997,7 @@ export class TaskOutputService implements OnModuleInit {
       summary: `PR otevřen: ${result.url}`,
       pr: {
         url: result.url,
+        branch: ws.branch,
         additions: stats.additions,
         deletions: stats.deletions,
         ...(stats.files ? { files: stats.files } : {}),
