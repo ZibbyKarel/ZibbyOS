@@ -510,8 +510,11 @@ describe("TaskSchedulerService — task → run → outcome linkage", () => {
     expect(await attachmentStorage.list(referenced)).toHaveLength(1);
   });
 
-  describe("todoId (a task created from a TODO note removes the note)", () => {
-    function withTodo(todo: { remove: (id: string) => Promise<boolean> }, warn = vi.fn()) {
+  describe("todoId (a task created from a TODO note marks it handled)", () => {
+    function withTodo(
+      todo: { markHandled: (id: string, taskId: string) => Promise<boolean> },
+      warn = vi.fn(),
+    ) {
       const logger = { child: () => ({ info: vi.fn(), warn, error: vi.fn(), debug: vi.fn() }) };
       return new TaskSchedulerService(
         storage,
@@ -545,36 +548,37 @@ describe("TaskSchedulerService — task → run → outcome linkage", () => {
       );
     }
 
-    it("removes the referenced note after the task is created", async () => {
-      const remove = vi.fn(async () => true);
-      const result = await withTodo({ remove }).createTask({
+    it("marks the referenced note handled with the new task id", async () => {
+      const markHandled = vi.fn(async () => true);
+      const result = await withTodo({ markHandled }).createTask({
         source: "operator",
         text: "do the thing",
         title: "Thing",
         todoId: "todo_abc",
       });
       expect(result.outcome).toBeDefined();
-      expect(remove).toHaveBeenCalledWith("todo_abc");
+      if (result.outcome !== "dispatched") throw new Error("expected dispatched");
+      expect(markHandled).toHaveBeenCalledWith("todo_abc", result.task.id);
     });
 
     it("still creates the task when the note no longer exists", async () => {
-      const remove = vi.fn(async () => false);
-      const result = await withTodo({ remove }).createTask({
+      const markHandled = vi.fn(async () => false);
+      const result = await withTodo({ markHandled }).createTask({
         source: "operator",
         text: "do the thing",
         title: "Thing",
         todoId: "todo_gone",
       });
       expect(result.outcome).toBeDefined();
-      expect(remove).toHaveBeenCalledWith("todo_gone");
+      expect(markHandled).toHaveBeenCalledWith("todo_gone", expect.any(String));
     });
 
-    it("returns the created task and logs when the delete throws", async () => {
+    it("returns the created task and logs when the write throws", async () => {
       const warn = vi.fn();
-      const remove = vi.fn(async () => {
+      const markHandled = vi.fn(async () => {
         throw new Error("disk full");
       });
-      const result = await withTodo({ remove }, warn).createTask({
+      const result = await withTodo({ markHandled }, warn).createTask({
         source: "operator",
         text: "do the thing",
         title: "Thing",
@@ -585,13 +589,13 @@ describe("TaskSchedulerService — task → run → outcome linkage", () => {
     });
 
     it("never touches the store without a todoId", async () => {
-      const remove = vi.fn(async () => true);
-      await withTodo({ remove }).createTask({
+      const markHandled = vi.fn(async () => true);
+      await withTodo({ markHandled }).createTask({
         source: "operator",
         text: "do the thing",
         title: "Thing",
       });
-      expect(remove).not.toHaveBeenCalled();
+      expect(markHandled).not.toHaveBeenCalled();
     });
   });
 

@@ -66,7 +66,7 @@ Body: {
   attachmentSetId?: string    # a previously-uploaded attachment set (POST /api/tasks/attachments)
                               # a workflow target gets it in <run>/context/attachments/
   todoId?: string              # the TODO note (docs/api/todo.md) this task was created
-                               # from; deleted after the task is created (best-effort)
+                               # from; stamped handled after the task is created (best-effort)
   scheduledAt?: number         # epoch ms; absent or in the past → immediate dispatch
   output?: TaskOutput          # what happens to the finished work (PR / file / void).
                                # Absent = inherit (a workflow target keeps its own
@@ -189,9 +189,9 @@ The PR heartbeat then moves it to `rerun` (failed jobs re-run; `awaiting-approva
 `state === "running"` gets an error outcome.
 
 `todoId` (the new-task sheet's `todo` preset) names a TODO note: once the task exists — in any
-starting state (queued, running, scheduled, held) — `createTask` deletes the note from the TODO
-list. A missing note is ignored; a failed delete is logged and never fails the create. The id
-is not stored on the task.
+starting state (queued, running, scheduled, held) — `createTask` stamps the note
+`handled: { taskId, at }` (see [todo.md](./todo.md#task-link)). A missing note is ignored; a failed
+write is logged and never fails the create. The id is not stored on the task.
 
 `scheduledAt` absent or in the past → `createTask` runs classification + dispatch
 immediately. From the dialog (`background = true`), dispatch happens in the

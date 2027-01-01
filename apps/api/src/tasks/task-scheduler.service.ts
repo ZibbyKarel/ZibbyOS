@@ -508,18 +508,18 @@ export class TaskSchedulerService
       background,
     );
     // The task exists — whatever state it started in (queued, running, scheduled, held
-    // for approval) — so the TODO note it came from is spent. Never fails the create.
-    if (input.todoId) await this.removeTodoNote(input.todoId);
+    // for approval) — so the TODO note it came from is handled. Never fails the create.
+    if (input.todoId) await this.markTodoNoteHandled(input.todoId, result.task.id);
     return result;
   }
 
-  /** Delete the TODO note a task was created from; a missing note is fine, a failure is only logged. */
-  private async removeTodoNote(todoId: string): Promise<void> {
+  /** Leave the task's trace on the TODO note it came from; a missing note is fine. */
+  private async markTodoNoteHandled(todoId: string, taskId: string): Promise<void> {
     try {
-      await this.todoStore?.remove(todoId);
+      await this.todoStore?.markHandled(todoId, taskId);
     } catch (error) {
       this.log.warn(
-        `Could not remove TODO note ${todoId} after creating its task: ${
+        `Could not mark TODO note ${todoId} handled after creating its task: ${
           error instanceof Error ? error.message : String(error)
         }`,
       );

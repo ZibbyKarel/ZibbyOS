@@ -3,6 +3,7 @@ import { copyFile, readFile, rename } from "node:fs/promises";
 import * as path from "node:path";
 import { Inject, Injectable, Logger } from "@nestjs/common";
 import {
+  TODO_HANDLED_KEEP_MS,
   TODO_MAX_ITEMS,
   TODO_MAX_SOURCES,
   type TodoItem,
@@ -48,6 +49,8 @@ function normalize(raw: TodoItem[]): TodoItem[] {
       ? out.findIndex(
           (k) =>
             k.sources &&
+            !k.handled &&
+            !item.handled &&
             isSameTask({ text: k.text, urls: urlsOf(k) }, { text: item.text, urls: urlsOf(item) }),
         )
       : -1;
@@ -56,6 +59,11 @@ function normalize(raw: TodoItem[]): TodoItem[] {
     else out.push(item);
   }
   return out;
+}
+
+/** Handled notes past their keep time go; every write passes through this. */
+function dropExpired(items: TodoItem[], now: number): TodoItem[] {
+  return items.filter((i) => !i.handled || now - Date.parse(i.handled.at) <= TODO_HANDLED_KEEP_MS);
 }
 
 type Loaded = { items: TodoItem[]; damaged: boolean; unreadable: boolean; folded: boolean };
@@ -127,17 +135,42 @@ export class TodoStore {
 
   private async save(items: TodoItem[]): Promise<void> {
     await ensureDir(path.dirname(this.file));
-    await writeFileAtomic(this.file, `${JSON.stringify(items, null, 2)}\n`);
+    const kept = dropExpired(items, Date.now());
+    await writeFileAtomic(this.file, `${JSON.stringify(kept, null, 2)}\n`);
   }
 
-  /** Every note, oldest first. */
+  /** Open notes oldest first, then the handled ones. */
   async list(): Promise<TodoItem[]> {
     const { items } = await this.load();
-    return [...items].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+    return [...items].sort(
+      (a, b) =>
+        Number(Boolean(a.handled)) - Number(Boolean(b.handled)) ||
+        a.createdAt.localeCompare(b.createdAt),
+    );
+  }
+
+  /**
+   * Stamp a note as turned into a task; `false` when it does not exist. The first task wins.
+   * `now` is injectable for tests.
+   */
+  async markHandled(id: string, taskId: string, now: Date = new Date()): Promise<boolean> {
+    return withPathLock(this.file, async () => {
+      const l = await this.load();
+      const hit = l.items.find((i) => i.id === id);
+      if (!hit) return false;
+      if (hit.handled) return true;
+      await this.preserve(l);
+      await this.save(
+        l.items.map((i) =>
+          i.id === id ? { ...i, handled: { taskId, at: now.toISOString() } } : i,
+        ),
+      );
+      return true;
+    });
   }
 
   private async append(l: Loaded, item: TodoItem): Promise<void> {
-    if (l.items.length >= TODO_MAX_ITEMS) throw new TodoFullError();
+    if (l.items.filter((i) => !i.handled).length >= TODO_MAX_ITEMS) throw new TodoFullError();
     await this.preserve(l);
     await this.save([...l.items, item]);
   }
@@ -173,7 +206,9 @@ export class TodoStore {
       const { items } = l;
       const at = items.findIndex(
         (i) =>
-          i.sources && isSameTask({ text: i.text, urls: urlsOf(i) }, { text, urls: [source.url] }),
+          i.sources &&
+          !i.handled &&
+          isSameTask({ text: i.text, urls: urlsOf(i) }, { text, urls: [source.url] }),
       );
       const hit = items[at];
       if (hit) {
