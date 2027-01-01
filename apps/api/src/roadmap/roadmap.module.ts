@@ -1,6 +1,7 @@
 import { Global, Module } from "@nestjs/common";
 import { AgentsModule } from "../agents/agents.module";
 import { ApprovalsModule } from "../approvals/approvals.module";
+import { BudgetModule } from "../budget/budget.module";
 import { IntegrationsModule } from "../integrations/integrations.module";
 import { ProjectsModule } from "../projects/projects.module";
 import { ResolvedProjectModule } from "../projects/resolved-project.module";
@@ -80,6 +81,8 @@ export function resolveRoutingProposalsDir(): string {
   imports: [
     ProjectsModule,
     ResolvedProjectModule,
+    // The gate reads a ticket's spend from the ledger.
+    BudgetModule,
     IntegrationsModule,
     TasksModule,
     AgentsModule,

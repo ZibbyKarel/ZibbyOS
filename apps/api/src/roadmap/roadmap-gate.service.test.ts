@@ -3,6 +3,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import type { Project, RoadmapItem, ScheduledTask } from "@zibby/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { LedgerUnreadableError } from "../budget/ledger.store";
 import { ProjectLocalUnresolvedError } from "../projects/projects.errors";
 import { RoadmapGateService, parsePrNumberFromUrl } from "./roadmap-gate.service";
 import { bareName } from "./roadmap-task-text";
@@ -83,6 +84,8 @@ describe("RoadmapGateService", () => {
     list: ReturnType<typeof vi.fn>;
   };
   let approvals: { requestApproval: ReturnType<typeof vi.fn> };
+  let resolvedProjects: { resolveBudgetStrict: ReturnType<typeof vi.fn> };
+  let ledger: { ticketSpendUsd: ReturnType<typeof vi.fn> };
 
   const makeGate = () =>
     new RoadmapGateService(
@@ -99,6 +102,8 @@ describe("RoadmapGateService", () => {
       proposals as never,
       approvals as never,
       attachments as never,
+      resolvedProjects as never,
+      ledger as never,
       fakeLogger as never,
     );
 
@@ -167,6 +172,8 @@ describe("RoadmapGateService", () => {
       list: vi.fn(async () => []),
     };
     approvals = { requestApproval: vi.fn(async () => ({ id: "approval-1" })) };
+    resolvedProjects = { resolveBudgetStrict: vi.fn(async () => undefined) };
+    ledger = { ticketSpendUsd: vi.fn(async () => 0) };
   });
 
   afterEach(async () => {
@@ -781,6 +788,101 @@ describe("RoadmapGateService", () => {
       expect(inputs.map((i) => i.title)).toEqual(["y", "x"]);
       expect(inputs[0].priority).toBe("high");
       expect(inputs[1].priority).toBeUndefined();
+    });
+  });
+
+  describe("WIP limit and ticket caps", () => {
+    const enqueued = (id: string, over: Partial<RoadmapItem> = {}) =>
+      item({
+        id,
+        name: id,
+        lifecycle: "enqueued",
+        enqueuedAt: `2026-07-01T00:00:0${id.length}.000Z`,
+        ...over,
+      });
+    const spent = { taskId: "t0", startedAt: NOW, outcome: "failed" as const };
+    const heldActivity = () => activity.record.mock.calls.filter(([e]) => e.kind === "ticket-held");
+
+    it("holds the second ticket at wipLimit 1 and releases it when the first fails", async () => {
+      resolvedProjects.resolveBudgetStrict.mockResolvedValue({ wipLimit: 1 });
+      await store.put(enqueued("a"));
+      await store.put(enqueued("bb"));
+      const gate = makeGate();
+      await gate.drainProject("acme");
+      expect(taskScheduler.createTask).toHaveBeenCalledTimes(1);
+      expect((await store.get("acme", "bb")).limitHold).toMatchObject({
+        reason: "wip",
+        used: 1,
+        cap: 1,
+      });
+      expect(heldActivity()).toHaveLength(0);
+
+      scheduledTasks.get.mockResolvedValue(
+        task({ outcome: { status: "error", summary: "boom", finishedAt: NOW } }),
+      );
+      await gate.reconcileRunning("acme");
+      expect(taskScheduler.createTask).toHaveBeenCalledTimes(2);
+      const second = await store.get("acme", "bb");
+      expect(second.lifecycle).toBe("running");
+      expect(second.limitHold).toBeUndefined();
+    });
+
+    it("holds at ticketMaxAttempts and records ticket-held once across two drains", async () => {
+      resolvedProjects.resolveBudgetStrict.mockResolvedValue({ ticketMaxAttempts: 1 });
+      await store.put(enqueued("a", { runs: [spent] }));
+      const gate = makeGate();
+      await gate.drainProject("acme");
+      await gate.drainProject("acme");
+      expect(taskScheduler.createTask).not.toHaveBeenCalled();
+      expect((await store.get("acme", "a")).limitHold?.reason).toBe("attempts");
+      expect(heldActivity()).toHaveLength(1);
+    });
+
+    it("holds at the cost cap on the ticket's ledger spend", async () => {
+      resolvedProjects.resolveBudgetStrict.mockResolvedValue({ ticketCostCapUsd: 5 });
+      ledger.ticketSpendUsd.mockResolvedValue(5);
+      await store.put(enqueued("a", { runs: [spent] }));
+      await makeGate().drainProject("acme");
+      expect(ledger.ticketSpendUsd).toHaveBeenCalledWith(["t0"], new Date(NOW));
+      expect((await store.get("acme", "a")).limitHold?.reason).toBe("cost");
+    });
+
+    it.each([
+      [
+        "the limits",
+        () => resolvedProjects.resolveBudgetStrict.mockRejectedValue(new Error("EACCES")),
+      ],
+      [
+        "the ledger",
+        () => {
+          resolvedProjects.resolveBudgetStrict.mockResolvedValue({ ticketCostCapUsd: 5 });
+          ledger.ticketSpendUsd.mockRejectedValue(new LedgerUnreadableError("EACCES"));
+        },
+      ],
+    ])("holds as unreadable when %s cannot be read", async (_what, breakIt) => {
+      breakIt();
+      await store.put(enqueued("a"));
+      await makeGate().drainProject("acme");
+      expect(taskScheduler.createTask).not.toHaveBeenCalled();
+      expect((await store.get("acme", "a")).limitHold?.reason).toBe("unreadable");
+      expect(heldActivity()).toHaveLength(1);
+    });
+
+    it("an empty budget releases everything", async () => {
+      resolvedProjects.resolveBudgetStrict.mockResolvedValue({});
+      await store.put(enqueued("a", { runs: [spent] }));
+      await store.put(enqueued("bb"));
+      await makeGate().drainProject("acme");
+      expect(taskScheduler.createTask).toHaveBeenCalledTimes(2);
+    });
+
+    it("keeps an approved routing target when the release is held", async () => {
+      resolvedProjects.resolveBudgetStrict.mockResolvedValue({ ticketMaxAttempts: 1 });
+      await store.put(enqueued("a", { runs: [spent] }));
+      const target = { kind: "agent" as const, id: "koder", name: "Koder" };
+      await makeGate().releaseRouted("acme", "a", target);
+      expect(taskScheduler.createTask).not.toHaveBeenCalled();
+      expect((await store.get("acme", "a")).taskOverride?.target).toEqual(target);
     });
   });
 

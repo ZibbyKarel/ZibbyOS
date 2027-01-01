@@ -292,6 +292,11 @@ export class TaskSchedulerService
     return this.workflowRunner;
   }
 
+  private markRecovered: () => void = () => {};
+  private readonly recovered = new Promise<void>((resolve) => {
+    this.markRecovered = resolve;
+  });
+
   onModuleInit(): void {
     this.workflowRunner.setGatePresenter((ctx) => this.presentAddressCommentsGate(ctx));
     // Fast path of the outcome write-back + the concurrency-queue drain: a terminal
@@ -393,8 +398,14 @@ export class TaskSchedulerService
     if (!isPrimaryInstance()) return;
     void this.sweepOutcomes()
       .then(() => this.holdSurvivorSlots())
+      .then(() => this.markRecovered())
       .then(() => this.drainQueues())
       .then(() => this.recoverPending());
+  }
+
+  /** Resolves once boot recovery has re-taken the surviving runs' slots (primary only). */
+  whenRecovered(): Promise<void> {
+    return this.recovered;
   }
 
   /**

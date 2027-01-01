@@ -221,6 +221,18 @@ export const RoadmapScopeReasonSchema = z.enum(["assigned", "reported", "watched
 export type RoadmapScopeReason = z.infer<typeof RoadmapScopeReasonSchema>;
 
 /**
+ * Why the gate is not releasing an `enqueued` item: the project's WIP limit, a per-ticket
+ * attempt or USD cap, or limits that could not be read (fail closed).
+ */
+export const RoadmapLimitHoldSchema = z.object({
+  reason: z.enum(["wip", "attempts", "cost", "unreadable"]),
+  at: IsoDateTimeSchema,
+  used: z.number().nonnegative().optional(),
+  cap: z.number().positive().optional(),
+});
+export type RoadmapLimitHold = z.infer<typeof RoadmapLimitHoldSchema>;
+
+/**
  * A roadmap item: an epic or a task, imported from Jira/GitHub or created
  * manually. One file per item on disk (`<projectId>/<itemId>.json`) — see
  * `RoadmapStore`. `blocked` is intentionally NOT a field here — it is always
@@ -314,6 +326,8 @@ export const RoadmapItemSchema = z.object({
    */
   enqueuedAt: IsoDateTimeSchema.optional(),
   runs: z.array(RoadmapItemRunSchema).default([]),
+  /** Gate-owned; see {@link RoadmapLimitHoldSchema}. Cleared by a release, close and reopen. */
+  limitHold: RoadmapLimitHoldSchema.optional(),
   /**
    * Gate-owned (never operator-editable, same class as `lifecycle`): why the
    * most recent attempt landed on `failed` — either the underlying task's own
