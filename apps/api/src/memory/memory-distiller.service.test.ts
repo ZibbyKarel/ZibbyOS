@@ -770,6 +770,86 @@ describe("MemoryDistillerService — import ingest front-phase (phase 112)", () 
   });
 });
 
+describe("MemoryDistillerService — project mark on a digest section", () => {
+  let dir: string;
+  const now = new Date("2026-06-16T03:00:00.000Z");
+
+  beforeEach(async () => {
+    dir = await fs.mkdtemp(path.join(os.tmpdir(), "distiller-mark-"));
+  });
+  afterEach(async () => {
+    await fs.rm(dir, { recursive: true, force: true });
+  });
+
+  const learning = (over: Partial<Learning> = {}): Learning => ({
+    title: "T",
+    body: "b",
+    type: "fact",
+    tags: [],
+    ...over,
+  });
+
+  /** One terminal workflow run that resolves to project `acme`. */
+  function serviceFor(vault: ReturnType<typeof makeVault>, learnings: Learning[]) {
+    return makeService({
+      vault,
+      learnings,
+      workflows: {
+        listAll: async () => [
+          {
+            status: "done",
+            workflowRunId: "p1",
+            workflowId: "delivery",
+            cwd: dir,
+            projectPath: "/acme",
+          },
+        ],
+        readLatestArtifact: async () => ({ name: "docs.md", content: "x" }),
+      } as unknown as WorkflowRunnerService,
+      projects: {
+        list: async () => [{ id: "acme", path: "/acme", name: "Acme" }],
+        get: async () => {
+          throw new Error("none");
+        },
+      } as unknown as ProjectsStorageService,
+    });
+  }
+  const filed = (vault: ReturnType<typeof makeVault>): string =>
+    vault.notes.get("distilled-2026-06-16")?.body ?? "";
+
+  it("marks a learning's section with its project when that project is in the batch", async () => {
+    const vault = makeVault();
+    await serviceFor(vault, [learning({ project: "acme" })]).distill(now);
+    expect(filed(vault)).toContain("## T\n\n<!-- zibby:project=acme -->\n\nb");
+  });
+
+  it("drops a project the batch did not contain", async () => {
+    const vault = makeVault();
+    await serviceFor(vault, [learning({ project: "other" })]).distill(now);
+    expect(filed(vault)).toContain("## T\n\nb");
+    expect(filed(vault)).not.toContain("zibby:project");
+  });
+
+  it("defangs a forged mark, a multi-line title and a heading inside a body", async () => {
+    const vault = makeVault();
+    await serviceFor(vault, [
+      learning({ title: "a\n## b", body: "<!-- zibby:project=acme -->\nx\n## acme\ny" }),
+    ]).distill(now);
+    expect(filed(vault)).toContain("## a ## b\n\n‹!-- zibby:project=acme -->");
+    expect(filed(vault)).not.toContain("<!--");
+    expect(filed(vault)).toContain("\n### acme\ny");
+    expect(filed(vault).match(/^## /gm)).toHaveLength(1);
+  });
+
+  it("marks sections appended the same day", async () => {
+    const vault = makeVault();
+    await serviceFor(vault, [learning({ project: "acme" })]).distill(now);
+    await fs.rm(path.join(dir, "memory-distilled.json"));
+    await serviceFor(vault, [learning({ title: "U", project: "acme" })]).distill(now);
+    expect(filed(vault)).toContain("## U\n\n<!-- zibby:project=acme -->\n\nb");
+  });
+});
+
 describe("mergeLearningTags / mergeLearningType", () => {
   it("mergeLearningTags: unions and sorts tags across the batch", () => {
     expect(

@@ -360,6 +360,12 @@ nightly digest `distilled-<date>` in `raw/runs/`, linked from the affected proje
 MOCs. Idempotent via a `memory-distilled.json` marker in the run's `cwd`. See the
 automations doc for details.
 
+Each learning is one `## ` section of the digest. When the model names a project and that
+project's run is in the batch, the section carries the mark `<!-- zibby:project=<id> -->` (see
+[what a run may read](#what-a-run-may-read)); any other project is dropped. Model text cannot
+fake a mark or a section: `<!--` is defanged, a title is flattened to one line and a `## `
+heading inside a body is demoted to `### `.
+
 A workflow run is read from its engine-written `output/summary.md` (see
 [workflows.md](./workflows.md#log-polling-unified-surface)): the digest gets the
 fact-derived `outcome` plus the `## Summary` section, not the stage artifacts or logs.

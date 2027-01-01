@@ -22,6 +22,7 @@ import { fileExists, writeFileAtomic } from "../shared/file-storage/file-utils";
 import { ClaudeCliDistiller, type Learning, type RunDigest, capTags } from "./claude-cli-distiller";
 import { MemoryImportService } from "./memory-import.service";
 import { departmentShelfId } from "./department-shelf";
+import { SECTION_PROJECT_MARK } from "./run-wall";
 import {
   DuplicateNoteError,
   SimilarNoteError,
@@ -397,13 +398,17 @@ export class MemoryDistillerService {
       runs: candidates.length,
       learnings: learnings.length,
     };
+    // The batch's own projects: the only ones a section may be marked with or linked from.
+    const projectIds = new Set(
+      candidates.map((c) => c.projectId).filter((id): id is string => Boolean(id)),
+    );
     let filedId = noteId;
     try {
       await this.vault.createNote({
         id: noteId,
         tier: "knowledge",
         title: `Destilace paměti — ${day}`,
-        body: this.render(day, learnings),
+        body: this.render(day, learnings, projectIds),
         frontmatter,
         ...(type !== undefined ? { type } : {}),
         ...(tags.length > 0 ? { tags } : {}),
@@ -412,19 +417,16 @@ export class MemoryDistillerService {
     } catch (error) {
       if (error instanceof SimilarNoteError) {
         filedId = error.existingId;
-        await this.vault.appendToNote(filedId, this.renderSections(learnings));
+        await this.vault.appendToNote(filedId, this.renderSections(learnings, projectIds));
       } else if (error instanceof DuplicateNoteError) {
         // A second pass the same day appends (never replaces) so the morning's
         // learnings survive an evening top-up.
-        await this.vault.appendToNote(noteId, this.renderSections(learnings));
+        await this.vault.appendToNote(noteId, this.renderSections(learnings, projectIds));
       } else {
         throw error;
       }
     }
 
-    const projectIds = [
-      ...new Set(candidates.map((c) => c.projectId).filter((id): id is string => Boolean(id))),
-    ];
     for (const projectId of projectIds) {
       await this.vault.updateIndex(projectId, filedId, `Destilace — ${day}`).catch((error) => {
         this.logger.warn(`could not link ${filedId} from ${projectId}: ${String(error)}`);
@@ -452,15 +454,29 @@ export class MemoryDistillerService {
       .catch((error) => this.logger.warn(`could not append daily distill line: ${String(error)}`));
   }
 
-  private render(day: string, learnings: Learning[]): string {
+  private render(day: string, learnings: Learning[], projectIds: ReadonlySet<string>): string {
     return [
       `Poznatky destilované z dokončených běhů (${day}).`,
-      this.renderSections(learnings),
+      this.renderSections(learnings, projectIds),
     ].join("\n\n");
   }
 
-  private renderSections(learnings: Learning[]): string {
-    return learnings.map((l) => `## ${l.title}\n\n${l.body}`).join("\n\n");
+  /**
+   * One `## ` section per learning, marked with its project when the batch holds it. Model
+   * text cannot fake a mark or open a section of its own (Law 4): comment openers are
+   * defanged, the title is one line and a `## ` heading in a body is demoted.
+   */
+  private renderSections(learnings: Learning[], projectIds: ReadonlySet<string>): string {
+    const defang = (text: string): string => text.replaceAll("<!--", "‹!--");
+    return learnings
+      .map((l) => {
+        const title = defang(l.title.replace(/\s+/g, " "));
+        const body = defang(l.body).replace(/^## /gm, "### ");
+        const mark =
+          l.project && projectIds.has(l.project) ? `${SECTION_PROJECT_MARK(l.project)}\n\n` : "";
+        return `## ${title}\n\n${mark}${body}`;
+      })
+      .join("\n\n");
   }
 
   /**
