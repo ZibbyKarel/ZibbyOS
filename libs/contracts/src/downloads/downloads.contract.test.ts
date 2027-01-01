@@ -13,6 +13,7 @@ import {
   MAX_LINK_LENGTH,
   MAX_TORRENT_FILE_BYTES,
   SetItemDestinationSchema,
+  UploadTorrentSchema,
 } from "./download.schema";
 import { downloadsContract } from "./downloads.contract";
 
@@ -44,6 +45,15 @@ describe("downloads contract", () => {
       method: "POST",
       path: "/api/downloads/batches/:id/items/:itemId/destination",
     });
+  });
+
+  it("takes a file selection on upload", () => {
+    const parse = (selectedFiles: number[]) =>
+      UploadTorrentSchema.safeParse({ torrent: "AAAA", selectedFiles }).success;
+    expect(parse([0, 2])).toBe(true);
+    expect(parse([])).toBe(false);
+    expect(parse([-1])).toBe(false);
+    expect(parse(Array.from({ length: 5001 }, (_, i) => i))).toBe(false);
   });
 
   it("has no start route: approving is the only way to start", () => {
@@ -177,6 +187,11 @@ describe("downloads contract", () => {
       expect(SetItemDestinationSchema.safeParse({ destination: "/a", extra: 1 }).success).toBe(
         false,
       );
+    });
+
+    it("keeps old items without a selection valid", () => {
+      expect(DownloadItemSchema.parse(item).selectedFiles).toBeUndefined();
+      expect(DownloadItemSchema.parse({ ...item, selectedFiles: [1] }).selectedFiles).toEqual([1]);
     });
 
     it("round-trips an item without restarts and without the key", () => {

@@ -7,6 +7,15 @@ export const MAX_BATCH_ITEMS = 50;
 /** Longest link accepted: a magnet carries its name and trackers in the link itself. */
 export const MAX_LINK_LENGTH = 8192;
 
+/** Most real files one torrent may hold. */
+export const MAX_TORRENT_FILES = 5000;
+
+/** Indexes into a torrent's file list, padding entries counted. */
+export const TorrentFileIndexesSchema = z
+  .array(z.number().int().nonnegative())
+  .min(1)
+  .max(MAX_TORRENT_FILES);
+
 /** Ids are path segments and (for a batch) a file name: no dots, no separators. */
 export const DownloadIdSchema = z.string().regex(/^[A-Za-z0-9_-]{1,80}$/);
 export const DownloadProviderIdSchema = z.string().regex(/^[a-z][a-z0-9-]{0,39}$/);
@@ -93,6 +102,8 @@ export const DownloadItemSchema = z.object({
   name: z.string().min(1),
   /** Absolute folder of this item; absent = the batch's. */
   destination: z.string().min(1).optional(),
+  /** The chosen files of a torrent; absent = all of them. */
+  selectedFiles: TorrentFileIndexesSchema.optional(),
   /** Size in bytes as the provider reports it; `null` = unknown. */
   size: z.number().int().nonnegative().nullable(),
   /** The rounded size the provider's page shows while `size` is unknown (Sdilej); only for display. */
@@ -226,20 +237,43 @@ export type CreateDownloadBatch = z.infer<typeof CreateDownloadBatchSchema>;
 /** Largest `.torrent` file taken: its base64 must fit the API's JSON limit of 5 MB. */
 export const MAX_TORRENT_FILE_BYTES = 2 * 1024 * 1024;
 
+/** A `.torrent` file as base64. */
+const TorrentBase64 = z
+  .string()
+  .min(1)
+  .max(Math.ceil(MAX_TORRENT_FILE_BYTES / 3) * 4)
+  .base64();
+
 /** The operator's upload of one `.torrent` file. */
 export const UploadTorrentSchema = z
   .object({
     /** The file as base64. */
-    torrent: z
-      .string()
-      .min(1)
-      .max(Math.ceil(MAX_TORRENT_FILE_BYTES / 3) * 4)
-      .base64(),
+    torrent: TorrentBase64,
     /** Absent = `systemConfig.defaultDownloadDir`. */
     destination: DownloadDirSchema.optional(),
+    /** Indexes from the inspect route; absent = every file. */
+    selectedFiles: TorrentFileIndexesSchema.optional(),
   })
   .strict();
 export type UploadTorrent = z.infer<typeof UploadTorrentSchema>;
+
+export const InspectTorrentSchema = z.object({ torrent: TorrentBase64 }).strict();
+
+/** What a `.torrent` file holds. `name` and `path` are remote, untrusted text. */
+export const TorrentInspectionSchema = z.object({
+  name: z.string().min(1),
+  size: z.number().int().nonnegative(),
+  files: z
+    .array(
+      z.object({
+        index: z.number().int().nonnegative(),
+        path: z.string().min(1),
+        length: z.number().int().nonnegative(),
+      }),
+    )
+    .max(MAX_TORRENT_FILES),
+});
+export type TorrentInspection = z.infer<typeof TorrentInspectionSchema>;
 
 /** What the operator approves: part of the `approveApproval` body for a `download-batch`. */
 export const DownloadSelectionSchema = z.object({
