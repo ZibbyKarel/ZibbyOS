@@ -1160,7 +1160,7 @@
       "editTitle": "Edit command",
       "submitLabel": "Create command",
       "idLabel": "Identifier",
-      "idHint": "Used as /<id> — locked in edit mode",
+      "idHint": "Used as /'<id>' — locked in edit mode",
       "descLabel": "Description",
       "descHint": "saved as description in the frontmatter",
       "descPlaceholder": "What the command does…",
@@ -1171,7 +1171,7 @@
       "modelLabel": "Model",
       "modelHint": "Optional override (e.g. opus)",
       "disableInvocationLabel": "Disable model invocation",
-      "disableInvocationHint": "Only a human can run it via /<id>",
+      "disableInvocationHint": "Only a human can run it via /'<id>'",
       "enabledLabel": "Enabled",
       "instructionsLabel": "Instructions",
       "instructionsPlaceholder": "Markdown command body ($ARGUMENTS supported)…"

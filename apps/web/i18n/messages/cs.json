@@ -1160,7 +1160,7 @@
       "editTitle": "Upravit příkaz",
       "submitLabel": "Vytvořit příkaz",
       "idLabel": "Identifikátor",
-      "idHint": "Slouží jako /<id> — v editaci zamčeno",
+      "idHint": "Slouží jako /'<id>' — v editaci zamčeno",
       "descLabel": "Popis",
       "descHint": "uloží se jako description ve frontmatteru",
       "descPlaceholder": "Co příkaz dělá…",
@@ -1171,7 +1171,7 @@
       "modelLabel": "Model",
       "modelHint": "Volitelný override (např. opus)",
       "disableInvocationLabel": "Zakázat model invocation",
-      "disableInvocationHint": "Spustí jen člověk přes /<id>",
+      "disableInvocationHint": "Spustí jen člověk přes /'<id>'",
       "enabledLabel": "Aktivní",
       "instructionsLabel": "Instrukce",
       "instructionsPlaceholder": "Markdown tělo příkazu (podpora $ARGUMENTS)…"
