@@ -1012,7 +1012,9 @@ stage. `WorkflowRunnerService` reconstructs each aggregate and looks at its curr
   the **next phase at boot**;
 - stage `interrupted` / `error` (the child died while the API was down) → the aggregate
   still fails and nothing is spawned; the operator continues it manually
-  (`continueFailed`).
+  (`continueFailed`). The dead stage is appended to `stageRuns` as `interrupted`, so
+  `continueFailed` re-enters the phase that was running: a loop retry that a restart killed
+  resumes at the loop target with its retry brief, not at the qualify phase that sent it there.
 
 Runs parked `retries`, `output`, `gate`, `budget`, `child` or `paused` are **left parked** on reconstruct:
 their `pendingGate` / `pendingOutput` / `parked` detail is in the persisted aggregate,

@@ -5125,10 +5125,14 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
         !adoptable &&
         ((run.status === "running" && !survivingOrphan && !waitsOnChild) || approvalParked)
       ) {
+        const dead = this.deadStageRecord(run);
         run = {
           ...run,
+          stageRuns: dead ? [...run.stageRuns, dead] : run.stageRuns,
           status: "failed",
           currentStage: null,
+          currentStageRunId: undefined,
+          currentStageStartedAt: undefined,
           parkedReason: undefined,
           parked: undefined,
         };
@@ -5177,6 +5181,26 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
       );
     }
     for (const run of adopt) await this.startAdoptedDriver(run);
+  }
+
+  /**
+   * The stage that was in flight when the API died, as an `interrupted` entry for
+   * `stageRuns`: a stage only lands there when it settles, so `continueFailed` would
+   * otherwise re-enter the phase before it (a loop's qualify phase, not its target).
+   * Null with no spawned stage, or when a graceful shutdown already recorded it.
+   */
+  private deadStageRecord(run: WorkflowRun): StageRun | null {
+    const runId = run.currentStageRunId;
+    if (!run.currentStage || !runId || run.stageRuns.some((s) => s.runId === runId)) return null;
+    let phaseId = run.currentStage;
+    let attempt = 1;
+    try {
+      ({ phaseId, attempt } = this.core.get(runId));
+    } catch {
+      // The stage record is gone: the aggregate's own phase is the best there is.
+    }
+    const dir = this.stageDirName(run.stageRuns.length + 1, phaseId);
+    return { phaseId, runId, attempt, dir, status: "interrupted" };
   }
 
   /** True when a stage record survived boot in a state the aggregate can adopt. */

@@ -1364,6 +1364,89 @@ describe("WorkflowRunnerService — stage gates & resume", () => {
     expect(run.parkedReason).toBeUndefined();
   });
 
+  describe("reconstruct and the stage that was in flight", () => {
+    const ghostId = "ghost_1780000000042";
+    const stageRunId = `${ghostId}.build_2`;
+    const settled = [
+      { phaseId: "build", runId: "b1", attempt: 1, dir: "01_build", status: "done" },
+      {
+        phaseId: "review",
+        runId: "r1",
+        attempt: 1,
+        dir: "02_review",
+        status: "done",
+        verdict: "gap",
+      },
+    ];
+
+    async function reconstructGhost(stageRuns: unknown[] = settled): Promise<WorkflowRun> {
+      const root = path.join(dir, ghostId);
+      await fs.mkdir(root, { recursive: true });
+      await fs.writeFile(
+        path.join(root, "run.json"),
+        JSON.stringify({
+          workflowRunId: ghostId,
+          workflowId: "release",
+          status: "running",
+          currentStage: "build",
+          currentStageRunId: stageRunId,
+          stageRuns,
+          startedAt: new Date().toISOString(),
+          cwd: root,
+        }),
+        "utf8",
+      );
+      await (h.service as unknown as { reconstruct(): Promise<void> }).reconstruct();
+      return h.service.get(ghostId);
+    }
+
+    const recordGone = () =>
+      h.core.get.mockImplementation((id: string) => {
+        throw new RunNotFoundError(id);
+      });
+
+    it("reconstruct records the dead in-flight stage as interrupted", async () => {
+      h.core.get.mockImplementation((id: string) => {
+        if (id === stageRunId) return { status: "interrupted", phaseId: "build", attempt: 2 };
+        throw new RunNotFoundError(id);
+      });
+      const run = await reconstructGhost();
+      expect(run.status).toBe("failed");
+      expect(run.stageRuns.at(-1)).toEqual({
+        phaseId: "build",
+        runId: stageRunId,
+        attempt: 2,
+        dir: "03_build",
+        status: "interrupted",
+      });
+      expect(run.currentStageRunId).toBeUndefined();
+    });
+
+    it("reconstruct falls back to currentStage when the stage record is gone", async () => {
+      recordGone();
+      expect((await reconstructGhost()).stageRuns.at(-1)).toMatchObject({
+        phaseId: "build",
+        attempt: 1,
+        status: "interrupted",
+      });
+    });
+
+    it("reconstruct does not duplicate a stage the shutdown already recorded", async () => {
+      recordGone();
+      const run = await reconstructGhost([
+        ...settled,
+        {
+          phaseId: "build",
+          runId: stageRunId,
+          attempt: 1,
+          dir: "03_build",
+          status: "interrupted",
+        },
+      ]);
+      expect(run.stageRuns.filter((s) => s.runId === stageRunId)).toHaveLength(1);
+    });
+  });
+
   it("reconstruct keeps a retries-parked aggregate parked (durable, no child)", async () => {
     const ghostId = "ghost_1780000000001";
     const root = path.join(dir, ghostId);
@@ -1499,6 +1582,7 @@ describe("WorkflowRunnerService — stage gates & resume", () => {
       // the task records at boot, see `holdSurvivorSlots`.)
       await vi.waitFor(() => expect(emitted).toContain("running"));
       // The adopted stage is still alive: nothing dispatched yet.
+      expect(run.stageRuns).toEqual([]);
       expect(calls.phases).toEqual([]);
 
       rec.status = "done";
@@ -1726,6 +1810,7 @@ describe("WorkflowRunnerService — stage gates & resume", () => {
     await (h.service as unknown as { reconstruct(): Promise<void> }).reconstruct();
     const run = h.service.get(ghostId);
     expect(run.status).toBe("failed");
+    expect(run.stageRuns).toEqual([]);
   });
 
   it("writeAggregate persists via atomic temp+rename (no partial file survives)", async () => {
@@ -4610,6 +4695,25 @@ describe("retry brief (#14)", () => {
 
       await h.service.continueFailed(WORKFLOW_RUN_ID);
 
+      expect((await resume()).handoffSource).toBe(brief);
+    });
+
+    it("continueFailed after a restart killed the retried phase re-enters the loop target", async () => {
+      const { run, brief, resume } = await seed(rejected());
+      run.status = "running";
+      run.currentStage = "build";
+      run.currentStageRunId = "s4";
+      await fs.writeFile(path.join(run.cwd, "run.json"), JSON.stringify(run), "utf8");
+      h.runs.delete(WORKFLOW_RUN_ID);
+      h.core.get.mockImplementation((id: string) => {
+        if (id === "s4") return { status: "interrupted", phaseId: "build", attempt: 1 };
+        throw new RunNotFoundError(id);
+      });
+      await (h.service as unknown as { reconstruct(): Promise<void> }).reconstruct();
+
+      await h.service.continueFailed(WORKFLOW_RUN_ID);
+
+      expect(h.service.get(WORKFLOW_RUN_ID).currentStage).toBe("build");
       expect((await resume()).handoffSource).toBe(brief);
     });
 
