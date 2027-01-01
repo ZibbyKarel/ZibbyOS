@@ -319,6 +319,16 @@ function readsStageContext(phase: WorkflowPhase): boolean {
   return phase.type === "agent";
 }
 
+/** Caps for {@link WorkflowRunnerService.listRunFiles}. */
+const RUN_FILES_MAX_ENTRIES = 500;
+const RUN_FILES_MAX_DEPTH = 4;
+
+/** The status of an agent or loop run; null when that run is not known. */
+export type RunStatusProbe = (kind: "agent" | "loop", runRef: string) => string | null;
+
+/** Run statuses that keep a task with no outcome out of the active-work overview. */
+const DEAD_RUN_STATUSES = new Set(["done", "error", "failed", "interrupted"]);
+
 /**
  * Runs a workflow by chaining its phases through the shared {@link RunnerCore}: one
  * child process per phase (so each stage's log polls independently), handoff over
@@ -332,16 +342,6 @@ function readsStageContext(phase: WorkflowPhase): boolean {
  * run left `running` at restart is reconciled to `failed` (same honesty as agent
  * runs being relabelled `interrupted`).
  */
-/** The status of an agent or loop run; null when that run is not known. */
-export type RunStatusProbe = (kind: "agent" | "loop", runRef: string) => string | null;
-
-/** Run statuses that keep a task with no outcome out of the active-work overview. */
-const DEAD_RUN_STATUSES = new Set(["done", "error", "failed", "interrupted"]);
-
-/** Caps for {@link WorkflowRunnerService.listRunFiles}. */
-const RUN_FILES_MAX_ENTRIES = 500;
-const RUN_FILES_MAX_DEPTH = 4;
-
 @Injectable()
 export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
   private readonly dir: string;

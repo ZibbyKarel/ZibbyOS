@@ -29,6 +29,9 @@ test("generating a briefing appends it to the chat transcript", async ({ page })
   } = (await res.json()) as { briefing: { headline: string } };
 
   await page.goto("/dashboard");
+  // The shortcut is a client-side listener: press it only once the Bridge has hydrated
+  // (its widgets render from queries), or the keystroke is lost.
+  await expect(page.getByTestId("briefing-hero-root").first()).toBeVisible({ timeout: 30000 });
   await page.keyboard.press("Alt+Space");
 
   // `BriefingMessageCardTestId.Root` — the transcript's briefing card variant.

@@ -17,15 +17,15 @@ import { expect, test } from "@playwright/test";
 test("open a workflow, see its phase chain, and run it via the task composer", async ({ page }) => {
   await page.goto("/workforce/departments/dev/workflows/demo-pipe");
 
-  // The detail panel shows the phase chain for the selected workflow.
-  await expect(page.getByText(/phase chain/)).toBeVisible();
+  // The detail shows the phase chain for the selected workflow.
+  await expect(page.getByRole("application", { name: "Workflow canvas, read-only" })).toBeVisible();
 
   // "Run workflow" opens the standard composer with this workflow pre-selected as the
   // dispatch target (a pre-fill, not a lock — classification still runs and the operator
   // can change it). The plan preview names the chosen target.
   await page.getByRole("button", { name: "Run workflow" }).click();
-  // The workflow detail panel is itself a dialog, so name the composer.
-  const dialog = page.getByRole("dialog", { name: "NEW TASK" });
+  // The composer is the floating new-task window.
+  const dialog = page.getByTestId("chat-dock-root");
   await expect(dialog).toBeVisible();
   await expect(dialog.getByText("ZIBBY will hand this to Demo Pipe")).toBeVisible();
 
@@ -33,6 +33,9 @@ test("open a workflow, see its phase chain, and run it via the task composer", a
   await dialog.getByTestId("command-line-input").fill("run the demo pipe");
   await dialog.getByRole("button", { name: "Run", exact: true }).click();
 
-  // Dispatched → navigated to the run's detail route.
-  await expect(page).toHaveURL(/\/activity\/runs\//);
+  // Dispatched → the Bridge, with the run open in its detail sheet.
+  await expect(page).toHaveURL(/\/dashboard\?run=[^&]+$/, { timeout: 30000 });
+  await expect(page.getByRole("dialog", { name: "run the demo pipe" })).toBeVisible({
+    timeout: 20000,
+  });
 });

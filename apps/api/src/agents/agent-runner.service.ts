@@ -943,7 +943,8 @@ export class AgentRunnerService implements OnModuleInit, OnModuleDestroy {
   async delete(runId: string): Promise<void> {
     // Phase 3.1: drop the git worktree BEFORE the sandbox rm (rm-first strands
     // `.git/worktrees/*` metadata in the project repo). The worktree lives under
-    // the sandbox; its main repo is re-resolved from the run's `project` label.
+    // the sandbox; its main repo is that of the stored `projectId`, else of the `project`
+    // label (git refuses to remove a worktree that is not the repo's own).
     // Best-effort and tolerant — a swept/unknown run simply skips this.
     let rec: AgentRunRecord | undefined;
     try {
@@ -952,7 +953,10 @@ export class AgentRunnerService implements OnModuleInit, OnModuleDestroy {
       rec = undefined;
     }
     if (rec?.workspace && rec.project) {
-      const resolved = await this.resolveProject(rec.project);
+      const stored = rec.projectId
+        ? await this.projects.get(rec.projectId).catch(() => null)
+        : null;
+      const resolved = stored ?? (await this.resolveProject(rec.project));
       // Re-resolve THIS machine's local clone (Phase 76/98: `project.path` may be
       // absent — the canonical registry field is machine-local and optional) rather
       // than trusting the raw registry `path`, which may not be where the worktree's
