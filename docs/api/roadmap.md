@@ -942,6 +942,20 @@ drain the project's `enqueued` items (a document artifact reaching `done` via
 `reconcileRunning`, or a PR merging via either signal above, can both unblock
 a sibling immediately).
 
+**Stacked children after a merge (todo-1).** When either signal marks a parent
+`done`, and before the drain, the gate walks every `awaiting-merge` item whose last
+run has `stackedOn: <parent>` and a `prNumber`: it first calls
+`ProjectPrService.retargetPr(projectId, child, parent)`, which points the child PR
+at the parent's base (`PATCH /pulls/{n}` with `{ base }`; `"unchanged"` when GitHub
+already retargeted it, `"skipped"` for a closed child), then the registered
+`StackRebaser` (`registerStackRebaser`) with `(projectId, prNumber, bareName(child))`
+to rebase it. The rebase's push is not done here — it waits for approval like any
+other push. A child still `running` when its parent merged is caught up in
+`reconcileRunning`: once it reaches `awaiting-merge` with its parent `done`, the same
+retarget + rebase runs for it. Every failure is logged per child and never blocks the
+drain; with no rebaser registered only the retarget happens. **GitLab is not
+covered**: `retargetPr` returns `"skipped"` for a GitLab project and no rebase runs.
+
 ### The `ProjectPrService` <-> `RoadmapGateService` circular dependency
 
 `ProjectPrService.recordMerge` needs `RoadmapGateService.onMerge`; some of

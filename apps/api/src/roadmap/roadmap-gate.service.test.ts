@@ -5,6 +5,7 @@ import type { Project, RoadmapItem, ScheduledTask } from "@zibby/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ProjectLocalUnresolvedError } from "../projects/projects.errors";
 import { RoadmapGateService, parsePrNumberFromUrl } from "./roadmap-gate.service";
+import { bareName } from "./roadmap-task-text";
 import { InvalidDuplicateError, RoadmapItemLifecycleError } from "./roadmap.errors";
 import { RoadmapStore } from "./roadmap.store";
 
@@ -67,7 +68,11 @@ describe("RoadmapGateService", () => {
     dir: ReturnType<typeof vi.fn>;
     save: ReturnType<typeof vi.fn>;
   };
-  let projectPr: { isMerged: ReturnType<typeof vi.fn>; getPr: ReturnType<typeof vi.fn> };
+  let projectPr: {
+    isMerged: ReturnType<typeof vi.fn>;
+    getPr: ReturnType<typeof vi.fn>;
+    retargetPr: ReturnType<typeof vi.fn>;
+  };
   let activity: { record: ReturnType<typeof vi.fn> };
   let decomposition: { dispatch: ReturnType<typeof vi.fn> };
   // NS2 F10 — the Tier-3 routing park's two collaborators.
@@ -145,7 +150,11 @@ describe("RoadmapGateService", () => {
       dir: vi.fn(() => dir),
       save: vi.fn(async () => ({ attachmentSetId: "set_new", files: [] })),
     };
-    projectPr = { isMerged: vi.fn(async () => false), getPr: vi.fn(async () => null) };
+    projectPr = {
+      isMerged: vi.fn(async () => false),
+      getPr: vi.fn(async () => null),
+      retargetPr: vi.fn(async () => "retargeted"),
+    };
     activity = { record: vi.fn(async () => {}) };
     decomposition = { dispatch: vi.fn(async (_projectId: string, epic: RoadmapItem) => epic) };
     proposals = {
@@ -1938,6 +1947,182 @@ describe("RoadmapGateService", () => {
         .map(([entry]) => entry as { kind: string; summary: string })
         .find((entry) => entry.kind === "roadmap-item-dispatched");
       expect(dispatched?.summary).toMatch(/\(stacked on Parent A\)$/);
+    });
+  });
+  describe("stacked rebase after merge (todo-1)", () => {
+    const parentA = (over: Partial<RoadmapItem> = {}) =>
+      item({
+        id: "a",
+        name: "Parent A",
+        lifecycle: "awaiting-merge",
+        runs: [
+          {
+            taskId: "ta",
+            startedAt: NOW,
+            outcome: "awaiting-merge",
+            prNumber: 7,
+            branch: "zibby/run-a",
+          },
+        ],
+        ...over,
+      });
+    const childB = (over: Partial<RoadmapItem> = {}) =>
+      item({
+        id: "b",
+        name: "Child B",
+        dependsOn: ["a"],
+        lifecycle: "awaiting-merge",
+        runs: [
+          {
+            taskId: "tb",
+            startedAt: NOW,
+            outcome: "awaiting-merge",
+            prNumber: 9,
+            branch: "zibby/run-b",
+            stackedOn: "a",
+          },
+        ],
+        ...over,
+      });
+
+    it("onMerge retargets then rebases each stacked child", async () => {
+      await store.put(parentA());
+      const b = childB();
+      await store.put(b);
+      const rebaser = vi.fn(async () => {});
+      const gate = makeGate();
+      gate.registerStackRebaser(rebaser);
+
+      await gate.onMerge("acme", 7);
+
+      expect(projectPr.retargetPr).toHaveBeenCalledWith("acme", 9, 7);
+      expect(rebaser).toHaveBeenCalledWith("acme", 9, bareName(b));
+      expect(projectPr.retargetPr.mock.invocationCallOrder[0]!).toBeLessThan(
+        rebaser.mock.invocationCallOrder[0]!,
+      );
+      expect((await store.get("acme", "a")).lifecycle).toBe("done");
+    });
+
+    it("reconcileAwaitingMerge does the same when the poll sees the merge", async () => {
+      await store.put(parentA());
+      const b = childB();
+      await store.put(b);
+      projectPr.isMerged.mockImplementation(async (_p: string, n: number) => n === 7);
+      const rebaser = vi.fn(async () => {});
+      const gate = makeGate();
+      gate.registerStackRebaser(rebaser);
+
+      await gate.reconcileAwaitingMerge("acme");
+
+      expect(projectPr.retargetPr).toHaveBeenCalledWith("acme", 9, 7);
+      expect(rebaser).toHaveBeenCalledWith("acme", 9, bareName(b));
+      expect(projectPr.retargetPr.mock.invocationCallOrder[0]!).toBeLessThan(
+        rebaser.mock.invocationCallOrder[0]!,
+      );
+      expect((await store.get("acme", "b")).lifecycle).toBe("awaiting-merge");
+    });
+
+    it("does not rebase children when the parent is not merged", async () => {
+      await store.put(parentA());
+      await store.put(childB());
+      projectPr.isMerged.mockResolvedValue(false);
+      const rebaser = vi.fn(async () => {});
+      const gate = makeGate();
+      gate.registerStackRebaser(rebaser);
+
+      await gate.reconcileAwaitingMerge("acme");
+
+      expect(projectPr.retargetPr).not.toHaveBeenCalled();
+      expect(rebaser).not.toHaveBeenCalled();
+    });
+
+    it("skips a child that is still running, then rebases it when it reaches awaiting-merge with its parent done", async () => {
+      await store.put(parentA());
+      await store.put(
+        childB({
+          lifecycle: "running",
+          runs: [{ taskId: "tb", startedAt: NOW, outcome: "running", stackedOn: "a" }],
+        }),
+      );
+      const rebaser = vi.fn(async () => {});
+      const gate = makeGate();
+      gate.registerStackRebaser(rebaser);
+
+      await gate.onMerge("acme", 7);
+      expect(rebaser).not.toHaveBeenCalled();
+      expect((await store.get("acme", "a")).lifecycle).toBe("done");
+
+      scheduledTasks.get.mockResolvedValue(
+        task({
+          id: "tb",
+          outcome: {
+            status: "done",
+            summary: "",
+            finishedAt: NOW,
+            pr: {
+              url: "https://github.com/o/r/pull/9",
+              additions: 1,
+              deletions: 0,
+              branch: "zibby/run-b",
+            },
+          },
+          output: { type: "pr" },
+        }),
+      );
+      await gate.reconcileRunning("acme");
+
+      const b = await store.get("acme", "b");
+      expect(b.lifecycle).toBe("awaiting-merge");
+      expect(projectPr.retargetPr).toHaveBeenCalledWith("acme", 9, 7);
+      expect(rebaser).toHaveBeenCalledWith("acme", 9, bareName(b));
+    });
+
+    it("a rebaser rejection is logged, the drain still runs", async () => {
+      await store.put(parentA());
+      await store.put(childB());
+      await store.put(
+        item({
+          id: "c",
+          name: "Third C",
+          dependsOn: ["a"],
+          lifecycle: "enqueued",
+          enqueuedAt: NOW,
+        }),
+      );
+      const rebaser = vi.fn(async () => {
+        throw new Error("rebase conflict");
+      });
+      const gate = makeGate();
+      gate.registerStackRebaser(rebaser);
+
+      await gate.onMerge("acme", 7);
+
+      expect(rebaser).toHaveBeenCalledTimes(1);
+      expect(taskScheduler.createTask).toHaveBeenCalledTimes(1);
+      expect((await store.get("acme", "c")).lifecycle).toBe("running");
+    });
+
+    it("no rebaser registered → no throw", async () => {
+      await store.put(parentA());
+      await store.put(childB());
+
+      await expect(makeGate().onMerge("acme", 7)).resolves.toBeUndefined();
+
+      expect((await store.get("acme", "a")).lifecycle).toBe("done");
+    });
+
+    it('retarget "skipped" (gitlab) → rebaser not called', async () => {
+      await store.put(parentA());
+      await store.put(childB());
+      projectPr.retargetPr.mockResolvedValue("skipped");
+      const rebaser = vi.fn(async () => {});
+      const gate = makeGate();
+      gate.registerStackRebaser(rebaser);
+
+      await gate.onMerge("acme", 7);
+
+      expect(projectPr.retargetPr).toHaveBeenCalledWith("acme", 9, 7);
+      expect(rebaser).not.toHaveBeenCalled();
     });
   });
 });
