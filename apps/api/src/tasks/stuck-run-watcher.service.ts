@@ -76,8 +76,10 @@ export class StuckRunWatcherService
     // A restart starts work again, so a pause holds it too.
     if (this.autonomy?.isPaused()) return;
     if (this.systemConfig.current().stuckRunMinutes === 0) return;
+    const live = new Set<string>();
     for (const task of await this.storage.list()) {
       if (task.status !== "dispatched" || !task.runRef || task.outcome) continue;
+      live.add(task.runRef);
       try {
         await this.check(task, task.runRef, now);
       } catch (error) {
@@ -87,6 +89,9 @@ export class StuckRunWatcherService
           error: error instanceof Error ? error.message : String(error),
         });
       }
+    }
+    for (const runRef of this.waitedUntil.keys()) {
+      if (!live.has(runRef)) this.waitedUntil.delete(runRef);
     }
   }
 
