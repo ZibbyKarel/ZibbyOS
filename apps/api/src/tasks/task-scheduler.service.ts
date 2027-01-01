@@ -82,12 +82,11 @@ import {
   continuedText,
   isQueued,
   operatorTaskSource,
-  refForTarget,
-  targetIdOf,
 } from "./task-scheduler.helpers";
 import { TaskOutcomeWriter } from "./task-outcome-writer";
 import { TaskRunSlotKeeper } from "./task-run-slot-keeper";
 import { TaskDepartmentResolver } from "./task-department-resolver";
+import { TaskDispatchRecords } from "./task-dispatch-records";
 
 export {
   DepartmentEmptyRosterError,
@@ -145,6 +144,8 @@ export class TaskSchedulerService
   private readonly slotKeeper: TaskRunSlotKeeper;
 
   private readonly departments: TaskDepartmentResolver;
+
+  private readonly records: TaskDispatchRecords;
 
   constructor(
     private readonly storage: ScheduledTasksStorageService,
@@ -219,6 +220,14 @@ export class TaskSchedulerService
       workflowsStore,
       agentsStore,
       classifier,
+      this.log,
+    );
+    this.records = new TaskDispatchRecords(
+      storage,
+      budget,
+      activity,
+      workflowsStore,
+      agentsStore,
       this.log,
     );
   }
@@ -841,7 +850,7 @@ export class TaskSchedulerService
         deferral.resumeAt,
         now,
       );
-      this.recordDeferredLimit(task);
+      this.records.recordDeferredLimit(task);
       if (background && titleAuto) this.refineTitle(task.id, input.text);
       return { outcome: "scheduled", task };
     }
@@ -902,10 +911,10 @@ export class TaskSchedulerService
     if (!dispatched) throw new EmptyCatalogError();
     if (isQueued(dispatched)) {
       const task = await this.storage.createQueued(taskId, input, projectId, now, dispatched);
-      this.recordQueued(task, project);
+      this.records.recordQueued(task, project);
       return { outcome: "scheduled", task };
     }
-    const task = await this.persistDispatched(taskId, input, dispatched, projectId, now);
+    const task = await this.records.persistDispatched(taskId, input, dispatched, projectId, now);
     void this.outcomes.reconcileOutcome(task);
     return { outcome: "dispatched", runRef: dispatched.runRef, target: dispatched.target, task };
   }
@@ -982,11 +991,11 @@ export class TaskSchedulerService
             return;
           }
           if (isQueued(dispatched)) {
-            this.recordQueued(await this.storage.markQueued(task.id, dispatched), project);
+            this.records.recordQueued(await this.storage.markQueued(task.id, dispatched), project);
             return;
           }
-          await this.recordLedger(task.id, projectId, dispatched);
-          const department = await this.ownerDepartmentOf(dispatched);
+          await this.records.recordLedger(task.id, projectId, dispatched);
+          const department = await this.records.ownerDepartmentOf(dispatched);
           const updated = await this.storage.markDispatched(
             task.id,
             dispatched.runRef,
@@ -994,7 +1003,7 @@ export class TaskSchedulerService
             dispatched.classification,
             department,
           );
-          await this.recordDispatchedActivity(task.id, projectId, dispatched);
+          await this.records.recordDispatchedActivity(task.id, projectId, dispatched);
           this.log.info("task dispatched (background)", {
             id: task.id,
             runRef: dispatched.runRef,
@@ -1068,7 +1077,7 @@ export class TaskSchedulerService
     const deferral = await this.limitDeferral(at.getTime(), task.target, engineOverrideOf(task));
     if (deferral) {
       const deferred = await this.storage.markDeferredLimit(task.id, deferral.resumeAt);
-      this.recordDeferredLimit(deferred);
+      this.records.recordDeferredLimit(deferred);
       return "deferred";
     }
     const guard = await this.guardExisting(task, project, at, opts.skipBudget);
@@ -1101,11 +1110,11 @@ export class TaskSchedulerService
       return "failed";
     }
     if (isQueued(dispatched)) {
-      this.recordQueued(await this.storage.markQueued(task.id, dispatched), project);
+      this.records.recordQueued(await this.storage.markQueued(task.id, dispatched), project);
       return "queued";
     }
-    await this.recordLedger(task.id, task.projectId, dispatched);
-    const department = await this.ownerDepartmentOf(dispatched);
+    await this.records.recordLedger(task.id, task.projectId, dispatched);
+    const department = await this.records.ownerDepartmentOf(dispatched);
     const updated = await this.storage.markDispatched(
       task.id,
       dispatched.runRef,
@@ -1115,7 +1124,7 @@ export class TaskSchedulerService
     );
     this.budgetApproved.delete(task.id);
     void this.outcomes.reconcileOutcome(updated);
-    await this.recordDispatchedActivity(task.id, task.projectId, dispatched);
+    await this.records.recordDispatchedActivity(task.id, task.projectId, dispatched);
     this.log.info("task dispatched", {
       id: task.id,
       runRef: dispatched.runRef,
@@ -1725,113 +1734,6 @@ export class TaskSchedulerService
     return this.mcpLocks.exclusiveServersFor([...(agent.tools ?? []), ...(toolGrants ?? [])]);
   }
 
-  /** Persist an immediately-dispatched task + its activity (the create path). */
-  private async persistDispatched(
-    taskId: string,
-    input: CreateTaskInputResolved,
-    dispatched: Dispatched,
-    projectId: string | undefined,
-    now: number,
-  ): Promise<ScheduledTask> {
-    await this.recordLedger(taskId, projectId, dispatched, now);
-    // ZB-04a / O-06 — the department this run's dispatched unit belongs to,
-    // stamped onto the task record at dispatch time (never earlier — see
-    // `ScheduledTaskSchema.department`).
-    const department = await this.ownerDepartmentOf(dispatched);
-    const task = await this.storage.createDispatched(
-      taskId,
-      input,
-      dispatched.runRef,
-      dispatched.target,
-      now,
-      projectId,
-      dispatched.classification,
-      department,
-    );
-    await this.recordDispatchedActivity(taskId, projectId, dispatched);
-    return task;
-  }
-
-  /** Append the enforcement ledger line for a started run (awaited). */
-  private recordLedger(
-    taskId: string,
-    projectId: string | undefined,
-    dispatched: { runRef: string; target: TaskTarget },
-    now: number = Date.now(),
-  ): Promise<void> {
-    return this.budget.recordDispatch(
-      {
-        at: new Date(now).toISOString(),
-        ...(projectId ? { projectId } : {}),
-        taskId,
-        runRef: dispatched.runRef,
-        kind: dispatched.target.kind,
-      },
-      new Date(now),
-    );
-  }
-
-  /**
-   * F2c: async now — awaits the best-effort {@link ownerDepartmentOf} store read
-   * BEFORE calling `activity.record`, so the record call itself still lands
-   * deterministically within the caller's own await chain (matching the old
-   * synchronous-call guarantee) rather than racing off on an unawaited `.then()`.
-   * The write itself stays fire-and-forget (`void this.activity.record(...)`).
-   */
-  private async recordDispatchedActivity(
-    taskId: string,
-    projectId: string | undefined,
-    dispatched: { runRef: string; target: TaskTarget; classification?: ClassificationTrace },
-  ): Promise<void> {
-    const department = await this.ownerDepartmentOf(dispatched);
-    void this.activity.record({
-      kind: "task-dispatched",
-      summary: `dispatched to ${dispatched.target.kind} ${targetIdOf(dispatched.target)}`,
-      refs: {
-        taskId,
-        runRef: dispatched.runRef,
-        status: dispatched.target.kind,
-        ...(projectId ? { projectId } : {}),
-        ...refForTarget(dispatched.target),
-        ...(department ? { department } : {}),
-      },
-    });
-  }
-
-  /**
-   * F2c — best-effort owning department for a dispatched activity entry: the
-   * classification trace's own `department` when stage-1 delegated (cheapest,
-   * already in hand); otherwise a guarded store read of the dispatched unit's
-   * own `department` (a workflow/agent target only — nothing else carries
-   * one). Never throws — attribution only (Law 4), so a store failure just
-   * omits the ref rather than blocking the activity record.
-   */
-  private async ownerDepartmentOf(dispatched: {
-    target: TaskTarget;
-    classification?: ClassificationTrace;
-  }): Promise<DepartmentId | undefined> {
-    if (dispatched.classification?.department) return dispatched.classification.department;
-    const { target } = dispatched;
-    if (target.kind === "workflow") {
-      const workflows = await this.workflowsStore.list().catch((): Workflow[] => []);
-      return workflows.find((p) => p.id === target.id)?.department;
-    }
-    if (target.kind === "agent") {
-      const agents = await this.agentsStore.listActive().catch((): Agent[] => []);
-      return agents.find((a) => a.id === target.id)?.departments?.[0];
-    }
-    return undefined;
-  }
-
-  private recordQueued(task: ScheduledTask, project: Project | null): void {
-    void this.activity.record({
-      kind: "task-queued",
-      summary: `task queued — waiting for a run slot${project ? ` (${project.name})` : ""}`,
-      refs: { taskId: task.id, ...(task.projectId ? { projectId: task.projectId } : {}) },
-    });
-    this.log.info("task queued", { id: task.id, projectId: task.projectId });
-  }
-
   /**
    * Phase 9 limit guard: when is the usage window exhausted enough to defer a
    * dispatch? Returns the resume epoch (the reset, or a conservative fallback) when
@@ -1895,23 +1797,5 @@ export class TaskSchedulerService
         return !!agent && !stageSpendsClaude(p, agent, resolve);
       })
     );
-  }
-
-  /** Record a window-deferred task (Tier 1 — silent, recorded; the briefing reads it). */
-  private recordDeferredLimit(task: ScheduledTask): void {
-    void this.activity.record({
-      kind: "task-deferred-limit",
-      summary: "task deferred — waiting for the usage window to reset",
-      refs: {
-        taskId: task.id,
-        status: "scheduled",
-        ...(task.projectId ? { projectId: task.projectId } : {}),
-      },
-    });
-    this.log.info("task deferred on usage limit", {
-      id: task.id,
-      scheduledAt: task.scheduledAt,
-      deferrals: task.limitDeferrals,
-    });
   }
 }
