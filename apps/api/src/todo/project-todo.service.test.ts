@@ -77,4 +77,10 @@ describe("ProjectTodoService", () => {
     expect(await svc.closeByText("acme", "pay invoice")).toBeNull();
     expect(await fs.readFile(file(), "utf8")).toBe("1. [ ] pay invoice (March)\n");
   });
+
+  it("keeps both ticks when two lines are closed at the same time", async () => {
+    await fs.writeFile(file(), "1. [ ] a\n2. [ ] b\n");
+    await Promise.all([svc.closeByText("acme", "a"), svc.closeByText("acme", "b")]);
+    expect(await fs.readFile(file(), "utf8")).toBe("1. [x] a\n2. [x] b\n");
+  });
 });

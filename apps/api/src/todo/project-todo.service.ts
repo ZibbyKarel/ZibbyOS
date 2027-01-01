@@ -3,7 +3,7 @@ import * as path from "node:path";
 import { Inject, Injectable, Logger } from "@nestjs/common";
 import type { ProjectTodoItem, ScheduledTask } from "@zibby/contracts";
 import { VAULT_DIR } from "../memory/vault.service";
-import { isErrnoException, writeFileAtomic } from "../shared/file-storage";
+import { isErrnoException, withPathLock, writeFileAtomic } from "../shared/file-storage";
 
 // Same grammar as the zibby:todo skill's todo.py (ITEM_RE / SUBITEM_RE).
 const ITEM_RE = /^((?:[-*]|\d+\.) \[)([ xX])(\] )(.*)$/;
@@ -114,15 +114,17 @@ export class ProjectTodoService {
   async setDone(projectId: string, n: number, done: boolean): Promise<ProjectTodoItem | null> {
     const file = this.file(projectId);
     if (!file) return null;
-    const lines = await this.read(file);
-    const top = parse(lines)[n - 1];
-    if (!top) return null;
-    lines[top.line] = (lines[top.line] ?? "").replace(
-      ITEM_RE,
-      (_m, a, _mark, c, text) => `${a}${done ? "x" : " "}${c}${text}`,
-    );
-    await writeFileAtomic(file, lines.join("\n"));
-    return { number: n, text: top.text, done };
+    return withPathLock(file, async () => {
+      const lines = await this.read(file);
+      const top = parse(lines)[n - 1];
+      if (!top) return null;
+      lines[top.line] = (lines[top.line] ?? "").replace(
+        ITEM_RE,
+        (_m, a, _mark, c, text) => `${a}${done ? "x" : " "}${c}${text}`,
+      );
+      await writeFileAtomic(file, lines.join("\n"));
+      return { number: n, text: top.text, done };
+    });
   }
 
   /** Item `n` when it exists and is not done. */
@@ -142,28 +144,30 @@ export class ProjectTodoService {
   ): Promise<ProjectTodoItem | null> {
     const file = this.file(projectId);
     if (!file) return null;
-    const lines = await this.read(file);
-    const tops = parse(lines);
-    const n = tops.findIndex(
-      (t) => !t.checked && (t.text === text || t.text.replace(REF_TAIL, "") === text),
-    );
-    const top = tops[n];
-    if (!top) return null;
-    const suffix = refSuffix(ref);
-    const closed = `${top.text.replace(REF_TAIL, "")}${suffix}`;
-    lines[top.line] = (lines[top.line] ?? "").replace(
-      ITEM_RE,
-      (_m, a, _mark, c) => `${a}x${c}${closed}`,
-    );
-    for (const s of top.subs) {
-      if (s.checked) continue;
-      lines[s.line] = (lines[s.line] ?? "").replace(
-        SUBITEM_RE,
-        (_m, a, _mark, rest) => `${a}x${rest}${suffix}`,
+    return withPathLock(file, async () => {
+      const lines = await this.read(file);
+      const tops = parse(lines);
+      const n = tops.findIndex(
+        (t) => !t.checked && (t.text === text || t.text.replace(REF_TAIL, "") === text),
       );
-    }
-    await writeFileAtomic(file, lines.join("\n"));
-    return { number: n + 1, text: closed, done: true };
+      const top = tops[n];
+      if (!top) return null;
+      const suffix = refSuffix(ref);
+      const closed = `${top.text.replace(REF_TAIL, "")}${suffix}`;
+      lines[top.line] = (lines[top.line] ?? "").replace(
+        ITEM_RE,
+        (_m, a, _mark, c) => `${a}x${c}${closed}`,
+      );
+      for (const s of top.subs) {
+        if (s.checked) continue;
+        lines[s.line] = (lines[s.line] ?? "").replace(
+          SUBITEM_RE,
+          (_m, a, _mark, rest) => `${a}x${rest}${suffix}`,
+        );
+      }
+      await writeFileAtomic(file, lines.join("\n"));
+      return { number: n + 1, text: closed, done: true };
+    });
   }
 
   /** Tick the line a finished task was played from. Never throws: it is bookkeeping. */
@@ -186,11 +190,13 @@ export class ProjectTodoService {
     for (const d of dirs) {
       if (!d.isDirectory()) continue;
       const file = path.join(this.projectsDir, d.name, "TODO.md");
-      const lines = await this.read(file);
-      const kept = pruneTodoLines(lines);
-      if (!kept) continue;
-      await writeFileAtomic(file, kept.join("\n"));
-      dropped += lines.length - kept.length;
+      dropped += await withPathLock(file, async () => {
+        const lines = await this.read(file);
+        const kept = pruneTodoLines(lines);
+        if (!kept) return 0;
+        await writeFileAtomic(file, kept.join("\n"));
+        return lines.length - kept.length;
+      });
     }
     return dropped;
   }
