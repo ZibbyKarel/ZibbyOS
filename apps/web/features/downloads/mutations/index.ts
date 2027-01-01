@@ -18,3 +18,4 @@ export { usePatchCollectorPackageMutation } from "./usePatchCollectorPackageMuta
 export { useMoveCollectorEntriesMutation } from "./useMoveCollectorEntriesMutation";
 export { useSetCollectorDestinationMutation } from "./useSetCollectorDestinationMutation";
 export { useSetDownloadControlMutation } from "./useSetDownloadControlMutation";
+export { useSetItemDestinationMutation } from "./useSetItemDestinationMutation";

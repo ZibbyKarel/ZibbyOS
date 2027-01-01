@@ -6647,7 +6647,11 @@
       "stopWarning": "Some files cannot be resumed and will restart from zero.",
       "stopAnyway": "Stop anyway",
       "stopBack": "Back",
-      "stopped": "Downloads are stopped"
+      "stopped": "Downloads are stopped",
+      "changeDestination": "Change folder",
+      "changeDestinationTitle": "Change folder ({count})",
+      "destinationHint": "Files not started yet download to the new folder; started and finished ones are copied there.",
+      "destinationPartial": "Could not change the folder of {failed} of {total} files."
     },
     "links": {
       "title": "Add links",
