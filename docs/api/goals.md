@@ -895,3 +895,21 @@ Guarantees, all enforced server-side:
   clears it after the run.
 - The PreToolUse hook does not classify `mcp__zibby-run__*` calls (builtin server), so these
   tools are not opaque `mcp.write` asks; their gates are the ones above.
+
+## Steps on the roadmap
+
+After every stored tick (and director turn or action), a project-bound instance's `steps` are
+written to that project's roadmap (`GoalRoadmapMirrorService`, `goal-roadmap-mirror.ts`):
+
+- One epic per goal and project, id `goal-<goalId>` (`done` once the instance is done), and one
+  task per step, id `goal-<goalId>-<slug(stepId)>`. A `-<8 hex of sha1(stepId)>` suffix is added
+  when the slug differs from the step id. All carry `goalId` and `source.kind: "manual"`.
+- Status map: `pending`, `blocked` → `todo`; `running` → `running`; `done` → `done`; `failed` →
+  `failed`; `skipped` → `archived` with resolution `wont-do`. The step's task is a run on the item.
+- A step that left the plan is archived as `wont-do`, never deleted. A `done` one stays `done`,
+  so a new cycle's plan does not rewrite finished work. An instance without `steps` (for example
+  right after a cycle rollover) leaves the items alone.
+- The `_` instance (a goal without a project) is not mirrored.
+- `GoalInstance.steps` stays the engine's gating record. The items are a view: the roadmap gate
+  never starts them (`docs/api/roadmap.md`, "Goal-owned items"), and a sync overwrites edits.
+  A write failure is logged and never fails the tick.

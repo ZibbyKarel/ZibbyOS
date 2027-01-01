@@ -333,7 +333,7 @@ export const RoadmapItemSchema = z.object({
    * Server-set: this item mirrors a step (or the epic) of a goal. The goal engine owns it; the
    * roadmap gate never plays or reconciles it.
    */
-  goalId: z.string().min(1).max(64).optional(),
+  goalId: z.string().min(1).max(128).optional(),
   /** Sync-owned; see `RoadmapLinkedPrSchema`. */
   linkedPr: RoadmapLinkedPrSchema.optional(),
   /**
