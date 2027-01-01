@@ -784,6 +784,25 @@ The board header's epic name is a `Pressable` that opens that epic's detail dial
 selecting an epic in the list only re-points the board, so without this there was no
 way to read or edit the epic itself.
 
+## Roadmap plan (direction intake)
+
+`RoadmapPlanService` turns a direction into epics and tasks across projects behind one approval.
+
+- Shape (`roadmap-plan.schema.ts`): `{ direction, epics: [{ key, projectId, name, description,
+tasks: [{ key, name, description, dependsOn }] }] }`.
+- Caps: 8 epics, 15 tasks per epic, 60 tasks in total; name 200, description 4000, direction
+  2000 characters.
+- Refused at propose time, with no approval: an unknown project, a duplicate epic or task key, a
+  `dependsOn` key that is unknown or in another project, and a `dependsOn` cycle.
+- Approval: kind `roadmap-plan`, action `roadmap.plan.dispatch`, risk `medium`, never
+  auto-approved. Its `runId` is the plan id and its detail lists the whole plan.
+- Approving creates, per project, the epics and then the tasks in dependency order
+  (`origin: "zibby-decomposed"`, `lifecycle: "todo"`) and calls `playBulk` with the task ids in
+  plan order. Only a `pending` plan is applied, so a repeated decision creates nothing. A failure
+  marks the plan `failed` with `error`; items already created stay and are listed in
+  `createdItemIds`. Rejecting marks it `rejected`.
+- Files: `<data>/roadmap-plans/<id>.json` (`ROADMAP_PLANS_DIR` overrides).
+
 ## Decomposition (125g)
 
 Play on an epic branches on whether it already has children, in

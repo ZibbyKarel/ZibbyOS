@@ -131,6 +131,10 @@ export const ApprovalRunKindSchema = z.enum([
   // starts the selected files once, rejecting or 24 h without a decision cancels the batch. Never
   // auto-approved.
   "download-batch",
+  // Direction intake: a multi-project epic/task plan proposed from the chat
+  // (`propose_roadmap_plan`). The runId is the plan id; approving creates the items and plays
+  // the tasks once, rejecting marks the plan rejected. Never auto-approved.
+  "roadmap-plan",
 ]);
 export type ApprovalRunKind = z.infer<typeof ApprovalRunKindSchema>;
 

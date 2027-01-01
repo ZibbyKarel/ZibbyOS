@@ -3873,7 +3873,8 @@
         "goal-message": "Zpráva k cíli",
         "goal-decision": "Rozhodnutí o cíli",
         "download-batch": "Stahování",
-        "chat": "Chat"
+        "chat": "Chat",
+        "roadmap-plan": "Plán roadmapy"
       },
       "columns": {
         "id": "ID",
