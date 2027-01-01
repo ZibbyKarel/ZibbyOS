@@ -5,6 +5,9 @@ import {
   type WorkflowRun,
 } from "@zibby/contracts";
 
+/** The aggregate run sidecar in a run's root. */
+export const AGGREGATE_FILE = "run.json";
+
 /** Total spend of a run: model + external cost over every stage. */
 /** An agent's tools plus `Write` when the phase `produces` a file (no list = unrestricted). */
 export function withProducesWrite(
