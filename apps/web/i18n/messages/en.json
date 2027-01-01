@@ -6669,6 +6669,7 @@
       "requestUnknown": "Download the proposed files",
       "notification": "A proposed download is waiting for your approval."
     },
+    "approxSize": "about {size}",
     "sizePending": "size not known yet",
     "account": {
       "title": "{name} account",

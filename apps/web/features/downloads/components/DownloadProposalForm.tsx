@@ -14,7 +14,7 @@ import { Button, Checkbox, Container, Stack, Typography } from "@zibby/design-sy
 import { DirectoryPickerField } from "../../web/components/DirectoryPickerField";
 import { apiErrorStatus } from "../../../state/apiErrorStatus";
 import { isOperatorTokenError } from "../../../state/operatorToken";
-import { REENCODED_PROVIDERS, formatBytes, totalSize } from "../downloads";
+import { REENCODED_PROVIDERS, formatBytes, sizeLabel, totalSize } from "../downloads";
 import { isFolderRefusal } from "../folderRefusal";
 import { useApproveDownloadBatchMutation, useRejectDownloadBatchMutation } from "../mutations";
 import { invalidateDownloads } from "../mutations/invalidateDownloads";
@@ -122,7 +122,7 @@ export function DownloadProposalForm({
             // A direct link says nothing about its site, and nobody may have looked it up yet.
             const direct = item.providerId === "direct";
             const meta = [
-              item.size === null ? t("sizePending") : formatBytes(item.size, locale),
+              sizeLabel(item, locale, t),
               provider?.name ?? item.providerId,
               ...(open ? [] : [t(`reason.${item.error?.reason ?? "operator"}`)]),
             ];

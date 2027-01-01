@@ -130,6 +130,17 @@ describe("downloads contract", () => {
       updatedAt: "2026-07-15T10:00:00.000Z",
       finishedAt: null,
     };
+    it("an item may carry a rounded size and still reads without one", () => {
+      const withSize = DownloadItemSchema.safeParse({ ...item, approxSize: 120_000_000 });
+      expect(withSize.success).toBe(true);
+      expect(withSize.data?.approxSize).toBe(120_000_000);
+      const without = DownloadItemSchema.safeParse(item);
+      expect(without.success).toBe(true);
+      expect(without.data?.approxSize).toBeUndefined();
+      expect(DownloadItemSchema.safeParse({ ...item, approxSize: 0 }).success).toBe(false);
+      expect(DownloadItemSchema.safeParse({ ...item, approxSize: 1.5 }).success).toBe(false);
+    });
+
     const restart = {
       at: "2026-07-15T10:00:00.000Z",
       reason: "network",

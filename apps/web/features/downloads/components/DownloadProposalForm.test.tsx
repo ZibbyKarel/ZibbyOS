@@ -18,6 +18,11 @@ const row = (patch: Parameters<typeof item>[0]) => {
 };
 
 describe("DownloadProposalForm", () => {
+  it("shows a rounded size as approximate", () => {
+    const r = row({ providerId: "sdilej", size: null, approxSize: 120_000_000 });
+    expect(r.getByText(/asi 120\sMB/)).toBeInTheDocument();
+  });
+
   it("shows the host of a direct link in its own element and marks the name unverified", () => {
     const r = row({ providerId: "direct", url: "https://a.example/x.iso?d=1", size: null });
     expect(r.getByTestId(Id.Host).textContent).toBe("Server: a.example");

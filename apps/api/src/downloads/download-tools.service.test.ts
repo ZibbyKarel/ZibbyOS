@@ -25,6 +25,21 @@ const item = (over: Partial<DownloadItem> = {}) =>
 const batch = (items: DownloadItem[]) =>
   ({ id: "dl_1", destination: "/Users/op/Downloads", items }) as DownloadBatch;
 
+describe("agent item rows", () => {
+  it("lists the rounded size of an item whose size is unknown", async () => {
+    const list = async () => [
+      batch([
+        item({ url: "https://a.example/x", size: null, approxSize: 2_000 }),
+        item({ id: "2", url: "https://a.example/y", size: null }),
+      ]),
+    ];
+    const { inside } = split((await tools({ list }).list()).text);
+    const rows = inside.map((row) => JSON.parse(row) as Record<string, unknown>);
+    expect(rows[0]).toMatchObject({ size: null, approxSize: 2_000 });
+    expect(rows[1]).not.toHaveProperty("approxSize");
+  });
+});
+
 describe("agent search rate limit", () => {
   it("allows one search per 5 s and 20 per 10 minutes, per provider", async () => {
     vi.useFakeTimers();

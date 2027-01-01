@@ -104,6 +104,8 @@ export interface DownloadsOptions {
   torrentStallMs: number;
   /** The first wait before peers of a torrent are looked for again; it doubles with every miss. */
   torrentRetryMs: number;
+  /** The first wait after a site's free limit; it doubles with every miss, up to 12 times this. */
+  freeLimitRetryMs: number;
   /** Whether agents are sandboxed, so that they cannot have written the state files. */
   sandboxed: () => boolean;
 }
@@ -120,6 +122,7 @@ export const DEFAULT_DOWNLOADS_OPTIONS: DownloadsOptions = {
   torrentMetadataMs: 90_000,
   torrentStallMs: 300_000,
   torrentRetryMs: 300_000,
+  freeLimitRetryMs: 300_000,
   sandboxed: () => agentSandboxActive(),
 };
 
@@ -132,6 +135,8 @@ const MAX_ZERO_RESTARTS = 3;
 const SPEED_SAMPLE_MS = 1_000;
 /** The longest wait for peers, in `torrentRetryMs` (an hour by default). */
 const MAX_PEER_WAIT_FACTOR = 12;
+/** The longest wait for a site's free limit, in `freeLimitRetryMs` (an hour by default). */
+const MAX_FREE_LIMIT_WAIT_FACTOR = 12;
 /** So many crashes of the torrent engine without new data in between fail the item. */
 const MAX_ENGINE_CRASHES = 3;
 /** `setTimeout` cannot hold arbitrarily long waits; the queue just looks again. */
@@ -1453,7 +1458,12 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
       );
     if (item.size !== null && found.size !== null && found.size !== item.size)
       throw new DownloadError("file-changed", "the file changed since it was proposed", false);
-    if (item.size === null) this.set(item, { name: stableFileName(found.name), size: found.size });
+    if (item.size === null)
+      this.set(item, {
+        name: stableFileName(found.name),
+        size: found.size,
+        ...(found.size === null && found.approxSize ? { approxSize: found.approxSize } : {}),
+      });
     await assertWritableFile(
       path.join(destination, item.name),
       this.options.home,
@@ -1623,7 +1633,15 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
       signal,
     );
     signal.throwIfAborted();
-    if (unavailable) return this.waitForLink(item, provider, { until: null, reason: unavailable });
+    if (unavailable) {
+      // It grows, or a site that stays limited would be asked every few minutes all day.
+      const misses = this.waitingSince.get(item)?.misses ?? 0;
+      const factor = Math.min(2 ** misses, MAX_FREE_LIMIT_WAIT_FACTOR);
+      return this.waitForLink(item, provider, {
+        until: new Date(Date.now() + factor * this.options.freeLimitRetryMs),
+        reason: unavailable,
+      });
+    }
     const account = (await this.accounts?.acquire(provider.id, signal)) ?? undefined;
     signal.throwIfAborted();
     const link = await provider.resolve(item.url, account, signal);

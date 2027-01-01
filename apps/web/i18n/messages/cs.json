@@ -6669,6 +6669,7 @@
       "requestUnknown": "Stáhnout navržené soubory",
       "notification": "Navržené stahování čeká na tvé schválení."
     },
+    "approxSize": "asi {size}",
     "sizePending": "velikost zatím neznámá",
     "account": {
       "title": "Účet {name}",

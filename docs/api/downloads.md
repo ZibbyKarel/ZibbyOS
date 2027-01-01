@@ -177,7 +177,7 @@ collector** and waits there until the operator adds the collected links to downl
   applies only to links without an effective destination.
   Availability: the first time a link is listed or collected, its provider's `probe` runs in the background (8 s
   limit, never blocking the list): found = `true`, only "not found" = `false`, anything else (password-protected, non-public, errors, timeout) = `null`; asked once
-  per link, at most 3 probes in flight. A magnet is always `null`: its probe only reads the link, nothing is contacted.
+  per link, at most 3 at a time per provider and never more than the provider allows downloads (Sdilej and FastShare: 1). A magnet is always `null`: its probe only reads the link, nothing is contacted.
 - `GET /api/events` carries `{ scope: "downloads", collector: true }` when the collector changes (a signal without
   content; the web refetches the list). It does reveal the **timing** of a copied supported link to every holder of the
   instance token (no link, no count of content), which is the same audience that can already read the other
@@ -388,7 +388,7 @@ partial file). Play (`{ stopped: false }`) lets the held items go on; items paus
 - "No free slot" holds back the whole provider. If one of our transfers is running, the next try comes when one ends
   (at the latest after 300 s); otherwise another program on the same IP holds the slots and the waits are 30, 60, 120,
   then 300 s.
-- An item that keeps waiting for its link (busy provider, evening peak, no free slot, no peers) fails with
+- An item that keeps waiting for its link (busy provider, evening peak, no free slot, free limit, no peers) fails with
   `still not available after waiting 24 h` when its next wait would end more than 24 h (`DownloadsOptions.maxWaitMs`)
   after its first one. Time a ZIBBY pause holds it (beyond a timed wait still running) and time it then spends queued
   do not count. The count starts again after a global stop, a resume, a retry, a skip, a hand edit of the item and a
@@ -666,11 +666,12 @@ network failure, and pause warns first). A captcha is never solved (`needs-opera
 
 - `https://sdilej.cz/<id>/<slug>` (also `www.`). The key of a file is the id.
 - A missing file answers **200** with a red `404` heading: `not-found`.
-- The file page gives the name. It shows only a rounded size, so `size` is `null` until the transfer starts.
+- The file page gives the name. It shows only a rounded size: `size` stays `null` until the transfer starts, the rounded one is kept as `approxSize` and shown as approximate.
 - **Free limit.** A large file read fine on 2026-12-27 (126,750,000 bytes in 6 minutes, about 0.35 MB/s, longest gap
   1.0 s). Right after it, and 25 minutes later, the file page had the name and size but no free link, only the paid
-  `/cenik` button; most likely a per-address quota. Such an item waits (`free-limit`), asks again every 5 minutes and
-  gives up after 24 h. **Recovery was not observed.**
+  `/cenik` button; most likely a per-address quota. Such an item waits (`free-limit`) 5, 10, 20, 40, then 60 minutes
+  between looks (`DownloadsOptions.freeLimitRetryMs`) and gives up after 24 h. Recovery is covered by tests with a
+  fake site only; **not observed live.**
 - The link is two redirects that are read, not followed blindly: `/free/index.php?id=` to `fastshare.cz/free/`, then to
   the file on `dataN.sdilej.cz`, the only transfer hosts allowed.
 - A second download at the same time answers with a one-line script that leads to `/free-stahovani`: `slots`. A new

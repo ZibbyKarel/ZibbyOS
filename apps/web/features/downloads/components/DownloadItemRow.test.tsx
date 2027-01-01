@@ -56,6 +56,15 @@ describe("DownloadItemRow", () => {
     else expect(status).not.toHaveTextContent("neumí navázat");
   });
 
+  it("a hoster's rounded size reads as approximate until the real one is known", () => {
+    const { unmount } = renderRow({ state: "queued", size: null, approxSize: 120_000_000 });
+    expect(screen.getByTestId(Row.Status)).toHaveTextContent(/asi 120\sMB/);
+    unmount();
+    renderRow({ state: "queued", size: null });
+    expect(screen.getByTestId(Row.Status)).toHaveTextContent("velikost zatím neznámá");
+    expect(screen.getByTestId(Row.Status)).not.toHaveTextContent("asi");
+  });
+
   it("names the file; percent of size on the link line, speed and ETA on the last line", () => {
     renderRow({
       state: "downloading",

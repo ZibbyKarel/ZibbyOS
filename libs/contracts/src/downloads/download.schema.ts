@@ -93,6 +93,8 @@ export const DownloadItemSchema = z.object({
   name: z.string().min(1),
   /** Size in bytes as the provider reports it; `null` = unknown. */
   size: z.number().int().nonnegative().nullable(),
+  /** The rounded size the provider's page shows while `size` is unknown (Sdilej); only for display. */
+  approxSize: z.number().int().positive().optional(),
   state: DownloadItemStateSchema,
   /** When the operator's approval accepted the item; `null` = it was never started. */
   acceptedAt: IsoDateTimeSchema.nullable(),
