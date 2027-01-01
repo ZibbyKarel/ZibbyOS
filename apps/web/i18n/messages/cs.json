@@ -5060,6 +5060,19 @@
           "time": "čas"
         },
         "gone": "Tento cíl už neexistuje."
+      },
+      "needsYou": {
+        "empty": "Nic na tebe nečeká.",
+        "group": {
+          "question": "Otázky agentů",
+          "approval": "Schválení",
+          "pr-merge": "PR čekající na merge",
+          "parked": "Zaparkované běhy",
+          "goal": "Cíle",
+          "ci-red": "Červené CI",
+          "proposal": "Návrhy",
+          "todo": "Ruční úkoly"
+        }
       }
     },
     "you": "{n} na tebe",
@@ -5146,6 +5159,10 @@
       "board": {
         "label": "Nástěnka",
         "desc": "Tickety všech projektů podle fáze."
+      },
+      "needsYou": {
+        "label": "Potřebuje tě",
+        "desc": "Jediné místo rozhodnutí: schválení, otázky agentů, zaparkované běhy a PR čekající na merge"
       }
     },
     "sheet": {

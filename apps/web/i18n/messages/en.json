@@ -5060,6 +5060,19 @@
           "time": "time"
         },
         "gone": "This goal no longer exists."
+      },
+      "needsYou": {
+        "empty": "Nothing needs you.",
+        "group": {
+          "question": "Agent questions",
+          "approval": "Approvals",
+          "pr-merge": "PRs awaiting merge",
+          "parked": "Parked runs",
+          "goal": "Goals",
+          "ci-red": "Red CI",
+          "proposal": "Proposals",
+          "todo": "Manual to-dos"
+        }
       }
     },
     "you": "{n} for you",
@@ -5146,6 +5159,10 @@
       "board": {
         "label": "Board",
         "desc": "Tickets of every project by stage."
+      },
+      "needsYou": {
+        "label": "Needs you",
+        "desc": "One place to decide: approvals, agent questions, parked runs and PRs awaiting merge"
       }
     },
     "sheet": {
