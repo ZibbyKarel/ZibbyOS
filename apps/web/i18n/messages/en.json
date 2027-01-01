@@ -3718,7 +3718,9 @@
       "duplicateOf": "Duplicate of",
       "duplicatePlaceholder": "Pick a ticket…",
       "confirm": "Close ticket",
-      "error": "Couldn't close the ticket"
+      "error": "Couldn't close the ticket",
+      "rejectTitle": "Reject: {name}",
+      "rejectConfirm": "Reject ticket"
     },
     "assignee": {
       "label": "Assignee",

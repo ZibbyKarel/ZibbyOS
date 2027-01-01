@@ -3718,7 +3718,9 @@
       "duplicateOf": "Duplikuje ticket",
       "duplicatePlaceholder": "Vyberte ticket…",
       "confirm": "Uzavřít ticket",
-      "error": "Ticket se nepodařilo uzavřít"
+      "error": "Ticket se nepodařilo uzavřít",
+      "rejectTitle": "Odmítnout: {name}",
+      "rejectConfirm": "Odmítnout ticket"
     },
     "assignee": {
       "label": "Řešitel",
