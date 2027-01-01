@@ -273,9 +273,15 @@ describe("WorkflowRunnerService — stage intent place (todo-32)", () => {
   });
 
   it("start keeps a ref that did not resolve", async () => {
+    // start() fires drive() without awaiting it; with the fake core the driver keeps
+    // writing under `dir` while afterEach removes it (ENOTEMPTY). This test only reads
+    // what start() returns, so the driver is stubbed.
+    const drive = vi.fn(async () => {});
+    (h.service as unknown as { drive: unknown }).drive = drive;
     const run = await h.service.start("release", undefined, "gone");
     expect(run.unresolvedProject).toBe("gone");
     expect(run.projectPath).toBeUndefined();
+    expect(drive).toHaveBeenCalledWith(run, expect.anything(), null);
   });
 });
 
