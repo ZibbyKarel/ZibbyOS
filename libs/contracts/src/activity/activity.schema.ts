@@ -82,6 +82,8 @@ export const ActivityKindSchema = z.enum([
   // change ZIBBY's own config (project, integration, workflow, system config, …) and
   // the allowlisted non-destructive write succeeded. `refs.action` = `<router>.<route>`.
   "self-api-write",
+  // An approved self-API change that was not applied (the entity moved, or the call failed).
+  "self-api-write-failed",
   // N3 (CI/CD monitoring, Tier 1/2). A monitor ingested a status alert (a red CI run)
   // and dispatched the investigation task riding its `taskId` ref — act-then-report:
   // the fix run surfaces on the runs feed and, when parked at the PR gate, in needs-you.

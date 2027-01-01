@@ -74,6 +74,7 @@ export const ACTIVITY_GROUP_OF: Record<ActivityKind, ActivityGroup> = {
   "integration-retry-exhausted": "integrations",
   // Self-API config writes read with the operator-dispatched work.
   "self-api-write": "tasks",
+  "self-api-write-failed": "tasks",
   // N3: a monitor alert rides the integration that watches the source (same PAT/config).
   "monitor-alert": "integrations",
   // TODO 11: a project health transition reads with the other watcher discoveries.

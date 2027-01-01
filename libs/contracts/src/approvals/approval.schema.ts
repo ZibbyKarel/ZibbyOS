@@ -135,6 +135,10 @@ export const ApprovalRunKindSchema = z.enum([
   // (`propose_roadmap_plan`). The runId is the plan id; approving creates the items and plays
   // the tasks once, rejecting marks the plan rejected. Never auto-approved.
   "roadmap-plan",
+  // The chat's gated self-API change (create, body edit or delete of a recipe or registry
+  // entity): runId = proposal id, action = `<router>.<route>`, `detail` = the preview.
+  // Approving applies it once unless the entity moved meanwhile; never auto-approved.
+  "self-api-edit",
 ]);
 export type ApprovalRunKind = z.infer<typeof ApprovalRunKindSchema>;
 

@@ -100,6 +100,7 @@ const DID_KINDS = new Set<ActivityEntry["kind"]>([
   "workflow-finished",
   "approval-approved",
   "self-api-write",
+  "self-api-write-failed",
   "skill-updated",
   // Tier 2 (act, then report): what autonomy or an Automat action let through without a click.
   "autopilot-action",

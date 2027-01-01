@@ -3877,7 +3877,8 @@
         "goal-decision": "Rozhodnutí o cíli",
         "download-batch": "Stahování",
         "chat": "Chat",
-        "roadmap-plan": "Plán roadmapy"
+        "roadmap-plan": "Plán roadmapy",
+        "self-api-edit": "Změna z chatu"
       },
       "columns": {
         "id": "ID",

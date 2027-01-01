@@ -3877,7 +3877,8 @@
         "goal-decision": "Goal decision",
         "download-batch": "Downloads",
         "chat": "Chat",
-        "roadmap-plan": "Roadmap plan"
+        "roadmap-plan": "Roadmap plan",
+        "self-api-edit": "Change from chat"
       },
       "columns": {
         "id": "ID",

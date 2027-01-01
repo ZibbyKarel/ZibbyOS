@@ -326,6 +326,8 @@ export function approvalOrigin(
     case "proposed-task":
     case "handoff-proposal":
       return { origin: "system", ...url };
+    case "self-api-edit":
+      return { origin: "chat", ...url };
     case "download-batch":
       return { origin: "system", href: "/work/downloads", ...url };
   }

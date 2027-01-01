@@ -115,10 +115,12 @@ export function ApprovalsScreen() {
       key: "request",
       label: t("columns.request"),
       width: "flex",
-      // A roadmap plan's text holds every task description: the row names it, the sheet shows it.
+      // A roadmap plan or a chat change holds whole documents: the row names it, the sheet shows it.
       render: (a) =>
         downloadText(a)?.request ??
-        (a.kind === "roadmap-plan" ? a.detail.split("\n")[0] : (a.text ?? a.detail)),
+        (a.kind === "roadmap-plan" || a.kind === "self-api-edit"
+          ? a.detail.split("\n")[0]
+          : (a.text ?? a.detail)),
     },
     {
       key: "department",
