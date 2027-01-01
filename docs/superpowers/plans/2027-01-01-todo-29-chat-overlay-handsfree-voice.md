@@ -74,7 +74,7 @@
 
 In `describe("useZibbyVoice — hands-free")`, the existing four tests call `startTalk()`/`pressTalk()` after `setMode("handsfree")`. With auto-start that call would _end_ the session. Replace the explicit start with `await tick(REARM_DELAY_MS)` and keep their assertions. The last test becomes "a press while listening ends it manually": after `await tick(REARM_DELAY_MS + 1000)` and `onFinal("dlouhé diktování")`, `pressTalk()` leads to `onUtterance("dlouhé diktování")` after `FLUSH_GRACE_MS`. Then add:
 
-````ts
+```ts
 it("starts listening on its own when hands-free is switched on", async () => {
   const { result } = setup();
   act(() => result.current.setMode("handsfree"));
@@ -93,7 +93,6 @@ it("starts listening on open when hands-free is the stored mode", async () => {
   expect(result.current.listening).toBe(true);
 });
 
-```ts
 it("re-arms after an utterance is sent", async () => {
   // setMode handsfree, tick REARM; onFinal("ahoj"); pressTalk(); tick(FLUSH_GRACE_MS)
   expect(onUtterance).toHaveBeenCalledWith("ahoj");
@@ -145,7 +144,7 @@ it("closing the overlay stops the loop; reopening restarts it", async () => {
   // setMode handsfree, tick REARM; rerender({enabled:false}); tick(REARM) → listening false
   // rerender({enabled:true}); tick(REARM) → listening true
 });
-````
+```
 
 Import `REARM_DELAY_MS` from `./useZibbyVoice`. Note that `setup` already returns `rerender`. The PTT, recorder, echo-guard and teardown blocks stay unchanged and must keep passing. In PTT mode, "does not speak over the operator" and "a read-aloud starting mid-listen switches the mic off" keep their current meaning.
 
