@@ -7,6 +7,7 @@ import { LoggerService, type ScopedLogger } from "../shared/logging/logger.servi
 import { spawnOneShot } from "../shared/spawn-one-shot";
 import { SystemConfigStore } from "../system/system-config.store";
 import { META_IDS, placementFor } from "./vault-layout";
+import { DISTILLED_PREFIX, sectionProject } from "./run-wall";
 import { appendVaultLogLine } from "./vault-log-line";
 import { VaultService, domainOf, isMocId, localDate, ownerProjectOf } from "./vault.service";
 
@@ -65,10 +66,11 @@ export function ingestCandidates(notes: Note[]): Note[] {
  * Whether `source` may be merged into `page` (`undefined`: a new page). A page a project
  * owns takes no personal source and no other project's; a personal page takes no project's.
  * An unowned work page reaches no run, so it takes anything. A `project:` that is not text
- * is an owner nobody can read, not "no owner". Pure.
+ * is an owner nobody can read, not "no owner". A distilled note has no owner but mixes
+ * projects: its section marks count as owners. Pure.
  */
 export function sourceFits(
-  source: Pick<Note, "frontmatter">,
+  source: Pick<Note, "id" | "frontmatter" | "body">,
   page: Pick<Note, "frontmatter"> | undefined,
 ): boolean {
   if (!page) return true;
@@ -80,7 +82,18 @@ export function sourceFits(
   const owner = ownerProjectOf(source.frontmatter);
   if (pageOwner && (domainOf(source.frontmatter) === "personal" || (owner && owner !== pageOwner)))
     return false;
-  return !(pagePersonal && owner);
+  const marks = sectionMarks(source);
+  if (pageOwner && marks.some((mark) => mark !== pageOwner)) return false;
+  return !(pagePersonal && (owner || marks.length > 0));
+}
+
+/** The projects a distilled note's sections are marked with, read as the wall reads them. */
+function sectionMarks(source: Pick<Note, "id" | "body">): string[] {
+  if (!source.id.startsWith(DISTILLED_PREFIX)) return [];
+  return (source.body ?? "")
+    .split(/^## /m)
+    .slice(1)
+    .flatMap((section) => sectionProject(section) ?? []);
 }
 
 function buildPrompt(topics: Note[], raws: Note[]): string {

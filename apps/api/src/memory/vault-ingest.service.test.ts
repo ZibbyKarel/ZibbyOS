@@ -159,6 +159,15 @@ describe("VaultIngestService", () => {
       expect((await vault.note("deploy")).body).toContain("[[slack-2026-11-01]]");
     });
 
+    it("does not merge a distilled note holding another project's section", async () => {
+      await write(
+        "raw/runs/distilled-2026-11-04.md",
+        "Digest.\n\n## A\n\n<!-- zibby:project=acme -->\n\na\n\n## B\n\n<!-- zibby:project=beta -->\n\nb\n",
+      );
+      await runWith({ sources: [{ note: "distilled-2026-11-04" }] });
+      expect((await vault.note("deploy")).body).toBe("Acme deploys.");
+    });
+
     it("marks a new page personal when a personal source made it", async () => {
       await runWith({
         id: "journal",
@@ -170,7 +179,12 @@ describe("VaultIngestService", () => {
 });
 
 describe("sourceFits", () => {
-  const note = (frontmatter: Record<string, unknown>) => ({ frontmatter });
+  const note = (frontmatter: Record<string, unknown>) => ({ id: "n", frontmatter, body: "" });
+  const digest = (...marks: string[]) => ({
+    id: "distilled-2026-11-04",
+    frontmatter: {},
+    body: marks.map((m) => `## t\n\n<!-- zibby:project=${m} -->\n\nx\n`).join(""),
+  });
   const personal = note({ domain: "personal" });
   const acme = note({ project: "acme" });
 
@@ -184,6 +198,11 @@ describe("sourceFits", () => {
     ["unreadable owner into owned", note({ project: ["beta"] }), acme, false],
     ["personal into an owned personal page", personal, note({ project: "a", domain: "x" }), false],
     ["anything into a new page", personal, undefined, true],
+    ["a digest of the owner's sections", digest("acme", "acme"), acme, true],
+    ["a digest with another project's section", digest("acme", "beta"), acme, false],
+    ["an unmarked digest into owned", digest(), acme, true],
+    ["a marked digest into personal", digest("acme"), personal, false],
+    ["a marked digest into unowned", digest("beta"), note({}), true],
   ])("%s", (_name, source, target, fits) => {
     expect(sourceFits(source, target)).toBe(fits);
   });

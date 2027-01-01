@@ -11,7 +11,9 @@ MOC files + descriptive filenames.
 > root memory notes and `projects/` are unchanged. Nightly `vault-ingest` turns raw notes into
 > `wiki/topics` pages with a `## Sources` section (a page id that would not land there, or that
 > reads like an index, is rejected). A page a project owns takes no `domain: personal` source and
-> no other project's, and a `domain: personal` page takes no project's; one such source among
+> no other project's, and a `domain: personal` page takes no project's (a `distilled-*` note counts as
+> another project's when one of its sections is marked for one, and as a project's for a personal
+> page when any section is marked); one such source among
 > those the model cites skips the whole page, because its body was written from all of them. A new
 > page made from a personal source is marked `domain: personal`. Monthly `vault-prune` deletes old raw junk and
 > keeps its URLs/paths in `source-ledger` (wikilinks to deleted notes outside `raw/` are rewritten to `[[source-ledger|…]]`). Design: `docs/plans/mozek-raw-wiki.md`.
