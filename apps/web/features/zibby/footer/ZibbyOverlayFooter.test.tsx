@@ -31,3 +31,37 @@ describe("ZibbyOverlayFooter pause slider", () => {
     expect((screen.getByTestId(SliderTestId.Input) as HTMLInputElement).value).toBe("3000");
   });
 });
+
+describe("ZibbyOverlayFooter stop square", () => {
+  it("shows a labelled stop square while Zibby reads and calls onStopSpeaking", () => {
+    const onStop = vi.fn();
+    renderWithProviders(
+      <ZibbyOverlayFooter
+        speaking
+        mode="ptt"
+        muted={false}
+        onModeChange={vi.fn()}
+        onMutedChange={vi.fn()}
+        onStopSpeaking={onStop}
+      />,
+    );
+    const stop = screen.getByTestId(ZibbyOverlayFooterTestId.StopSpeaking);
+    expect(stop).toHaveAccessibleName("Zastavit čtení");
+    fireEvent.click(stop);
+    expect(onStop).toHaveBeenCalledTimes(1);
+  });
+
+  it("is absent when not speaking, when muted, or when voice is unavailable", () => {
+    const base = { mode: "ptt" as const, onModeChange: vi.fn(), onMutedChange: vi.fn() };
+    const { unmount: u1 } = renderWithProviders(
+      <ZibbyOverlayFooter {...base} muted={false} speaking={false} />,
+    );
+    expect(screen.queryByTestId(ZibbyOverlayFooterTestId.StopSpeaking)).toBeNull();
+    u1();
+    const { unmount: u2 } = renderWithProviders(<ZibbyOverlayFooter {...base} muted speaking />);
+    expect(screen.queryByTestId(ZibbyOverlayFooterTestId.StopSpeaking)).toBeNull();
+    u2();
+    renderWithProviders(<ZibbyOverlayFooter {...base} speaking voiceUnavailable muted={false} />);
+    expect(screen.queryByTestId(ZibbyOverlayFooterTestId.StopSpeaking)).toBeNull();
+  });
+});

@@ -1277,6 +1277,14 @@ describe("ZibbyHost — composer & voice", () => {
     );
   });
 
+  it("the footer stop square interrupts the reading", async () => {
+    voice = makeVoice({ speaking: true });
+    renderHost();
+    await openOverlay();
+    await userEvent.setup().click(screen.getByTestId(ZibbyOverlayFooterTestId.StopSpeaking));
+    expect(voice.interrupt).toHaveBeenCalledTimes(1);
+  });
+
   it("shows the muted label and no hint of voice when voice is off", async () => {
     voice = makeVoice({ muted: true });
     renderHost();

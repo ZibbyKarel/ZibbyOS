@@ -812,6 +812,8 @@ export function ZibbyHost() {
           muted={voice.muted}
           onModeChange={voice.setMode}
           onMutedChange={voice.setMuted}
+          onStopSpeaking={() => void voice.interrupt()}
+          speaking={voice.speaking}
           voiceUnavailable={!voice.ttsAvailable}
         />
       }
