@@ -60,7 +60,7 @@ describe("ChatRunWatchService", () => {
     emit("run1", "done");
     emit("run1", "done");
     await flush();
-    expect(sendMessage).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(sendMessage).toHaveBeenCalledTimes(1));
     expect(sendMessage).toHaveBeenCalledWith(
       { conversationId: "c1", text: "Běh run1 doběhl se stavem done. Pokračuj: shrň to" },
       expect.any(Date),
@@ -72,7 +72,7 @@ describe("ChatRunWatchService", () => {
   it("fires immediately when the run is already terminal and leaves no watch", async () => {
     const { svc, store, sendMessage } = await setup({ runs: { run1: "error" } });
     expect(await svc.watch(input)).toEqual({ ok: true, firedNow: true });
-    expect(sendMessage).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(sendMessage).toHaveBeenCalledTimes(1));
     expect(await store.pending()).toEqual([]);
   });
 
@@ -95,7 +95,7 @@ describe("ChatRunWatchService", () => {
     svc.onModuleInit();
     await svc.onApplicationBootstrap();
     await flush();
-    expect(sendMessage).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(sendMessage).toHaveBeenCalledTimes(1));
     expect(sendMessage.mock.calls[0]?.[3]).toEqual({ origin: "run-watch", chain: 2 });
     expect(await store.pending()).toEqual([]);
   });
@@ -131,7 +131,7 @@ describe("ChatRunWatchService", () => {
     expect(sendMessage).not.toHaveBeenCalled();
     await svc.onApplicationBootstrap();
     await flush();
-    expect(sendMessage).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(sendMessage).toHaveBeenCalledTimes(1));
   });
 
   it("refuses an empty conversationId and stores nothing", async () => {
@@ -150,7 +150,7 @@ describe("ChatRunWatchService", () => {
     });
     expect(await svc.watch(input)).toEqual({ ok: true, firedNow: false });
     await flush();
-    expect(sendMessage).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(sendMessage).toHaveBeenCalledTimes(1));
     expect(await store.pending()).toEqual([]);
   });
 
