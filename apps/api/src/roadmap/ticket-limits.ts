@@ -1,4 +1,4 @@
-import type { ProjectBudget, RoadmapItem } from "@zibby/contracts";
+import type { ProjectBudget, RoadmapItem, ScheduledTask } from "@zibby/contracts";
 
 export type TicketLimitVerdict =
   | { ok: true }
@@ -33,4 +33,15 @@ export function inFlightCount(items: RoadmapItem[]): number {
       i.lifecycle === "running" ||
       (i.lifecycle === "awaiting-merge" && i.runs.at(-1)?.prNumber !== undefined),
   ).length;
+}
+
+/** The tasks of a ticket's PR review passes: attempts and spend of the ticket include them. */
+export function reviewPassTaskIds(
+  tasks: readonly ScheduledTask[],
+  projectId: string,
+  itemId: string,
+): string[] {
+  return tasks
+    .filter((t) => t.reworkOfTaskId && t.roadmapItemId === itemId && t.projectId === projectId)
+    .map((t) => t.id);
 }

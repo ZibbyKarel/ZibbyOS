@@ -201,3 +201,20 @@ describe("HandoverTaskRunSchema", () => {
     expect(HandoverTaskRunSchema.safeParse({ target, note: "x".repeat(4001) }).success).toBe(false);
   });
 });
+
+describe("review passes", () => {
+  const pass = {
+    runId: "wr_2",
+    taskId: "task_2",
+    status: "awaiting-approval",
+    startedAt: "2027-01-01T00:00:00.000Z",
+    state: "awaiting-approval",
+  };
+
+  it("carries reviewPasses and reworkOf", () => {
+    const picked = TaskRunSchema.pick({ reviewPasses: true, reworkOf: true });
+    const value = { reviewPasses: [pass], reworkOf: { taskId: "task_1", runId: "wr_1" } };
+    expect(picked.parse(value)).toEqual(value);
+    expect(picked.safeParse({ reviewPasses: [{ ...pass, status: "bogus" }] }).success).toBe(false);
+  });
+});

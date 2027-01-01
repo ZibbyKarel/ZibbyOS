@@ -201,12 +201,14 @@ Three optional knobs on the project budget (company default merged under the pro
 own; raising or removing one needs the operator token): `wipLimit`, `ticketMaxAttempts`,
 `ticketCostCapUsd`. They apply only right before a release, i.e. before a **new attempt**
 on a ticket. PR maintenance tasks (fix CI, address comments, rebase, review) never pass
-through the gate and are not affected; neither is the `resume` of a failed run.
+through the gate and are not affected; neither is the `resume` of a failed run. The exception is
+an **automatic** address-comments pass on a PR a ticket opened: it obeys the ticket's attempt and
+cost caps (see [inbox.md](./inbox.md#address-review-comments-post-apiinboxprsaddress-comments)).
 
 - **WIP** counts the project's `running` tickets plus `awaiting-merge` ones whose last run
   has a `prNumber` (one without could never be released by a merge).
-- **Attempts** is `runs.length`.
-- **Cost** is the ticket's ledger spend, one largest cost line per run
+- **Attempts** is `runs.length` plus the ticket's PR review passes.
+- **Cost** is the ticket's ledger spend (review passes included), one largest cost line per run
   (see [budget.md](./budget.md)).
 
 A held item stays `enqueued` with `limitHold: { reason, at, used?, cap? }`, where `reason`

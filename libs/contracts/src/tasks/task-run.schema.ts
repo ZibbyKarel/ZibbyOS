@@ -20,6 +20,7 @@ import {
   AttachmentSchema,
   ClassificationTraceSchema,
   DepartmentTaskTargetSchema,
+  PrAddressCommentsStateSchema,
   PrOutputSchema,
   StuckStateSchema,
   WorkflowTaskTargetSchema,
@@ -70,6 +71,16 @@ export const ProcessorSchema = z.object({
   name: z.string().min(1),
 });
 export type Processor = z.infer<typeof ProcessorSchema>;
+
+/** One PR review pass shown inside the run that opened the PR. */
+export const TaskRunReviewPassSchema = z.object({
+  runId: z.string().min(1),
+  taskId: z.string().min(1),
+  status: TaskRunStatusSchema,
+  startedAt: z.string(),
+  state: PrAddressCommentsStateSchema.optional(),
+});
+export type TaskRunReviewPass = z.infer<typeof TaskRunReviewPassSchema>;
 
 /**
  * One row of the unified task feed — the server-side promotion of the web `RunView`.
@@ -184,6 +195,10 @@ export const TaskRunSchema = z.object({
    * to ZIBBY's in-app PR page. Absent on every other run. Read-model only.
    */
   sourcePr: TaskRunSourcePrSchema.optional(),
+  /** Read model: this run is a review pass of the run named here (see `reviewPasses`). */
+  reworkOf: z.object({ taskId: z.string().min(1), runId: z.string().min(1).optional() }).optional(),
+  /** Read model: the PR review passes folded into this run, oldest first. */
+  reviewPasses: z.array(TaskRunReviewPassSchema).max(100).optional(),
   /**
    * Enriched from the task record: the automation that fired this run. Drives the
    * Bridge "Automation runs" widget. Read-model only.

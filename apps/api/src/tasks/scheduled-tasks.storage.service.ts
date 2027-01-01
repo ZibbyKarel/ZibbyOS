@@ -302,6 +302,19 @@ export class ScheduledTasksStorageService extends EntityFileStore<ScheduledTask>
     }));
   }
 
+  /** Bind a PR review pass to the task that opened the PR, and to that task's ticket. */
+  async setReworkOf(
+    id: string,
+    origin: { taskId: string; roadmapItemId?: string; roadmapItemLabel?: string },
+  ): Promise<ScheduledTask> {
+    const { taskId, roadmapItemId, roadmapItemLabel } = origin;
+    return this.updateEntity(id, (existing) => ({
+      ...existing,
+      reworkOfTaskId: taskId,
+      ...(roadmapItemId ? { roadmapItemId, roadmapItemLabel } : {}),
+    }));
+  }
+
   /**
    * Phase 129 P2 — patch the PR-inbox code review provenance (`prReview`). Written by
    * the inbox review flow (create → `running`), the terminal hook (→ `awaiting-approval`

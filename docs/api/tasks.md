@@ -115,6 +115,10 @@ this input: they are provenance too, written onto the persisted `ScheduledTask` 
 solves. A client-settable "this task belongs to issue X" would be forgeable
 provenance.
 
+**`reworkOfTaskId`** is likewise server-written only: an address-comments pass carries the id of
+the task that opened its PR (see
+[inbox.md](./inbox.md#address-review-comments-post-apiinboxprsaddress-comments)).
+
 **`prReview`** (Phase 129 P2) is the same kind of server-only provenance: stamped by
 the PR inbox's "Do code review" flow (`InboxReviewService`, `docs/api/inbox.md`) via
 `ScheduledTasksStorageService.setPrReview`. At terminal `done`,

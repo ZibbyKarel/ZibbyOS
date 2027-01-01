@@ -566,3 +566,19 @@ describe("task priority", () => {
     expect([priorityRank("high"), priorityRank(undefined), priorityRank("low")]).toEqual([0, 1, 2]);
   });
 });
+
+describe("reworkOfTaskId", () => {
+  it("parses a server-stamped reworkOfTaskId and never accepts it as input", () => {
+    const task = {
+      id: "task_1",
+      title: "",
+      text: "x",
+      status: "queued",
+      scheduledAt: 1,
+      createdAt: "2027-01-01T00:00:00.000Z",
+      reworkOfTaskId: "task_0",
+    };
+    expect(ScheduledTaskSchema.parse(task).reworkOfTaskId).toBe("task_0");
+    expect("reworkOfTaskId" in CreateTaskInputSchema.shape).toBe(false);
+  });
+});

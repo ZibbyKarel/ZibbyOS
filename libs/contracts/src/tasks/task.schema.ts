@@ -865,6 +865,11 @@ export const ScheduledTaskSchema = z.object({
    */
   roadmapItemLabel: z.string().max(512).optional(),
   /**
+   * The task that opened the PR this review pass addresses. Server-written provenance (set by
+   * `InboxAddressCommentsService.start`), never part of `CreateTaskInput`.
+   */
+  reworkOfTaskId: z.string().min(1).optional(),
+  /**
    * LEGACY (read-only): the parent of a subtask created by the retired chain feature.
    * Nothing creates subtasks any more, but old task files keep these fields and they
    * must keep parsing; the `GET /api/tasks/parents` read model still groups by it.
