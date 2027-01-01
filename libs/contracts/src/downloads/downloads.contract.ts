@@ -12,6 +12,7 @@ import {
   DownloadProviderInfoSchema,
   DownloadSearchHitSchema,
   ListDownloadBatchesQuerySchema,
+  SetItemDestinationSchema,
   UploadTorrentSchema,
 } from "./download.schema";
 
@@ -155,6 +156,15 @@ export const downloadsContract = c.router(
       body: EmptyBodySchema,
       responses: itemResponses,
       summary: "Retry a started download that failed, was cancelled or needs the operator",
+    },
+    setItemDestination: {
+      method: "POST",
+      path: "/downloads/batches/:id/items/:itemId/destination",
+      pathParams: itemParams,
+      body: SetItemDestinationSchema,
+      responses: { ...itemResponses, 422: ErrorSchema },
+      summary:
+        "Change an item's folder; a started or finished file is copied there (the original stays)",
     },
   },
   { pathPrefix: "/api", strictStatusCodes: true },

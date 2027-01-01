@@ -50,13 +50,18 @@ export interface ContainerProps extends Omit<HTMLAttributes<HTMLElement>, "class
   textAlign?: CSSProperties["textAlign"];
   resize?: CSSProperties["resize"];
   // Flex child
-  /** Soft panel-2 wash (45%) — card footers. */
-  tint?: "panel-2";
+  /** `panel-2`: soft wash (45%) — card footers. `done`: soft done-state wash (10%) — finished rows. */
+  tint?: "panel-2" | "done";
   grow?: boolean;
   shrink?: boolean;
   minW0?: boolean;
   ref?: Ref<HTMLElement>;
 }
+
+const TINTS: Record<NonNullable<ContainerProps["tint"]>, string> = {
+  "panel-2": "color-mix(in srgb, var(--color-panel-2) 45%, transparent)",
+  done: "color-mix(in srgb, var(--color-state-done) 10%, transparent)",
+};
 
 export const CONTAINER_STYLE_KEYS: Array<keyof ContainerProps> = [
   "padding",
@@ -116,7 +121,7 @@ export function computeContainerStyle(props: ContainerProps): CSSProperties {
   if (props.grow) style.flexGrow = 1;
   if (props.shrink === false) style.flexShrink = 0;
   if (props.minW0) style.minWidth = "0";
-  if (props.tint) style.background = "color-mix(in srgb, var(--color-panel-2) 45%, transparent)";
+  if (props.tint) style.background = TINTS[props.tint];
 
   return style;
 }

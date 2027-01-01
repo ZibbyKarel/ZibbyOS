@@ -27,22 +27,25 @@ import { PageContainer } from "../../../components/PageContainer/PageContainer";
 import { DownloadCollector } from "../components/DownloadCollector";
 import { DownloadItemRow } from "../components/DownloadItemRow";
 import { AddLinksDialog } from "../components/AddLinksDialog";
+import { DownloadQueueControls } from "../components/DownloadQueueControls";
+import { ChangeDestinationDialog } from "../components/ChangeDestinationDialog";
 import {
   type DownloadEntry,
   activeEntries,
+  canResume,
   entryKey,
   historyEntries,
   isFinished,
   overallEntries,
   overallProgress,
-  stopLosesProgress,
 } from "../downloads";
+import { isFolderRefusal } from "../folderRefusal";
 import {
   useCancelDownloadMutation,
   usePauseDownloadMutation,
   useResumeDownloadMutation,
   useRetryDownloadMutation,
-  useSetDownloadControlMutation,
+  useSetItemDestinationMutation,
 } from "../mutations";
 import {
   useDownloadBatchesQuery,
@@ -66,6 +69,8 @@ export enum DownloadsScreenTestId {
   QueueSkip = "downloads-queue-skip",
   HistorySelectAll = "downloads-history-select-all",
   HistoryRetry = "downloads-history-retry",
+  QueueDestination = "downloads-queue-destination",
+  HistoryDestination = "downloads-history-destination",
   BulkWarning = "downloads-bulk-warning",
   BulkConfirm = "downloads-bulk-confirm",
   BulkProblem = "downloads-bulk-problem",
@@ -121,8 +126,6 @@ export function DownloadsScreen() {
   const { data: batches = [], isPending, isError, refetch } = useDownloadBatchesQuery();
   const { data: providers = [] } = useDownloadProvidersQuery();
   const { data: control } = useDownloadControlQuery();
-  const setControl = useSetDownloadControlMutation();
-  const [confirming, setConfirming] = useState(false);
   const [limit, setLimit] = useState(HISTORY_PAGE);
   const [tab, setTab] = useUrlParam("tab", "progress");
   const [adding, setAdding] = useState(false);
@@ -130,10 +133,17 @@ export function DownloadsScreen() {
   const resumeItem = useResumeDownloadMutation();
   const cancelItem = useCancelDownloadMutation();
   const retryItem = useRetryDownloadMutation();
+  const moveItem = useSetItemDestinationMutation();
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const [bulkConfirm, setBulkConfirm] = useState(false);
   const [bulkBusy, setBulkBusy] = useState(false);
   const [bulkError, setBulkError] = useState<unknown>(null);
+  const [moving, setMoving] = useState<DownloadEntry[] | null>(null);
+  const [moveProblem, setMoveProblem] = useState<{
+    failed: number;
+    total: number;
+    error: unknown;
+  } | null>(null);
 
   const active = activeEntries(batches);
   const history = historyEntries(batches);
@@ -144,15 +154,11 @@ export function DownloadsScreen() {
     .join(", ");
 
   const stopped = control?.stopped === true;
-  const setStopped = (value: boolean) => {
-    setConfirming(false);
-    setControl.mutate({ body: { stopped: value } });
-  };
-
   // Bulk controls: client-side loops over the per-item routes, applied to the picked rows the state allows.
   const runBulk = async (run: (vars: ItemVars) => Promise<unknown>, targets: DownloadEntry[]) => {
     setBulkConfirm(false);
     setBulkError(null);
+    setMoveProblem(null);
     setBulkBusy(true);
     try {
       for (const { batch, item } of targets) {
@@ -164,6 +170,29 @@ export function DownloadsScreen() {
     } finally {
       setBulkBusy(false);
     }
+  };
+  // Unlike `runBulk`, one refused file (a running torrent) does not stop the rest.
+  const runMove = async (destination: string, targets: DownloadEntry[]) => {
+    setBulkError(null);
+    setMoveProblem(null);
+    setBulkBusy(true);
+    let failed = 0;
+    let error: unknown = null;
+    for (const { batch, item } of targets) {
+      try {
+        await moveItem.mutateAsync({
+          params: { id: batch.id, itemId: item.id },
+          body: { destination },
+        });
+      } catch (caught) {
+        failed += 1;
+        error = caught;
+      }
+    }
+    if (failed === 0) setPicked(new Set());
+    else setMoveProblem({ failed, total: targets.length, error });
+    setBulkBusy(false);
+    setMoving(null);
   };
   const pickAll = (entries: DownloadEntry[], next: boolean) =>
     setPicked((current) => {
@@ -195,6 +224,17 @@ export function DownloadsScreen() {
     );
     const pausable = chosen.filter(({ item }) => PAUSABLE.has(item.state));
     const pauseAll = () => void runBulk((v) => pauseItem.mutateAsync(v), pausable);
+    const resumable = chosen.filter(({ item }) => canResume(item));
+    // A proposal's folder is chosen in its approval.
+    const movable = chosen.filter(({ item }) => item.acceptedAt !== null);
+    const changeFolder = action(
+      t("page.changeDestination"),
+      kind === "queue"
+        ? DownloadsScreenTestId.QueueDestination
+        : DownloadsScreenTestId.HistoryDestination,
+      movable,
+      () => setMoving(movable),
+    );
     return (
       <Stack direction="col" gap="75">
         <Stack wrap align="center" direction="row" gap="100">
@@ -226,12 +266,8 @@ export function DownloadsScreen() {
               {action(
                 t("row.resume"),
                 DownloadsScreenTestId.QueueResume,
-                chosen.filter(({ item }) => item.state === "paused"),
-                () =>
-                  void runBulk(
-                    (v) => resumeItem.mutateAsync(v),
-                    chosen.filter(({ item }) => item.state === "paused"),
-                  ),
+                resumable,
+                () => void runBulk((v) => resumeItem.mutateAsync(v), resumable),
               )}
               {action(
                 t("row.skip"),
@@ -252,6 +288,7 @@ export function DownloadsScreen() {
               () => void runBulk((v) => retryItem.mutateAsync(v), chosen.filter(retryable)),
             )
           )}
+          {changeFolder}
         </Stack>
         {kind === "queue" && bulkConfirm ? (
           <Stack wrap align="center" direction="row" gap="100">
@@ -301,6 +338,22 @@ export function DownloadsScreen() {
     </Card>
   );
 
+  const problemError = moveProblem ? moveProblem.error : bulkError;
+  const bulkProblem = !problemError
+    ? null
+    : isOperatorTokenError(problemError)
+      ? tApprovals("operatorTokenMissing")
+      : moveProblem
+        ? isFolderRefusal(problemError)
+          ? t("proposal.folderRefused")
+          : t("page.destinationPartial", {
+              failed: moveProblem.failed,
+              total: moveProblem.total,
+            })
+        : apiErrorStatus(problemError) === 409
+          ? t("row.conflict")
+          : t("row.failed");
+
   return (
     <Container padding={["300", "350"]}>
       <PageContainer>
@@ -321,55 +374,7 @@ export function DownloadsScreen() {
                   {t("page.stopped")}
                 </Typography>
               ) : null}
-              {confirming ? (
-                <>
-                  <Typography role="alert" size="xs" tone="warn" type="note">
-                    {t("page.stopWarning")}
-                  </Typography>
-                  <Button
-                    data-testid={DownloadsScreenTestId.StopConfirm}
-                    disabled={setControl.isPending}
-                    intent="ghost"
-                    onClick={() => setStopped(true)}
-                    size="sm"
-                  >
-                    {t("page.stopAnyway")}
-                  </Button>
-                  <Button
-                    data-testid={DownloadsScreenTestId.StopBack}
-                    intent="ghost"
-                    onClick={() => setConfirming(false)}
-                    size="sm"
-                  >
-                    {t("page.stopBack")}
-                  </Button>
-                </>
-              ) : (
-                <>
-                  <Button
-                    data-testid={DownloadsScreenTestId.Start}
-                    disabled={!stopped || setControl.isPending}
-                    icon="play"
-                    intent="ghost"
-                    onClick={() => setStopped(false)}
-                    size="sm"
-                  >
-                    {t("page.startDownloads")}
-                  </Button>
-                  <Button
-                    data-testid={DownloadsScreenTestId.Stop}
-                    disabled={control === undefined || stopped || setControl.isPending}
-                    icon="stop"
-                    intent="ghost"
-                    onClick={() =>
-                      stopLosesProgress(batches, providers) ? setConfirming(true) : setStopped(true)
-                    }
-                    size="sm"
-                  >
-                    {t("page.stopAll")}
-                  </Button>
-                </>
-              )}
+              <DownloadQueueControls />
               <Button
                 data-testid={DownloadsScreenTestId.Add}
                 icon="plus"
@@ -381,14 +386,7 @@ export function DownloadsScreen() {
               </Button>
             </Row>
           </Row>
-          {setControl.error ? (
-            <Typography role="alert" size="xs" tone="bad" type="note">
-              {isOperatorTokenError(setControl.error)
-                ? tApprovals("operatorTokenMissing")
-                : t("row.failed")}
-            </Typography>
-          ) : null}
-          {bulkError ? (
+          {bulkProblem ? (
             <Typography
               data-testid={DownloadsScreenTestId.BulkProblem}
               role="alert"
@@ -396,11 +394,7 @@ export function DownloadsScreen() {
               tone="bad"
               type="note"
             >
-              {isOperatorTokenError(bulkError)
-                ? tApprovals("operatorTokenMissing")
-                : apiErrorStatus(bulkError) === 409
-                  ? t("row.conflict")
-                  : t("row.failed")}
+              {bulkProblem}
             </Typography>
           ) : null}
           <Tabs onValueChange={setTab} value={tab === "collector" ? "collector" : "progress"}>
@@ -466,6 +460,14 @@ export function DownloadsScreen() {
           onClose={() => setAdding(false)}
           open={adding}
         />
+        {moving ? (
+          <ChangeDestinationDialog
+            busy={bulkBusy}
+            count={moving.length}
+            onClose={() => setMoving(null)}
+            onSave={(folder) => void runMove(folder, moving)}
+          />
+        ) : null}
       </PageContainer>
     </Container>
   );

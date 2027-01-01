@@ -13,6 +13,11 @@ describe("Container", () => {
     expect(screen.getByTestId(ContainerTestId.Root).style.background).toContain("panel-2");
   });
 
+  it("tint done paints a soft done-state wash", () => {
+    render(<Container tint="done" />);
+    expect(screen.getByTestId(ContainerTestId.Root).style.background).toContain("state-done");
+  });
+
   it("renders as a custom tag via as prop", () => {
     render(<Container as="section">x</Container>);
     expect(screen.getByTestId(ContainerTestId.Root).nodeName).toBe("SECTION");

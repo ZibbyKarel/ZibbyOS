@@ -14,11 +14,20 @@ export interface DownloadEntry {
   item: DownloadItem;
 }
 
+/** Where an item's files live: its own folder, else the batch's. */
+export const folderOf = (batch: DownloadBatch, item: DownloadItem) =>
+  item.destination ?? batch.destination;
+
 export const entryKey = ({ batch, item }: DownloadEntry) => `${batch.id}/${item.id}`;
 
 const FINISHED: ReadonlySet<DownloadItemState> = new Set(["done", "failed", "cancelled"]);
 
 export const isFinished = (item: DownloadItem) => FINISHED.has(item.state);
+
+/** Paused by hand, or held by the global stop: a resume starts it. */
+export const canResume = (item: DownloadItem) =>
+  item.state === "paused" ||
+  (item.state === "waiting" && item.wait?.reason === "downloads-stopped");
 
 /** A batch that still waits for the operator's approval. */
 export const isProposal = (batch: DownloadBatch) =>
