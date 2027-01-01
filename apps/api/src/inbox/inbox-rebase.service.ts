@@ -1,5 +1,5 @@
 import { composePrompt } from "../shared/text/compose-prompt";
-import { Injectable, type OnModuleInit, Optional } from "@nestjs/common";
+import { Inject, Injectable, type OnModuleInit, Optional, forwardRef } from "@nestjs/common";
 import type {
   RebaseInboxPrInput,
   ScheduledTask,
@@ -14,6 +14,7 @@ import { CredentialsStore } from "../integrations/credentials.store";
 import { NoGithubLinkError } from "../projects/projects.errors";
 import { ProjectsStorageService } from "../projects/projects.storage.service";
 import { ResolvedProjectService } from "../projects/resolved-project.service";
+import { RoadmapGateService } from "../roadmap/roadmap-gate.service";
 import { LoggerService, type ScopedLogger } from "../shared/logging/logger.service";
 import { ScheduledTasksStorageService } from "../tasks/scheduled-tasks.storage.service";
 import { PR_REBASE_ARTIFACT, isCleanPrRebase } from "../tasks/task-output.service";
@@ -246,6 +247,8 @@ export class InboxRebaseService implements OnModuleInit {
     private readonly approvals: ApprovalsService,
     private readonly inbox: InboxService,
     private readonly workspace: WorkspaceService,
+    @Inject(forwardRef(() => RoadmapGateService))
+    private readonly roadmapGate: RoadmapGateService,
     @Optional() logger?: LoggerService,
     @Optional() fetchImpl?: typeof fetch,
     @Optional() gitlabClient?: GitlabClient,
@@ -262,9 +265,28 @@ export class InboxRebaseService implements OnModuleInit {
       resume: (taskId) => this.push(taskId),
       cancel: (taskId) => this.discard(taskId),
     });
+    this.roadmapGate.registerStackRebaser((p, n, t) => this.startForProject(p, n, t));
   }
 
-  async start(input: RebaseInboxPrInput): Promise<UpdatePrBranchResult> {
+  /**
+   * todo-1 — the roadmap gate's stack rebaser: a stacked child PR whose parent merged (and
+   * that the gate just retargeted) is rebased like a click would, against the project's own
+   * repo. Always a real run ending in a parked `pr-rebase` approval: no GitHub shortcut, and
+   * `TaskOutputService.parkPrRebase` never auto-pushes a `roadmap-stack` rebase — no operator
+   * click authorised that force-push. A rebase of the PR already pending → `PrRefusedError`
+   * (the gate logs it), which de-duplicates a second release signal for the same merge.
+   */
+  async startForProject(projectId: string, number: number, title: string): Promise<void> {
+    const project = await this.projects.get(projectId);
+    const link = await resolveGitHostLink(this.resolvedProjects, this.credentials, project);
+    if (!link) throw new NoGithubLinkError(project.id);
+    await this.start({ projectId, repo: link.repo, number, title }, { trigger: "roadmap-stack" });
+  }
+
+  async start(
+    input: RebaseInboxPrInput,
+    opts: { trigger?: "roadmap-stack" } = {},
+  ): Promise<UpdatePrBranchResult> {
     const project = await this.projects.get(input.projectId); // ProjectNotFoundError → 404
     const link = await resolveGitHostLink(this.resolvedProjects, this.credentials, project);
     if (!link) throw new NoGithubLinkError(project.id);
@@ -315,6 +337,7 @@ export class InboxRebaseService implements OnModuleInit {
     if (
       link.kind === "github" &&
       !boundary &&
+      !opts.trigger &&
       (await this.updateOnGithub(link.token, nodeId, headSha, method))
     ) {
       this.inbox.dropPrsCache();
@@ -367,6 +390,7 @@ export class InboxRebaseService implements OnModuleInit {
       conflictAtStart: mergeable !== true,
       method,
       ...(boundary ? { stackBoundary: boundary.sha, stackParent: boundary.parent } : {}),
+      ...(opts.trigger ? { trigger: opts.trigger } : {}),
       state: "running",
     }));
     this.log?.info("pr rebase task started", {

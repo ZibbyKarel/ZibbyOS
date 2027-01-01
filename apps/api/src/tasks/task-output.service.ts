@@ -438,6 +438,7 @@ export class TaskOutputService implements OnModuleInit {
    * {@link parkPrReview}'s gate sign-off. It stays pending (Tier 3, risk high) for
    * `aborted`, `checks failed` or any other first line; risk is `medium` only for
    * {@link isCleanPrRebase}. No report or no worktree → `failed`, nothing pushed.
+   * todo-1: a `trigger: "roadmap-stack"` rebase had no click, so it always stays pending.
    */
   async parkPrRebase(
     task: ScheduledTask,
@@ -454,8 +455,11 @@ export class TaskOutputService implements OnModuleInit {
       this.log.warn("pr rebase: nothing to push", { taskId: task.id, ref, note });
       return { summary: `Rebase ${ref}: ${note} — nic nepushnuto` };
     }
+    // todo-1 — a roadmap-stack rebase was started by the gate, not a click: nothing
+    // authorised its force-push, so it always parks (risk stays as computed).
+    const byClick = rebase.trigger !== "roadmap-stack";
     const clean = isCleanPrRebase(rebase.conflictAtStart, report);
-    const autoPush = isAutoPushPrRebase(report);
+    const autoPush = isAutoPushPrRebase(report) && byClick;
     // The report is the agent's claim; this is what the worktree really holds.
     const facts = await this.workspace
       .rebaseFacts({ cwd: worktree, base: rebase.base, headSha: rebase.headSha })
@@ -479,11 +483,13 @@ export class TaskOutputService implements OnModuleInit {
       skill: "rebase-resolver",
       action: "git.force_push",
       detail: `Force-push ${rebase.head} rebased onto ${rebase.base} — ${ref}${
-        clean
-          ? " (no conflicts, authorised by the Rebase click)"
-          : autoPush
-            ? " (conflicts resolved, quick checks green — authorised by the Rebase click)"
-            : ""
+        !byClick
+          ? " (stacked roadmap PR — its parent merged; waiting for your approval)"
+          : clean
+            ? " (no conflicts, authorised by the Rebase click)"
+            : autoPush
+              ? " (conflicts resolved, quick checks green — authorised by the Rebase click)"
+              : ""
       }\n\n${report}\n\n## Verified by ZIBBY\n\n${verified}`,
       risk: clean ? "medium" : "high",
       sourceUrl: rebase.url,

@@ -25,6 +25,7 @@ describe("InboxRebaseService", () => {
   let storage: ScheduledTasksStorageService;
   let createTask: ReturnType<typeof vi.fn>;
   let register: ReturnType<typeof vi.fn>;
+  let registerStackRebaser: ReturnType<typeof vi.fn>;
   let dropPrsCache: ReturnType<typeof vi.fn>;
   let pushRebased: ReturnType<typeof vi.fn>;
   let pull: Record<string, unknown>;
@@ -60,6 +61,7 @@ describe("InboxRebaseService", () => {
       ),
     }));
     register = vi.fn();
+    registerStackRebaser = vi.fn();
     dropPrsCache = vi.fn();
     pushRebased = vi.fn(async () => "newsha");
     graphql = { status: 200, body: { errors: [{ message: "merge conflict" }] } };
@@ -82,6 +84,7 @@ describe("InboxRebaseService", () => {
       { register } as never,
       { dropPrsCache } as never,
       { pushRebased } as never,
+      { registerStackRebaser } as never,
       undefined,
       fetchImpl as unknown as typeof fetch,
     );
@@ -97,6 +100,55 @@ describe("InboxRebaseService", () => {
 
   it("registers the pr-rebase approval runner", () => {
     expect(register).toHaveBeenCalledWith("pr-rebase", expect.anything());
+  });
+
+  describe("roadmap-stack trigger (todo-1)", () => {
+    it("registers the stack rebaser on init", () => {
+      expect(registerStackRebaser).toHaveBeenCalledOnce();
+      expect(registerStackRebaser).toHaveBeenCalledWith(expect.any(Function));
+    });
+
+    it("startForProject stamps trigger roadmap-stack and uses the project's repo", async () => {
+      await service.startForProject("acme", 7, "Child item");
+      expect(createTask).toHaveBeenCalledOnce();
+      expect(createTask.mock.calls[0]?.[0].title).toBe("Update: acme/app#7 Child item");
+      expect((await storage.get("task_b1")).prRebase).toMatchObject({
+        repo: "acme/app",
+        number: 7,
+        trigger: "roadmap-stack",
+        state: "running",
+      });
+    });
+
+    it("startForProject never takes GitHub's update-branch shortcut", async () => {
+      graphql = { status: 200, body: { data: { updatePullRequestBranch: {} } } };
+      await service.startForProject("acme", 7, "Child item");
+      expect(fetchImpl.mock.calls.some(([u]) => String(u).endsWith("/graphql"))).toBe(false);
+      expect(createTask).toHaveBeenCalledOnce();
+    });
+
+    it("the registered rebaser is startForProject", async () => {
+      const rebaser = registerStackRebaser.mock.calls[0]?.[0] as (
+        p: string,
+        n: number,
+        t: string,
+      ) => Promise<void>;
+      await rebaser("acme", 7, "Child item");
+      expect((await storage.get("task_b1")).prRebase?.trigger).toBe("roadmap-stack");
+    });
+
+    it("startForProject refuses a second start while one is pending (the gate's de-dup)", async () => {
+      await service.startForProject("acme", 7, "Child item");
+      await expect(service.startForProject("acme", 7, "Child item")).rejects.toThrow(
+        PrRefusedError,
+      );
+      expect(createTask).toHaveBeenCalledOnce();
+    });
+
+    it("a click-started rebase carries no trigger", async () => {
+      await start();
+      expect((await storage.get("task_b1")).prRebase?.trigger).toBeUndefined();
+    });
   });
 
   const startRebase = () =>
