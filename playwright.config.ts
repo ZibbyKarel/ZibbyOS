@@ -20,29 +20,12 @@ const E2E_DATA = path.resolve(".e2e-data");
 const dir = (name: string) => path.join(E2E_DATA, name);
 
 const apiEnv: Record<string, string> = {
-  // The data-root switch: every file-backed store that has no explicit `*_DIR` below
-  // (activity, tasks, projects, chat, system-config, …) lands under `.e2e-data`
-  // instead of the live `.zibby/data`. Without this a store added after the harness
-  // was written reads/writes the real data root, so global-setup's seed and the UI
-  // diverge (Phase 111 root cause). The explicit `*_DIR` vars still win where set.
+  // The data root is the only path switch: every file-backed store and the recipes land under
+  // `.e2e-data`, never under the live root.
   ZIBBY_DATA_DIR: E2E_DATA,
-  AGENTS_DIR: dir("agents"),
-  AGENT_RUNS_DIR: dir("agent-runs"),
-  SKILLS_DIR: dir("skills"),
-  SKILL_RUNS_DIR: dir("skill-runs"),
-  WORKFLOWS_DIR: dir("workflows"),
-  WORKFLOW_RUNS_DIR: dir("workflow-runs"),
-  APPROVALS_DIR: dir("approvals"),
-  POLICY_DIR: dir("policy"),
-  TEST_VAULT_DIR: dir("vault"),
-  AUTOMATIONS_DIR: dir("automations"),
-  INTEGRATIONS_DIR: dir("integrations"),
-  CREDENTIALS_DIR: dir("credentials"),
-  CHANNELS_DIR: dir("channels"),
   // CHANNEL_FAKE_DIR being set selects the fake channel adapter for every kind (the
   // test-only seam; there is no operator-facing adapter-mode knob).
   CHANNEL_FAKE_DIR: dir("channel-fake"),
-  MANDATE_FILE: path.join(E2E_DATA, "mandate.json"),
   // The tick heartbeats (task/channel/automation) are no longer env-driven — they
   // moved into the file-backed SystemConfig (operator-editable from /settings).
   // `global-setup` seeds the fast channel tick via `PUT /api/system/config` so the
