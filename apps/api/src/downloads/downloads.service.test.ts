@@ -477,6 +477,23 @@ describe("DownloadsService", () => {
   });
 
   describe("proposals", () => {
+    it("keeps the page's rounded size on a proposed item", async () => {
+      const rounded: DownloadProvider = {
+        ...otherProvider(fake),
+        probe: async () => ({ kind: "file", name: "a.bin", size: null, approxSize: 2_000 }),
+      };
+      const { service } = await boot(3, {}, { providers: [rounded] });
+      const { items } = await service.propose({ urls: ["https://other.example/a"] });
+      expect(items[0]).toMatchObject({ size: null, approxSize: 2_000 });
+      const plain: DownloadProvider = {
+        ...otherProvider(fake),
+        probe: async () => ({ kind: "file", name: "a.bin", size: null }),
+      };
+      const booted = await boot(3, {}, { providers: [plain] });
+      const again = await booted.service.propose({ urls: ["https://other.example/b"] });
+      expect("approxSize" in (again.items[0] ?? {})).toBe(false);
+    });
+
     it("never start by themselves: not on create, config change, restart or retry", async () => {
       const { service, config } = await boot();
       const { id, items } = await service.propose({ urls: [fake.add("a"), fake.add("b")] });

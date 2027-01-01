@@ -666,7 +666,7 @@ network failure, and pause warns first). A captcha is never solved (`needs-opera
 
 - `https://sdilej.cz/<id>/<slug>` (also `www.`). The key of a file is the id.
 - A missing file answers **200** with a red `404` heading: `not-found`.
-- The file page gives the name. It shows only a rounded size, so `size` is `null` until the transfer starts.
+- The file page gives the name. It shows only a rounded size: `size` stays `null` until the transfer starts, the rounded one is kept as `approxSize` and shown as approximate.
 - **Free limit.** A large file read fine on 2026-12-27 (126,750,000 bytes in 6 minutes, about 0.35 MB/s, longest gap
   1.0 s). Right after it, and 25 minutes later, the file page had the name and size but no free link, only the paid
   `/cenik` button; most likely a per-address quota. Such an item waits (`free-limit`) 5, 10, 20, 40, then 60 minutes

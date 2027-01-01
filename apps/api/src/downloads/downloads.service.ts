@@ -1458,7 +1458,12 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
       );
     if (item.size !== null && found.size !== null && found.size !== item.size)
       throw new DownloadError("file-changed", "the file changed since it was proposed", false);
-    if (item.size === null) this.set(item, { name: stableFileName(found.name), size: found.size });
+    if (item.size === null)
+      this.set(item, {
+        name: stableFileName(found.name),
+        size: found.size,
+        ...(found.approxSize ? { approxSize: found.approxSize } : {}),
+      });
     await assertWritableFile(
       path.join(destination, item.name),
       this.options.home,

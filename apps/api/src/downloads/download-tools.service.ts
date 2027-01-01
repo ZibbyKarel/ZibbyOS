@@ -64,6 +64,7 @@ function itemRows(batch: DownloadBatch): object[] {
       ...(isNameUnverified(i) ? { unverifiedName: true } : {}),
       ...(infoHash ? { infoHash } : {}),
       size: i.size,
+      ...(i.size === null && i.approxSize ? { approxSize: i.approxSize } : {}),
       provider: i.providerId,
       ...(i.state === "downloading" ? { receivedBytes: i.receivedBytes } : {}),
       ...(i.wait ? { waitsFor: i.wait.reason, until: i.wait.until } : {}),
