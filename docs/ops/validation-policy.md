@@ -57,7 +57,7 @@ project graph; it isn't file-scoped, so it does not belong in the on-edit tier.
 - `pnpm check:lint` (repo-wide ESLint)
 - `pnpm check:types` (repo-wide `tsc --noEmit`, both tsconfigs)
 - `pnpm test` (all six Vitest projects)
-- `pnpm web:build` (`next build`)
+- `pnpm web:build` (`next build --webpack`)
 - `pnpm check:cycles` (madge, whole `apps/web` import graph)
 - `pnpm e2e` (Playwright)
 

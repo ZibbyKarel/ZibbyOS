@@ -73,5 +73,5 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: ./.github/actions/setup
-      # next build (also runs lint + type-checking by default; the api is ts-node runtime, no build step).
+      # next build (type-checks, but no longer lints since Next 16: that is the lint job; the api has no build step).
       - run: pnpm run web:build

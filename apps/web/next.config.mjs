@@ -4,15 +4,18 @@ import createNextIntlPlugin from "next-intl/plugin";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
-// Path is relative to cwd. next-intl's Turbopack integration resolves it against
-// process.cwd() (and rejects absolute paths), so `web:dev` runs from apps/web — see
-// the script in the root package.json. Webpack (build/start) resolves it against the
-// project dir, so those keep running from the repo root unchanged.
+// Path is relative to cwd: next-intl resolves it against process.cwd() (and rejects
+// absolute paths) under Next 16, for Turbopack and webpack alike, so `web:dev`, `web:build`
+// and `web:start` all run from apps/web (see the scripts in the root package.json).
 const withNextIntl = createNextIntlPlugin("./i18n/request.ts");
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
+  // Next 16's dev server otherwise writes an AGENTS.md with agent rules and upgrade notes
+  // into apps/web; this repo keeps its own CLAUDE.md files.
+  agentRules: false,
+  experimental: { agentUpgrade: false },
   // The desktop staging build (apps/desktop/scripts/stage-resources.mjs) sets
   // NEXT_DIST_DIR=.next-desktop so packaging ZibbyOS.app never overwrites the
   // `.next` a running `pnpm web:dev` is serving from.
