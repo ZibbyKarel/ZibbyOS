@@ -29,12 +29,7 @@ import { TaskRunsService } from "../tasks/task-runs.service";
 import { TaskSchedulerService } from "../tasks/task-scheduler.service";
 import { writeRoadmapBackRef } from "./roadmap-back-ref";
 import { RoadmapDecompositionService } from "./roadmap-decomposition.service";
-import {
-  bareName,
-  buildRoadmapRoutingText,
-  buildRoadmapTaskText,
-  stackedNote,
-} from "./roadmap-task-text";
+import { bareName, buildRoadmapRoutingText, buildRoadmapTaskText } from "./roadmap-task-text";
 import { InvalidDuplicateError, RoadmapItemLifecycleError } from "./roadmap.errors";
 import { RoadmapStore } from "./roadmap.store";
 import { RoutingProposalStore } from "./routing-proposal.store";
@@ -821,8 +816,8 @@ export class RoadmapGateService {
     const target = approvedTarget ?? override?.target ?? item.assignee;
     const worded = override?.text ? { ...item, description: override.text } : item;
     // todo-1 — stacked on an awaiting-merge parent: the worktree starts from the parent's
-    // branch and the PR targets it. The note is prepended (truncation cuts from the end)
-    // and reaches the actor only — `routingText` stays built from `worded`.
+    // branch and the PR targets it. The note is gate-authored, so it goes in the trusted
+    // footer (never truncated) and reaches the actor only — `routingText` has no footer.
     const get = (id: string) => allItems.find((i) => i.id === id);
     const parent = stackParent(item, get);
     const parentRun = parent?.runs.at(-1);
@@ -830,13 +825,7 @@ export class RoadmapGateService {
       parent && parentRun?.branch
         ? { parent, run: parentRun, branch: parentRun.branch }
         : undefined;
-    const actorWorded = stack
-      ? {
-          ...worded,
-          description: `${stackedNote(stack.parent, stack.run)}\n\n${worded.description}`,
-        }
-      : worded;
-    const text = buildRoadmapTaskText(actorWorded, allItems);
+    const text = buildRoadmapTaskText(worded, allItems, undefined, stack);
     // The item's own words, footer-free. Used for BOTH routing stages: stage 1 here and
     // stage 2 inside `createTask` (via `CreateTaskInput.routingText`), so the framing
     // `text` carries for the actor never reaches a ranker.
@@ -862,7 +851,7 @@ export class RoadmapGateService {
       {
         source: "roadmap",
         title: override?.title ?? item.name,
-        text: contextFile ? buildRoadmapTaskText(actorWorded, allItems, contextFile) : text,
+        text: contextFile ? buildRoadmapTaskText(worded, allItems, contextFile, stack) : text,
         routingText,
         paths: local.path ? [local.path] : [],
         ...(attachmentSetId ? { attachmentSetId } : {}),

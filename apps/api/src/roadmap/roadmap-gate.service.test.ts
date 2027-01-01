@@ -1861,6 +1861,8 @@ describe("RoadmapGateService", () => {
       expect(text).toContain("Stacked on");
       expect(text).toContain("https://github.com/o/r/pull/7");
       expect(text).toContain("zibby/run-a");
+      // Trusted gate text: in the footer, never in the (untrusted) description section.
+      expect(text.indexOf("Stacked on")).toBeGreaterThan(text.indexOf("ZIBBY ROADMAP CONTEXT"));
       expect(routingText).not.toContain("Stacked on");
     });
 

@@ -223,8 +223,9 @@ A stacked release passes `baseBranch` and `prBaseBranch` (both the parent run's
 `branch`) to `createTask`: the worktree starts from the parent's branch and the PR
 opens against it instead of the default branch. `prBaseBranch` is server-set only,
 never client input. The task text gets a "Stacked on …" note with the parent's PR URL
-and branch, prepended to the description so truncation can never cut it; the
-footer-free `routingText` does not carry it. The run record is stamped
+and branch. It is gate-authored instruction, so it sits in the trusted roadmap-context
+footer (after the marker, outside any imported/agent-filed data envelope) and, like the
+whole footer, is never truncated; the footer-free `routingText` does not carry it. The run record is stamped
 `stackedOn: <parent id>` and the dispatch activity ends `(stacked on <parent>)`.
 The parent's `branch` comes from the PR outcome (`PrOutput.branch`), recorded when
 `reconcileRunning` moves it to `awaiting-merge`; a parent without one is not
