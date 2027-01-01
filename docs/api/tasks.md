@@ -117,7 +117,10 @@ provenance.
 
 **`reworkOfTaskId`** is likewise server-written only: an address-comments pass carries the id of
 the task that opened its PR (see
-[inbox.md](./inbox.md#address-review-comments-post-apiinboxprsaddress-comments)).
+[inbox.md](./inbox.md#address-review-comments-post-apiinboxprsaddress-comments)). The run feed
+and archive fold such a pass into the origin run, which lists it in `reviewPasses` (oldest
+first); the pass is still served by id and links back through `reworkOf`. A pass whose origin run
+is gone stays a feed row of its own.
 
 **`prReview`** (Phase 129 P2) is the same kind of server-only provenance: stamped by
 the PR inbox's "Do code review" flow (`InboxReviewService`, `docs/api/inbox.md`) via
