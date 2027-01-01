@@ -113,16 +113,49 @@ export type PhaseWhen = z.infer<typeof PhaseWhenSchema>;
 export const WorkflowPhaseTypeSchema = z.enum(["agent", "tool", "workflow", "system", "parallel"]);
 export type WorkflowPhaseType = z.infer<typeof WorkflowPhaseTypeSchema>;
 
+/** Field schemas shared by a phase and an inline parallel branch (one definition each). */
+const StepCommandsSchema = z.array(z.string().min(1)).max(50);
+const StepPromptSchema = z.string().min(1).max(20_000);
+const StepSkillsSchema = z.array(SkillIdSchema).max(8);
+const StepIncludeSchema = z
+  .array(
+    z
+      .string()
+      .min(1)
+      .refine((p) => !p.startsWith("/") && !p.split("/").includes(".."), {
+        message: "must be a path inside the run folder",
+      }),
+  )
+  .max(10);
+
+/** What a parallel branch runs: a child workflow (default), or an inline agent / tool step. */
+export const ParallelBranchTypeSchema = z.enum(["workflow", "agent", "tool"]);
+export type ParallelBranchType = z.infer<typeof ParallelBranchTypeSchema>;
+
 /**
- * One branch of a `parallel` phase: a child workflow run. `id` is unique within the
- * phase; `produces` names where the child's artifact lands in the phase's stage dir
- * (default `<id>.md`).
+ * One branch of a `parallel` phase: a child workflow run (`type` absent or
+ * "workflow"), or an inline `agent` / `tool` step. `id` is unique within the
+ * phase; `produces` names where the branch's artifact lands in the phase's stage dir
+ * (default `<id>.md`). Per-type field requirements are enforced by `refineBranch`.
+ * `type` has no default so a legacy branch parses unchanged.
  */
 export const ParallelBranchSchema = z
   .object({
     id: AgentIdSchema,
-    workflow: WorkflowIdSchema,
+    type: ParallelBranchTypeSchema.optional(),
+    workflow: WorkflowIdSchema.optional(),
     produces: z.string().min(1).optional(),
+    agent: AgentIdSchema.optional(),
+    model: AgentModelSchema.optional(),
+    thinking: AgentThinkingSchema.optional(),
+    prompt: StepPromptSchema.optional(),
+    skills: StepSkillsSchema.optional(),
+    reviewPacks: z.boolean().optional(),
+    engine: AiEngineSchema.optional(),
+    engineModel: z.string().min(1).optional(),
+    openaiModel: OpenAiTextModelSchema.optional(),
+    include: StepIncludeSchema.optional(),
+    commands: StepCommandsSchema.optional(),
   })
   .strict();
 export type ParallelBranch = z.infer<typeof ParallelBranchSchema>;
@@ -156,13 +189,13 @@ export const WorkflowPhaseSchema = z.object({
   model: AgentModelSchema.optional(),
   thinking: AgentThinkingSchema.optional(),
   /** Tool phase only: shell commands run with `&&` in the stage sandbox. */
-  commands: z.array(z.string().min(1)).max(50).optional(),
+  commands: StepCommandsSchema.optional(),
   /** Agent phase only: parse a <verdict> from `produces`; non-`pass` takes the back-edge. */
   qualify: z.boolean().optional(),
   /** Agent phase only: a step-specific brief appended to the stage task. */
-  prompt: z.string().min(1).max(20_000).optional(),
+  prompt: StepPromptSchema.optional(),
   /** Agent phase only: skills (own or external) whose bodies ride the stage task, injected in this order. */
-  skills: z.array(SkillIdSchema).max(8).optional(),
+  skills: StepSkillsSchema.optional(),
   /**
    * Agent phase only: stage the vault's review rule packs that match the run's
    * project/company (`knowledge/review-packs/*.md`) into the stage sandbox and tell
@@ -195,17 +228,7 @@ export const WorkflowPhaseSchema = z.object({
    * `openaiModel` phase only: extra run-relative text files (e.g. `book/plan.json`)
    * inlined into the request next to `consumes` — the model can't read files itself.
    */
-  include: z
-    .array(
-      z
-        .string()
-        .min(1)
-        .refine((p) => !p.startsWith("/") && !p.split("/").includes(".."), {
-          message: "must be a path inside the run folder",
-        }),
-    )
-    .max(10)
-    .optional(),
+  include: StepIncludeSchema.optional(),
   loop: PhaseLoopSchema.optional(),
   /**
    * P1-02 — an optional human checkpoint: once this phase lands green (its
@@ -389,6 +412,88 @@ const WorkflowObject = z.object({
   advisor: PhaseAdvisorSchema.optional(),
 });
 
+type BranchKey = Exclude<keyof ParallelBranch, "id" | "type" | "produces">;
+
+/** Per-type required / forbidden keys of an inline parallel branch. */
+const BRANCH_RULES: Record<
+  ParallelBranchType,
+  { required: readonly BranchKey[]; forbidden: readonly BranchKey[] }
+> = {
+  workflow: {
+    required: ["workflow"],
+    forbidden: [
+      "agent",
+      "model",
+      "thinking",
+      "prompt",
+      "skills",
+      "reviewPacks",
+      "engine",
+      "engineModel",
+      "openaiModel",
+      "include",
+      "commands",
+    ],
+  },
+  agent: { required: ["agent", "model", "thinking"], forbidden: ["workflow", "commands"] },
+  tool: {
+    required: ["commands"],
+    forbidden: [
+      "workflow",
+      "agent",
+      "model",
+      "thinking",
+      "prompt",
+      "skills",
+      "reviewPacks",
+      "engine",
+      "engineModel",
+      "openaiModel",
+      "include",
+    ],
+  },
+};
+
+function refineBranch(b: ParallelBranch, ctx: z.RefinementCtx, path: (string | number)[]): void {
+  const type = b.type ?? "workflow";
+  const rules = BRANCH_RULES[type];
+  for (const key of rules.required) {
+    if (b[key] === undefined || (key === "commands" && !b.commands?.length))
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: `${type === "agent" ? "an" : "a"} ${type} branch requires "${key}"`,
+        path: [...path, key],
+      });
+  }
+  for (const key of rules.forbidden) {
+    if (b[key] !== undefined)
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: `${type === "agent" ? "an" : "a"} ${type} branch must not set "${key}"`,
+        path: [...path, key],
+      });
+  }
+  if (type !== "agent") return;
+  if (b.openaiModel && (b.engine !== undefined || b.engineModel !== undefined))
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: "engine / engineModel can't be combined with openaiModel",
+      path: [...path, b.engine !== undefined ? "engine" : "engineModel"],
+    });
+  if (b.engineModel !== undefined && b.engine !== "opencode")
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: 'engineModel requires engine: "opencode"',
+      path: [...path, "engineModel"],
+    });
+  if (b.include && !b.openaiModel)
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: "include needs openaiModel (a claude step reads files itself)",
+      path: [...path, "include"],
+    });
+}
+
 /** Shared phase/loop validation (used by the full schema; storage re-validates updates). */
 function refineWorkflow(p: z.infer<typeof WorkflowObject>, ctx: z.RefinementCtx): void {
   const ids = p.phases.map((ph) => ph.id);
@@ -534,6 +639,7 @@ function refineWorkflow(p: z.infer<typeof WorkflowObject>, ctx: z.RefinementCtx)
               path: ["phases", i, "branches", j, "produces"],
             });
           files.add(file);
+          refineBranch(b, ctx, ["phases", i, "branches", j]);
         });
       }
     } else {
