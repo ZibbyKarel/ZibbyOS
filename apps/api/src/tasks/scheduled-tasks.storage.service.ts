@@ -6,6 +6,7 @@ import {
   type DepartmentId,
   type ScheduledTask,
   ScheduledTaskSchema,
+  type StuckState,
   type TaskOutcome,
   type TaskSource,
   type TaskTarget,
@@ -564,8 +565,17 @@ export class ScheduledTasksStorageService extends EntityFileStore<ScheduledTask>
       delete merged.immediate;
       delete merged.outcome;
       delete merged.error;
+      // A continue after a give-up is the operator's: the watcher starts over. Otherwise the
+      // restart count (backoff) stays and only the owed continue is paid.
+      if (merged.stuck?.gaveUpAt) delete merged.stuck;
+      else if (merged.stuck) merged.stuck = { ...merged.stuck, pendingRestart: undefined };
       return merged;
     });
+  }
+
+  /** Record the stuck-run watcher's state on a task. */
+  async markStuck(id: string, stuck: StuckState): Promise<ScheduledTask> {
+    return this.updateEntity(id, (existing) => ({ ...existing, stuck }));
   }
 
   /** Stamp a task failed with a short reason (kept for the queue's display). */

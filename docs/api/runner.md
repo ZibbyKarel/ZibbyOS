@@ -735,6 +735,9 @@ cached catalog lists that variant id. The full picture is in
   `OpencodeUnavailableError`, a `ClaudeUnavailableError` subclass, so the same 503 and
   failed-task mapping applies. It never falls back to claude.
 
+A silent run of any engine is also restarted by the stuck-run watcher; see
+[tasks.md → Stuck runs](./tasks.md#stuck-runs).
+
 ## `ClaudePreflightService`
 
 Answers "can this machine run `claude -p` right now?" by spawning

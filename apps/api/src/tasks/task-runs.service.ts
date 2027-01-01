@@ -339,6 +339,30 @@ export class TaskRunsService {
     };
   }
 
+  /**
+   * The logs whose mtime shows a running agent or workflow run is alive: the run's own, or
+   * those of the stages (and sub-runs) executing now. Empty when it cannot be judged, e.g.
+   * during a `system` stage, which runs in-process and writes no log.
+   */
+  activityLogPaths(runId: string): string[] {
+    const attempt = <T>(fn: () => T): T | undefined => {
+      try {
+        return fn();
+      } catch {
+        return undefined;
+      }
+    };
+    const agent = attempt(() => this.agentRunner.get(runId));
+    if (agent) return [agent.logFile];
+    const run = attempt(() => this.workflowRunner.get(runId));
+    if (run?.status !== "running") return [];
+    const children = run.pendingChild
+      ? [run.pendingChild.childRunId]
+      : (run.pendingBranches?.branches.flatMap((b) => (b.childRunId ? [b.childRunId] : [])) ?? []);
+    if (children.length > 0) return children.flatMap((id) => this.activityLogPaths(id));
+    return run.currentStageRunId ? [this.workflowRunner.stageLogPath(run.currentStageRunId)] : [];
+  }
+
   /** Read an agent (or loop-child agent) run's log from a byte offset. */
   async getLogs(runId: string, offset: number): Promise<RunLogChunk> {
     const kind = await this.kindOf(runId);
@@ -1272,6 +1296,8 @@ function enrichRunWithTask(
     ...(task.automationId ? { automationId: task.automationId } : {}),
     ...(task.goalId ? { goalId: task.goalId } : {}),
     ...(gated && run.status === "done" ? { status: "awaiting-approval" as const } : {}),
+    // Only on the task's current run: an earlier, restarted one is just history.
+    ...(task.stuck && task.runRef === run.runId ? { stuck: task.stuck } : {}),
     ...(continuing ? { status: "queued" as const } : {}),
     taskTitle: task.title || task.text,
     taskText: task.text,
@@ -1387,6 +1413,7 @@ function scheduledTaskToView(t: ScheduledTask): TaskRun | null {
     ...(t.automationId ? { automationId: t.automationId } : {}),
     ...(t.goalId ? { goalId: t.goalId } : {}),
     heldReason: t.heldReason,
+    ...(t.stuck ? { stuck: t.stuck } : {}),
     approvalId: t.approvalId,
     deferredLimit: t.deferredReason === "limit",
   };

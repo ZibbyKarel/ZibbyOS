@@ -1236,6 +1236,26 @@ describe("RoadmapGateService", () => {
       expect(updated.lastFailureReason).toBe("boom");
     });
 
+    it('reconcileOne sets failureKind "stuck" for a gave-up task', async () => {
+      await store.put(
+        item({
+          lifecycle: "running",
+          runs: [{ taskId: "task-1", startedAt: NOW, outcome: "running" }],
+        }),
+      );
+      scheduledTasks.get.mockResolvedValue(
+        task({
+          id: "task-1",
+          outcome: { status: "error", summary: "stopped", finishedAt: NOW },
+          stuck: { restarts: 2, gaveUpAt: NOW, idleMinutes: 120 },
+        }),
+      );
+
+      await makeGate().reconcileRunning("acme");
+
+      expect((await store.get("acme", "item-1")).failureKind).toBe("stuck");
+    });
+
     it("a done run with a pr output but no pr artifact (no artifact) also fails", async () => {
       await store.put(
         item({

@@ -783,6 +783,17 @@ describe("TaskSchedulerService — task → run → outcome linkage", () => {
     });
   });
 
+  it("writeAgentOutcome writes no outcome while stuck.pendingRestart", async () => {
+    const result = await service.createTask({ source: "operator", text: "do" });
+    if (result.outcome !== "dispatched") throw new Error("expected dispatched");
+    await storage.markStuck(result.task.id, { restarts: 1, pendingRestart: true, idleMinutes: 30 });
+
+    agentListener?.(agentRun({ status: "interrupted", taskId: result.task.id }));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect((await storage.get(result.task.id)).outcome).toBeUndefined();
+  });
+
   it("names the rejected approval as the reason an interrupted agent run stopped", async () => {
     const result = await service.createTask({ source: "operator", text: "do" });
     if (result.outcome !== "dispatched") throw new Error("expected dispatched");
@@ -2452,6 +2463,30 @@ describe("TaskSchedulerService — task → run → outcome linkage", () => {
       workflowListener?.(workflowRun({ status: "interrupted", taskId: id }));
       await new Promise((resolve) => setTimeout(resolve, 20));
       expect((await storage.get(id)).outcome).toBeUndefined();
+    });
+
+    it("writes an error outcome for an interrupted workflow whose task gaveUp", async () => {
+      const id = storage.newId();
+      await storage.createDispatched(
+        id,
+        { text: "ship it" },
+        "release_1",
+        { kind: "workflow", id: "release", name: "Release" },
+        Date.now(),
+        "alpha",
+      );
+      await storage.markStuck(id, {
+        restarts: 2,
+        gaveUpAt: new Date().toISOString(),
+        idleMinutes: 120,
+      });
+      workflowListener?.(workflowRun({ status: "interrupted", taskId: id }));
+      await vi.waitFor(async () => {
+        expect((await storage.get(id)).outcome).toMatchObject({
+          status: "error",
+          summary: "stopped: no activity for 120 min after 2 restarts",
+        });
+      });
     });
 
     it("a park that throws marks the review failed", async () => {

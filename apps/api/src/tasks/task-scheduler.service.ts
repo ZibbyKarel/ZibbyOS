@@ -25,7 +25,12 @@ import type {
   Workflow,
   WorkflowRun,
 } from "@zibby/contracts";
-import { WORKFLOW_COMPLEXITY_ORDER, isCompanyArmed, priorityRank } from "@zibby/contracts";
+import {
+  type StuckState,
+  WORKFLOW_COMPLEXITY_ORDER,
+  isCompanyArmed,
+  priorityRank,
+} from "@zibby/contracts";
 import { ORCHESTRATOR_TARGET } from "@zibby/contracts";
 import { ActivityLogService } from "../activity/activity-log.service";
 import { AutonomyService, actionPlace } from "../autonomy/autonomy.service";
@@ -92,6 +97,20 @@ export type ServerCreateTaskInput = Omit<CreateTaskInput, "source"> & {
   prBaseBranch?: string;
   source: Exclude<TaskSource, "chain" | "handoff">;
 };
+
+/** Whether a continue of `runRef` waits for a run slot (its old terminal is stale). */
+function queuedContinueOf(task: ScheduledTask | null, runRef: string): boolean {
+  return (
+    task?.status === "queued" &&
+    task.continueRun?.runRef === runRef &&
+    task.continueRun.parked !== true
+  );
+}
+
+/** The outcome of a run the stuck-run watcher gave up on. */
+function stuckSummary(stuck: StuckState): string {
+  return `stopped: no activity for ${stuck.idleMinutes} min after ${stuck.restarts} restarts`;
+}
 
 /** The operator's own task: `department` for an explicit `@department` target, else `operator`. */
 export function operatorTaskSource(target: TaskTarget | undefined): "operator" | "department" {
@@ -2255,13 +2274,22 @@ export class TaskSchedulerService
         // Already resolved, or parked at the PR output gate (the gate writes the outcome
         // on the operator's decision) — don't re-process / re-park.
         if (existing.outcome || existing.status === "awaiting-output") return;
+        // A continue of this very run is already queued: a late terminal must not settle it.
+        if (queuedContinueOf(existing, run.runId)) return;
+        // The stuck-run watcher stopped it to continue it: no outcome, but keep the cost.
+        if (run.status === "interrupted" && existing.stuck?.pendingRestart) {
+          await this.recordRunCost(existing.projectId, taskId, run.runId, "agent", run.costUsd);
+          return;
+        }
         // An interrupted run's last log line is just whatever it was doing when killed —
         // say why it stopped instead.
         const agentSummary = await this.agentRunSummary(run.runId, existing.text);
         const summary =
-          run.status === "interrupted"
-            ? await this.interruptedRunSummary(run.runId)
-            : agentSummary.line;
+          run.status !== "interrupted"
+            ? agentSummary.line
+            : existing.stuck?.gaveUpAt
+              ? stuckSummary(existing.stuck)
+              : await this.interruptedRunSummary(run.runId);
         // A successful run with a chosen `pr`/`file` output runs its terminal sink first.
         // A `pr` sink opens the PR immediately (Tier-2, no gate) and hands back the PR
         // note + structured result to fold into the outcome we write here.
@@ -2313,7 +2341,10 @@ export class TaskSchedulerService
       // but only for review tasks so ordinary interrupted workflows stay untouched).
       if (run.status !== "interrupted") return;
       const stopped = await this.storage.get(taskId).catch(() => null);
+      // The stuck-run watcher: a restart writes no outcome; a give-up always writes one.
+      if (stopped?.stuck?.pendingRestart || queuedContinueOf(stopped, run.workflowRunId)) return;
       if (
+        !stopped?.stuck?.gaveUpAt &&
         stopped?.prReview?.state !== "running" &&
         stopped?.prRebase?.state !== "running" &&
         stopped?.prAddressComments?.state !== "running" &&
@@ -2323,7 +2354,7 @@ export class TaskSchedulerService
       ) {
         return;
       }
-      if (stopped.prCiTriage?.state === "running") {
+      if (stopped?.prCiTriage?.state === "running") {
         await this.storage
           .setPrCiTriage(taskId, (c) =>
             c?.state === "running" ? { ...c, state: "failed", note: "interrupted" } : c,
@@ -2356,6 +2387,10 @@ export class TaskSchedulerService
     // consistency.
     await withPathLock(`task:${taskId}`, async () => {
       try {
+        if (run.status === "interrupted") {
+          const stuck = (await this.storage.get(taskId)).stuck;
+          if (stuck?.gaveUpAt) outcome.summary = stuckSummary(stuck);
+        }
         // todo-4 — a PR-inbox review run as a workflow (level thorough/tested) parks
         // its final phase's `produces` (zibby-pr-review.md) exactly like the agent
         // path's handleTerminal — or, when the operator already approved the final

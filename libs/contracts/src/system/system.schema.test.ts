@@ -226,3 +226,13 @@ describe("SystemConfigSchema.pendingAiEngine", () => {
     expect(SystemConfigSchema.safeParse({ pendingAiEngine: "gpt" }).success).toBe(false);
   });
 });
+
+describe("SystemConfigSchema stuck-run knobs", () => {
+  it("defaults to 30 minutes and 2 restarts", () => {
+    expect(SystemConfigSchema.parse({})).toMatchObject({
+      stuckRunMinutes: 30,
+      stuckRunMaxRestarts: 2,
+      stuckRunTickMs: 60_000,
+    });
+  });
+});

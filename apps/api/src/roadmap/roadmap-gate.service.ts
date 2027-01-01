@@ -378,6 +378,7 @@ export class RoadmapGateService {
         return {
           ...current,
           requestedChange: undefined,
+          failureKind: undefined,
           lifecycle: "running",
           runs,
           updatedAt: now,
@@ -493,6 +494,7 @@ export class RoadmapGateService {
         requestedChange: undefined,
         triageRecommendation: undefined,
         limitHold: undefined,
+        failureKind: undefined,
         lifecycle: "todo",
         updatedAt: new Date().toISOString(),
       }));
@@ -693,6 +695,7 @@ export class RoadmapGateService {
         item.id,
         last,
         task.outcome.summary || "Run errored with no summary captured.",
+        task.stuck?.gaveUpAt ? "stuck" : undefined,
       );
       return true;
     }
@@ -1112,6 +1115,7 @@ export class RoadmapGateService {
       ...current,
       taskOverride: undefined,
       requestedChange: undefined,
+      failureKind: undefined,
       lifecycle: "running",
       runs: [...current.runs, run],
       updatedAt: now,
@@ -1419,6 +1423,7 @@ export class RoadmapGateService {
       // replay the same (possibly failing) edit the operator has no way to clear.
       taskOverride: undefined,
       lifecycle: "failed",
+      failureKind: undefined,
       lastFailureReason: reason,
       updatedAt: new Date().toISOString(),
     }));
@@ -1447,12 +1452,14 @@ export class RoadmapGateService {
     itemId: string,
     run: RoadmapItemRun,
     reason: string,
+    failureKind?: "stuck",
   ): Promise<void> {
     const now = new Date().toISOString();
     await this.roadmap.update(projectId, itemId, (current) => ({
       ...current,
       lifecycle: "failed",
       lastFailureReason: reason,
+      failureKind,
       runs: current.runs.map((r) =>
         r.taskId === run.taskId ? { ...r, outcome: "failed" as const, finishedAt: now } : r,
       ),

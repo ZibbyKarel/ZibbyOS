@@ -339,6 +339,8 @@ export const RoadmapItemSchema = z.object({
    * failure or a successful run; only ever read while `lifecycle === "failed"`.
    */
   lastFailureReason: z.string().min(1).optional(),
+  /** Gate-owned: the failed run was stopped as stuck. The UI words it itself. */
+  failureKind: z.literal("stuck").optional(),
   /**
    * Sync-machinery-owned (125b), NOT part of the source/ZIBBY ownership split
    * above: short diagnostic notes about the most recent sync — today, only

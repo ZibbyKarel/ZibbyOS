@@ -91,3 +91,19 @@ describe("toOperatorEvent goal-*", () => {
     });
   });
 });
+
+describe("toOperatorEvent run-stuck", () => {
+  it("is a run-parked event linking to the run", async () => {
+    const stuck = {
+      id: "a1",
+      kind: "run-stuck",
+      summary: "stuck",
+      refs: { taskId: "t1", runRef: "r1" },
+    } as unknown as ActivityEntry;
+    expect(await toOperatorEvent(stuck, lookupsFor())).toMatchObject({
+      kind: "run-parked",
+      runId: "r1",
+      path: "/activity/runs/r1",
+    });
+  });
+});
