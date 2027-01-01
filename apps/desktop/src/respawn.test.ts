@@ -1,7 +1,7 @@
 import type { ChildProcess } from "node:child_process";
 import { EventEmitter } from "node:events";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { nextRespawn, superviseChild } from "./respawn";
+import { nextRespawn, startSupervised, superviseChild } from "./respawn";
 
 class FakeChild extends EventEmitter {
   pid: number | undefined = 1;
@@ -131,5 +131,34 @@ describe("superviseChild", () => {
     quitting = true;
     onGiveUp.mock.calls[0]![0]();
     expect(spawn).toHaveBeenCalledTimes(4);
+  });
+
+  it("restarts a child that crashes before the first healthy check", async () => {
+    let healthy!: (ok: boolean) => void;
+    children = [];
+    const ready = startSupervised({
+      spawn,
+      isQuitting: () => quitting,
+      onGiveUp,
+      waitHealthy: () => new Promise((resolve) => (healthy = resolve)),
+    });
+    expect(children).toHaveLength(1);
+    last().crash();
+    vi.advanceTimersByTime(1_000);
+    expect(children).toHaveLength(2);
+    healthy(true);
+    await expect(ready).resolves.toBe(true);
+  });
+
+  it("passes a failed startup wait through", async () => {
+    children = [];
+    await expect(
+      startSupervised({
+        spawn,
+        isQuitting: () => quitting,
+        onGiveUp,
+        waitHealthy: async () => false,
+      }),
+    ).resolves.toBe(false);
   });
 });

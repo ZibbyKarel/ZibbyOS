@@ -58,7 +58,7 @@ import {
   spawnNodeChild,
   waitForHealthy,
 } from "./processes";
-import { superviseChild } from "./respawn";
+import { startSupervised } from "./respawn";
 import {
   type UpdateState,
   acknowledgeUpdate,
@@ -267,7 +267,13 @@ async function bootstrap(): Promise<void> {
     pipeChildLogs(apiChild, "api");
     return apiChild;
   };
-  const firstApi = spawnApi();
+  const apiHealthy = startSupervised({
+    spawn: spawnApi,
+    isQuitting: () => quitting,
+    onGiveUp: (retry) => void onApiGivenUp(retry),
+    waitHealthy: () =>
+      waitForHealthy(API_HEALTH_URL, { timeoutMs: API_STARTUP_TIMEOUT_MS, intervalMs: 500 }),
+  });
 
   webChild = spawnNodeChild(webServerEntry(), {
     ...process.env,
@@ -277,20 +283,11 @@ async function bootstrap(): Promise<void> {
   });
   pipeChildLogs(webChild, "web");
 
-  const apiReady = await waitForHealthy(API_HEALTH_URL, {
-    timeoutMs: API_STARTUP_TIMEOUT_MS,
-    intervalMs: 500,
-  });
+  const apiReady = await apiHealthy;
   if (!apiReady) {
     onStartupTimeout("API", API_PORT);
     return;
   }
-  superviseChild(firstApi, {
-    spawn: spawnApi,
-    isQuitting: () => quitting,
-    onGiveUp: (retry) => void onApiGivenUp(retry),
-  });
-
   const webReady = await waitForHealthy(WEB_HEALTH_URL, {
     timeoutMs: WEB_STARTUP_TIMEOUT_MS,
     intervalMs: 500,

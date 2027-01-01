@@ -80,7 +80,7 @@ Since 1.12.1 every release is signed with one stable self-signed certificate, **
 
 ### API crash
 
-In local mode main restarts the API when its process ends on its own: after 1 s, 5 s, 15 s and 60 s. The fifth crash in a row gives up with a native dialog (**Try Again** starts over, **Quit** closes the app). An API that stayed up for 10 minutes starts the count again. Nothing is restarted while the app quits, updates or switches machines. A process that hangs without ending is not detected.
+In local mode main restarts the API when its process ends on its own: after 1 s, 5 s, 15 s and 60 s, also when it crashes during startup (the startup wait of 10 minutes still applies). The fifth crash in a row gives up with a native dialog (**Try Again** starts over, **Quit** closes the app). An API that stayed up for 10 minutes starts the count again. Nothing is restarted while the app quits, updates or switches machines. A process that hangs without ending is not restarted; the web shows the API-down warning after a minute without a sign of life.
 
 While a download transfers, the Mac stays awake. An API that does not answer the check for 2 minutes lets the Mac sleep again; one that is not running counts as no download.
 
