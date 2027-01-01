@@ -70,7 +70,7 @@ import { PR_REVIEW_ARTIFACT, suggestReviewEvent } from "../tasks/task-output.ser
 import { LoggerService, type ScopedLogger } from "../shared/logging/logger.service";
 import { TraceContextService } from "../shared/logging/trace-context.service";
 import { prepareWorktreeDir } from "../shared/worktree-root";
-import { fileList, overlaps } from "./active-work";
+import { fileList } from "./active-work";
 import { WorkspaceService, WorkspaceSetupError } from "../workspace/workspace.service";
 import { WorkflowsStorageService } from "./workflows.storage.service";
 import { type WorkflowStageRecord, workflowStageStrategy } from "./workflow-stage.record";
