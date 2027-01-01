@@ -24,8 +24,10 @@ as an internal way to execute work (`run-loop`).
   goal without `verbs` never triages tickets. The list is an allowlist, so to add triage and keep
   everything else, list all seven:
   `verbs: [start-task, run-loop, pr-action, message, propose, merge, triage-ticket]` (listing
-  `merge` grants nothing without a merge grant). There is no UI for `verbs`; set it through
-  `PATCH /goals/:id` with the operator token. The bookkeeping kinds (`note`,
+  `merge` grants nothing without a merge grant). The goal form has one switch for it,
+  "Rozhodovat o ticketech od agentů": switching it on adds `triage-ticket` to a stored list, or
+  lists all seven when the goal had none, and switching it off removes only `triage-ticket`. The
+  other verbs have no UI; set them through `PATCH /goals/:id` with the operator token. The bookkeeping kinds (`note`,
   `report`, `wait`, `done`, `park`, `update-checklist`) are always allowed and cannot be listed
   (422). A `propose` whose winner starts work goes through `start-task`, so starting a decided
   candidate needs both verbs.

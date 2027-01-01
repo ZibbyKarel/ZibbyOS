@@ -1,7 +1,7 @@
 "use client";
 
 import { useLocale, useTranslations } from "next-intl";
-import type { Goal } from "@zibby/contracts";
+import { type Goal, verbsAllow } from "@zibby/contracts";
 import { DetailTable, Typography } from "@zibby/design-system";
 import { type GoalLabel, type GoalNames, goalScheduleLabel, goalScopeLabel } from "../goalView";
 
@@ -12,6 +12,7 @@ export enum GoalSettingsTestId {
   Ceiling = "goal-settings-ceiling",
   Loop = "goal-settings-loop",
   Engine = "goal-settings-engine",
+  Triage = "goal-settings-triage",
 }
 
 export interface GoalSettingsPanelProps {
@@ -69,6 +70,19 @@ export function GoalSettingsPanel({ goal, names }: GoalSettingsPanelProps) {
           cells: [
             t("form.ceiling"),
             value(GoalSettingsTestId.Ceiling, t(`ceiling.${goal.ceiling}`)),
+          ],
+        },
+        {
+          cells: [
+            t("settings.triage"),
+            value(
+              GoalSettingsTestId.Triage,
+              t(
+                verbsAllow(goal.verbs, "triage-ticket")
+                  ? "settings.triageOn"
+                  : "settings.triageOff",
+              ),
+            ),
           ],
         },
         {

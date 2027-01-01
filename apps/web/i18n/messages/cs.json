@@ -6237,7 +6237,10 @@
         "high": "Vysoké",
         "medium": "Střední",
         "low": "Nízké"
-      }
+      },
+      "triageTickets": "Rozhodovat o ticketech od agentů",
+      "triageTicketsHint": "Cíl smí přijmout nebo odmítnout ticket, který v jeho projektu založil agent. V Poloautomatu jen doporučí. Zapnutí potřebuje operátorský token.",
+      "triageTicketsLocked": "Cíl nesmí nic jiného než třídit tickety, takže to tady vypnout nejde."
     },
     "settings": {
       "maxRuns": "{count, plural, one {# běh} few {# běhy} other {# běhů}} na cyklus",
@@ -6248,7 +6251,10 @@
       "noBudget": "Bez limitu",
       "engine": "Engine",
       "engineDirector": "Director · {model} · {effort}",
-      "enginePlanner": "Planner"
+      "enginePlanner": "Planner",
+      "triage": "Tickety od agentů",
+      "triageOn": "Rozhoduje",
+      "triageOff": "Nerozhoduje"
     },
     "steps": {
       "noProject": "Bez projektu",
