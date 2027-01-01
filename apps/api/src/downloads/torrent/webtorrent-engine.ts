@@ -1,10 +1,9 @@
 import { createHash } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { setTimeout as sleep } from "node:timers/promises";
 
 import { isBlockedHost, isBlockedIp } from "../../shared/net/ssrf-guard";
-import { MAX_ANNOUNCE_MS, MIN_ANNOUNCE_MS, announceHttp, clampAnnounce } from "./http-tracker";
+import { announceHttp, announceLoop, clampAnnounce } from "./http-tracker";
 import {
   BITFIELD_SAVE_MS,
   InvalidTorrentError,
@@ -324,13 +323,11 @@ export class WebTorrentEngine implements TorrentEngine {
     left: () => number,
     closing: AbortSignal,
   ): void {
-    const loop = async (tracker: string) => {
-      let started = true;
-      let retry = MIN_ANNOUNCE_MS;
-      while (!closing.aborted) {
-        let wait: number;
-        try {
-          const { peers, intervalMs } = await announceHttp(
+    const loop = (tracker: string) =>
+      announceLoop({
+        closing,
+        announce: (started, signal) =>
+          announceHttp(
             tracker,
             {
               infoHash: source.infoHash,
@@ -339,20 +336,13 @@ export class WebTorrentEngine implements TorrentEngine {
               left: left(),
               started,
             },
-            { isBlocked: this.isBlockedTracker, signal: closing },
-          );
-          // `addPeer` applies `client.blocked`, and throws on a destroyed torrent.
+            { isBlocked: this.isBlockedTracker, signal },
+          ),
+        // `addPeer` applies `client.blocked`, and throws on a destroyed torrent.
+        onPeers: (peers) => {
           for (const peer of peers) if (!torrent.destroyed) torrent.addPeer(peer);
-          started = false;
-          retry = MIN_ANNOUNCE_MS;
-          wait = intervalMs;
-        } catch {
-          wait = retry;
-          retry = Math.min(retry * 2, MAX_ANNOUNCE_MS);
-        }
-        await sleep(wait, undefined, { signal: closing }).catch(() => {});
-      }
-    };
+        },
+      });
     const start = () => {
       for (const tracker of source.trackers) if (!isUdp(tracker)) void loop(tracker);
     };
