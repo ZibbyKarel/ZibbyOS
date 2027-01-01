@@ -764,7 +764,7 @@ describe("DownloadsService", () => {
     const id = await startAll(service, ["https://fastshare.cloud/1/a"]);
     await untilStates(service, id, ["failed"]);
     expect((await first(service, id)).error?.reason).toBe("bad-response");
-    expect(await readdir(dir)).toEqual([]);
+    await until(async () => expect(await readdir(dir)).toEqual([]));
   });
 
   describe("no free slot (FATAL_5)", () => {
@@ -825,7 +825,8 @@ describe("DownloadsService", () => {
       const id = await startAll(service, [fake.add("a", { transfer: mode })]);
       await untilStates(service, id, ["failed"]);
       expect((await first(service, id)).error?.reason).toBe(reason);
-      expect(await readdir(dir)).toEqual([]);
+      // failed is set before the attempt unlinks its .part (DownloadsService.run catch): wait for it.
+      await until(async () => expect(await readdir(dir)).toEqual([]));
     });
 
     it("a final failure records one activity entry for that file", async () => {
@@ -1157,7 +1158,7 @@ describe("DownloadsService", () => {
       fake.foreignSlots = 0;
       await untilStates(service, id, ["failed"]);
       expect((await first(service, id)).error?.reason).toBe("destination-denied");
-      expect(await readdir(root)).toEqual(["home", "state"]);
+      await until(async () => expect(await readdir(root)).toEqual(["home", "state"]));
     });
   });
 
@@ -1945,7 +1946,7 @@ describe("DownloadsService", () => {
       await service.resumeItem(id, "1");
       await untilStates(service, id, ["failed"]);
       expect((await first(service, id)).error?.reason).toBe("file-changed");
-      expect(await readdir(dir)).toEqual([]);
+      await until(async () => expect(await readdir(dir)).toEqual([]));
     });
 
     it("continues after a restart, too", async () => {
