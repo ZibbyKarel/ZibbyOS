@@ -1240,6 +1240,13 @@ describe("ZibbyHost — composer & voice", () => {
     await waitFor(() => expect(live.orbState).toBe("listen"));
   });
 
+  it("push-to-talk with the mic live shows listen even before speech is heard", async () => {
+    voice = makeVoice({ mode: "ptt", listening: true, hearing: false });
+    renderHost();
+    await openOverlay();
+    await waitFor(() => expect(live.orbState).toBe("listen"));
+  });
+
   it("auto-speaks a completed reply while open and voice is on", async () => {
     renderHost();
     await openOverlay();
