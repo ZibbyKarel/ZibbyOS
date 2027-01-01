@@ -16,6 +16,8 @@ allowBuilds:
   "@scarf/scarf": false
   "@swc/core": true
   electron: true
+  # Windows-only (electron-builder's squirrel target); this app ships macOS.
+  electron-winstaller: false
   esbuild: true
   sharp: true
   unrs-resolver: true

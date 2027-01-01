@@ -142,8 +142,8 @@ export interface WatchSettings {
 }
 
 export interface ClipboardWatchDeps {
-  /** Electron's `clipboard.readText`. */
-  readText: () => string;
+  /** Electron's `clipboard.readText` (a Promise since Electron 44). */
+  readText: () => Promise<string>;
   settings: () => Promise<WatchSettings>;
   /** Hand supported links to the API; rejects when it did not take them. */
   send: (urls: string[]) => Promise<SendResult | void>;
@@ -196,7 +196,7 @@ export function createClipboardWatcher(deps: ClipboardWatchDeps): ClipboardWatch
       primed = false;
       return;
     }
-    const text = deps.readText();
+    const text = await deps.readText();
     const hash = text.length > MAX_TEXT_LENGTH ? "oversize" : digest(text);
     if (!primed) {
       primed = true;

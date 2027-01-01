@@ -8,7 +8,8 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { electronNodeProblems } from "./release-lib.mjs";
 
-/** In a plain Node process `require("electron")` is the path of the binary. */
+/** In a plain Node process `require("electron")` is the path of the binary. Electron 42+ has no
+ *  postinstall: this first `require` is what downloads it. */
 function installedElectron() {
   return createRequire(import.meta.url)("electron");
 }
@@ -24,7 +25,7 @@ export function electronNodeVersion(electronBinary) {
     }).trim();
   } catch {
     throw new Error(
-      `Electron binary not runnable at ${bin ?? "(not installed)"} — run pnpm install (allowBuilds.electron)`,
+      `Electron binary not runnable at ${bin ?? "(not installed)"} — run pnpm --filter @zibby/desktop exec install-electron`,
     );
   }
 }

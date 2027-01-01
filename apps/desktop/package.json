@@ -9,7 +9,7 @@
     "dist": "electron-builder --mac --publish never --config electron-builder.json"
   },
   "devDependencies": {
-    "electron": "^34.0.0",
-    "electron-builder": "^25.1.8"
+    "electron": "^45.8.3",
+    "electron-builder": "^26.18.0"
   }
 }

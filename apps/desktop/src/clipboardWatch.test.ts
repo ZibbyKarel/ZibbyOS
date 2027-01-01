@@ -191,7 +191,7 @@ describe("createClipboardWatcher", () => {
     opts: { enabled?: boolean; send?: (urls: string[]) => Promise<SendResult | void> } = {},
   ) {
     const state = { text: "", enabled: opts.enabled ?? true, now: 0 };
-    const read = vi.fn(() => state.text);
+    const read = vi.fn(async () => state.text);
     const send = vi.fn(opts.send ?? (async () => undefined));
     const settings = vi.fn(async () => ({
       enabled: state.enabled,
@@ -414,6 +414,7 @@ describe("createClipboardWatcher", () => {
     state.text = WS("a");
     const first = watcher.poll();
     await watcher.poll();
+    await vi.waitFor(() => expect(send).toHaveBeenCalled());
     release();
     await first;
     expect(send).toHaveBeenCalledTimes(1);
@@ -546,7 +547,7 @@ describe("the desktop's calls to the API", () => {
     );
     let text = "";
     const watcher = createClipboardWatcher({
-      readText: () => text,
+      readText: async () => text,
       settings: () => fetchWatchSettings("http://x", "inst"),
       send: (urls) => sendClipboardLinks("http://x", "inst", "sec", urls),
     });

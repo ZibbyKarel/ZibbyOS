@@ -585,6 +585,10 @@ ipcMain.handle("zibby:show-in-folder", async (event, p: unknown) => {
 
 // DirectoryPickerField: the native folder dialog. Same guards as open-path: our web origin only,
 // and never in remote mode (a path chosen here would be meaningless on the other machine).
+// Since Electron 43 a dialog with no `defaultPath` opens in Downloads instead of where the
+// operator last was, so the last pick is remembered for this run.
+let lastPickedDirectory: string | undefined;
+
 ipcMain.handle(
   "zibby:pick-directory",
   async (event, defaultPath: unknown): Promise<string | null> => {
@@ -592,12 +596,15 @@ ipcMain.handle(
     if (target.mode === "remote") return null;
     const options: Electron.OpenDialogOptions = {
       properties: ["openDirectory", "createDirectory"],
-      defaultPath: typeof defaultPath === "string" && defaultPath ? defaultPath : undefined,
+      defaultPath:
+        typeof defaultPath === "string" && defaultPath ? defaultPath : lastPickedDirectory,
     };
     const result = mainWindow
       ? await dialog.showOpenDialog(mainWindow, options)
       : await dialog.showOpenDialog(options);
-    return result.canceled ? null : (result.filePaths[0] ?? null);
+    const picked = result.canceled ? null : (result.filePaths[0] ?? null);
+    if (picked) lastPickedDirectory = path.dirname(picked);
+    return picked;
   },
 );
 

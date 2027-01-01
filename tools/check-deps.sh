@@ -37,7 +37,7 @@ if command -v node >/dev/null 2>&1; then
   fi
 else
   bad "node — not found"
-  fix "nvm install ${NVMRC_NODE_MAJOR:-20} && nvm use   (or: https://nodejs.org)"
+  fix "nvm install ${NVMRC_NODE_MAJOR:-24} && nvm use   (or: https://nodejs.org)"
   REQUIRED_MISSING=$((REQUIRED_MISSING + 1))
 fi
 
