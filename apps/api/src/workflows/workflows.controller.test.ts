@@ -55,4 +55,55 @@ describe("WorkflowsController.engineGuard (operator-only step engine)", () => {
     ).resolves.toBeUndefined();
     await expect(make([pinned]).engineGuard("w", undefined, {})).resolves.toBeUndefined();
   });
+
+  const par = (branchExtra: Record<string, unknown> = {}): WorkflowPhase =>
+    ({
+      id: "par",
+      type: "parallel",
+      consumes: "in.md",
+      produces: "out.md",
+      branches: [
+        { id: "a", workflow: "child" },
+        {
+          id: "rev",
+          type: "agent",
+          agent: "reviewer",
+          model: "sonnet",
+          thinking: "medium",
+          ...branchExtra,
+        },
+      ],
+    }) as WorkflowPhase;
+  const pinnedBranch = { engine: "opencode", engineModel: "opencode/big-pickle" };
+
+  it("401s pinning, changing or dropping an inline branch's engine/model without the token", async () => {
+    await expect(make(null).engineGuard(null, [par(pinnedBranch)], {})).rejects.toBeInstanceOf(
+      UnauthorizedException,
+    );
+    await expect(make([par()]).engineGuard("w", [par(pinnedBranch)], {})).rejects.toBeInstanceOf(
+      UnauthorizedException,
+    );
+    await expect(
+      make([par(pinnedBranch)]).engineGuard(
+        "w",
+        [par({ ...pinnedBranch, engineModel: "openai/gpt-x" })],
+        {},
+      ),
+    ).rejects.toBeInstanceOf(UnauthorizedException);
+    await expect(make([par(pinnedBranch)]).engineGuard("w", [par()], {})).rejects.toBeInstanceOf(
+      UnauthorizedException,
+    );
+    await expect(make([par()]).engineGuard("w", [par(pinnedBranch)], op)).resolves.toBeUndefined();
+  });
+
+  it("lets inline-branch edits that keep the engine through", async () => {
+    await expect(make(null).engineGuard(null, [par()], {})).resolves.toBeUndefined();
+    await expect(
+      make([par(pinnedBranch)]).engineGuard(
+        "w",
+        [par({ ...pinnedBranch, prompt: "new brief" })],
+        {},
+      ),
+    ).resolves.toBeUndefined();
+  });
 });
