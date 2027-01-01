@@ -1,12 +1,9 @@
-import { sandboxAgentCommand } from "../shared/agent-sandbox";
-import { type ChildProcess, spawn } from "node:child_process";
+import { type ChildProcess } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { EventEmitter } from "node:events";
 import {
   type WriteStream,
-  closeSync,
   createWriteStream,
-  openSync,
   readFileSync,
   renameSync,
   rmSync,
@@ -46,6 +43,15 @@ import {
   writeTailState,
 } from "./run-durable";
 import { type OpencodeRunFiles, agentSpawnEnv } from "./spawn-env";
+import {
+  extractResultCost,
+  extractSessionId,
+  isAlive,
+  isErrnoException,
+  killGroup,
+  spawnToFile,
+} from "./run-process";
+export { isAlive, killGroup } from "./run-process";
 export {
   INTENT_DIR_ENV,
   FREE_DIRS_ENV,
@@ -618,7 +624,7 @@ export class RunnerCore<R extends BaseRun> {
       this.dir,
       `${spec.ownerId}_${startedMs}_${randomBytes(4).toString("hex")}.out`,
     );
-    const child = this.spawnToFile(spec, env, tmpOut, "a");
+    const child = spawnToFile(spec, env, tmpOut, "a");
     const pid = child.pid ?? 0;
     const runId = `${spec.ownerId}_${startedMs}_${pid}`;
     const outFile = outputPath(this.dir, runId);
@@ -715,7 +721,7 @@ export class RunnerCore<R extends BaseRun> {
     const env = await this.spawnEnv(spec);
     // The respawn is a fresh session: its output starts a fresh `<runId>.out`.
     const outFile = outputPath(this.dir, runId);
-    const child = this.spawnToFile(spec, env, outFile, "w");
+    const child = spawnToFile(spec, env, outFile, "w");
     handle.outputFile = outFile;
     handle.attached = false;
     handle.pidFingerprint = undefined;
@@ -1219,44 +1225,6 @@ export class RunnerCore<R extends BaseRun> {
   }
 
   /**
-   * Vytáhne `total_cost_usd` z jednoho stream-json `result` řádku, nebo
-   * `null`, pokud řádek není platný `result` event. Levný substring check
-   * před `JSON.parse`, aby se neparsovaly všechny ostatní řádky výstupu.
-   */
-  private extractResultCost(raw: string): number | null {
-    const line = raw.trim();
-    if (!line.startsWith("{") || !line.includes('"total_cost_usd"')) return null;
-    try {
-      const evt = JSON.parse(line);
-      return evt?.type === "result" && typeof evt.total_cost_usd === "number"
-        ? evt.total_cost_usd
-        : null;
-    } catch {
-      return null; // not JSON / malformed — ignore
-    }
-  }
-
-  /**
-   * Phase 49: pull the `claude` session id out of a single stream-json `system/init`
-   * line (`{"type":"system","subtype":"init","session_id":"…"}`), or `null` when the
-   * line isn't that event. A cheap substring guard keeps `JSON.parse` off every other
-   * output line (mirrors {@link extractResultCost}); the captured id lets an
-   * errored/interrupted run be re-run with `--resume` instead of reloading context.
-   */
-  private extractSessionId(raw: string): string | null {
-    const line = raw.trim();
-    if (!line.startsWith("{") || !line.includes('"session_id"')) return null;
-    try {
-      const evt = JSON.parse(line);
-      return evt?.type === "system" && evt?.subtype === "init" && typeof evt.session_id === "string"
-        ? evt.session_id
-        : null;
-    } catch {
-      return null; // not JSON / malformed — ignore
-    }
-  }
-
-  /**
    * Attach output capture + exit handling to a live handle. The child's stdout and
    * stderr share one file ({@link outputPath}); a {@link tailFile} tailer feeds whole
    * lines to the parser, so the same code serves a child spawned by this process and
@@ -1307,10 +1275,8 @@ export class RunnerCore<R extends BaseRun> {
     // Claude's window applies to claude and to opencode's `claude-agent/*`.
     const claudeWindow = spendsClaudeSubscription(run.engine, run.engineModel);
     const formatLine = opencode ? formatOpencodeStreamLine : this.formatLine;
-    const costOf = opencode ? extractOpencodeCost : (raw: string) => this.extractResultCost(raw);
-    const sessionOf = opencode
-      ? extractOpencodeSessionId
-      : (raw: string) => this.extractSessionId(raw);
+    const costOf = opencode ? extractOpencodeCost : (raw: string) => extractResultCost(raw);
+    const sessionOf = opencode ? extractOpencodeSessionId : (raw: string) => extractSessionId(raw);
     let lastActivity = Date.now();
 
     const onLine = (raw: string, endOffset: number) => {
@@ -1640,36 +1606,6 @@ export class RunnerCore<R extends BaseRun> {
     await handle.tailWrites;
   }
 
-  /** Spawn `spec` with stdout and stderr (one shared fd, `2>&1`) appended to `outFile`. */
-  private spawnToFile(spec: RunSpec, env: NodeJS.ProcessEnv, outFile: string, flags: "a" | "w") {
-    const fd = openSync(outFile, flags, 0o600);
-    try {
-      // `detached` puts the child in its own process group (pgid === pid on Linux),
-      // so Phase 6 can probe/kill the whole group and an orphan survives a crash.
-      // `stdin: "ignore"` (= `< /dev/null`) stops `claude -p` from waiting 3s for
-      // piped input it will never get — its prompt arrives via `-p`, not stdin.
-      // Opt-in OS sandbox (lead 3): the agent and its children can't read the token files.
-      const cli = sandboxAgentCommand(spec.command, spec.args);
-      const child = spawn(cli.command, cli.args, {
-        // A project-targeted stage spawns inside the project checkout (context
-        // loads from cwd); everything else spawns in its sandbox.
-        cwd: spec.spawnCwd ?? spec.cwd,
-        // Per-run env (project env/secrets) layered over process.env; the gate's
-        // coordination-dir pin is applied AFTER spec.env so a project can never
-        // override it (the hook must write its request where {@link watchIntentRequest}
-        // watches — not into whatever `--add-dir` target the destructive command runs in).
-        env,
-        detached: true,
-        stdio: ["ignore", fd, fd],
-      });
-      // The API must not be kept alive by (nor tied to) a run that may outlive it.
-      child.unref();
-      return child;
-    } finally {
-      closeSync(fd);
-    }
-  }
-
   /**
    * Poll a live run's sandbox `cwd` for the approval hook's `intent-request.json`.
    * On appearance: consume it, parse it as an {@link IntendedAction}, and hand it to
@@ -1844,35 +1780,5 @@ export class RunnerCore<R extends BaseRun> {
   private isInsideDir(target: string): boolean {
     const resolved = path.resolve(target);
     return resolved === this.dir || resolved.startsWith(this.dir + path.sep);
-  }
-}
-
-function isErrnoException(error: unknown): error is NodeJS.ErrnoException {
-  return error instanceof Error && "code" in error;
-}
-
-/** Is a process (group leader) still alive? `kill(pid, 0)` probes without signalling. */
-export function isAlive(pid: number): boolean {
-  if (!pid || pid <= 1) return false;
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (error) {
-    // ESRCH = no such process; EPERM = exists but not ours (still "alive").
-    return isErrnoException(error) && error.code === "EPERM";
-  }
-}
-
-/** Terminate a whole detached process group (negative pid targets the group). */
-export function killGroup(pgid: number): void {
-  if (!pgid || pgid <= 1) return;
-  try {
-    process.kill(-pgid, "SIGTERM");
-  } catch {
-    try {
-      process.kill(pgid, "SIGTERM");
-    } catch {
-      // Already gone.
-    }
   }
 }
