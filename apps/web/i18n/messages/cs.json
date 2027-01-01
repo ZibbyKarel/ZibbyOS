@@ -6775,7 +6775,7 @@
       "title": "Nahrát .torrent",
       "drop": "Přetáhni sem soubor .torrent, nebo klikni a vyber ho",
       "files": "Soubory ke stažení",
-      "size": "Vybráno {count} souborů, {size}",
+      "size": "{count, plural, one {Vybrán # soubor} few {Vybrány # soubory} other {Vybráno # souborů}}, {size}",
       "submit": "Přidat ke stažení",
       "cancel": "Zrušit",
       "none": "Vyber aspoň jeden soubor.",

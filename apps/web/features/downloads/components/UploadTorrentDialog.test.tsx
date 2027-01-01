@@ -52,7 +52,7 @@ describe("UploadTorrentDialog", () => {
     await waitFor(() => expect(api.inspect).toHaveBeenCalled());
     expect(api.inspect.mock.calls[0]?.[0]).toEqual({ body: { torrent: btoa("abc") } });
     for (const index of [0, 1]) expect(checkbox(index)).toHaveAttribute("aria-checked", "true");
-    expect(screen.getByTestId(Id.Size)).toHaveTextContent("13 B");
+    expect(screen.getByTestId(Id.Size)).toHaveTextContent("Vybrány 2 soubory, 13 B");
     expect(screen.getAllByTestId(CheckboxTestId.Box)).toHaveLength(2);
   });
 
