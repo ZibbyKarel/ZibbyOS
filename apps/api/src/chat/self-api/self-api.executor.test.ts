@@ -10,9 +10,11 @@ import {
   type SelfApiRouteCall,
   createLoopbackSelfApiClient,
 } from "./self-api.executor";
+import type { SelfApiProposalService } from "./self-api-proposal.service";
 
 const record = vi.fn();
 const activity = { record } as unknown as ActivityLogService;
+const proposals = {} as SelfApiProposalService;
 const routes = new Map<string, SelfApiRouteCall>();
 const client: SelfApiClient = (router, route) => routes.get(`${router}.${route}`);
 
@@ -27,7 +29,7 @@ describe("SelfApiExecutor", () => {
   beforeEach(() => {
     routes.clear();
     record.mockReset();
-    exec = new SelfApiExecutor(client, activity);
+    exec = new SelfApiExecutor(client, activity, proposals);
   });
 
   it("lists operations with their tier", () => {
@@ -131,6 +133,7 @@ describe("SelfApiExecutor", () => {
         const real = new SelfApiExecutor(
           createLoopbackSelfApiClient(`http://127.0.0.1:${port}`),
           activity,
+          proposals,
         );
         const bad = await real.call("projects.getProject", {
           params: { id: "../../approvals/X/approve?" },

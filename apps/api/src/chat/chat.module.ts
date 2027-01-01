@@ -33,6 +33,15 @@ import { ChatRunWatchService } from "./chat-run-watch.service";
 import { ChatRunWatchStore } from "./chat-run-watch.store";
 import { ChatToolResultRegistry } from "./chat-tool-result.registry";
 import { ChatToolsService } from "./chat-tools.service";
+import { resolveSkillsDir } from "../skills/skills.module";
+import { resolveAgentsDir } from "../agents/agents.module";
+import { resolveWorkflowsDir } from "../workflows/workflows.module";
+import { SELF_API_PROPOSALS_DIR, SelfApiProposalStore } from "./self-api/self-api-proposal.store";
+import {
+  SELF_API_ENTITY_DIRS,
+  type SelfApiEntityDirs,
+  SelfApiProposalService,
+} from "./self-api/self-api-proposal.service";
 import {
   SELF_API_CLIENT,
   SelfApiExecutor,
@@ -114,6 +123,20 @@ export function resolveChatDir(): string {
     ChatMcpAuthService,
     ChatMcpAuthGuard,
     SelfApiExecutor,
+    SelfApiProposalService,
+    SelfApiProposalStore,
+    {
+      provide: SELF_API_PROPOSALS_DIR,
+      useFactory: () => process.env.SELF_API_PROPOSALS_DIR ?? dataDir("self-api-proposals"),
+    },
+    {
+      provide: SELF_API_ENTITY_DIRS,
+      useFactory: (): SelfApiEntityDirs => ({
+        agents: resolveAgentsDir(),
+        workflows: resolveWorkflowsDir(),
+        skills: resolveSkillsDir(),
+      }),
+    },
     {
       provide: SELF_API_CLIENT,
       inject: [InstanceTokenService],

@@ -993,7 +993,46 @@ deferred increment (spec §2).
 
 The chat "about" URL may be a GitLab merge request: its host + path is matched against the projects' `gitRemote` to pick the turn project.
 
-## Accounts and the chat self-API
+## The chat self-API
+
+### Recipes and registry entities (todo-31)
+
+Create and delete, and edits of recipe bodies, depend on the turn. `interactive` comes only from
+the turn token (`ChatMcpAuthService`); a missing or unknown context counts as not interactive.
+
+| Operation                                                                                                       | Operator's own chat turn | Any other turn  |
+| --------------------------------------------------------------------------------------------------------------- | ------------------------ | --------------- |
+| `workflows.updateWorkflow` with `phases, outputs, instructions, budget, complexity, advisor, requires, project` | applied at once          | parked          |
+| `agents.updateAgent` with `instructions, model, thinking`                                                       | applied at once          | parked          |
+| `skills.updateSkill` with `instructions`                                                                        | applied at once          | parked          |
+| other allowed keys of those updates                                                                             | applied at once          | applied at once |
+| `workflows.createWorkflow`, `agents.createAgent`, `skills.createSkill`                                          | applied at once          | parked          |
+| `deleteWorkflow`, `deleteAgent`, `deleteSkill`, `deleteAutomation`, `deleteTeam`, `deleteCompany`               | applied at once          | parked          |
+
+Creating automations, goals, teams, companies and projects is unchanged (automations and goals
+stay disabled).
+
+**Parked** means a `self-api-edit` approval with the full new body in its detail. Nothing changes
+until it is approved; approving applies it once. A value changed meanwhile, or a create whose id
+was taken meanwhile, ends as `stale` with a `self-api-write-failed` activity. It is never
+auto-approved. A change cut off by a restart is failed, not repeated.
+
+**Deletes** first store the entity in `<data>/self-api-proposals/<id>.json` (`before`), and copy
+an agent's, workflow's or skill's own files to `<id>.files/`; if that fails, nothing is deleted.
+The approval detail and the tool's answer list what still refers to the entity (roadmap items and
+past tasks are not searched). Nothing cascades, and restoring is done by hand from the record.
+
+**Not deletable from chat:** projects (secrets and the vault note go with them), goals (run
+history), integrations (credentials), a team with a knowledge base (it edits the vault registry),
+system automations and external skills.
+
+**Never from chat:** an agent's `tools`, `optionalTools`, `plugins`, `status`, `risk`; any
+`engine`, `engineModel` or `openaiModel`. A workflow may only name agents and workflows that exist.
+An agent created without `tools` gets the runner's default (`read`, `write`) in its allow list;
+this is not a denial of other tools, which stay subject to permission mode `auto` and the approval
+hook.
+
+### Accounts
 
 Integrations are accounts owned by a company or by the operator (personal) — never by a
 project (`docs/api/integrations.md`). The chat self-API may create and edit an account, but

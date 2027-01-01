@@ -794,11 +794,28 @@ describe("POST /api/chat/mcp — ChatMcpAuthGuard", () => {
         name: "api_call",
         arguments: { operation: "projects.updateProject", params: { id: "x" }, body: {} },
       });
-      expect(selfApiCall).toHaveBeenCalledWith("projects.updateProject", {
-        params: { id: "x" },
-        body: {},
-      });
+      expect(selfApiCall).toHaveBeenCalledWith(
+        "projects.updateProject",
+        { params: { id: "x" }, body: {} },
+        expect.objectContaining({ interactive: false }),
+      );
       expect(res.isError).toBe(true);
+    });
+
+    it("api_call passes the turn profile", async () => {
+      selfApiCall.mockResolvedValue({ ok: true, text: "ok" });
+      const spy = vi.spyOn(auth, "isInteractive").mockReturnValue(true);
+      const mcpClient = await connect();
+      await mcpClient.callTool({
+        name: "api_call",
+        arguments: { operation: "teams.listTeams" },
+      });
+      spy.mockRestore();
+      expect(selfApiCall).toHaveBeenLastCalledWith(
+        "teams.listTeams",
+        {},
+        expect.objectContaining({ interactive: true, conversationId: expect.any(String) }),
+      );
     });
 
     it("api_call returns a success as plain text", async () => {
