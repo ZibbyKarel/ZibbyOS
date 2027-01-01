@@ -60,7 +60,7 @@ function StartedTaskLink({
 /**
  * `todo` — the open items of a PROJECT's vault TODO.md (`useProjectTodoQuery`) in the thread.
  * The checkbox ticks the item in the file; play creates a task from its text and shows the
- * run's card right under the list. Without `widget.projectId` the card offers a project select.
+ * run's card right under the list; ZIBBY ticks the line when that run is done. Without `widget.projectId` the card offers a project select.
  */
 export function TodoWidgetCard({ widget }: TodoWidgetCardProps) {
   const t = useTranslations("zibbyWidgets");
@@ -77,9 +77,9 @@ export function TodoWidgetCard({ widget }: TodoWidgetCardProps) {
   const { shown, hiddenCount } = takeRows(items, widget.limit);
   const projectName = projects.data?.find((p) => p.id === projectId)?.name;
 
-  const play = (number: number, text: string) =>
+  const play = (projectId: string, number: number, text: string) =>
     createTask.mutate(
-      { body: { title: todoTaskTitle(text), text } },
+      { body: { title: todoTaskTitle(text), text, projectTodo: { projectId, number } } },
       {
         onSuccess: (res) => {
           const { outcome, task } = res.body;
@@ -150,7 +150,7 @@ export function TodoWidgetCard({ widget }: TodoWidgetCardProps) {
                   disabled={createTask.isPending}
                   icon="play"
                   intent="ghost"
-                  onClick={() => play(item.number, item.text)}
+                  onClick={() => play(projectId, item.number, item.text)}
                   size="sm"
                 />
               }
