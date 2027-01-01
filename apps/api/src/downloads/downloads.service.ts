@@ -92,8 +92,12 @@ import {
   TorrentEngineCrashedError,
   type TorrentMeta,
 } from "./torrent/torrent-engine";
-import { readTorrentFile } from "./torrent/torrent-file";
-import { type TorrentLayout, planLayout } from "./torrent/torrent-layout";
+import {
+  type UploadedTorrent,
+  readUploadedTorrent,
+  torrentInspection,
+} from "./torrent/torrent-intake";
+import { planLayout } from "./torrent/torrent-layout";
 import { type TorrentSelection, planSelection } from "./torrent/torrent-selection";
 import {
   TorrentStalledError,
@@ -103,7 +107,6 @@ import {
   stableFileName,
   transferTorrent,
 } from "./torrent/torrent-transfer";
-import { magnetOf } from "./torrent/uploaded-torrent";
 import { ResumeRejectedError, removePart, transfer } from "./transfer";
 import { quarantineFile, quarantineTree } from "./quarantine";
 
@@ -757,50 +760,18 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
   async readTorrent(
     bytes: Uint8Array,
     selectedFiles?: readonly number[],
-  ): Promise<{
-    magnet: string;
-    name: string;
-    torrentFile: Uint8Array;
-    meta: TorrentMeta;
-    layout: TorrentLayout;
-    selection: TorrentSelection;
-  }> {
+  ): Promise<UploadedTorrent> {
     this.assertOwner();
     if (!this.torrents) throw new Error("no torrent engine");
-    try {
-      const { torrentFile, trackers, isPrivate } = readTorrentFile(bytes);
-      // Private trackers count upload. This client never uploads, so they would ban the account.
-      if (isPrivate)
-        throw new DownloadInvalidError("Private torrents are not supported: ZIBBY never uploads");
-      const meta = await this.torrents.parse(torrentFile);
-      const layout = planLayout(meta);
-      const selection = planSelection(meta, selectedFiles);
-      const name = stableFileName(layout.name);
-      const magnet = magnetOf(meta, trackers);
+    return readUploadedTorrent(this.torrents, bytes, selectedFiles, (magnet) => {
       const key = this.linkKey(magnet);
-      if (this.openUrls().some((url) => this.linkKey(url) === key))
-        throw new DownloadConflictError("This torrent is already in the download queue");
-      return { magnet, name, torrentFile, meta, layout, selection };
-    } catch (error) {
-      if (error instanceof InvalidTorrentError || error instanceof DownloadError)
-        throw new DownloadInvalidError(`Torrent not accepted: ${error.message}`);
-      throw error;
-    }
+      return this.openUrls().some((url) => this.linkKey(url) === key);
+    });
   }
 
   /** What an uploaded `.torrent` file holds, to choose from. Stores nothing; throws as {@link readTorrent}. */
   async inspectTorrent(bytes: Uint8Array): Promise<TorrentInspection> {
-    const { meta, layout, selection, name } = await this.readTorrent(bytes);
-    return {
-      name,
-      size: selection.size,
-      files: selection.files.map((index) => ({
-        index,
-        // A single file is published by the name itself.
-        path: layout.isFolder ? (layout.paths[index] as string).slice("content/".length) : name,
-        length: meta.files[index]?.length ?? 0,
-      })),
-    };
+    return torrentInspection(await this.readTorrent(bytes));
   }
 
   /**
