@@ -52,6 +52,8 @@ export interface ZibbyVoice {
   mode: ZibbyVoiceMode;
   setMode: (mode: ZibbyVoiceMode) => void;
   listening: boolean;
+  /** The current session has heard speech (the operator is mid-utterance); `false` when idle. */
+  hearing: boolean;
   transcript: ZibbyVoiceTranscript;
   /** Server-side finalisation in progress (dictation-recorder path only). */
   transcribing: boolean;
@@ -134,6 +136,8 @@ export const FLUSH_TAIL_MS = 150;
 export const TRANSCRIBE_TIMEOUT_MS = 20_000;
 /** The "too short" hint disappears by itself after this long. */
 export const HINT_MS = 4_000;
+/** Hands-free: delay after speaking ends (or a session goes idle) before the mic re-arms. */
+export const REARM_DELAY_MS = 250;
 const SILENCE_TICK_MS = 100;
 
 type Phase = "idle" | "listening" | "finalizing";
@@ -166,7 +170,9 @@ interface Session {
  *
  * Echo guard: the mic is never live while Zibby speaks — `startTalk` interrupts playback
  * first, a reply that begins playing (e.g. manual read-aloud) cancels a live session, and
- * `speak` is a no-op while the operator is talking.
+ * `speak` is a no-op while the operator is talking. In hands-free a passive session (nothing
+ * heard yet) is paused for the reply instead, and the mic re-arms automatically
+ * ({@link REARM_DELAY_MS}) after a reply ends or a session goes idle.
  */
 export function useZibbyVoice({ enabled, onUtterance }: ZibbyVoiceOptions): ZibbyVoice {
   const locale = useLocale();
@@ -182,10 +188,6 @@ export function useZibbyVoice({ enabled, onUtterance }: ZibbyVoiceOptions): Zibb
     setMutedState(readStoredMuted());
     /* eslint-enable react-hooks/set-state-in-effect */
   }, []);
-  const setMode = useCallback((next: ZibbyVoiceMode) => {
-    setModeState(next);
-    writeStoredMode(next);
-  }, []);
   const setMuted = useCallback((next: boolean) => {
     setMutedState(next);
     writeStoredMuted(next);
@@ -194,6 +196,7 @@ export function useZibbyVoice({ enabled, onUtterance }: ZibbyVoiceOptions): Zibb
   const [phase, setPhaseState] = useState<Phase>("idle");
   const [finalText, setFinalText] = useState("");
   const [heldInterim, setHeldInterim] = useState("");
+  const [hearing, setHearing] = useState(false);
   const [hint, setHint] = useState<"tooShort" | null>(null);
   const [error, setError] = useState<ZibbyVoiceError | null>(null);
   const [engineState, setEngineState] = useState<Engine>("speech");
@@ -232,6 +235,7 @@ export function useZibbyVoice({ enabled, onUtterance }: ZibbyVoiceOptions): Zibb
     s.lastInterim = "";
     s.lastActivity = Date.now();
     s.hasSpeech = true;
+    setHearing(true);
     setFinalText(s.finalText);
     setHeldInterim("");
     // Web Speech after release: the flush landed — only a short tail is worth waiting for.
@@ -341,6 +345,7 @@ export function useZibbyVoice({ enabled, onUtterance }: ZibbyVoiceOptions): Zibb
     s.lastInterim = "";
     setFinalText("");
     setHeldInterim("");
+    setHearing(false);
   }, []);
 
   /** Ends the session and hands the text over (once). */
@@ -383,6 +388,15 @@ export function useZibbyVoice({ enabled, onUtterance }: ZibbyVoiceOptions): Zibb
     resetTranscript();
   }, [clearTimers, resetTranscript, setPhase, stopEngine]);
 
+  const setMode = useCallback(
+    (next: ZibbyVoiceMode) => {
+      setModeState(next);
+      writeStoredMode(next);
+      if (next === "ptt" && session.current.phase !== "idle") cancelTalk();
+    },
+    [cancelTalk],
+  );
+
   const beginEngine = useCallback(() => {
     const s = session.current;
     s.deferred = false;
@@ -396,7 +410,10 @@ export function useZibbyVoice({ enabled, onUtterance }: ZibbyVoiceOptions): Zibb
         const now = Date.now();
         if (lvl > SPEECH_LEVEL || interim !== s.lastInterim) {
           s.lastActivity = now;
-          if (lvl > SPEECH_LEVEL || interim) s.hasSpeech = true;
+          if (lvl > SPEECH_LEVEL || interim) {
+            s.hasSpeech = true;
+            setHearing(true);
+          }
         }
         s.lastInterim = interim;
         if (s.hasSpeech && now - s.lastActivity >= readStoredPauseMs()) endTalkRef.current(true);
@@ -420,64 +437,75 @@ export function useZibbyVoice({ enabled, onUtterance }: ZibbyVoiceOptions): Zibb
     return cut;
   }, []);
 
-  const speak = useCallback((messageId: string, text: string) => {
-    const L = latest.current;
-    if (!L.enabled || L.muted || !L.ttsAvailable) return;
-    if (session.current.phase !== "idle") return; // the operator is talking — never speak over
-    if (spokenId.current === messageId) return;
-    const chunks = chunkForSpeech(toSpeakableText(text));
-    if (chunks.length === 0) return;
-    spokenId.current = messageId;
-    const token = ++speakToken.current;
-    setInterruptedId(null);
-    speakingIdRef.current = messageId;
-    setSpeakingId(messageId);
+  const speak = useCallback(
+    (messageId: string, text: string) => {
+      const L = latest.current;
+      if (!L.enabled || L.muted || !L.ttsAvailable) return;
+      const s = session.current;
+      if (s.phase !== "idle") {
+        // Hands-free: a passive session (nothing heard yet) makes way for the reply;
+        // otherwise the operator is talking — never speak over.
+        const passive =
+          L.mode === "handsfree" && s.phase === "listening" && !s.hasSpeech && !s.finalText;
+        if (!passive) return;
+      }
+      if (spokenId.current === messageId) return;
+      const chunks = chunkForSpeech(toSpeakableText(text));
+      if (chunks.length === 0) return;
+      if (s.phase !== "idle") cancelTalk();
+      spokenId.current = messageId;
+      const token = ++speakToken.current;
+      setInterruptedId(null);
+      speakingIdRef.current = messageId;
+      setSpeakingId(messageId);
 
-    const synth = async (chunk: string): Promise<string | null> => {
-      const voice = latest.current.voice;
-      const res = await latest.current.synthesize({
-        body: { text: chunk, ...(voice ? { voice } : {}) },
-      });
-      return res.status === 200 ? res.body.audioBase64 : null;
-    };
-    const browser = () =>
-      speakWithBrowser(chunks, latest.current.lang, () => token === speakToken.current);
-    let played = false;
-    const run = async () => {
-      try {
-        if (!L.speakdReachable) {
-          await browser();
-          return;
-        }
-        let next: Promise<string | null> = synth(chunks[0] ?? "");
-        for (let i = 0; i < chunks.length; i += 1) {
-          const audio = await next;
-          if (token !== speakToken.current) return;
-          if (!audio) {
-            // speakd answered but produced nothing: read the rest with the browser voice.
-            if (i === 0 && browserTtsSupported()) await browser();
+      const synth = async (chunk: string): Promise<string | null> => {
+        const voice = latest.current.voice;
+        const res = await latest.current.synthesize({
+          body: { text: chunk, ...(voice ? { voice } : {}) },
+        });
+        return res.status === 200 ? res.body.audioBase64 : null;
+      };
+      const browser = () =>
+        speakWithBrowser(chunks, latest.current.lang, () => token === speakToken.current);
+      let played = false;
+      const run = async () => {
+        try {
+          if (!L.speakdReachable) {
+            await browser();
             return;
           }
-          next = i + 1 < chunks.length ? synth(chunks[i + 1] ?? "") : Promise.resolve(null);
-          next.catch(() => undefined);
-          played = true;
-          const reason = await new Promise<string>((resolve) =>
-            playAudioPlayback(`zibby-voice-${messageId}`, audio, resolve),
-          );
-          if (reason !== "ended" || token !== speakToken.current) return;
+          let next: Promise<string | null> = synth(chunks[0] ?? "");
+          for (let i = 0; i < chunks.length; i += 1) {
+            const audio = await next;
+            if (token !== speakToken.current) return;
+            if (!audio) {
+              // speakd answered but produced nothing: read the rest with the browser voice.
+              if (i === 0 && browserTtsSupported()) await browser();
+              return;
+            }
+            next = i + 1 < chunks.length ? synth(chunks[i + 1] ?? "") : Promise.resolve(null);
+            next.catch(() => undefined);
+            played = true;
+            const reason = await new Promise<string>((resolve) =>
+              playAudioPlayback(`zibby-voice-${messageId}`, audio, resolve),
+            );
+            if (reason !== "ended" || token !== speakToken.current) return;
+          }
+        } catch {
+          /* the app-wide mutation-error toast already told the operator */
+          if (!played && token === speakToken.current && browserTtsSupported()) await browser();
+        } finally {
+          if (token === speakToken.current) {
+            speakingIdRef.current = null;
+            setSpeakingId(null);
+          }
         }
-      } catch {
-        /* the app-wide mutation-error toast already told the operator */
-        if (!played && token === speakToken.current && browserTtsSupported()) await browser();
-      } finally {
-        if (token === speakToken.current) {
-          speakingIdRef.current = null;
-          setSpeakingId(null);
-        }
-      }
-    };
-    void run();
-  }, []);
+      };
+      void run();
+    },
+    [cancelTalk],
+  );
 
   // --- talking -----------------------------------------------------------------------------
   const endTalk = useCallback(
@@ -587,6 +615,14 @@ export function useZibbyVoice({ enabled, onUtterance }: ZibbyVoiceOptions): Zibb
     if (speakingNow && session.current.phase !== "idle") cancelTalk();
   }, [speakingNow, cancelTalk]);
 
+  // Hands-free loop: whenever the mic is idle and Zibby is quiet, re-arm after a short beat.
+  useEffect(() => {
+    if (!enabled || mode !== "handsfree" || !supported || error !== null) return;
+    if (phase !== "idle" || speakingNow) return;
+    const timer = setTimeout(() => startTalk(), REARM_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [enabled, mode, supported, error, phase, speakingNow, startTalk]);
+
   // Teardown when the overlay closes.
   useEffect(() => {
     if (enabled) return;
@@ -621,6 +657,7 @@ export function useZibbyVoice({ enabled, onUtterance }: ZibbyVoiceOptions): Zibb
     mode,
     setMode,
     listening,
+    hearing: phase !== "idle" && hearing,
     transcript: {
       final: phase === "idle" ? "" : finalText,
       interim: phase === "idle" ? "" : interimNow || heldInterim,

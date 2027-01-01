@@ -4,6 +4,7 @@ import {
   FLUSH_GRACE_MS,
   HANDSFREE_SILENCE_MS,
   HINT_MS,
+  REARM_DELAY_MS,
   type ZibbyVoiceOptions,
   useZibbyVoice,
 } from "./useZibbyVoice";
@@ -229,7 +230,7 @@ describe("useZibbyVoice — hands-free", () => {
   it("ends after ~0.8 s of silence following speech and sends", async () => {
     const { result, onUtterance, rerender } = setup();
     act(() => result.current.setMode("handsfree"));
-    act(() => result.current.startTalk());
+    await tick(REARM_DELAY_MS);
     await tick(500); // silence before any speech does not end it
     expect(result.current.listening).toBe(true);
     speech.interim = "ahoj";
@@ -250,7 +251,7 @@ describe("useZibbyVoice — hands-free", () => {
   it("honours the operator's pause setting live (no remount)", async () => {
     const { result, onUtterance, rerender } = setup();
     act(() => result.current.setMode("handsfree"));
-    act(() => result.current.startTalk());
+    await tick(REARM_DELAY_MS);
     writeStoredPauseMs(3000);
     speech.interim = "ahoj";
     rerender({ enabled: true });
@@ -270,7 +271,7 @@ describe("useZibbyVoice — hands-free", () => {
   it("uses the mic level as speech activity", async () => {
     const { result, onUtterance, rerender } = setup();
     act(() => result.current.setMode("handsfree"));
-    act(() => result.current.startTalk());
+    await tick(REARM_DELAY_MS);
     mic.level = 0.5;
     rerender({ enabled: true });
     await tick(300);
@@ -281,20 +282,122 @@ describe("useZibbyVoice — hands-free", () => {
     expect(onUtterance).toHaveBeenCalledWith("rychle");
   });
 
-  it("a second startTalk ends it manually; the release of the starting tap does not", async () => {
+  it("a press while listening ends it manually", async () => {
     const { result, onUtterance } = setup();
     act(() => result.current.setMode("handsfree"));
-    act(() => result.current.pressTalk());
-    await tick(80);
-    act(() => result.current.releaseTalk());
-    act(() => result.current.stopTalk()); // < 300 ms: the tap's own release
+    await tick(REARM_DELAY_MS + 1000);
     expect(result.current.listening).toBe(true);
-    await tick(1000);
     act(() => opts.speech?.onFinal("dlouhé diktování"));
     act(() => result.current.pressTalk());
     expect(result.current.listening).toBe(false);
     await tick(FLUSH_GRACE_MS);
     expect(onUtterance).toHaveBeenCalledWith("dlouhé diktování");
+  });
+
+  it("starts listening on its own when hands-free is switched on", async () => {
+    const { result } = setup();
+    act(() => result.current.setMode("handsfree"));
+    await tick(REARM_DELAY_MS);
+    expect(result.current.listening).toBe(true);
+    expect(speech.start).toHaveBeenCalledTimes(1);
+  });
+
+  it("starts listening on open when hands-free is the stored mode", async () => {
+    window.localStorage.setItem(ZIBBY_VOICE_MODE_KEY, "handsfree");
+    const { result, rerender } = setup({ enabled: false });
+    await tick(REARM_DELAY_MS);
+    expect(result.current.listening).toBe(false);
+    rerender({ enabled: true });
+    await tick(REARM_DELAY_MS);
+    expect(result.current.listening).toBe(true);
+  });
+
+  it("re-arms after an utterance is sent", async () => {
+    const { result, onUtterance } = setup();
+    act(() => result.current.setMode("handsfree"));
+    await tick(REARM_DELAY_MS);
+    act(() => opts.speech?.onFinal("ahoj"));
+    act(() => result.current.pressTalk());
+    await tick(FLUSH_GRACE_MS);
+    expect(onUtterance).toHaveBeenCalledWith("ahoj");
+    await tick(REARM_DELAY_MS);
+    expect(result.current.listening).toBe(true);
+    expect(speech.start).toHaveBeenCalledTimes(2);
+  });
+
+  it("pauses a passive session to read the reply, then re-arms when it ends", async () => {
+    const { result } = setup();
+    act(() => result.current.setMode("handsfree"));
+    await tick(REARM_DELAY_MS);
+    expect(result.current.listening).toBe(true);
+    act(() => result.current.speak("m1", "Hotovo."));
+    await tick(0);
+    expect(result.current.listening).toBe(false);
+    expect(speech.stop).toHaveBeenCalled();
+    expect(audio.play).toHaveBeenCalledTimes(1);
+    await act(async () => audio.settle?.("ended"));
+    await tick(REARM_DELAY_MS);
+    expect(result.current.speaking).toBe(false);
+    expect(result.current.listening).toBe(true);
+  });
+
+  it("does not read a reply over an operator who is mid-sentence", async () => {
+    const { result } = setup();
+    act(() => result.current.setMode("handsfree"));
+    await tick(REARM_DELAY_MS);
+    act(() => opts.speech?.onFinal("počkej"));
+    act(() => result.current.speak("m1", "Ahoj."));
+    await tick(0);
+    expect(synth).not.toHaveBeenCalled();
+    expect(result.current.listening).toBe(true);
+    expect(result.current.hearing).toBe(true);
+  });
+
+  it("muted: keeps listening straight through a completed reply", async () => {
+    const { result } = setup();
+    act(() => result.current.setMuted(true));
+    act(() => result.current.setMode("handsfree"));
+    await tick(REARM_DELAY_MS);
+    act(() => result.current.speak("m1", "Ahoj."));
+    await tick(0);
+    expect(result.current.listening).toBe(true);
+  });
+
+  it("does not re-arm after a mic-denied error", async () => {
+    const { result } = setup();
+    act(() => result.current.setMode("handsfree"));
+    await tick(REARM_DELAY_MS);
+    act(() => opts.speech?.onError("mic-denied"));
+    await tick(REARM_DELAY_MS * 4);
+    expect(result.current.error).toBe("mic-denied");
+    expect(result.current.listening).toBe(false);
+    expect(speech.start).toHaveBeenCalledTimes(1);
+  });
+
+  it("discarding re-arms; switching to push-to-talk stops listening", async () => {
+    const { result } = setup();
+    act(() => result.current.setMode("handsfree"));
+    await tick(REARM_DELAY_MS);
+    act(() => result.current.cancelTalk());
+    await tick(REARM_DELAY_MS);
+    expect(result.current.listening).toBe(true);
+    expect(speech.start).toHaveBeenCalledTimes(2);
+    act(() => result.current.setMode("ptt"));
+    await tick(REARM_DELAY_MS);
+    expect(result.current.listening).toBe(false);
+  });
+
+  it("closing the overlay stops the loop; reopening restarts it", async () => {
+    const { result, rerender } = setup();
+    act(() => result.current.setMode("handsfree"));
+    await tick(REARM_DELAY_MS);
+    expect(result.current.listening).toBe(true);
+    rerender({ enabled: false });
+    await tick(REARM_DELAY_MS);
+    expect(result.current.listening).toBe(false);
+    rerender({ enabled: true });
+    await tick(REARM_DELAY_MS);
+    expect(result.current.listening).toBe(true);
   });
 });
 

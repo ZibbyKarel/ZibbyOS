@@ -230,6 +230,7 @@ function makeVoice(overrides: Partial<ZibbyVoice> = {}): ZibbyVoice {
     mode: "ptt",
     setMode: vi.fn(),
     listening: false,
+    hearing: false,
     transcript: { final: "", interim: "" },
     transcribing: false,
     level: 0,
