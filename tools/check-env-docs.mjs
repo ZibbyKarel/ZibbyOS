@@ -90,7 +90,17 @@ for (const name of testDocs.keys())
 // a shell script of the repo) counts as read when it appears anywhere in the tracked sources.
 const everywhere = execFileSync(
   "git",
-  ["grep", "-hoE", "\\b[A-Z][A-Z0-9_]{2,}\\b", "--", ".", ":!docs", ":!*.md"],
+  [
+    "grep",
+    "-hoE",
+    "\\b[A-Z][A-Z0-9_]{2,}\\b",
+    "--",
+    ".",
+    ":!docs",
+    ":!*.md",
+    // The retired names: naming them is not reading them.
+    ":!apps/api/src/shared/removed-env*",
+  ],
   { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
 ).split("\n");
 const mentioned = new Set(everywhere);

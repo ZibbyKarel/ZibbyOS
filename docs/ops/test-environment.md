@@ -4,6 +4,9 @@ Never set any of these in production. They exist for the test harnesses and for 
 demo run. Variables only a test fixture reads (`FAKE_CLAUDE_*`, `CHAT_EVAL`, `ZIBBY_SOAK`) are
 documented in that fixture.
 
+The API names any old, renamed or removed variable it finds set in one boot warning, and
+refuses to start on `AGENT_RUNNER_MODE=demo` (`apps/api/src/shared/removed-env.ts`).
+
 ## Test switches
 
 | Variable                                                                                                                                                                       | Effect                                                                                                 |
