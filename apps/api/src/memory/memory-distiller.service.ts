@@ -199,7 +199,7 @@ export class MemoryDistillerService {
 
     for (const run of await this.workflows.listAll().catch((): WorkflowRun[] => [])) {
       if (!TERMINAL_WORKFLOW.has(run.status)) continue;
-      const projectId = await this.byPath(run.projectPath);
+      const projectId = run.projectId ?? (await this.byPath(run.projectPath));
       const departmentId =
         (await this.workflowsStore.get(run.workflowId).catch(() => null))?.department ?? null;
       await consider(run.cwd, projectId, departmentId, () =>
@@ -208,7 +208,7 @@ export class MemoryDistillerService {
     }
     for (const run of await this.agents.listAll().catch((): AgentRun[] => [])) {
       if (!TERMINAL_AGENT.has(run.status)) continue;
-      const projectId = await this.byRef(run.project);
+      const projectId = run.projectId ?? (await this.byRef(run.project));
       const departmentId =
         (await this.agentsStore.get(run.agentId).catch(() => null))?.departments?.[0] ?? null;
       await consider(run.cwd, projectId, departmentId, () => this.summarizeAgent(run, projectId));

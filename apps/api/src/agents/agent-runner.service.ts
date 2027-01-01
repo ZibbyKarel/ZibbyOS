@@ -714,6 +714,7 @@ export class AgentRunnerService implements OnModuleInit, OnModuleDestroy {
         title,
         prompt,
         project,
+        projectId: resolved?.id,
         files,
         taskId,
         traceId: this.trace.getTraceId(),

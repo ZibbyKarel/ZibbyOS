@@ -632,7 +632,7 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
       startedAt: new Date(startedMs).toISOString(),
       cwd: root,
       ...(taskId ? { taskId } : {}),
-      ...(project ? { projectPath: project.path } : {}),
+      ...(project ? { projectPath: project.path, projectId: project.id } : {}),
       // todo-32: a named ref that did not resolve is kept, so the stage gate resolves its
       // actions at the strictest place rather than the root.
       ...(!project && (projectRef ?? workflow.project)
@@ -789,11 +789,15 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
-   * Re-resolve a run's project from its persisted `projectPath` (for resume
-   * after restart). A registry record deleted in the meantime degrades to a
+   * Re-resolve a run's project (for resume after restart): its stored `projectId`, else
+   * its persisted `projectPath`. A registry record deleted in the meantime degrades to a
    * synthetic project carrying just the path — cwd still applies.
    */
   private async projectForRun(run: WorkflowRun): Promise<Project | null> {
+    if (run.projectId) {
+      const project = await this.projects.get(run.projectId).catch(() => null);
+      if (project) return project;
+    }
     if (!run.projectPath) return null;
     const all = await this.projects.list().catch((): Project[] => []);
     return (

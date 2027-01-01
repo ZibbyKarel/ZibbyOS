@@ -111,7 +111,7 @@ export class RunRecorderService
   private async recordAgent(run: AgentRun): Promise<void> {
     if (!(await this.claim(run.cwd))) return;
     try {
-      const projectId = await this.resolveProjectRef(run.project);
+      const projectId = run.projectId ?? (await this.resolveProjectRef(run.project));
       const title = run.title ? ` ${run.title}` : "";
       const link = projectId ? ` · [[${projectId}]]` : "";
       // F4a: an owned run also links its department's shelf — an unowned run (or a
@@ -175,14 +175,15 @@ export class RunRecorderService
   async projectIdForRun(runId: string): Promise<string | null> {
     const agents = await this.agentRunner.listAll().catch((): AgentRun[] => []);
     const agent = agents.find((r) => matchesAgentRunId(r.runId, runId));
-    if (agent) return this.resolveProjectRef(agent.project);
+    if (agent) return agent.projectId ?? this.resolveProjectRef(agent.project);
     const workflows = await this.workflowRunner.listAll().catch((): WorkflowRun[] => []);
     const workflow = workflows.find((r) => r.workflowRunId === runId);
     return workflow ? this.projectOfWorkflow(workflow) : null;
   }
 
-  /** Its task's project (most workflow runs carry no path), else the path's. */
+  /** The stored id, else its task's project (older runs carry no path), else the path's. */
   private async projectOfWorkflow(run: WorkflowRun): Promise<string | null> {
+    if (run.projectId) return run.projectId;
     const task = run.taskId ? await this.tasks.get(run.taskId).catch(() => null) : null;
     if (task?.projectId) {
       const project = await this.projects.get(task.projectId).catch(() => null);

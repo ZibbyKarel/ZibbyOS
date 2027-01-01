@@ -307,7 +307,6 @@ Not covered:
 - A lesson line the operator merges into prose or a table grounds bare.
 - Recall does not know a personal run's domain: such a run recalls like a run without a project.
 - A symlinked `.md` file is read even when it points outside the vault.
-- A re-registered project name or path can resolve a run to a different project.
 
 ## RunRecorderModule
 
@@ -344,9 +343,11 @@ Grounding lifts every entry line out of the project note, wherever the operator 
 
 The module also provides `RUN_PROJECT_RESOLVER` (`projectIdForRun`), used by run-facing
 recall. An agent run is matched by its persisted id or the same id without the pid
-suffix, and its `project` label is read as an id, then as a name. A workflow run takes
-the project of its task (`taskId`, confirmed against the registry) and falls back to
-`projectPath`. Anything else has no project.
+suffix. The `projectId` stored on a run at start comes first, here and for the daily line,
+the lessons and the distiller, even if the project was later renamed or deleted. An older
+run without it resolves as before: an agent run's `project` label is read as an id, then as
+a name; a workflow run takes the project of its task (`taskId`, confirmed against the
+registry) and falls back to `projectPath`. Anything else has no project.
 
 ## MemoryDistillerModule
 
@@ -500,8 +501,8 @@ Scope: the chat `recall_memory` is unscoped (the operator is the principal, F8).
 entity-directory `recall_memory`, which any run is granted, passes `{ projectId }`, and the search
 sees only the notes of [`notesForRun`](#what-a-run-may-read), the rule grounding uses, minus the
 `distilled-*` notes. It does not know the run's domain, so a personal run recalls like a run
-without a project. `projectId` is the run's own project, looked up through
-`RUN_PROJECT_RESOLVER` for the run id that `KbMcpAuthGuard` verified
+without a project. `projectId` is the run's own project (the id stored on the run first),
+looked up through `RUN_PROJECT_RESOLVER` for the run id that `KbMcpAuthGuard` verified
 (`X-Zibby-Run-Id` with its `X-Zibby-Run-Sig`). No verified id, no resolver, an unknown
 run or a failed lookup all count as "no project".
 

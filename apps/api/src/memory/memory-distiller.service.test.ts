@@ -841,6 +841,32 @@ describe("MemoryDistillerService — project mark on a digest section", () => {
     expect(filed(vault).match(/^## /gm)).toHaveLength(1);
   });
 
+  it("uses a run's stored projectId for its digest", async () => {
+    const seen: RunDigest[] = [];
+    const run = { status: "done", workflowId: "delivery", agentId: "coder", projectId: "acme" };
+    const other = { list: async () => [{ id: "beta", path: "/beta", name: "Shop" }] };
+    await makeService({
+      vault: makeVault(),
+      onDistill: (r) => seen.push(...r),
+      workflows: {
+        listAll: async () => [{ ...run, workflowRunId: "w1", cwd: dir, projectPath: "/beta" }],
+        readArtifact: async () => null,
+        readLatestArtifact: async () => null,
+      } as unknown as WorkflowRunnerService,
+      agents: {
+        listAll: async () => [
+          { ...run, runId: "a1", cwd: path.join(dir, "agent"), project: "Shop" },
+        ],
+        readLog: async () => ({ content: "x", nextOffset: 1, done: true }),
+      } as unknown as AgentRunnerService,
+      projects: {
+        ...other,
+        get: async () => Promise.reject(new Error("none")),
+      } as unknown as ProjectsStorageService,
+    }).distill(now);
+    expect(seen.map((d) => d.project)).toEqual(["acme", "acme"]);
+  });
+
   it("marks sections appended the same day", async () => {
     const vault = makeVault();
     await serviceFor(vault, [learning({ project: "acme" })]).distill(now);

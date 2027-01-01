@@ -1,3 +1,4 @@
+import type { RunSpec } from "../runner/runner-core.types";
 import { GOAL_DIRECTOR_ID } from "./goal-director.agent";
 import { promises as fs, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -1055,5 +1056,54 @@ describe("AgentRunnerService grounding domain", () => {
       undefined,
       undefined,
     ]);
+  });
+});
+
+describe("AgentRunnerService.start — the resolved projectId on the record", () => {
+  async function record(project: string) {
+    const dir = mkdtempSync(join(tmpdir(), "zibby-project-id-"));
+    const runner = makeRunner();
+    const specs: RunSpec[] = [];
+    const base = {
+      runId: "koder_1",
+      status: "running",
+      pct: 0,
+      cwd: dir,
+      startedAt: new Date().toISOString(),
+      pid: 1,
+      logFile: "x.log",
+    } as never;
+    Object.assign(runner, {
+      dir,
+      log: { info: () => undefined, warn: () => undefined },
+      trace: { getTraceId: () => undefined },
+      preflight: { assertAvailable: async () => undefined },
+      claude: { resolveRunEngine: async () => ({ engine: "claude" }) },
+      agents: { get: async () => ({ ...agentFixture, id: "koder" }) },
+      resolveGrantDirs: async () => [],
+      resolveProject: async (ref: string) => (ref === "Acme" ? { id: "acme" } : null),
+      resolveProjectEnv: async () => undefined,
+      projectLocal: { resolveForRun: async () => ({ isGitRepo: false }) },
+      grounding: { compose: async () => "" },
+      commandMaterializer: { materialize: async () => null },
+      buildCommand: async () => ({ command: "true", args: [] }),
+      core: {
+        start: async (spec: RunSpec) => {
+          specs.push(spec);
+          return agentStrategy.assemble(base, spec);
+        },
+      },
+    });
+    try {
+      await runner.start("koder", "p", project, [], "t");
+      return agentStrategy.assemble(base, specs[0] as RunSpec);
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true });
+    }
+  }
+
+  it("stores the resolved project's id, and none for a label that did not resolve", async () => {
+    expect((await record("Acme")).projectId).toBe("acme");
+    expect((await record("nobody")).projectId).toBeUndefined();
   });
 });

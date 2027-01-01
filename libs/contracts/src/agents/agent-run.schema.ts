@@ -45,6 +45,12 @@ export const AgentRunSchema = z.object({
   /** Human-chosen target project label (presentation only). */
   project: z.string(),
   /**
+   * The registry id the project resolved to at start. Memory takes it over `project`, so a
+   * project re-registered under the same name cannot take over the run. Absent on older runs
+   * and when nothing resolved.
+   */
+  projectId: z.string().min(1).optional(),
+  /**
    * Folder-relative paths of the files the run targets when the user picked a
    * directory instead of a project (presentation only — these are browser
    * `webkitRelativePath` strings, never host-absolute, so they do not drive the

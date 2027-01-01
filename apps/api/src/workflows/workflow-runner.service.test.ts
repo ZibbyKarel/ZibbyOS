@@ -8,6 +8,7 @@ import {
   type Project,
   type WorkflowPhase,
   type WorkflowRun,
+  WorkflowRunSchema,
 } from "@zibby/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ResumableRunner } from "../approvals/approvals.service";
@@ -282,6 +283,50 @@ describe("WorkflowRunnerService — stage intent place (todo-32)", () => {
     expect(run.unresolvedProject).toBe("gone");
     expect(run.projectPath).toBeUndefined();
     expect(drive).toHaveBeenCalledWith(run, expect.anything(), null);
+  });
+});
+
+describe("WorkflowRunnerService — stored projectId", () => {
+  let dir: string;
+  let h: Harness;
+  const acme = { id: "acme", name: "Acme", path: "/repos/acme" };
+
+  beforeEach(async () => {
+    dir = await fs.mkdtemp(path.join(os.tmpdir(), "pipe-runner-project-"));
+    h = await makeHarness(dir);
+    Object.assign(h.service as unknown as Record<string, unknown>, {
+      projects: {
+        get: async (id: string) =>
+          id === acme.id ? acme : Promise.reject(new Error("no such project")),
+        list: async () => [acme, { id: "beta", name: "Beta", path: "/repos/beta" }],
+      },
+      projectLocal: { resolveForRun: async () => ({ isGitRepo: false }) },
+      drive: async () => {},
+    });
+  });
+  afterEach(async () => {
+    await fs.rm(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
+  });
+
+  const projectForRun = (run: WorkflowRun) =>
+    (
+      h.service as unknown as { projectForRun(r: WorkflowRun): Promise<{ id: string } | null> }
+    ).projectForRun(run);
+
+  it("start stores the resolved project's id", async () => {
+    const run = await h.service.start("release", undefined, "Acme");
+    expect(run.projectId).toBe("acme");
+  });
+
+  it("the stored id wins over the path, and a run without it parses and goes by path", async () => {
+    const older = WorkflowRunSchema.parse({
+      ...h.runs.get(WORKFLOW_RUN_ID),
+      projectPath: "/repos/beta",
+    });
+    expect(older.projectId).toBeUndefined();
+    expect((await projectForRun(older))?.id).toBe("beta");
+    expect((await projectForRun({ ...older, projectId: "acme" }))?.id).toBe("acme");
+    expect((await projectForRun({ ...older, projectId: "deleted" }))?.id).toBe("beta");
   });
 });
 
