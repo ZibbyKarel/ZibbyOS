@@ -332,6 +332,12 @@ function readsStageContext(phase: WorkflowPhase): boolean {
  * run left `running` at restart is reconciled to `failed` (same honesty as agent
  * runs being relabelled `interrupted`).
  */
+/** The status of an agent or loop run; null when that run is not known. */
+export type RunStatusProbe = (kind: "agent" | "loop", runRef: string) => string | null;
+
+/** Run statuses that keep a task with no outcome out of the active-work overview. */
+const DEAD_RUN_STATUSES = new Set(["done", "error", "failed", "interrupted"]);
+
 /** Caps for {@link WorkflowRunnerService.listRunFiles}. */
 const RUN_FILES_MAX_ENTRIES = 500;
 const RUN_FILES_MAX_DEPTH = 4;
@@ -369,6 +375,8 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
   private gatePresenter: GatePresenter | null = null;
   /** The scheduler's run-slot gate for decided approvals (see {@link setSlotGate}). */
   private slotGate: SlotGate | null = null;
+  /** The scheduler's view of agent and loop runs (see {@link setRunStatusProbe}). */
+  private runStatusProbe: RunStatusProbe | null = null;
   private readonly systemActions = new Map<string, SystemAction>();
   /** Failure text of system stages (they have no core log), by stage runId. */
   private readonly systemErrors = new Map<string, string>();
@@ -1225,6 +1233,15 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
    */
   setSlotGate(fn: SlotGate): void {
     this.slotGate = fn;
+  }
+
+  /**
+   * Tells the active-work overview whether an agent or loop run is still alive. The
+   * scheduler registers it: this runner cannot inject those two (the loop runner
+   * depends on it).
+   */
+  setRunStatusProbe(fn: RunStatusProbe): void {
+    this.runStatusProbe = fn;
   }
 
   /** Run `resume` now, or once the scheduler hands this run a slot back. */
@@ -4546,12 +4563,18 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
       const others: ActiveWork[] = [];
       await Promise.all(
         live.map(async (t) => {
-          // No outcome is not proof of life: an interrupted workflow writes none. Agent and
-          // loop runs have no aggregate here and stay listed.
+          // No outcome is not proof of life: an interrupted run writes none. A workflow run
+          // is read from its aggregate, an agent or loop run through the scheduler's probe.
           const record = t.runRef
             ? (this.runs.get(t.runRef) ?? (await this.readAggregate(t.runRef)))
             : null;
-          if (record && ["done", "failed", "interrupted"].includes(record.status)) return;
+          // A task with no target is an agent task, as the scheduler reads it.
+          const status =
+            record?.status ??
+            (t.runRef && t.target?.kind !== "workflow"
+              ? this.runStatusProbe?.(t.target?.kind === "loop" ? "loop" : "agent", t.runRef)
+              : null);
+          if (status && DEAD_RUN_STATUSES.has(status)) return;
           const worktree = t.runRef ? path.join(resolveWorktreeRoot(), t.runRef) : null;
           // Never list whoever works in this very worktree.
           if (worktree && worktree === own) return;

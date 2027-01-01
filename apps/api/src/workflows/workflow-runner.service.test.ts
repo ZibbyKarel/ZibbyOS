@@ -4887,6 +4887,37 @@ describe("WorkflowRunnerService — active work (#19)", () => {
     },
   );
 
+  it.each([
+    ["agent", "done"],
+    ["agent", "error"],
+    ["agent", "interrupted"],
+    ["loop", "done"],
+    ["loop", "failed"],
+    ["loop", "interrupted"],
+  ] as const)("does not list a %s task whose run is %s", async (kind, status) => {
+    const probe = vi.fn(() => status);
+    h.service.setRunStatusProbe(probe);
+
+    await start(async () => [task("other", { target: { kind, id: "x" } })]);
+
+    expect(probe).toHaveBeenCalledWith(kind, expect.stringContaining("-other"));
+    expect(existsSync(path.join(stageCwd, "active-work.md"))).toBe(false);
+  });
+
+  it("keeps a live or unknown agent run listed, asking about a task with no target as an agent", async () => {
+    const probe = vi.fn((_kind: string, ref: string) =>
+      ref.endsWith("-other") ? "running" : null,
+    );
+    h.service.setRunStatusProbe(probe);
+
+    await start(async () => [task("other"), task("foreign2")]);
+
+    const file = await fs.readFile(path.join(stageCwd, "active-work.md"), "utf8");
+    expect(file).toContain("Title other");
+    expect(file).toContain("Title foreign2");
+    expect(probe).toHaveBeenCalledWith("agent", expect.stringContaining("-other"));
+  });
+
   it("removes a stale overview when nothing else runs", async () => {
     await fs.writeFile(path.join(stageCwd, "active-work.md"), "old", "utf8");
 
