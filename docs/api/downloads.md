@@ -34,7 +34,8 @@ In the web: the `downloads` chat card, `/work/downloads` and the approval sheet 
   `GET /api/downloads/search?provider=&q=` (404 unknown provider, 502 provider error; torrents have no search).
 - `GET /api/downloads/active` -> `{ active }`: files being resolved or transferred right now. The desktop app reads it
   (`apps/desktop/src/sleepBlocker.ts`, `updater/activeRuns.ts`): it keeps the Mac from suspending the app while
-  `active > 0`, and the updater counts these files as busy runs, so an update never installs mid-transfer.
+  `active > 0`, and the updater counts these files as busy runs, so an update never installs mid-transfer. An API that
+  does not answer the check for 2 minutes lets the Mac sleep again; one that is not running counts as no download.
 - `GET /api/downloads/batches?finished=` (newest first): every open batch (an undecided proposal, or one with a file
   queued, running, waiting, paused or needing the operator) plus the newest `finished` finished ones (default 20, at most
   200), so the live views do not carry the whole history; `GET /api/downloads/batches/:id`.

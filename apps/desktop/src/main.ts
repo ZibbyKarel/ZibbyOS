@@ -408,6 +408,7 @@ async function bootstrapRemote(remote: { apiUrl: string; token: string }): Promi
 }
 
 const SLEEP_CHECK_INTERVAL_MS = 15_000;
+const SLEEP_MAX_UNKNOWN_CHECKS = 8; // 2 min at SLEEP_CHECK_INTERVAL_MS
 let sleepBlocker: ReturnType<typeof createSleepBlocker> | undefined;
 let sleepTimer: NodeJS.Timeout | undefined;
 
@@ -417,6 +418,7 @@ function startSleepBlocker(): void {
   const blocker = createSleepBlocker({
     count: () => countActiveDownloads(API_BASE_URL, localToken ?? undefined),
     power: powerSaveBlocker,
+    maxUnknown: SLEEP_MAX_UNKNOWN_CHECKS,
   });
   sleepBlocker = blocker;
   void blocker.check();
