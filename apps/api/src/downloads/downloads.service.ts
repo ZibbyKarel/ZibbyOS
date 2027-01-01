@@ -285,6 +285,11 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
   private running = false;
   /** The operator stopped every download ({@link setStopped}). */
   private stopped = false;
+  /**
+   * Items the operator started by hand while stopped: the stop does not hold them. In memory only,
+   * so a hand edit or a restart never lifts the stop; a new stop or play empties it.
+   */
+  private released = new WeakSet<DownloadItem>();
   private unsubscribe: () => void = () => undefined;
   /** Watches the batch files for hand edits ({@link reload}). */
   private watcher: FSWatcher | undefined;
@@ -416,7 +421,8 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
 
   /**
    * Stop: running transfers go back to the queue and every accepted, unfinished item is held
-   * (`downloads-stopped`). Play: held items go on; items paused one by one stay paused.
+   * (`downloads-stopped`). Play: held items go on; items paused one by one stay paused. What the
+   * operator starts by hand while stopped runs anyway ({@link release}).
    */
   async setStopped(stopped: boolean): Promise<DownloadControl> {
     this.assertOwner();
@@ -430,6 +436,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
 
   private applyStopped(stopped: boolean): void {
     this.stopped = stopped;
+    this.released = new WeakSet();
     if (stopped) {
       this.requeueActive();
       // The time stopped is the operator's, not the provider's: it does not count toward maxWaitMs.
@@ -675,6 +682,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
         if (current.partPath === null && item.partPath !== null)
           Object.assign(item, { partPath: null, receivedBytes: 0 });
         replaceContent(current, item);
+        this.released.delete(current);
         this.waitingSince.delete(current);
         this.engineCrashes.delete(current); // an edit can be a retry by hand
         this.zeroRestarts.delete(current);
@@ -1015,6 +1023,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
         if (items.includes(item)) {
           item.acceptedAt = now;
           this.enqueue(item);
+          this.release(item);
         } else if (item.state === "proposed") {
           const error = { reason: "not-selected" as const, message: "not selected" };
           this.set(item, { state: "cancelled", error, finishedAt: now });
@@ -1140,7 +1149,13 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
   }
 
   async resumeItem(id: string, itemId: string): Promise<DownloadItem> {
-    return this.changeItem(id, itemId, new Set(["paused"]), (item) => this.enqueue(item));
+    const held = (item: DownloadItem) =>
+      item.state === "paused" ||
+      (item.state === "waiting" && item.wait?.reason === "downloads-stopped");
+    return this.changeItem(id, itemId, held, (item) => {
+      this.enqueue(item);
+      this.release(item);
+    });
   }
 
   async cancelItem(id: string, itemId: string): Promise<DownloadItem> {
@@ -1155,6 +1170,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
       this.engineCrashes.delete(item);
       this.zeroRestarts.delete(item);
       this.enqueue(item);
+      this.release(item);
     });
   }
 
@@ -1356,6 +1372,11 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     if (item.acceptedAt === null) throw new DownloadConflictError("The item was never approved");
     this.waitingSince.delete(item);
     this.set(item, { state: "queued", wait: null, error: null, retries: 0, finishedAt: null });
+  }
+
+  /** The operator asked for this very item: the global stop no longer holds it. */
+  private release(item: DownloadItem): void {
+    if (this.stopped) this.released.add(item);
   }
 
   /** Move an item out of the queue and stop its attempt; returns once its files are settled. */
@@ -1622,11 +1643,11 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
   private pump(): void {
     if (!this.running) return;
     const now = Date.now();
-    const hold = this.held();
     const queued: { batch: DownloadBatch; item: DownloadItem }[] = [];
     for (const batch of this.batches.values()) {
       let changed = false;
       for (const item of batch.items) {
+        const hold = this.held(item);
         if (item.state === "waiting" && this.stillWaiting(item, now, hold)) continue;
         if (item.state === "waiting" && !hold) {
           this.set(item, { state: "queued", wait: null });
@@ -1662,9 +1683,9 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     this.schedule(now);
   }
 
-  /** Why nothing may start now: the operator's global stop or ZIBBY's pause; `null` = nothing holds. */
-  private held(): "downloads-stopped" | "zibby-paused" | null {
-    if (this.stopped) return "downloads-stopped";
+  /** Why the item may not start now: the operator's global stop or ZIBBY's pause; `null` = nothing holds. */
+  private held(item: DownloadItem): "downloads-stopped" | "zibby-paused" | null {
+    if (this.stopped && !this.released.has(item)) return "downloads-stopped";
     return this.autonomy?.isPaused() ? "zibby-paused" : null;
   }
 
@@ -1811,7 +1832,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     this.waitingSince.delete(item);
     this.holds.delete(provider.id);
     // Paused or stopped while the link was looked up: the next attempt gets a fresh one.
-    const hold = this.held();
+    const hold = this.held(item);
     if (hold) return this.waitUntil(item, null, hold);
     attempt.transferring = true;
     attempt.resumable = link.resumable;
@@ -1914,7 +1935,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
       if (!found) return waitForPeers();
       meta = found;
     }
-    const hold = this.held();
+    const hold = this.held(item);
     if (hold) return this.waitUntil(item, null, hold);
     const layout = planLayout(meta);
     if (item.size === null)

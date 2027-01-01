@@ -383,8 +383,11 @@ While ZIBBY is paused no transfer starts: accepted items wait with `wait: { unti
 running transfers finish, and the queue continues after the resume.
 
 While the operator has stopped the queue (`POST /api/downloads/control` `{ stopped: true }`) no transfer starts
-either: accepted `queued` and `waiting` items, and items approved while stopped, wait with
-`wait: { until: null, reason: "downloads-stopped" }`. Timed waits (an automatic retry, no free slot, a provider wait)
+either: accepted `queued` and `waiting` items wait with `wait: { until: null, reason: "downloads-stopped" }`.
+The stop holds everything except what the operator starts by hand while it is stopped: links added, a proposal
+approved, an item resumed or retried (also from the chat), `resume` also for an item the stop holds. Those run, and
+only those. A new stop or play resets this, ZIBBY's pause still holds them, a hand edit of an item ends it, and it is
+not kept across an API restart (the queue is held again). Timed waits (an automatic retry, no free slot, a provider wait)
 are held at once too; their next attempt runs on play, and the 24 h wait count (see Queue) starts again.
 Unlike the ZIBBY pause, a stop also aborts running transfers back to the queue (a provider without resume loses the
 partial file). Play (`{ stopped: false }`) lets the held items go on; items paused one by one stay `paused` and
