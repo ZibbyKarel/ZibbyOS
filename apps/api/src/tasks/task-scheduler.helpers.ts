@@ -175,3 +175,14 @@ export function refForTarget(target: TaskTarget): {
   if (target.kind === "workflow") return { workflowId: target.id };
   return {};
 }
+
+/**
+ * Total cost across a workflow run's stages, or `undefined` when none carry
+ * `costUsd` (a run from before the costing feature) — so an old run doesn't show a
+ * misleading "$0.00". Shared with `task-scheduler.service.ts`'s cost-line write on
+ * workflow outcome (Phase 12) so the two never compute it differently.
+ */
+export function sumStageCosts(stageRuns: readonly { costUsd?: number }[]): number | undefined {
+  const withCost = stageRuns.filter((s) => s.costUsd != null);
+  return withCost.length ? withCost.reduce((sum, s) => sum + (s.costUsd ?? 0), 0) : undefined;
+}

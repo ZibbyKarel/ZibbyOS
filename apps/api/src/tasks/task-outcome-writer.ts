@@ -27,8 +27,12 @@ import {
   PR_REVIEW_ARTIFACT,
   TaskOutputService,
 } from "./task-output.service";
-import { sumStageCosts } from "./task-runs.service";
-import { SUMMARY_MAX_CHARS, queuedContinueOf, stuckSummary } from "./task-scheduler.helpers";
+import {
+  SUMMARY_MAX_CHARS,
+  queuedContinueOf,
+  stuckSummary,
+  sumStageCosts,
+} from "./task-scheduler.helpers";
 
 /** Writes a finished (or parked) run's verdict onto the task that started it. */
 export class TaskOutcomeWriter {

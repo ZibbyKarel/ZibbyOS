@@ -48,6 +48,9 @@ import {
 } from "./scheduled-tasks.storage.service";
 import { TaskSchedulerService, operatorTaskSource } from "./task-scheduler.service";
 import { taskTargetId } from "./task-target";
+import { sumStageCosts } from "./task-scheduler.helpers";
+
+export { sumStageCosts };
 
 /** The unified run could not be resolved across any runner store (memory or disk). */
 export class TaskRunNotFoundError extends Error {
@@ -1133,17 +1136,6 @@ function engineOfStages(
   const last = [...stageRuns].reverse().find((s) => s.engine);
   if (!last?.engine) return {};
   return { engine: last.engine, ...(last.engineModel ? { engineModel: last.engineModel } : {}) };
-}
-
-/**
- * Total cost across a workflow run's stages, or `undefined` when none carry
- * `costUsd` (a run from before the costing feature) — so an old run doesn't show a
- * misleading "$0.00". Shared with `task-scheduler.service.ts`'s cost-line write on
- * workflow outcome (Phase 12) so the two never compute it differently.
- */
-export function sumStageCosts(stageRuns: readonly { costUsd?: number }[]): number | undefined {
-  const withCost = stageRuns.filter((s) => s.costUsd != null);
-  return withCost.length ? withCost.reduce((sum, s) => sum + (s.costUsd ?? 0), 0) : undefined;
 }
 
 /**
