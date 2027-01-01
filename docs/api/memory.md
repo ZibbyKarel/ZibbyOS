@@ -14,7 +14,7 @@ MOC files + descriptive filenames.
 > keeps its URLs/paths in `source-ledger` (wikilinks to deleted notes outside `raw/` are rewritten to `[[source-ledger|…]]`). Design: `docs/plans/mozek-raw-wiki.md`.
 
 Default location: `~/Documents/AI/Vault/`
-Overridable via the `VAULT_DIR` env var.
+Set in Settings → Runtime → Mozek (`vaultPath`); the `TEST_VAULT_DIR` env var is for tests only.
 
 ## Mozek layout
 

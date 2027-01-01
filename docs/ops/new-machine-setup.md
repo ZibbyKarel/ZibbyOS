@@ -44,7 +44,7 @@ AI page, then restart ZibbyOS to load the recipes. Resolution rules:
 
 The second brain defaults to `~/Documents/AI/Vault` (iCloud). To use another place, set
 `vaultPath` in the machine config (`<data>/machine/config.json`, data root
-`~/Library/Application Support/ZibbyOS/data`) or the `VAULT_DIR` env var.
+`~/Library/Application Support/ZibbyOS/data`). There is no env var for it (`TEST_VAULT_DIR` exists for tests only).
 
 ## 6. Optional: Claude Code plugin
 

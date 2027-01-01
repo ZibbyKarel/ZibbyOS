@@ -49,7 +49,7 @@ describe("GET /api/tasks/runs/archive — route-ordering regression (Phase 126e)
     vaultDir = await fs.mkdtemp(path.join(os.tmpdir(), "archive-route-e2e-vault-"));
     process.env.AGENTS_DIR = agentsDir;
     process.env.AGENT_RUNS_DIR = runsDir;
-    process.env.VAULT_DIR = vaultDir;
+    process.env.TEST_VAULT_DIR = vaultDir;
     process.env.CLAUDE_BIN = FAKE_CLAUDE;
     process.env.FAKE_CLAUDE_STEPS = "1";
     process.env.FAKE_CLAUDE_DELAY_MS = "20";
@@ -87,7 +87,7 @@ describe("GET /api/tasks/runs/archive — route-ordering regression (Phase 126e)
     await fs.rm(vaultDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     delete process.env.AGENTS_DIR;
     delete process.env.AGENT_RUNS_DIR;
-    delete process.env.VAULT_DIR;
+    delete process.env.TEST_VAULT_DIR;
     delete process.env.CLAUDE_BIN;
     delete process.env.FAKE_CLAUDE_STEPS;
     delete process.env.FAKE_CLAUDE_DELAY_MS;

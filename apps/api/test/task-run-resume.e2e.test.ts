@@ -55,7 +55,7 @@ describe("Task run resume — re-run an errored agent run (e2e)", () => {
     vaultDir = await fs.mkdtemp(path.join(os.tmpdir(), "resume-e2e-vault-"));
     process.env.AGENTS_DIR = agentsDir;
     process.env.AGENT_RUNS_DIR = runsDir;
-    process.env.VAULT_DIR = vaultDir;
+    process.env.TEST_VAULT_DIR = vaultDir;
     process.env.CLAUDE_BIN = FAKE_CLAUDE;
     process.env.FAKE_CLAUDE_STEPS = "3";
     process.env.FAKE_CLAUDE_DELAY_MS = "40";
@@ -82,7 +82,7 @@ describe("Task run resume — re-run an errored agent run (e2e)", () => {
     await fs.rm(vaultDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     delete process.env.AGENTS_DIR;
     delete process.env.AGENT_RUNS_DIR;
-    delete process.env.VAULT_DIR;
+    delete process.env.TEST_VAULT_DIR;
     delete process.env.CLAUDE_BIN;
     delete process.env.FAKE_CLAUDE_STEPS;
     delete process.env.FAKE_CLAUDE_DELAY_MS;

@@ -50,7 +50,7 @@ describe("Agent runs API (e2e)", () => {
     process.env.AGENTS_DIR = agentsDir;
     process.env.AGENT_RUNS_DIR = runsDir;
     // Isolate the vault so the run recorder (Phase 4) writes here, not the dev vault.
-    process.env.VAULT_DIR = vaultDir;
+    process.env.TEST_VAULT_DIR = vaultDir;
     // Run the stub instead of the real claude CLI; keep it fast for CI.
     process.env.CLAUDE_BIN = FAKE_CLAUDE;
     process.env.FAKE_CLAUDE_STEPS = "3";
@@ -89,7 +89,7 @@ describe("Agent runs API (e2e)", () => {
     await fs.rm(vaultDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     delete process.env.AGENTS_DIR;
     delete process.env.AGENT_RUNS_DIR;
-    delete process.env.VAULT_DIR;
+    delete process.env.TEST_VAULT_DIR;
     delete process.env.CLAUDE_BIN;
     delete process.env.FAKE_CLAUDE_STEPS;
     delete process.env.FAKE_CLAUDE_DELAY_MS;

@@ -104,7 +104,7 @@ describe("destination folders", () => {
     await expect(resolveFolder("~/link/new", home)).resolves.toBe(
       path.join(root, "outside", "new"),
     );
-    vi.stubEnv("VAULT_DIR", path.join(root, "outside"));
+    vi.stubEnv("TEST_VAULT_DIR", path.join(root, "outside"));
     try {
       await expect(resolveFolder("~/link/new", home)).rejects.toMatchObject({
         reason: "destination-denied",
@@ -117,7 +117,7 @@ describe("destination folders", () => {
   it("refuses the Obsidian vault and the extra denied roots, also below them", async () => {
     await mkdir(path.join(home, "vault"));
     await mkdir(path.join(home, "kb"));
-    vi.stubEnv("VAULT_DIR", path.join(home, "vault"));
+    vi.stubEnv("TEST_VAULT_DIR", path.join(home, "vault"));
     try {
       for (const folder of ["~/vault", "~/vault/sub/new"])
         await expect(resolveFolder(folder, home), folder).rejects.toMatchObject({

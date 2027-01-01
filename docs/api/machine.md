@@ -22,7 +22,7 @@ map of old→new (reversible by default).
   warns, and the brain's `generated-artifacts` note is updated to the new root (see
   `memory.md`). A config file from before a key existed keeps its keys and defaults the rest.
 - `vaultPath` (optional) — the Obsidian vault ("mozek") folder, absolute or `~/…` (Settings →
-  Stroj). Precedence in `resolveVaultDir()`: `VAULT_DIR` env, then an isolated root
+  Stroj). Precedence in `resolveVaultDir()`: `TEST_VAULT_DIR` env (tests only), then an isolated root
   (`ZIBBY_DATA_DIR`/tests: `<root>/vault`, config never read), then `vaultPath`, then
   `~/Documents/AI/Vault`. A missing/garbage file or empty value falls through to the default. The
   vault dir is injected once at boot, so a change applies after restarting ZibbyOS. `PUT` accepts

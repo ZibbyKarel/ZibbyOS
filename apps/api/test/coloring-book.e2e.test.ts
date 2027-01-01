@@ -35,7 +35,7 @@ describe("coloring-book workflow (e2e, mock providers)", () => {
     process.env.WORKFLOWS_DIR = workflowsDir;
     process.env.WORKFLOW_RUNS_DIR = await tmp("cb-runs-");
     process.env.PROJECTS_DIR = await tmp("cb-projects-");
-    process.env.VAULT_DIR = await tmp("cb-vault-");
+    process.env.TEST_VAULT_DIR = await tmp("cb-vault-");
     process.env.AGENT_DEMO_STEPS = "1";
     process.env.AGENT_DEMO_DELAY_MS = "1";
 

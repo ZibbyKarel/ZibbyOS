@@ -591,7 +591,7 @@ Coverage is split deliberately: `review-learning.controller.test.ts` unit-tests
 both routes over HTTP through supertest — the only suite that actually exercises
 `handler()`'s `tsRestHandler` route map and the module's `controllers`
 registration, both invisible to the unit tests. It isolates a temp
-`REVIEW_RULES_DIR`/`VAULT_DIR` per file and asserts on the rendered vault note
+`REVIEW_RULES_DIR`/`TEST_VAULT_DIR` per file and asserts on the rendered vault note
 contents on disk, not just the HTTP response.
 
 ### GitLab projects

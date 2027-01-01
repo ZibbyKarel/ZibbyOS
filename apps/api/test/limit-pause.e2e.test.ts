@@ -79,7 +79,7 @@ describe("Usage-limit pause / auto-resume (e2e)", () => {
     process.env.WORKFLOWS_DIR = dirs.workflows;
     process.env.WORKFLOW_RUNS_DIR = dirs.runs;
     process.env.PROJECTS_DIR = dirs.projects;
-    process.env.VAULT_DIR = dirs.vault;
+    process.env.TEST_VAULT_DIR = dirs.vault;
     process.env.TASKS_DIR = dirs.tasks;
     process.env.AGENTS_DIR = dirs.agents;
     // Agent runs (task dispatch) are always claude-shaped and preflight; point them at
@@ -109,7 +109,7 @@ describe("Usage-limit pause / auto-resume (e2e)", () => {
       "WORKFLOWS_DIR",
       "WORKFLOW_RUNS_DIR",
       "PROJECTS_DIR",
-      "VAULT_DIR",
+      "TEST_VAULT_DIR",
       "TASKS_DIR",
       "AGENTS_DIR",
       "AGENT_DEMO_STEPS",
@@ -237,7 +237,7 @@ describe("Usage-limit pause survives a restart (e2e)", () => {
     process.env.WORKFLOWS_DIR = dirs.workflows;
     process.env.WORKFLOW_RUNS_DIR = dirs.runs;
     process.env.PROJECTS_DIR = dirs.projects;
-    process.env.VAULT_DIR = dirs.vault;
+    process.env.TEST_VAULT_DIR = dirs.vault;
     process.env.AGENTS_DIR = dirs.agents;
     process.env.AGENT_DEMO_STEPS = "1";
     process.env.AGENT_DEMO_DELAY_MS = "10";
@@ -252,7 +252,7 @@ describe("Usage-limit pause survives a restart (e2e)", () => {
       "WORKFLOWS_DIR",
       "WORKFLOW_RUNS_DIR",
       "PROJECTS_DIR",
-      "VAULT_DIR",
+      "TEST_VAULT_DIR",
       "AGENTS_DIR",
       "AGENT_DEMO_STEPS",
       "AGENT_DEMO_DELAY_MS",

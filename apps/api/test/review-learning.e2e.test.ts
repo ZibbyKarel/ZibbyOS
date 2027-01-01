@@ -37,7 +37,7 @@ describe("Review-learning API (e2e)", () => {
   beforeAll(async () => {
     dir = await fs.mkdtemp(path.join(os.tmpdir(), "review-learning-e2e-"));
     process.env.REVIEW_RULES_DIR = path.join(dir, "review-rules");
-    process.env.VAULT_DIR = path.join(dir, "vault");
+    process.env.TEST_VAULT_DIR = path.join(dir, "vault");
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = moduleRef.createNestApplication();
     await app.init();
@@ -47,7 +47,7 @@ describe("Review-learning API (e2e)", () => {
     await app.close();
     await fs.rm(dir, { recursive: true, force: true });
     delete process.env.REVIEW_RULES_DIR;
-    delete process.env.VAULT_DIR;
+    delete process.env.TEST_VAULT_DIR;
   });
 
   it("lists an empty scope as 200 []", async () => {

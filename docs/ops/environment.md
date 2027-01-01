@@ -14,7 +14,7 @@ true })`).
 | `ZIBBY_API_HOST`              | `127.0.0.1` (+ `::1`)                         | API listen address. Default is loopback only; set e.g. `0.0.0.0` to serve the LAN or a direct tailnet address (`docs/api/instance-auth.md`)                                                                       |
 | `ZIBBY_DATA_DIR`              | `~/Library/Application Support/ZibbyOS/data`  | Single data-root switch — repoints every store at once                                                                                                                                                            |
 | `ZIBBY_RECIPES_REPO`          | `git@github.com:ZibbyKarel/zibby-recipes.git` | Repo cloned at primary boot when the default recipes layout has no checkout (ignored when `ZIBBY_RECIPES_DIR` / `ZIBBY_DATA_DIR` is set)                                                                          |
-| `VAULT_DIR`                   | `~/Documents/AI/Vault`                        | Obsidian vault (second brain)                                                                                                                                                                                     |
+| `TEST_VAULT_DIR`              | (tests only)                                  | Test-only vault override; the real vault is set in Settings → Runtime → Mozek                                                                                                                                     |
 | `BUDGET_LEDGER_DIR`           | `$ZIBBY_DATA_DIR/budget-ledger`               | Dispatch ledger (enforcement; gitignored)                                                                                                                                                                         |
 | `BUDGET_CONFIG_FILE`          | `$ZIBBY_DATA_DIR/budget.json`                 | Operator global pause thresholds (committed)                                                                                                                                                                      |
 | `SYSTEM_CONFIG_FILE`          | `$ZIBBY_DATA_DIR/system-config.json`          | Path to the runtime system config file (see below) — a path/test-isolation knob, not a behavioral one                                                                                                             |
@@ -39,7 +39,7 @@ Every entity store built on `EntityFileStore` (agents, workflows, loops, tasks,
 approvals, artifacts, channels, integrations, projects, companies, skills,
 commands, mcp, hooks, gate-rules, automations, monitors, …) also honors
 its own `<NAME>_DIR` (or `_FILE` for singletons) override, following the same
-pattern as `VAULT_DIR`/`BUDGET_LEDGER_DIR` above — all default to a subpath
+pattern as `TEST_VAULT_DIR`/`BUDGET_LEDGER_DIR` above — all default to a subpath
 under `ZIBBY_DATA_DIR`. These per-store overrides exist mainly for test
 isolation; there's no need to set them individually in normal operation since
 `ZIBBY_DATA_DIR` repoints all of them at once. Grep `process.env.*_DIR` /

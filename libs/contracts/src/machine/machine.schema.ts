@@ -131,7 +131,7 @@ export const MachineConfigSchema = z
     generatedRoot: z.string().min(1),
     /**
      * The Obsidian vault ("mozek") folder, absolute or `~/…`. Unset = `~/Documents/AI/Vault`
-     * (`VAULT_DIR` still wins). Read once at boot — a change applies after a restart.
+     * (`TEST_VAULT_DIR` wins, tests only). Read once at boot — a change applies after a restart.
      */
     vaultPath: z.string().min(1).optional(),
     /**

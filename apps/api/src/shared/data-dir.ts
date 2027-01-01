@@ -103,7 +103,7 @@ export function recipesDir(...segments: string[]): string {
 }
 
 /**
- * The Obsidian vault (second brain). Order: `VAULT_DIR`; an isolated root
+ * The Obsidian vault (second brain). Order: `TEST_VAULT_DIR` (tests only — the operator never sets it; the vault is chosen in Settings → Runtime → Mozek); an isolated root
  * (`ZIBBY_DATA_DIR` / VITEST — keeps the vault inside that root, so an isolated
  * run can never write the real vault or read the operator's config); the
  * operator's `vaultPath` from the machine config (`~/` expanded); else
@@ -112,7 +112,7 @@ export function recipesDir(...segments: string[]): string {
  * applies after a restart.
  */
 export function resolveVaultDir(configFile: string = machineConfigFile()): string {
-  const explicit = process.env.VAULT_DIR;
+  const explicit = process.env.TEST_VAULT_DIR;
   if (explicit) return path.resolve(explicit);
   if (process.env.ZIBBY_DATA_DIR || process.env.VITEST) return dataDir("vault");
   try {

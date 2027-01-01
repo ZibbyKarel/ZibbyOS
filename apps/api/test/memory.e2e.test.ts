@@ -33,7 +33,7 @@ describe("Memory API (e2e)", () => {
       "utf8",
     );
 
-    process.env.VAULT_DIR = vaultDir;
+    process.env.TEST_VAULT_DIR = vaultDir;
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = moduleRef.createNestApplication();
     await app.init();
@@ -42,7 +42,7 @@ describe("Memory API (e2e)", () => {
   afterAll(async () => {
     await app.close();
     await fs.rm(vaultDir, { recursive: true, force: true });
-    delete process.env.VAULT_DIR;
+    delete process.env.TEST_VAULT_DIR;
   });
 
   it("provides the run → project resolver that run-facing recall looks up", () => {

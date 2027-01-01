@@ -91,22 +91,22 @@ describe("installRoot / defaultCloneRoot", () => {
  * explicit/isolated data root (tests included) keeps its vault inside that root.
  */
 describe("resolveVaultDir", () => {
-  const original = { vault: process.env.VAULT_DIR, data: process.env.ZIBBY_DATA_DIR };
+  const original = { vault: process.env.TEST_VAULT_DIR, data: process.env.ZIBBY_DATA_DIR };
 
   afterEach(() => {
-    if (original.vault === undefined) delete process.env.VAULT_DIR;
-    else process.env.VAULT_DIR = original.vault;
+    if (original.vault === undefined) delete process.env.TEST_VAULT_DIR;
+    else process.env.TEST_VAULT_DIR = original.vault;
     if (original.data === undefined) delete process.env.ZIBBY_DATA_DIR;
     else process.env.ZIBBY_DATA_DIR = original.data;
   });
 
   it("honours VAULT_DIR", () => {
-    process.env.VAULT_DIR = "/tmp/some-vault";
+    process.env.TEST_VAULT_DIR = "/tmp/some-vault";
     expect(resolveVaultDir()).toBe("/tmp/some-vault");
   });
 
   it("keeps the vault inside an explicit ZIBBY_DATA_DIR", () => {
-    delete process.env.VAULT_DIR;
+    delete process.env.TEST_VAULT_DIR;
     process.env.ZIBBY_DATA_DIR = "/tmp/zibby-root";
     expect(resolveVaultDir()).toBe("/tmp/zibby-root/vault");
   });
@@ -114,7 +114,7 @@ describe("resolveVaultDir", () => {
   describe("machine config vaultPath", () => {
     const saved = {
       vitest: process.env.VITEST,
-      vault: process.env.VAULT_DIR,
+      vault: process.env.TEST_VAULT_DIR,
       data: process.env.ZIBBY_DATA_DIR,
     };
     let dir: string;
@@ -125,14 +125,14 @@ describe("resolveVaultDir", () => {
     };
     beforeEach(() => {
       dir = fs.mkdtempSync(path.join(os.tmpdir(), "vault-cfg-"));
-      delete process.env.VAULT_DIR;
+      delete process.env.TEST_VAULT_DIR;
       delete process.env.ZIBBY_DATA_DIR;
       delete process.env.VITEST;
     });
     afterEach(() => {
       for (const [k, v] of [
         ["VITEST", saved.vitest],
-        ["VAULT_DIR", saved.vault],
+        ["TEST_VAULT_DIR", saved.vault],
         ["ZIBBY_DATA_DIR", saved.data],
       ] as const) {
         if (v === undefined) delete process.env[k];
@@ -150,7 +150,7 @@ describe("resolveVaultDir", () => {
       expect(resolveVaultDir(file)).toBe(path.join(os.homedir(), "Vault"));
     });
     it("VAULT_DIR wins over the config", () => {
-      process.env.VAULT_DIR = "/tmp/env-vault";
+      process.env.TEST_VAULT_DIR = "/tmp/env-vault";
       const file = writeConfig(JSON.stringify({ vaultPath: "/tmp/cfg-vault" }));
       expect(resolveVaultDir(file)).toBe("/tmp/env-vault");
     });

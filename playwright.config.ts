@@ -34,7 +34,7 @@ const apiEnv: Record<string, string> = {
   WORKFLOW_RUNS_DIR: dir("workflow-runs"),
   APPROVALS_DIR: dir("approvals"),
   POLICY_DIR: dir("policy"),
-  VAULT_DIR: dir("vault"),
+  TEST_VAULT_DIR: dir("vault"),
   AUTOMATIONS_DIR: dir("automations"),
   INTEGRATIONS_DIR: dir("integrations"),
   CREDENTIALS_DIR: dir("credentials"),

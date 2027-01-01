@@ -55,7 +55,7 @@ describe("Workflows API (e2e)", () => {
     process.env.WORKFLOWS_DIR = workflowsDir;
     process.env.WORKFLOW_RUNS_DIR = runsDir;
     process.env.PROJECTS_DIR = projectsDir;
-    process.env.VAULT_DIR = vaultDir;
+    process.env.TEST_VAULT_DIR = vaultDir;
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
     const fresh = moduleRef.createNestApplication();
     await fresh.init();
@@ -131,7 +131,7 @@ describe("Workflows API (e2e)", () => {
       "WORKFLOWS_DIR",
       "WORKFLOW_RUNS_DIR",
       "PROJECTS_DIR",
-      "VAULT_DIR",
+      "TEST_VAULT_DIR",
       "AGENT_DEMO_STEPS",
       "AGENT_DEMO_DELAY_MS",
       "WORKFLOW_DEMO_FAIL_PHASES",

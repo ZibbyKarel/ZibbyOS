@@ -48,7 +48,7 @@ describe("Workflow sub-runs (e2e)", () => {
     process.env.WORKFLOWS_DIR = dirs[0];
     process.env.WORKFLOW_RUNS_DIR = dirs[1];
     process.env.PROJECTS_DIR = dirs[2];
-    process.env.VAULT_DIR = dirs[3];
+    process.env.TEST_VAULT_DIR = dirs[3];
     process.env.AGENT_DEMO_STEPS = "2";
     process.env.AGENT_DEMO_DELAY_MS = "30";
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
@@ -65,7 +65,7 @@ describe("Workflow sub-runs (e2e)", () => {
       "WORKFLOWS_DIR",
       "WORKFLOW_RUNS_DIR",
       "PROJECTS_DIR",
-      "VAULT_DIR",
+      "TEST_VAULT_DIR",
       "AGENT_DEMO_STEPS",
       "AGENT_DEMO_DELAY_MS",
       "WORKFLOW_DEMO_FAIL_PHASES",
