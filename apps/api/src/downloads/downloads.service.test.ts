@@ -2502,6 +2502,8 @@ describe("DownloadsService", () => {
         retries: 0,
         partPath: null,
       });
+      // `failed` shows before the staging folder is removed: the shutdown waits for the attempt.
+      await again.service.onModuleDestroy();
       expect(await readdir(dir)).toEqual([]);
     });
 
