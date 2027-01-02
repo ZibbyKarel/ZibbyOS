@@ -1,10 +1,5 @@
 import * as path from "node:path";
-import {
-  type KnowledgeBaseEntry,
-  KnowledgeBaseRegistrySchema,
-  type Note,
-  type NoteDomain,
-} from "@zibby/contracts";
+import type { Note, NoteDomain } from "@zibby/contracts";
 import { isGoalPlanNoteId } from "../goals/goal-planner";
 import { GLOBAL_REVIEW_RULES_ID, reviewRulesIdFor } from "./review-rules-note";
 import {
@@ -31,12 +26,6 @@ export interface RunScope {
   projectId?: string;
   /** Absent means work. */
   domain?: NoteDomain;
-  /**
-   * Take an index or shelf with no `domain:` for shared work. Only for the paths that did so
-   * before this wall: term-matched indexes, the department shelf, links between those, and
-   * recall without a project. Every other path needs the mark.
-   */
-  unmarkedMocs?: boolean;
 }
 
 /** {@link RunScope} plus what the vault itself says about the project. */
@@ -59,8 +48,6 @@ export const projectRulesFile = (projectId: string): string =>
  * where it was before the wiki layout). It follows the North Star.
  */
 export const SELF_KNOWLEDGE_FILES = ["wiki/meta/self-knowledge.md", "knowledge/self-knowledge.md"];
-/** The registry of connected knowledge bases, where `KbRegistryService` writes it. */
-export const KB_REGISTRY_FILE = "wiki/meta/knowledge-bases.md";
 
 /** True when a note sits exactly at the vault-relative `file` (POSIX). */
 export function isFile(note: Pick<Note, "path">, file: string): boolean {
@@ -80,25 +67,9 @@ export function isMoc(note: Pick<Note, "id" | "path">): boolean {
   return isMocId(note.id) && hasTrustedId(note);
 }
 
-/** A page under `wiki/topics/`. */
-export function isTopic(note: Pick<Note, "path">): boolean {
-  return posix(note.path).startsWith("wiki/topics/");
-}
-
 /** A nightly digest, in the folder only the distiller writes. */
 export function isDistilled(note: Pick<Note, "id" | "path">): boolean {
   return note.id.startsWith(DISTILLED_PREFIX) && /^(raw\/runs|knowledge)\//.test(posix(note.path));
-}
-
-/** Explicitly `domain: work`. {@link domainOf} reads a missing mark the same way. */
-function markedWork(frontmatter: Record<string, unknown>): boolean {
-  const { domain } = frontmatter;
-  return typeof domain === "string" && domain.trim().toLowerCase() === "work";
-}
-
-/** An index or shelf that says neither whose it is nor `domain: work`; see `unmarkedMocs`. */
-export function isUnmarkedMoc(note: Checked): boolean {
-  return isMoc(note) && !ownerProjectOf(note.frontmatter) && !markedWork(note.frontmatter);
 }
 
 /** Whether `projectId` owns the North Star: its `project:`, else its `projects/<folder>/`. */
@@ -164,8 +135,8 @@ export function mayReachRun(note: Checked, run: RunFacts, section?: string): boo
   if (project !== undefined && project !== null && typeof project !== "string") return false;
   const owner = ownerProjectOf(frontmatter);
   const personal = domainOf(frontmatter) === "personal";
-  // Asked only once the note is known to be neither owned nor personal.
-  const sharedMoc = isMoc(note) && (run.unmarkedMocs === true || markedWork(frontmatter));
+  // Asked only once the note is known to be neither owned nor personal. No `domain:` is work.
+  const sharedMoc = isMoc(note);
 
   if (run.projectId) {
     if (personal || (owner && owner !== run.projectId)) return false;
@@ -197,7 +168,7 @@ function isPinned(note: Checked, run: RunFacts): boolean {
   );
 }
 
-/** The one scan the wall reads from; pass it on to read the vault once for both readers. */
+/** The one scan the wall reads from. */
 export const scanVault = (vault: VaultService): Promise<Note[]> =>
   vault.allNotes({ backlinks: false });
 
@@ -234,21 +205,4 @@ export async function notesForRun(
       ? [{ ...note, body: sections.map((s) => `## ${withoutMark(s)}`).join("") }]
       : [];
   });
-}
-
-/**
- * The knowledge bases a run is told about: the personal ones for a personal run without a
- * project, else the work ones. Read from the registry's own file, never by its id, so another
- * file cannot stand in for it. A missing or invalid registry lists nothing.
- */
-export async function kbsForRun(
-  vault: VaultService,
-  scope: RunScope,
-  scan: Promise<Note[]> = scanVault(vault),
-): Promise<KnowledgeBaseEntry[]> {
-  const note = (await scan).find((n) => isFile(n, KB_REGISTRY_FILE));
-  const parsed = KnowledgeBaseRegistrySchema.safeParse(note?.frontmatter);
-  if (!parsed.success) return [];
-  const domain = !scope.projectId && scope.domain === "personal" ? "personal" : "work";
-  return parsed.data.kbs.filter((k) => k.domain === domain);
 }

@@ -531,7 +531,7 @@ live only in the vault.
 - **Privacy:** packs are never staged on an `openaiModel` step, because vault content
   never leaves the machine. `VaultService.index()`/`search()` leave every
   `type: review-pack` note out, so a company-only pack can't reach another company's
-  run through grounding or `recall_memory`. `note()` still opens them.
+  run through `recall_memory`. `note()` still opens them.
 
 ### Phase: tool
 

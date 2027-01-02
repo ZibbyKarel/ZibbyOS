@@ -15,6 +15,7 @@ import { McpServersStorageService } from "../mcp/mcp.storage.service";
 import { ProjectsStorageService } from "../projects/projects.storage.service";
 import { SkillsStorageService } from "../skills/skills.storage.service";
 import { RUN_PROJECT_RESOLVER, type RunProjectResolver, recallMemory } from "./recall.helper";
+import type { RunScope } from "./run-wall";
 import { VaultService } from "./vault.service";
 import { SkipInstanceAuth } from "../instance-auth/instance-token.guard";
 
@@ -91,9 +92,8 @@ function filterByQuery(summaries: EntitySummary[], query: string): EntitySummary
  * conversation: any run granted this server (via the seeded `zibby-entities`
  * `McpServer` row — see `McpServersStorageService.seedSystem`) can look up
  * skills/mcp/commands/hooks/projects/companies/integrations/loops/
- * automations by kind, and recall prose from the vault — distinct in kind from
- * self-knowledge's always-injected AUTO blocks (decision 4 of the phase-105
- * master plan): structured, on-demand lookup rather than a pushed snapshot.
+ * automations by kind, and recall prose from the vault: on-demand lookup rather than a
+ * pushed snapshot. A run's only way to memory (see `GroundingService`).
  *
  * Stateless transport (`sessionIdGenerator: undefined`, `enableJsonResponse: true`):
  * one fresh {@link McpServer} + {@link StreamableHTTPServerTransport} per POST,
@@ -204,29 +204,28 @@ export class EntityMcpController {
         },
       },
       async ({ query }) =>
-        text(
-          await recallMemory(this.vault, query, {
-            projectId: await this.projectOfRun(runId),
-          }),
-        ),
+        text(await recallMemory(this.vault, query, await this.scopeOfRun(runId))),
     );
 
     return server;
   }
 
   /**
-   * The project of the guard-verified run, so recall adds its own notes. Looked up lazily
-   * (the provider lives above the runners). Any failure means no project: shared notes only.
+   * The project (else the life-domain) of the guard-verified run, so recall adds its own
+   * notes. Looked up lazily (the provider lives above the runners). Any failure means no
+   * project and work: shared notes only.
    */
-  private async projectOfRun(runId: string | undefined): Promise<string | undefined> {
-    if (!runId || !this.moduleRef) return undefined;
+  private async scopeOfRun(runId: string | undefined): Promise<RunScope> {
+    if (!runId || !this.moduleRef) return {};
     try {
       const resolver = this.moduleRef.get<RunProjectResolver>(RUN_PROJECT_RESOLVER, {
         strict: false,
       });
-      return (await resolver.projectIdForRun(runId)) ?? undefined;
+      const projectId = (await resolver.projectIdForRun(runId)) ?? undefined;
+      if (projectId) return { projectId };
+      return { domain: await resolver.domainForRun?.(runId) };
     } catch {
-      return undefined;
+      return {};
     }
   }
 

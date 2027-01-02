@@ -32,7 +32,7 @@ export function handoffBullets(summary: string, label: string): string[] {
 
 /**
  * One line of model output as plain data: no line break (so no forged entry or heading),
- * no wikilink or embed (grounding follows the note's links), no comment or HTML opener.
+ * no wikilink or embed (a lesson must not add links to the graph), no comment or HTML opener.
  */
 function clean(text: string): string {
   return (
@@ -127,22 +127,5 @@ export function spliceLessons(raw: string, entries: string[]): Splice {
     raw: `${before}${gap}${lead}${block}${tail}${lines.slice(at).join("")}`,
     added: added.length,
     full,
-  };
-}
-
-/** An entry's signature (day · run · ), wherever in a line it stands now. */
-const LIFTED = /\d{4}-\d{2}-\d{2} · \S+ · /;
-
-/**
- * The note body without the heading and entries, and the entries in file order. Entries are
- * lifted from the whole body: the operator may rename, repeat or split the section, or merge
- * an entry into prose or a table, and model text must not turn bare because of it. The whole
- * line goes.
- */
-export function splitLessons(body: string): { rest: string; entries: string[] } {
-  const lines = body.split(/(?<=\n)/);
-  return {
-    rest: lines.filter((l) => !LIFTED.test(l) && l.trimEnd() !== LESSONS_HEADING).join(""),
-    entries: lines.filter((l) => LIFTED.test(l)).map((l) => l.trim()),
   };
 }

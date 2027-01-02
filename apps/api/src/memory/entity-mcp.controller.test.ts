@@ -36,6 +36,7 @@ const note = (id: string, title: string, frontmatter: Record<string, unknown>): 
 });
 const emptyList = () => vi.fn().mockResolvedValue([]);
 const projectIdForRun = vi.fn<(runId: string) => Promise<string | null>>();
+const domainForRun = vi.fn<(runId: string) => Promise<"personal" | undefined>>();
 
 /**
  * HTTP e2e for the entity-directory MCP server (Phase 106) — same minimal
@@ -64,7 +65,9 @@ async function buildApp(auth: KbMcpAuthService, withResolver: boolean) {
       { provide: IntegrationsStorageService, useValue: { list: emptyList() } },
       { provide: LoopsStorageService, useValue: { list: emptyList() } },
       { provide: AutomationsStorageService, useValue: { list: emptyList() } },
-      ...(withResolver ? [{ provide: RUN_PROJECT_RESOLVER, useValue: { projectIdForRun } }] : []),
+      ...(withResolver
+        ? [{ provide: RUN_PROJECT_RESOLVER, useValue: { projectIdForRun, domainForRun } }]
+        : []),
     ],
   }).compile();
   const app = moduleRef.createNestApplication();
@@ -92,6 +95,7 @@ describe("POST /api/memory/mcp", () => {
     search.mockReset();
     allNotes.mockReset();
     projectIdForRun.mockReset();
+    domainForRun.mockReset();
   });
 
   /** Fresh MCP client + transport per call — the server is stateless, so each
@@ -196,7 +200,10 @@ describe("POST /api/memory/mcp", () => {
       },
     ]);
 
-    const shared = note("calendar-moc", "Calendar integration", { domain: "work" });
+    const shared = {
+      ...note("calendar-moc", "Calendar integration", { domain: "work" }),
+      body: "service-account auth",
+    };
     allNotes.mockResolvedValue([shared, note("home-moc", "Home", { domain: "personal" })]);
 
     const client = await connectClient();
@@ -238,8 +245,21 @@ describe("POST /api/memory/mcp", () => {
       const out = await recall(signed());
       expect(out).toContain("acme note");
       expect(out).toContain("global note");
-      expect(out).not.toContain("unmarked note");
+      expect(out).toContain("unmarked note");
       expect(projectIdForRun).toHaveBeenCalledWith("coder_1");
+    });
+
+    it("reads a personal run's own indexes", async () => {
+      projectIdForRun.mockResolvedValue(null);
+      domainForRun.mockResolvedValue("personal");
+      allNotes.mockResolvedValue([note("home-moc", "Home", { domain: "personal" })]);
+      search.mockImplementation(async (_q, within = []) =>
+        within.map((n) => ({ id: n.id, title: n.title, tier: n.tier, snippet: n.title })),
+      );
+      const client = await connectClient(signed());
+      const result = await client.callTool({ name: "recall_memory", arguments: { query: "q" } });
+      await client.close();
+      expect(firstTextContent(result)).toContain("Home");
     });
 
     it("stays global without a verified run id", async () => {

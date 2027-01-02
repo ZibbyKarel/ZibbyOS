@@ -82,15 +82,14 @@ export class StageCommandBuilder {
      * stage spawns there so review sees koder's *committed* changes. Falls back to the project checkout (non-git / projectless: Phase 2).
      */
     worktreePath?: string,
-    /** Persisted classifier terms (Phase 4) — drive memory-grounding MOC selection. */
+    /** Persisted classifier terms; grounding no longer reads them. */
     matchedTerms?: string[],
     /** Phase 9.3: resume-context prefix for a continuation phase (limit/parked/loop). */
     resumeContext?: string,
     /** Curated `--agents` delegation roster (this workflow's stage agents) — keeps the
      *  whole agent library off argv (spawn E2BIG). */
     delegates?: readonly string[],
-    /** F4a: the workflow's owning department — forwarded into grounding so the
-     *  stage sees the owner's knowledge shelf. */
+    /** F4a: the workflow's owning department; decides a personal run (`runDomainOf`). */
     department?: DepartmentId,
     /**
      * Task 5: the workflow run's own stable identity (`WorkflowRun.workflowRunId`,
@@ -210,16 +209,12 @@ export class StageCommandBuilder {
         ...(packs ? { reviewPacksDirAbs: packs.dirAbs } : {}),
         ...(activeWork ? { activeWork } : {}),
       });
-      // Memory grounding (Phase 4): per-stage so each phase's agent gets the North
-      // Star + relevant MOCs + the project note. Fail-open ("" on any error). Fed the
-      // task WITHOUT the packs rider and the active-work line, whose words ("INDEX", "rules",
-      // "projekt", "větve") would term-match MOCs.
+      // Memory grounding (Phase 4): the brief + learned rules; the stage recalls the rest.
+      // Fail-open ("" on any error).
       const grounding = await this.grounding.compose({
-        task: packs || activeWork ? buildStageTask(taskOpts) : task,
         projectId: project?.id,
-        matchedTerms,
-        department,
         domain: runDomainOf(department, namesProject),
+        ...(await this.claude.memoryTools(agent.tools)),
       });
       // P1-T2: `cwd` is THIS stage's own sandbox folder, a subdirectory of the run
       // root (`path.dirname(cwd)`). The handoff into `consumes` is now a relative

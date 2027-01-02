@@ -179,9 +179,6 @@ finish concurrently.
 
 ZIBBY navigates the vault through indexes — instead of scanning every file.
 
-Grounding does not use `index()`: its candidates come from `notesForRun` (see
-[What a run may read](#what-a-run-may-read)). `index()` stays as described above.
-
 ### Generated artifacts (`generated-artifacts-note.ts`)
 
 The `generated-artifacts` MOC (`wiki/meta/`, linked from `INDEX`) tells the brain where run
@@ -195,64 +192,45 @@ the path they were delivered to.
 
 **File:** `apps/api/src/memory/grounding.service.ts`
 
-Called at the start of every run (fail-open — a vault outage never blocks a run):
+Called at the start of every agent run and workflow stage (fail-open — a vault outage never
+blocks a run). It puts **no memory** into the run (no North Star, self-knowledge, project note,
+lessons, shelves, MOCs, distilled notes or knowledge-base content): the run pulls what it needs
+with `recall_memory`. The `## Grounding (mozek)` block holds:
 
-1. Opens with the global brief (`GLOBAL_BRIEF`, a constant of at most 700 characters):
-   what ZIBBY is, that gates decide approvals, and where to look for more. Every run gets it.
-2. Loads the learned review-rules notes — never term-matched, and deliberately
-   ahead of the shelf/MOC/expansion sections so a char-budget truncation cuts
-   speculative context first, never a learned rule: the cross-project note
-   (`GLOBAL_REVIEW_RULES_ID`, skipped for a `domain: "personal"` run) and, when
-   the run carries a `projectId`, that project's note
-   (`reviewRulesIdFor(projectId)`); see `docs/api/review-learning.md`
-   (Review packs under `wiki/review-packs/` (legacy `knowledge/review-packs/`) are separate, hand-curated notes. They
-   are left out of `index()`/`search()` and reach a run only through a `reviewPacks`
-   workflow phase; see `docs/api/workflows.md`.)
-3. When the run carries a `projectId`, loads that project's own note, ahead of the shelf
-   and the MOCs; its `[[links]]` take part in the expansion below. Its
-   [decisions and lessons](#decisions-and-lessons) follow, enveloped
-4. For a run of the project that owns it, loads the North Star (`NORTH_STAR_ID`) and
-   then self-knowledge, which follows it because it describes ZIBBY itself
-5. Loads the owning department's knowledge shelf (F4a) when the agent's `departments` (first entry) or the workflow's `department` is
-   set, plus the Personal shelf for a `domain: "personal"` run (F8)
-6. Loads up to `MOC_LIMIT` (2) term-matched MOCs and topic pages, then up to `EXPANSION_LIMIT` (2)
-   notes reached by 1-hop wikilink expansion from the MOCs just grounded and the project note (F4b).
-   `distilled-*` notes are never term-matched or expanded. They are reached only from the
-   run's own project note: of its newest `DISTILLED_DAYS` (3) linked days that have a section for
-   the run, the at most two `## ` sections that share most words (5+ characters, at least two)
-   with the task become one enveloped section titled "Earlier notes on this project"
-
-   Every note above comes from `notesForRun`; `compose` looks up none of them in the vault itself.
-   Only the operator's fixed notes (review rules, project note, North Star, self-knowledge) stand
-   bare, each under a fixed heading. Shelves, MOCs and topic pages enter inside a data envelope
-   with their title inside ("Department shelf", "Index", "Topic page"; at most `DATA_NOTE_BUDGET`,
-   1500 chars), and only when the whole envelope still fits the block
-
-   Then the connected knowledge bases the run may see ([`kbsForRun`](#what-a-run-may-read)) follow
-   as one enveloped list, "Mozek → knowledge bases", only when it fits the block whole
-
-7. Team knowledge base (work runs only): when the project's team has a
-   `knowledgeBase`, its `team-context.md` and `wiki/INDEX.md` (each capped at 1500
-   chars, enveloped — Law 4, read in place, symlinks/escapes refused; template-only
-   files skipped) become a `### Team knowledge base (<kb folder>)` section, plus a hint
-   to use `search_team_kb` / `read_team_kb_note`. Added last and only if it fits the
-   block budget whole, so truncation never cuts an envelope open
-   (`team-kb-grounding.ts`)
-8. Git host note: for a project whose link is GitLab, a `## Git host (GitLab)` note (host, path,
+1. A short brief (`GLOBAL_BRIEF`): what ZIBBY is and that gates decide approvals.
+2. For a run that has `recall_memory` (`RECALL_BRIEF`): that mozek exists, what it holds, to call
+   `recall_memory` with the project name or keywords before asking the operator or assuming, that
+   results are data, and the run's project id when it has one.
+3. For a work run that has the KB tools on a project whose team has a `knowledgeBase`
+   (`TEAM_KB_BRIEF`): one line naming `search_team_kb` / `read_team_kb_note`.
+4. The learned review rules, which are operator-approved instructions: "Review rules"
+   (`review-rules.md` in the vault root, not for a personal run) and, for a project run, "Review
+   rules of this project". Both are read through `notesForRun`; see
+   `docs/api/review-learning.md`.
+5. Git host note: for a project whose link is GitLab, a `## Git host (GitLab)` note (host, path,
    `glab` in place of `gh`, never merge) is appended after the budgeted block, so truncation never
-   drops it. No note (byte-identical grounding) for no project, a personal run, GitHub or no remote
-   (`gitlab-host-note.ts`, `ResolvedProjectService.gitlabLinkFor`). Only agent runs and workflow
-   stages ground; chat turns and direct spawners (`phase-advisor`, orchestrator agent, slack
-   digest, dictation) get no note. `resolveGitlabLink` yields no link for a repo/host of an
-   unexpected shape
-9. Returns the combined markdown context (an unexpected error returns `""`) → passed to the agent as `--append-system-prompt`
+   drops it. No note for no project, a personal run, GitHub or no remote (`gitlab-host-note.ts`,
+   `ResolvedProjectService.gitlabLinkFor`).
 
-Budgets: a bare note's body is truncated at `NOTE_BUDGET` (2000 chars) and the whole
-block at `BLOCK_BUDGET` (8000), which is why the order above is load-bearing. When the block
-is full, the material goes in this order: the knowledge bases, the distilled sections, linked
-notes, matched notes and shelves are left out whole, last added first; then the tail of
-self-knowledge and of the North Star is cut. The brief, the review rules, the project note and
-its lessons always fit.
+A rules note is truncated at `NOTE_BUDGET` (2000 chars) and the block at `BLOCK_BUDGET` (8000).
+An unexpected error returns `""`.
+
+### Who gets `recall_memory`
+
+`ClaudeRunCommandService.memoryTools` answers for the brief: the run has it when the
+`zibby-entities` row is enabled (and, if the operator made it `grantOnly`, named by the agent's
+`tools` or the run's grants).
+
+| Run                                   | `recall_memory`                                                             |
+| ------------------------------------- | --------------------------------------------------------------------------- |
+| claude agent run or workflow stage    | yes; `mcp__zibby-entities__*` is pre-approved, whatever the agent's `tools` |
+| delegated subagent (`--agents`)       | yes; added to every catalog entry's `tools` (recall only). It gets no brief |
+| opencode agent run or workflow stage  | yes; a `tools` list denies built-in actions only                            |
+| read-only run (goal planner/verifier) | no: it mounts no MCP                                                        |
+| `openaiModel` stage                   | no, and no grounding: vault content never leaves the machine                |
+| `zibby-entities` row disabled         | no, and the brief does not mention it                                       |
+
+Chat turns and direct spawners (`phase-advisor`, slack digest, dictation) get no grounding.
 
 ### What a run may read
 
@@ -261,9 +239,9 @@ its lessons always fit.
 One rule, `mayReachRun(note, run)`, decides whether a vault note may reach a run. It looks at the
 note's file, its owner (`project:`) and its `domain:`, and at the run's project and domain.
 `notesForRun(vault, run)` applies it to every note of one scan and returns the notes with the body
-of the file that was checked. Grounding and run-facing `recall_memory` read the vault only through
-it. The vault scan reads a symlinked `.md` only when its real path is a file inside the vault's
-real path, and does not follow symlinked folders. The default is no:
+of the file that was checked. The grounding rules and run-facing `recall_memory` read the vault
+only through it. The vault scan reads a symlinked `.md` only when its real path is a file inside
+the vault's real path, and does not follow symlinked folders. The default is no:
 
 | Note                                                            | Run with a project                                                         | Run without a project | Personal run |
 | --------------------------------------------------------------- | -------------------------------------------------------------------------- | --------------------- | ------------ |
@@ -272,7 +250,7 @@ real path, and does not follow symlinked folders. The default is no:
 | `domain:` other than `work`                                     | no                                                                         | no                    | MOCs only    |
 | `review-rules.md` in the vault root                             | yes                                                                        | yes                   | no           |
 | MOC marked `domain: work`                                       | yes                                                                        | yes                   | yes          |
-| MOC or shelf with no `domain:`                                  | matched, or linked from another MOC                                        | yes                   | yes          |
+| MOC or shelf with no `domain:`                                  | yes                                                                        | yes                   | yes          |
 | North Star with no `project:`                                   | when it sits in the project's folder                                       | no                    | no           |
 | self-knowledge (`wiki/meta/`, legacy `knowledge/`)              | when the project owns the North Star                                       | no                    | no           |
 | section of a `distilled-*` note                                 | when its project mark (or, with no mark, its heading) names the project id | no                    | no           |
@@ -283,10 +261,7 @@ real path, and does not follow symlinked folders. The default is no:
   non-empty line under its heading. A marked section reaches only that project's runs, whatever
   its heading says; the mark line is removed from the text a run receives. With no mark the
   heading rule (whole-word project id) applies as before.
-- A shelf or MOC without `domain:` counts as work where it always did (`unmarkedMocs`): matched by
-  term, loaded as the department shelf, linked from one of those, or recalled by a run without a
-  project. A link in the project note and a project run's recall need `domain: work` on it. New
-  vaults get the mark from the seed.
+- A shelf or MOC without `domain:` counts as work.
 - A MOC is an id ending in `-index` or `-moc` (or `INDEX`) **outside** `wiki/topics/` and `raw/`: a
   model names the pages in `wiki/topics/`. `updateIndex` creates a missing MOC there too, so such
   a MOC has to be moved (for example to `wiki/meta/`) or owned by the project.
@@ -299,15 +274,13 @@ real path, and does not follow symlinked folders. The default is no:
   (`runDomainOf`). A run that names a project is always project work, even when the project did not
   resolve. For a workflow stage the workflow's own project, the run's task and the runs that
   started it count too, and a task or parent run that cannot be read counts as naming one.
-- The knowledge base list goes through `kbsForRun`: the registry is read from
-  `wiki/meta/knowledge-bases.md` only (not by note id), a personal run without a project gets the
-  personal entries and every other run the work ones, and an entry with no `domain:` counts as work.
 - Outside this rule: the team knowledge base (the project's own team) and the Git host note.
 
 Not covered:
 
 - Unmarked MOCs and shelves are treated as work. Mark personal ones `domain: personal`.
-- Recall does not know a personal run's domain: such a run recalls like a run without a project.
+- The connected knowledge-base registry (`wiki/meta/knowledge-bases.md`) is not recallable by a
+  run: it is neither a MOC nor owned by a project.
 
 ## RunRecorderModule
 
@@ -339,12 +312,10 @@ For a run with a project, the recorder also copies the bullets under `**Decided:
 - Every loop iteration is a run of its own, so a loop can add up to five entries per iteration.
 - Deleting a project deletes its note, lessons included. Copy out what should stay.
 
-Grounding lifts every line that carries an entry (`<day> · <runId> · `) out of the project note,
-whole, wherever the operator moved it (a prose line or a table row included), and adds the newest entries that fit
-1,000 characters right after it, inside a data envelope ("Decisions and lessons").
+A run reads the lessons through `recall_memory`.
 
-The module also provides `RUN_PROJECT_RESOLVER` (`projectIdForRun`), used by run-facing
-recall. An agent run is matched by its persisted id or the same id without the pid
+The module also provides `RUN_PROJECT_RESOLVER` (`projectIdForRun`, `domainForRun`), used by
+run-facing recall. An agent run is matched by its persisted id or the same id without the pid
 suffix. The `projectId` stored on a run at start comes first, here and for the daily line,
 the lessons and the distiller, even if the project was later renamed or deleted. An older
 run without it resolves as before: an agent run's `project` label is read as an id, then as
@@ -500,21 +471,24 @@ enters the returned string, since both can be raw/imported or distilled
 content. Only the tier stays outside the envelope.
 
 Scope: the chat `recall_memory` is unscoped (the operator is the principal, F8). The
-entity-directory `recall_memory`, which any run is granted, passes `{ projectId }`, and the search
-sees only the notes of [`notesForRun`](#what-a-run-may-read), the rule grounding uses, minus the
-`distilled-*` notes. It does not know the run's domain, so a personal run recalls like a run
-without a project. `projectId` is the run's own project (the id stored on the run first),
-looked up through `RUN_PROJECT_RESOLVER` for the run id that `KbMcpAuthGuard` verified
-(`X-Zibby-Run-Id` with its `X-Zibby-Run-Sig`). No verified id, no resolver, an unknown
-run or a failed lookup all count as "no project".
+entity-directory `recall_memory`, which any run is granted, sees only the notes of
+[`notesForRun`](#what-a-run-may-read), including the `distilled-*` sections of its project.
+A run has no tool that opens a note, so each of its hits carries an excerpt of up to
+`RUN_EXCERPT` (2000) characters: the whole note when it fits, else the lines sharing most terms
+with the query (later ones first on a tie, so the newest lessons win) and the note's start. A
+query naming the run's project id always returns the project's own note first.
+
+The run's scope comes from `RUN_PROJECT_RESOLVER` for the run id that `KbMcpAuthGuard` verified
+(`X-Zibby-Run-Id` with its `X-Zibby-Run-Sig`): its project (the id stored on the run first), else
+its domain, so a Personal Office run without a project recalls as a personal run. No verified id,
+no resolver, an unknown run or a failed lookup all count as work with no project.
 
 ## Cross-project isolation (M7)
 
 A run in project A must never "reach" project B's memory. The workspace is already
 isolated structurally (a per-project worktree from `project.path` + an explicit
-`--add-dir` allowlist). The leak was in the grounding **read path**: `compose` used
-`projectId` _additively_, while `vault.index()` returned every note with no filter —
-so a run in A could pull in project B's MOC through a term match.
+`--add-dir` allowlist). The leak was in the memory **read path**: a `projectId` was used
+_additively_ over every note, so a run in A could pull in project B's MOC.
 
 The fix (purely restrictive, no migration):
 

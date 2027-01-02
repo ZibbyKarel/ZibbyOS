@@ -179,8 +179,7 @@ class KbReaderService {
 ```
 
 Mirrors `VaultService`'s (`apps/api/src/memory/vault.service.ts`) walk +
-frontmatter shape and `grounding.service.ts`'s `selectIndexes`/`scoreEntry`
-scoring shape, applied to the real KB layout (`team-context.md`,
+frontmatter shape with a term-overlap scoring, applied to the real KB layout (`team-context.md`,
 `wiki/INDEX.md`, `wiki/{notes,projects,areas}/*.md`, `meetings/*.vtt`):
 
 - **Read-only is structural.** The only `fs` calls in the file are `stat`,
@@ -461,9 +460,8 @@ storage instances and the guard always agree on the same token pair.
   team") the same read-time way it already does for `companyId`, and
   `KbScopeService.rootsForRun` depends on it directly (`project.teamId` → the
   team's KB). See `docs/api/projects.md`.
-- **`memory` grounding** — a work run on a team-linked project grounds the KB's
-  `team-context.md` + `wiki/INDEX.md` (`apps/api/src/memory/team-kb-grounding.ts`,
-  see `docs/api/memory.md`).
+- **`memory` grounding** — a work run on a team-linked project is told in one line that the
+  team has a knowledge base and which tools read it (`docs/api/memory.md`).
 - **`teams` graph** — `TeamsModule` provides its own stateless `KbReaderService`
   for `getTeamKbGraph` (importing `KbModule` would cycle: `KbModule` imports
   `TeamsModule`). `.vtt` and `_templates/` are not graph nodes.

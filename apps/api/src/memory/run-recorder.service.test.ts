@@ -220,6 +220,19 @@ describe("RunRecorderService", () => {
     await expect(vault.note("learned-delivery_123")).rejects.toThrow();
   });
 
+  it("F8: only a Personal Office run without a project is personal", async () => {
+    const domain = (run: Partial<AgentRun>, department: string) =>
+      build({
+        agent: makeRunner<AgentRun>(),
+        workflow: makeRunner<WorkflowRun>(),
+        agentList: () => [agentRun({ project: "", ...run })],
+        agentsStore: { get: async () => ({ departments: [department] }) },
+      }).domainForRun("coder_123");
+    expect(await domain({}, "per")).toBe("personal");
+    expect(await domain({ project: "acme" }, "per")).toBeUndefined();
+    expect(await domain({}, "dev")).toBeUndefined();
+  });
+
   it("F4a: an owned agent run's daily line links its department's shelf", async () => {
     const agent = makeRunner<AgentRun>();
     const workflow = makeRunner<WorkflowRun>();

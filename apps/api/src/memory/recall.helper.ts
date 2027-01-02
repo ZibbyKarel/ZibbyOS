@@ -1,6 +1,6 @@
-import type { SearchHit } from "@zibby/contracts";
+import type { NoteDomain, SearchHit } from "@zibby/contracts";
 import { envelopeInbound } from "../shared/text/untrusted-envelope";
-import { type RunScope, isDistilled, notesForRun } from "./run-wall";
+import { type RunScope, hasTrustedId, mentionsProject, notesForRun } from "./run-wall";
 import type { VaultService } from "./vault.service";
 
 /** Cap on how many memory hits a recall surfaces — signal, not the whole vault. */
@@ -8,6 +8,9 @@ export const MAX_RECALL_HITS = 5;
 
 /** Max matching conversation entries returned per Slack digest note. */
 export const MAX_SLACK_ENTRIES = 3;
+
+/** Characters of one note a run gets per hit: it has no tool that opens a note. */
+export const RUN_EXCERPT = 2_000;
 
 const SLACK_DIGEST_ID = /^slack-(\d{4}-\d{2}-\d{2})$/;
 
@@ -65,10 +68,42 @@ export function extractSlackEntries(id: string, body: string, query: string): st
   return `${date}\n${fallback}`.trim();
 }
 
-/** DI token for the run → project lookup (memory must not depend on the runners). */
+/**
+ * The part of a note a run sees: all of it when it fits, else the lines sharing most terms
+ * with the query (later ones first on a tie, so the newest lessons win), then the note's
+ * start, in note order.
+ */
+function excerpt(body: string, query: string): string {
+  const text = body.trim();
+  if (text.length <= RUN_EXCERPT) return text;
+  const terms = queryTerms(query);
+  const lines = text.split("\n").map((line, at) => {
+    const folded = fold(line);
+    return { line, at, score: terms.filter((t) => folded.includes(t)).length };
+  });
+  const ranked = [...lines].sort(
+    (a, b) => b.score - a.score || (a.score > 0 ? b.at - a.at : a.at - b.at),
+  );
+  const picked: typeof lines = [];
+  let size = 0;
+  for (const l of ranked) {
+    const line = l.line.slice(0, RUN_EXCERPT);
+    if (size + line.length + 1 > RUN_EXCERPT) continue;
+    size += line.length + 1;
+    picked.push({ ...l, line });
+  }
+  return picked
+    .sort((a, b) => a.at - b.at)
+    .map((l, i, all) => (i > 0 && all[i - 1]?.at !== l.at - 1 ? `…\n${l.line}` : l.line))
+    .join("\n");
+}
+
+/** DI token for the run → scope lookup (memory must not depend on the runners). */
 export const RUN_PROJECT_RESOLVER = Symbol("RUN_PROJECT_RESOLVER");
 export interface RunProjectResolver {
   projectIdForRun(runId: string): Promise<string | null>;
+  /** The life-domain of a run that has no project; absent means work. */
+  domainForRun?(runId: string): Promise<NoteDomain | undefined>;
 }
 
 /**
@@ -81,33 +116,41 @@ export interface RunProjectResolver {
  * envelope (Law 4); only the tier stays bare.
  *
  * With `run` (the `zibby-entities` MCP any run is granted) the search itself sees only
- * the notes behind {@link notesForRun}, the wall grounding uses. Without it this is the
- * operator's own chat recall, unscoped: the operator is the principal (F8 decision).
+ * the notes behind {@link notesForRun}, the wall grounding uses, and each hit carries an
+ * excerpt of the note. A query naming the run's project always returns its own note.
+ * Without `run` this is the operator's own chat recall, unscoped: the operator is the
+ * principal (F8 decision).
  */
 export async function recallMemory(
   vault: VaultService,
   query: string,
   run?: RunScope,
 ): Promise<string> {
-  // A digest section is reached from the project note's links (grounding), never by search.
-  const within =
-    run &&
-    (await notesForRun(vault, { ...run, unmarkedMocs: !run.projectId })).filter(
-      (n) => !isDistilled(n),
-    );
-  const hits = await searchWithTermFallback((q) => vault.search(q, within), query);
+  const within = run && (await notesForRun(vault, run));
+  let hits = await searchWithTermFallback((q) => vault.search(q, within), query);
+  // The run's brief says to search its project, whose id need not stand in the note.
+  const projectId = run?.projectId;
+  if (within && projectId && mentionsProject(query, projectId)) {
+    const own = within.find((n) => n.id === projectId && hasTrustedId(n));
+    if (own) {
+      const hit = { id: own.id, title: own.title, tier: own.tier, snippet: "" };
+      hits = [hit, ...hits.filter((h) => h.id !== own.id)];
+    }
+  }
   if (hits.length === 0) {
     return `V paměti jsem nic k „${query}" nenašel.`;
   }
   const lines = await Promise.all(
     hits.slice(0, MAX_RECALL_HITS).map(async (h) => {
-      // By id, so only for the operator: a run keeps the snippet of the file that was checked.
+      // By id, so only for the operator: a run reads the file that was checked.
       const slack =
         !run && SLACK_DIGEST_ID.test(h.id)
           ? extractSlackEntries(h.id, (await vault.note(h.id)).body ?? "", query)
           : null;
+      const note = within?.find((n) => n.id === h.id);
+      const found = slack ?? (excerpt(note?.body ?? "", query) || h.snippet);
       const title = h.title.replace(/\s+/g, " ");
-      return `- (${h.tier}): ${envelopeInbound(`Title: ${title}\n\n${slack ?? h.snippet}`)}`;
+      return `- (${h.tier}): ${envelopeInbound(`Title: ${title}\n\n${found}`)}`;
     }),
   );
   return [`Našel jsem v paměti k „${query}":`, ...lines].join("\n");

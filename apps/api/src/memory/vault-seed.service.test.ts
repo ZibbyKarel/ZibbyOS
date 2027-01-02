@@ -4,7 +4,9 @@ import * as path from "node:path";
 import { DEPARTMENT_SEED } from "@zibby/contracts";
 import { afterEach, describe, expect, it } from "vitest";
 import type { DepartmentsStorageService } from "../departments/departments.storage.service";
+import { departmentShelfId } from "./department-shelf";
 import { GroundingService } from "./grounding.service";
+import { recallMemory } from "./recall.helper";
 import { VaultSeedService } from "./vault-seed.service";
 import { VaultService } from "./vault.service";
 
@@ -32,22 +34,22 @@ describe("VaultSeedService", () => {
     expect(nodes.map((n) => n.id)).toContain("department-dev-moc");
 
     const grounding = new GroundingService(vault);
-    const block = await grounding.compose({ task: "anything", department: "dev" });
+    const block = await grounding.compose({ recall: true });
     expect(block).not.toBe("");
   });
 
-  it("seeds a shelf and an index that reach a project run, and keeps the personal shelf out", async () => {
+  it("seeds a shelf a project run can recall, and keeps the personal shelf out", async () => {
     dir = await fs.mkdtemp(path.join(os.tmpdir(), "vault-seed-"));
     const vault = new VaultService(dir);
     await vault.onModuleInit();
     await new VaultSeedService(vault, departments).onModuleInit();
-    const grounding = new GroundingService(vault);
-    const run = { task: "zibby index", projectId: "acme" };
-    const work = await grounding.compose({ ...run, department: "dev" });
-    expect(work).toContain("### Department shelf");
-    expect(work).toContain("Title: ZIBBY Index");
-    const personal = await grounding.compose({ ...run, department: "per" });
-    expect(personal).not.toContain("### Department shelf");
+    const recall = (query: string) => recallMemory(vault, query, { projectId: "acme" });
+    expect(await recall("ZIBBY Index")).toContain("Title: ZIBBY Index");
+    const shelf = (id: "dev" | "per") => vault.note(departmentShelfId(id));
+    expect(await recall((await shelf("dev")).title)).toContain((await shelf("dev")).title);
+    expect(await recall((await shelf("per")).title)).not.toContain(
+      `Title: ${(await shelf("per")).title}`,
+    );
   });
 
   it("a non-empty vault is a strict no-op (fresh-install semantics only)", async () => {

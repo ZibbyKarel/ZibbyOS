@@ -27,7 +27,10 @@ import {
 
 /** A fake ClaudeRunCommandService whose async run lookup follows its (swappable) `resolveEngine`. */
 function withRunEngine(claude: { resolveEngine: (t: never) => unknown; [k: string]: unknown }) {
-  return Object.assign(claude, { resolveRunEngine: async (t: never) => claude.resolveEngine(t) });
+  return Object.assign(claude, {
+    resolveRunEngine: async (t: never) => claude.resolveEngine(t),
+    memoryTools: async () => ({ recall: true, teamKb: false }),
+  });
 }
 
 /** Minimal logger double matching the LoggerService surface the service uses. */
@@ -1106,11 +1109,7 @@ describe("WorkflowRunnerService — stage gates & resume", () => {
         ).buildStageCommand(phase, stage(), { ...PROJECT, companyId: "acme" });
 
       it("stages the matching packs into the sandbox and adds the rider to the task", async () => {
-        const compose = vi.fn<(input: { task: string }) => Promise<string>>(async () => "");
-        (h.service as unknown as { grounding: unknown }).grounding = { compose };
         await buildIn(agentPhase({ reviewPacks: true }));
-        // Grounding term-matches the task without the rider (its "INDEX" would hit MOCs).
-        expect(compose.mock.calls[0]?.[0].task).not.toContain("Review rule packs");
         const task = (buildClaude.mock.calls[0]?.[0] as { task: string }).task;
         expect(task).toContain(`staged in "${path.join(stage(), "review-rules")}"`);
         expect(await fs.readFile(path.join(stage(), "review-rules", "test.md"), "utf8")).toContain(
@@ -4992,11 +4991,11 @@ describe("WorkflowRunnerService — active work (#19)", () => {
     expect(existsSync(path.join(stageCwd, "active-work.md"))).toBe(false);
   });
 
-  it("claude: the task names the overview, grounding is composed without it", async () => {
+  it("claude: the task names the overview, grounding asks for the recall brief", async () => {
     process.env.TEST_AGENT_RUNNER_MODE = "claude";
     const buildClaude = vi.fn<(opts: { task: string }) => Promise<unknown>>();
     buildClaude.mockResolvedValue({ command: "claude", args: [] });
-    const compose = vi.fn<(opts: { task: string }) => Promise<string>>();
+    const compose = vi.fn<(opts: { recall?: boolean }) => Promise<string>>();
     compose.mockResolvedValue("");
     Object.assign(h.service as unknown as object, {
       claude: withRunEngine({
@@ -5015,7 +5014,7 @@ describe("WorkflowRunnerService — active work (#19)", () => {
     }
 
     expect(buildClaude.mock.calls[0]?.[0].task).toContain("POZOR");
-    expect(compose.mock.calls[0]?.[0].task).not.toContain("active-work.md");
+    expect(compose.mock.calls[0]?.[0].recall).toBe(true);
   });
 
   it.each<[string, Partial<WorkflowRun>, (() => Promise<unknown>) | undefined, string | undefined]>(
