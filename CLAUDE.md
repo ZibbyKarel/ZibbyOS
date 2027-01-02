@@ -35,10 +35,11 @@ work _and_ personal life; over time ZIBBY knows your projects, decisions, patter
 and history.
 
 Retrieval is **index-first, not vector RAG** — MOCs and descriptive filenames are the
-way in: cheap, predictable, dependency-free. Every run has a lifecycle: at the start
-ZIBBY grounds itself in the North Star, the relevant indexes, and memory; at the end
-it updates indexes, records what it learned, and logs what it did. Memory is just more
-files — auditable, and yours.
+way in: cheap, predictable, dependency-free. Every run has a lifecycle: it starts with a
+short brief (that mozek exists, plus the learned review rules) and pulls whatever else it
+needs through `recall_memory`; nothing from the North Star or the indexes is pushed into it.
+At the end ZIBBY updates indexes, records what it learned, and logs what it did. Memory is
+just more files — auditable, and yours.
 
 ---
 
@@ -151,7 +152,11 @@ already handle.
    shared branch, no auto-spend past budget. Opening a PR is the one sanctioned autonomous
    push (Tier-2, act-then-report): it only _requests_ review — the operator reviews and
    merges. ZIBBY prepares the irreversible step; the operator commits it — and a project
-   may open its PRs as drafts (`prOpenMode`), which never changes the merge gate. An `auto`
+   may open its PRs as drafts (`prOpenMode`), which never changes the merge gate. **One
+   exception, set by the operator: the recipes repository.** Its sync commits local recipe
+   changes and pushes them straight to that repository's `main`, without a PR, and only after
+   `check:recipes` and the secret scan pass. It never forces, and on a conflict or a failed
+   check it stops and shows it (`docs/api/overview.md`, "Recipes sync"). No other repository gets this. An `auto`
    autonomy level lets ZIBBY approve its own parked outcome for its capability and place when
    the autonomy table allows the action (the gate itself is the table only).
    Never-rules and merge are not affected. Only the operator token raises a level or resumes

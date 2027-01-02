@@ -179,8 +179,8 @@ Copy `apps/api/.env.example` → `apps/api/.env` and `apps/web/.env.example` →
 
 The memory layer reads and writes a plain-markdown Obsidian vault. The default
 vault is `~/Documents/AI/Vault` (the repo does not contain a vault; seed notes are created there by the vault-seed service). The episodic `raw/daily/` subdir is not committed. For real operation, point
-Settings → Runtime → Mozek at your actual Obsidian vault — ZIBBY grounds each run in the North Star,
-relevant MOCs, and the project note, and records what every run did back into
+Settings → Runtime → Mozek at your actual Obsidian vault — each run gets a short brief, recalls the
+notes it needs with `recall_memory`, and ZIBBY records what every run did back into
 `raw/daily/<date>.md` and the project's `wiki/` MOC. Curated edits stay yours;
 ZIBBY only appends episodic lines and links learned notes.
 
