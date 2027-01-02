@@ -179,6 +179,9 @@ describe("claude approval hook — destructive-command gate", () => {
       "cat ~/.config//zibby/operator-token",
       "cat ~/.config/./zibby/operator-token",
       "curl -X POST http://localhost:3333/API/Approvals/x/APPROVE",
+      "curl -X POST localhost:3333/api/blackboard/threads/bb_1/replies -d '{}'",
+      "curl -X POST localhost:3333/api/blackboard/records/bb_1/resolve",
+      "curl -X POST localhost:3333/api/blackboard//records/bb_1/promote",
     ])("denies %s without raising a request", async (command) => {
       const res = await runHook(cwd, bashEvent(command, cwd), { ZIBBY_INTENT_DIR: "" });
       expect(res.code).toBe(0);

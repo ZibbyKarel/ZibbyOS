@@ -68,3 +68,18 @@ Subagents with their own `tools` list do not get the board tools.
   yet, enveloped, whole, at most 800 characters in total, logged as read. An empty board adds
   nothing. A notice with counts is not a read.
 - During the run: `board_read`, and `recall_memory` (up to 3 hits).
+
+## REST (operator side)
+
+| Route                                      | Does                                                       |
+| ------------------------------------------ | ---------------------------------------------------------- |
+| `GET /api/blackboard/records`              | `?projectId&domain&type&status&since` → records and counts |
+| `GET /api/blackboard/threads/:id`          | root, replies, reads (a reply id opens its thread)         |
+| `POST /api/blackboard/threads/:id/replies` | `{ body }`, answer a question or a need                    |
+| `POST /api/blackboard/records/:id/resolve` | close an open or answered thread root                      |
+| `POST /api/blackboard/records/:id/promote` | pin a finding or an answer for the nightly reflection      |
+
+Every POST needs the operator token (`OperatorTokenGuard`), and the approval hook denies agents
+the same routes, so a run cannot write an "operator answer". A reply on the board approves
+nothing and changes no gate. Live updates: the `blackboard` scope of
+[`/api/events`](./events.md).

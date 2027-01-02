@@ -66,6 +66,16 @@ describe("BlackboardStore", () => {
     again.onModuleDestroy();
   });
 
+  it("signals changes at most once a second, with a trailing signal", async () => {
+    const listener = vi.fn();
+    store.onChange(listener);
+    await store.post(record());
+    await store.post(answer);
+    await store.pin("bb_a", { kind: "operator" });
+    expect(listener).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(listener).toHaveBeenCalledTimes(2), { timeout: 2000 });
+  });
+
   it("expires an open record on read, not a resolved one", async () => {
     await store.post(record());
     await store.post(record({ id: "bb_r", threadId: "bb_r" }));

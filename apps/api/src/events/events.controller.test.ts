@@ -14,6 +14,7 @@ import type { LoopRunnerService } from "../loops/loop-runner.service";
 import type { WorkflowRunnerService } from "../workflows/workflow-runner.service";
 import type { AiEngineSwitchService } from "../ai-engine-switch/ai-engine-switch.service";
 import { AutomationFiresStore } from "../automations/automation-fires.store";
+import { BlackboardStore } from "../blackboard/blackboard.store";
 import { GoalStateStore } from "../goals/goal-state.store";
 import { EventsController } from "./events.controller";
 
@@ -52,6 +53,7 @@ describe("EventsController — merged `/api/events` SSE", () => {
       new GoalStateStore("/nonexistent"),
       new DownloadEventsService(),
       { onChange: () => () => undefined } as unknown as AiEngineSwitchService,
+      new BlackboardStore("/nonexistent"),
     );
 
     const events: MessageEvent[] = [];
@@ -84,6 +86,7 @@ describe("EventsController — merged `/api/events` SSE", () => {
       new GoalStateStore("/nonexistent"),
       new DownloadEventsService(),
       { onChange: () => () => undefined } as unknown as AiEngineSwitchService,
+      new BlackboardStore("/nonexistent"),
     );
     const events: MessageEvent[] = [];
     const sub = controller.events().subscribe((e) => events.push(e));
@@ -111,6 +114,7 @@ describe("EventsController — merged `/api/events` SSE", () => {
       new GoalStateStore("/nonexistent"),
       new DownloadEventsService(),
       { onChange: () => () => undefined } as unknown as AiEngineSwitchService,
+      new BlackboardStore("/nonexistent"),
     );
     const events: MessageEvent[] = [];
     const sub = controller.events().subscribe((e) => events.push(e));
@@ -147,6 +151,7 @@ describe("EventsController — merged `/api/events` SSE", () => {
       goals,
       new DownloadEventsService(),
       { onChange: () => () => undefined } as unknown as AiEngineSwitchService,
+      new BlackboardStore("/nonexistent"),
     );
     const events: MessageEvent[] = [];
     const sub = controller.events().subscribe((e) => events.push(e));
@@ -172,6 +177,7 @@ describe("EventsController — merged `/api/events` SSE", () => {
       new GoalStateStore("/nonexistent"),
       downloads,
       { onChange: () => () => undefined } as unknown as AiEngineSwitchService,
+      new BlackboardStore("/nonexistent"),
     );
     const events: MessageEvent[] = [];
     const sub = controller.events().subscribe((e) => events.push(e));
@@ -197,6 +203,7 @@ describe("EventsController — merged `/api/events` SSE", () => {
       new GoalStateStore("/nonexistent"),
       downloads,
       { onChange: () => () => undefined } as unknown as AiEngineSwitchService,
+      new BlackboardStore("/nonexistent"),
     );
     const events: MessageEvent[] = [];
     const sub = controller.events().subscribe((e) => events.push(e));

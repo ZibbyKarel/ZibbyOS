@@ -5,6 +5,7 @@ import { ActivityEventsService } from "../activity/activity-events.service";
 import { AgentRunnerService } from "../agents/agent-runner.service";
 import { ApprovalsService } from "../approvals/approvals.service";
 import { AutomationFiresStore } from "../automations/automation-fires.store";
+import { BlackboardStore } from "../blackboard/blackboard.store";
 import { ChannelEventsService } from "../channels/channel-events.service";
 import { DownloadEventsService } from "../downloads/download-events.service";
 import { AiEngineSwitchService } from "../ai-engine-switch/ai-engine-switch.service";
@@ -35,6 +36,7 @@ export class EventsController {
     private readonly goalStates: GoalStateStore,
     private readonly downloads: DownloadEventsService,
     private readonly engineSwitch: AiEngineSwitchService,
+    private readonly blackboard: BlackboardStore,
   ) {}
 
   @Sse("api/events")
@@ -111,6 +113,12 @@ export class EventsController {
       new Observable<MessageEvent>((subscriber) =>
         this.downloads.onCollectorChange(() =>
           subscriber.next({ data: JSON.stringify({ scope: "downloads", collector: true }) }),
+        ),
+      ),
+      // The agent blackboard changed (at most once a second): no content, the web refetches it.
+      new Observable<MessageEvent>((subscriber) =>
+        this.blackboard.onChange(() =>
+          subscriber.next({ data: JSON.stringify({ scope: "blackboard" }) }),
         ),
       ),
       heartbeats(),

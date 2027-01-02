@@ -11,6 +11,7 @@ import { ArtifactsModule } from "./artifacts/artifacts.module";
 import { CanvasModule } from "./canvas/canvas.module";
 import { AutonomyModule } from "./autonomy/autonomy.module";
 import { AutomationsModule } from "./automations/automations.module";
+import { BlackboardApiModule } from "./blackboard/blackboard-api.module";
 import { BriefingModule } from "./briefing/briefing.module";
 import { BriefingTranscriptSinkModule } from "./briefing/briefing-transcript-sink.module";
 import { BudgetModule } from "./budget/budget.module";
@@ -98,6 +99,7 @@ import { InstanceLockReleaser } from "./shared/instance-role";
     QuickActionsModule,
     MarketplacesModule,
     TodoModule,
+    BlackboardApiModule,
     RoadmapModule,
     InboxModule,
     ActivityLogModule,

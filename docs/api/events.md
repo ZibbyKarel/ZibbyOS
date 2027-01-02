@@ -14,11 +14,11 @@ ts-rest models.
 
 ## Pieces
 
-| Piece        | File                                       | Role                                                                                                                                                                     |
-| ------------ | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Controller   | `apps/api/src/events/events.controller.ts` | the `@Sse("api/events")` handler; merges every scope's `Observable<MessageEvent>`                                                                                        |
-| Module       | `apps/api/src/events/events.module.ts`     | imports `AgentsModule`, `WorkflowsModule`, `LoopsModule`, `ChannelsModule`, `ApprovalsModule`, `GoalsModule`, `DownloadsModule` for their exported runner/event services |
-| SSE plumbing | `apps/api/src/shared/sse/sse.ts`           | `fromRunStatus()` (run-status → SSE event), `heartbeats()` (keep-alive ping)                                                                                             |
+| Piece        | File                                       | Role                                                                                                                                                                                         |
+| ------------ | ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Controller   | `apps/api/src/events/events.controller.ts` | the `@Sse("api/events")` handler; merges every scope's `Observable<MessageEvent>`                                                                                                            |
+| Module       | `apps/api/src/events/events.module.ts`     | imports `AgentsModule`, `WorkflowsModule`, `LoopsModule`, `ChannelsModule`, `ApprovalsModule`, `GoalsModule`, `DownloadsModule`, `BlackboardModule` for their exported runner/event services |
+| SSE plumbing | `apps/api/src/shared/sse/sse.ts`           | `fromRunStatus()` (run-status → SSE event), `heartbeats()` (keep-alive ping)                                                                                                                 |
 
 ## Flow
 
@@ -54,6 +54,9 @@ ts-rest models.
   a batch item and at most once a second per batch while bytes arrive (see [downloads.md](./downloads.md)).
   The web patches that one batch into its caches. The same scope also carries `{ scope: "downloads", collector: true }`
   when the link collector changes (a signal without content; the web refetches the collector list).
+- **`blackboard`**: `{ scope }` from `BlackboardStore.onChange`, on any change of the
+  [agent blackboard](./blackboard.md) (reads included), at most once a second with a trailing
+  signal. No content: the web refetches.
 - A merged **heartbeat** (`heartbeats()`) so the connection survives idle periods
   through intermediary proxies.
 

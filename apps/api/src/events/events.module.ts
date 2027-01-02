@@ -2,6 +2,7 @@ import { Module } from "@nestjs/common";
 import { AiEngineSwitchModule } from "../ai-engine-switch/ai-engine-switch.module";
 import { AgentsModule } from "../agents/agents.module";
 import { ApprovalsModule } from "../approvals/approvals.module";
+import { BlackboardModule } from "../blackboard/blackboard.module";
 import { AutomationsModule } from "../automations/automations.module";
 import { ChannelsModule } from "../channels/channels.module";
 import { DownloadsModule } from "../downloads/downloads.module";
@@ -23,6 +24,7 @@ import { EventsController } from "./events.controller";
     AiEngineSwitchModule,
     ApprovalsModule,
     AutomationsModule,
+    BlackboardModule,
     WorkflowsModule,
     LoopsModule,
     ChannelsModule,

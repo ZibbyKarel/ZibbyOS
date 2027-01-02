@@ -2090,12 +2090,17 @@ function classifyNonBashEvent(input, registry) {
 // processes (not matched here), so repo code that merely mentions "operator-token"
 // stays greppable. This is the early, explainable denial.
 const APPROVAL_DECIDE = /\/api\/approvals\/[^\s/'"]+\/(approve|reject|revise|answer)\b/i;
+/** The operator's blackboard writes: an agent must not post an "operator answer" (GETs pass). */
+const BOARD_OPERATOR_WRITE =
+  /\/api\/blackboard\/(?:threads\/[^\s/'"]+\/replies|records\/[^\s/'"]+\/(?:resolve|promote))\b/i;
 const OPERATOR_SECRET = /\.config\/zibby(\/|\b)/i;
 /** Collapse `//` and `/./` so `~/.config//zibby` / `~/.config/./zibby` still match. */
 const squash = (text) => text.replace(/\/(?:\.?\/)+/g, "/");
 export function touchesOperatorOnly(command) {
   const text = squash(String(command ?? ""));
-  return APPROVAL_DECIDE.test(text) || OPERATOR_SECRET.test(text);
+  return (
+    APPROVAL_DECIDE.test(text) || BOARD_OPERATOR_WRITE.test(text) || OPERATOR_SECRET.test(text)
+  );
 }
 
 /** Realpath of `p`, or null when it doesn't exist / can't be resolved. */
