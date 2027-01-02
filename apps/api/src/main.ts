@@ -184,7 +184,7 @@ async function bootstrap(): Promise<void> {
   // such as a direct `http://100.x:<port>` tailnet remote.
   const apiHost = process.env.ZIBBY_API_HOST;
   await app.listen(port, apiHost ?? "127.0.0.1");
-  // Non-blocking, ff-only; skipped under a test/override data dir so it never touches a dev checkout.
+  // Non-blocking two-way recipes sync; skipped under a test/override data dir so it never touches a dev checkout.
   if (role === "primary" && !bootCloned && !process.env.ZIBBY_DATA_DIR && !process.env.VITEST)
     void syncRecipes(resolveRecipesRoot(), new Logger("RecipesSync"));
   Logger.log(

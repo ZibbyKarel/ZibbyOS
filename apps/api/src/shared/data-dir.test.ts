@@ -1,3 +1,5 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -10,6 +12,7 @@ import {
   installRoot,
   machineConfigFile,
   recipesDir,
+  recipesPathError,
   resolveDataRoot,
   resolveGeneratedDir,
   resolveRecipesRoot,
@@ -178,6 +181,27 @@ describe("resolveRecipesRoot", () => {
     vi.mocked(fs.statSync).mockReset();
   });
 
+  it("the configured recipesPath wins over ZIBBY_RECIPES_DIR and is fixed at first read", () => {
+    process.env.ZIBBY_RECIPES_DIR = "/tmp/env";
+    const dir = mkdtempSync(path.join(tmpdir(), "recipes-config-"));
+    const config = path.join(dir, "config.json");
+    writeFileSync(config, JSON.stringify({ recipesPath: "~/my-recipes" }));
+    const expected = path.join(homedir(), "my-recipes");
+    expect(resolveRecipesRoot(config)).toBe(expected);
+    writeFileSync(config, JSON.stringify({ recipesPath: "/tmp/other" }));
+    expect(resolveRecipesRoot(config)).toBe(expected);
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("rejects a recipesPath that is relative or inside the data / install root", () => {
+    process.env.ZIBBY_DATA_DIR = "/tmp/zibby-test/.zibby/data";
+    process.env.ZIBBY_SOURCE_ROOT = "/tmp/zibby-src";
+    expect(recipesPathError("recipes")).toMatch(/absolute/);
+    expect(recipesPathError("/tmp/zibby-test/.zibby/data/recipes")).toMatch(/data/);
+    expect(recipesPathError("/tmp/zibby-src")).toMatch(/install/);
+    expect(recipesPathError("/tmp/zibby-recipes")).toBeUndefined();
+  });
+
   it("ZIBBY_RECIPES_DIR wins; agents/skills at the root, the rest under zibbyos/", () => {
     process.env.ZIBBY_RECIPES_DIR = "/tmp/r";
     expect(resolveRecipesRoot()).toBe("/tmp/r");
@@ -202,16 +226,16 @@ describe("resolveRecipesRoot", () => {
     expect(DEFAULT_RECIPES_DIR.endsWith("Documents/AI/ZibbyOS/recipes")).toBe(true);
     const stat = vi.mocked(fs.statSync);
     stat.mockReturnValue({ isDirectory: () => true } as fs.Stats);
-    expect(resolveRecipesRoot()).toBe(DEFAULT_RECIPES_DIR);
+    expect(resolveRecipesRoot("/nonexistent/config.json")).toBe(DEFAULT_RECIPES_DIR);
     stat.mockImplementation((p) => {
       if (p === DEFAULT_RECIPES_DIR) throw new Error("ENOENT");
       return { isDirectory: () => true } as fs.Stats;
     });
-    expect(resolveRecipesRoot()).toBe(LEGACY_RECIPES_DIR);
+    expect(resolveRecipesRoot("/nonexistent/config.json")).toBe(LEGACY_RECIPES_DIR);
     stat.mockImplementation(() => {
       throw new Error("ENOENT");
     });
-    expect(resolveRecipesRoot()).toBe(path.join(zibbyHome(), "data"));
+    expect(resolveRecipesRoot("/nonexistent/config.json")).toBe(path.join(zibbyHome(), "data"));
   });
 });
 

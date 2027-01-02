@@ -65,7 +65,7 @@ function pushUpstream(rel = "zibbyos/automations/new.json", content = "{}"): voi
 
 describe("syncRecipes", () => {
   it("is up-to-date when nothing upstream", async () => {
-    const r = await syncRecipes(work);
+    const r = await syncRecipes(work, undefined, {});
     expect(r.status).toBe("up-to-date");
     expect(r.before).toBe(r.after);
   });
@@ -82,7 +82,7 @@ describe("syncRecipes", () => {
         system: false,
       }),
     );
-    const r = await syncRecipes(work);
+    const r = await syncRecipes(work, undefined, {});
     expect(r.status).toBe("updated");
     expect(r.before).not.toBe(r.after);
     const store = new AutomationsStorageService(
@@ -92,50 +92,32 @@ describe("syncRecipes", () => {
     expect((await store.list()).map((a) => a.id)).toContain("new");
   });
 
-  it("untracked files do not block", async () => {
-    writeFileSync(path.join(work, "scratch.txt"), "x");
-    pushUpstream();
-    expect((await syncRecipes(work)).status).toBe("updated");
-  });
-
-  it("skips on a dirty tracked file and leaves everything alone", async () => {
-    writeFileSync(path.join(work, "README.md"), "local edit");
-    pushUpstream();
-    const r = await syncRecipes(work);
-    expect(r.status).toBe("skipped");
-    expect(r.reason).toMatch(/uncommitted/);
-    expect(readFileSync(path.join(work, "README.md"), "utf8")).toBe("local edit");
-    expect(() => readFileSync(path.join(work, "zibbyos/automations/new.json"))).toThrow();
-  });
-
-  it("fails on diverged history and keeps the local commit", async () => {
-    commitFile(work, "local.txt", "l");
-    const local = git(work, "rev-parse", "HEAD");
-    pushUpstream();
-    const r = await syncRecipes(work);
-    expect(r.status).toBe("failed");
-    expect(git(work, "rev-parse", "HEAD")).toBe(local);
-  });
-
-  it("ignores hostile pull/merge config: diverged still fails, upstream still fast-forwards", async () => {
-    git(work, "config", "pull.rebase", "true");
+  it("ignores hostile pull/merge/autostash config: rebases linearly, never merges", async () => {
     git(work, "config", "pull.ff", "false");
     git(work, "config", "merge.ff", "false");
+    git(work, "config", "rebase.autoStash", "true");
+    git(work, "config", "merge.autoStash", "true");
+    git(work, "config", "user.name", "t");
+    git(work, "config", "user.email", "t@t");
     commitFile(work, "local.txt", "l");
-    const local = git(work, "rev-parse", "HEAD");
     pushUpstream();
-    expect((await syncRecipes(work)).status).toBe("failed");
-    expect(git(work, "rev-parse", "HEAD")).toBe(local);
-    git(work, "reset", "--hard", "origin/main");
-    pushUpstream("more.txt", "m");
-    expect((await syncRecipes(work)).status).toBe("updated");
-    expect(git(work, "rev-parse", "HEAD")).toBe(git(work, "rev-parse", "origin/main"));
+    writeFileSync(path.join(work, "README.md"), "local edit");
+    const r = await syncRecipes(work, undefined, { check: () => ({ problems: [] }) });
+    // Still being edited → held back: no commit, no stash, the edit stays put.
+    expect(r.status).toBe("pending");
+    expect(readFileSync(path.join(work, "README.md"), "utf8")).toBe("local edit");
+    expect(git(work, "stash", "list")).toBe("");
+    const pushed = await syncRecipes(work, undefined, {
+      pendingMs: 0,
+      check: () => ({ problems: [] }),
+    });
+    expect(pushed.status).toBe("pushed");
     expect(git(work, "rev-list", "--merges", "-n1", "HEAD")).toBe("");
   });
 
   it("skips on a non-main branch", async () => {
     git(work, "checkout", "-b", "feature");
-    const r = await syncRecipes(work);
+    const r = await syncRecipes(work, undefined, {});
     expect(r.status).toBe("skipped");
     expect(r.reason).toBe("on branch feature, not main");
   });
@@ -143,13 +125,13 @@ describe("syncRecipes", () => {
   it("skips a folder that is not a git checkout", async () => {
     const plain = path.join(dir, "plain");
     mkdirSync(plain);
-    expect((await syncRecipes(plain)).status).toBe("skipped");
+    expect((await syncRecipes(plain, undefined, {})).status).toBe("skipped");
   });
 
   it("skips a folder nested in another repo", async () => {
     const nested = path.join(work, "sub");
     mkdirSync(nested);
-    const r = await syncRecipes(nested);
+    const r = await syncRecipes(nested, undefined, {});
     expect(r.status).toBe("skipped");
     expect(r.reason).toMatch(/root of its own/);
   });
@@ -158,19 +140,22 @@ describe("syncRecipes", () => {
     pushUpstream();
     const link = path.join(dir, "link");
     symlinkSync(work, link);
-    expect((await syncRecipes(link)).status).toBe("updated");
+    expect((await syncRecipes(link, undefined, {})).status).toBe("updated");
   });
 
   it("concurrent calls share one run", async () => {
     pushUpstream();
-    const [a, b] = await Promise.all([syncRecipes(work), syncRecipes(work)]);
+    const [a, b] = await Promise.all([
+      syncRecipes(work, undefined, {}),
+      syncRecipes(work, undefined, {}),
+    ]);
     expect(a).toBe(b);
     expect(a.status).toBe("updated");
   });
 
   it("fails (never throws) when origin is unreachable", async () => {
     git(work, "remote", "set-url", "origin", path.join(dir, "missing.git"));
-    const r = await syncRecipes(work);
+    const r = await syncRecipes(work, undefined, {});
     expect(r.status).toBe("failed");
     expect(r.reason?.length ?? 0).toBeLessThanOrEqual(400);
   });
@@ -259,7 +244,7 @@ describe("cloneRecipes", () => {
   });
 
   it("syncRecipes with a clone target clones", async () => {
-    const r = await syncRecipes(dir, undefined, target());
+    const r = await syncRecipes(dir, undefined, { clone: target() });
     expect(r.status).toBe("cloned");
   });
 

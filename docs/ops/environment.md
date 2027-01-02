@@ -9,16 +9,16 @@ reads is listed here, in one group; `pnpm check:env-docs` enforces it. Test and 
 
 ### Data roots
 
-| Variable              | Default                                              | Purpose                                                                                                                                  |
-| --------------------- | ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `ZIBBY_DATA_DIR`      | `~/Library/Application Support/ZibbyOS/data`         | The one data-root switch: every store lives at a fixed place under it. No store has an override of its own                               |
-| `ZIBBY_RECIPES_DIR`   | `~/Documents/AI/ZibbyOS/recipes`, else the data root | Recipes clone (agents, skills, workflows, …)                                                                                             |
-| `ZIBBY_RECIPES_REPO`  | `git@github.com:ZibbyKarel/zibby-recipes.git`        | Repo cloned at primary boot when the default recipes layout has no checkout (ignored when `ZIBBY_RECIPES_DIR` / `ZIBBY_DATA_DIR` is set) |
-| `ZIBBY_WORKTREE_ROOT` | `$TMPDIR/zibby-worktrees`                            | Root for run worktrees, outside the repo and data tree                                                                                   |
-| `ZIBBY_BACKUP_DIR`    | _(unset)_                                            | rsync destination root of `apps/api/scripts/backup.sh`                                                                                   |
-| `ZIBBY_SOURCE_ROOT`   | the checkout the API runs from                       | The install root ZIBBY develops itself in; the packaged app sets it                                                                      |
-| `GRAPH_REPORT_PATH`   | `graphify-out/GRAPH_REPORT.md` of the checkout       | Code-graph report read by self-knowledge                                                                                                 |
-| `CLAUDE_CONFIG_DIR`   | `~/.claude`                                          | The `claude` CLI's own config and usage-limit files                                                                                      |
+| Variable              | Default                                              | Purpose                                                                                                                              |
+| --------------------- | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `ZIBBY_DATA_DIR`      | `~/Library/Application Support/ZibbyOS/data`         | The one data-root switch: every store lives at a fixed place under it. No store has an override of its own                           |
+| `ZIBBY_RECIPES_DIR`   | `~/Documents/AI/ZibbyOS/recipes`, else the data root | Recipes clone (agents, skills, workflows, …); the Settings `recipesPath` wins                                                        |
+| `ZIBBY_RECIPES_REPO`  | `git@github.com:ZibbyKarel/zibby-recipes.git`        | Clone source for a missing checkout when Settings has no recipes remote (ignored when `ZIBBY_RECIPES_DIR` / `ZIBBY_DATA_DIR` is set) |
+| `ZIBBY_WORKTREE_ROOT` | `$TMPDIR/zibby-worktrees`                            | Root for run worktrees, outside the repo and data tree                                                                               |
+| `ZIBBY_BACKUP_DIR`    | _(unset)_                                            | rsync destination root of `apps/api/scripts/backup.sh`                                                                               |
+| `ZIBBY_SOURCE_ROOT`   | the checkout the API runs from                       | The install root ZIBBY develops itself in; the packaged app sets it                                                                  |
+| `GRAPH_REPORT_PATH`   | `graphify-out/GRAPH_REPORT.md` of the checkout       | Code-graph report read by self-knowledge                                                                                             |
+| `CLAUDE_CONFIG_DIR`   | `~/.claude`                                          | The `claude` CLI's own config and usage-limit files                                                                                  |
 
 ### Network & ports
 
@@ -221,6 +221,8 @@ The live data root lives **outside** the repo, shared by `pnpm api:dev`,
 vault defaults to `~/Documents/AI/Vault` and the recipes (agents, workflows, skills, …)
 to `~/Documents/AI/ZibbyOS/recipes` when that folder exists (`ZIBBY_RECIPES_DIR`
 overrides) — both iCloud-synced via Desktop & Documents. The repo has no `.zibby/data/`.
+The recipes path and git remote are set in Settings → Runtime → Recipes repository
+(machine config); that setting replaces the LaunchAgent that exported `ZIBBY_RECIPES_DIR`.
 
 ### Instance roles (`ZIBBY_ROLE`)
 

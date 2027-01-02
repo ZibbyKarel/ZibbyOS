@@ -1,12 +1,17 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "../../../state/api";
+import { getRecipesStatusQueryKey } from "../queries/useRecipesStatusQuery";
 
-/** Pull the recipes repo (`POST /api/system/recipes-sync`); an actual update refetches everything (agents, skills, workflows…). */
+/** Sync the recipes repo (`POST /api/system/recipes-sync`); pulled changes refetch everything (agents, skills, workflows…). */
 export function useSyncRecipesMutation() {
   const queryClient = useQueryClient();
   return apiClient.recipesSync.sync.useMutation({
-    onSuccess: (response) => {
-      if (response.body.status === "updated") void queryClient.invalidateQueries();
+    onSuccess: ({ body }) => {
+      if (body.status === "updated" || body.status === "pushed")
+        void queryClient.invalidateQueries();
+    },
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: getRecipesStatusQueryKey() });
     },
   });
 }
