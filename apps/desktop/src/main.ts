@@ -345,7 +345,8 @@ let stopClipboardWatch: (() => void) | undefined;
 function startLocalClipboardWatch(instanceToken: string): void {
   if (stopClipboardWatch) return;
   const watcher = createClipboardWatcher({
-    readText: () => clipboard.readText(),
+    // `async` so this type-checks both before and after Electron 44 made readText a Promise.
+    readText: async () => clipboard.readText(),
     settings: () => fetchWatchSettings(API_BASE_URL, instanceToken),
     send: (urls) => sendClipboardLinks(API_BASE_URL, instanceToken, clipboardSecret.secret, urls),
   });

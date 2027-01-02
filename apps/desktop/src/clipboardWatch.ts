@@ -150,7 +150,7 @@ export interface WatchSettings {
 }
 
 export interface ClipboardWatchDeps {
-  /** Electron's `clipboard.readText` (a Promise since Electron 44). */
+  /** Electron's `clipboard.readText` (a Promise since Electron 44; main.ts wraps it). */
   readText: () => Promise<string>;
   settings: () => Promise<WatchSettings>;
   /** Hand supported links to the API; rejects when it did not take them. */
