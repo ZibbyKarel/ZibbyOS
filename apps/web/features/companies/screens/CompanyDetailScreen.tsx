@@ -358,7 +358,9 @@ export function CompanyDetailScreen({ companyId }: CompanyDetailScreenProps) {
             <Grid gap="250" sidebar="right">
               <Stack gap="250">
                 <CompanyProjectsPanel
-                  candidates={(projectsQ.data ?? []).filter((p) => p.companyId !== id)}
+                  candidates={(projectsQ.data ?? []).filter(
+                    (p) => p.companyId !== id && !p.system?.derived,
+                  )}
                   companyId={id}
                   companyNames={Object.fromEntries(
                     (companiesQ.data ?? []).map((c) => [c.id, c.name]),

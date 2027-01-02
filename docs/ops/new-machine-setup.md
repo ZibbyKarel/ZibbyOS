@@ -54,11 +54,10 @@ The second brain defaults to `~/Documents/AI/Vault` (iCloud). To use another pla
 `vaultPath` in the machine config (`<data>/machine/config.json`, data root
 `~/Library/Application Support/ZibbyOS/data`). There is no env var for it (`TEST_VAULT_DIR` exists for tests only).
 
-## 6. Optional: Claude Code plugin
+## 6. Claude Code plugin (automatic)
 
-Gives your own `claude` sessions the recipes' skills:
-
-```bash
-claude plugin marketplace add ZibbyKarel/zibby-recipes
-claude plugin install zibby@zibby-skills --scope user
-```
+No manual step. After boot (and after a sync that changes the plugin version) the primary
+instance points Claude Code's marketplace `zibby-skills` at the recipes checkout and
+installs the `zibby` plugin, so your own `claude` sessions see the recipes' skills live.
+It needs the `claude` CLI on PATH; a failure shows on the system entry under Marketplaces.
+Details: [marketplaces](../api/marketplaces.md#system-marketplace-of-the-recipes-repository).

@@ -1,6 +1,6 @@
 import { promises as fs } from "node:fs";
 import * as path from "node:path";
-import { Inject, Injectable, Logger } from "@nestjs/common";
+import { Inject, Injectable, Logger, Optional } from "@nestjs/common";
 import {
   type CreateProjectInput,
   type Project,
@@ -15,10 +15,19 @@ import {
   searchByText,
   writeFileAtomic,
 } from "../shared/file-storage";
-import { ProjectConflictError, ProjectNotFoundError } from "./projects.errors";
+import { ProjectConflictError, ProjectNotFoundError, ProjectSystemError } from "./projects.errors";
+import {
+  type SystemProjectSource,
+  isSamePath,
+  recipesProjectSource,
+  withSystemProject,
+} from "./system-project";
 
 /** DI token carrying the absolute path of the directory that holds the registry. */
 export const PROJECTS_DIR = "PROJECTS_DIR";
+
+/** DI token (tests only) overriding where the system project comes from. */
+export const SYSTEM_PROJECT_SOURCE = "SYSTEM_PROJECT_SOURCE";
 
 /** Manifest file holding the project registry. */
 const MANIFEST_FILE = "_projects.json";
@@ -39,7 +48,12 @@ export class ProjectsStorageService {
   /** Externalizes uploaded `data:image/*` logos to `<dir>/assets/` (Phase 113). */
   private readonly logoAssets: AvatarAssetStore;
 
-  constructor(@Inject(PROJECTS_DIR) dir: string) {
+  constructor(
+    @Inject(PROJECTS_DIR) dir: string,
+    @Optional()
+    @Inject(SYSTEM_PROJECT_SOURCE)
+    private readonly systemSource: () => SystemProjectSource | undefined = recipesProjectSource,
+  ) {
     this.dir = path.resolve(dir);
     this.file = path.join(this.dir, MANIFEST_FILE);
     this.logoAssets = new AvatarAssetStore(this.dir);
@@ -56,7 +70,13 @@ export class ProjectsStorageService {
     await this.sweepInlineLogos();
   }
 
+  /** The registry plus the system (recipes) project. */
   async list(): Promise<Project[]> {
+    return withSystemProject(await this.registry(), this.systemSource());
+  }
+
+  /** Only what is persisted in the manifest. */
+  private async registry(): Promise<Project[]> {
     const raw = await fs.readFile(this.file, "utf8").catch(() => null);
     if (raw === null) return [];
     const parsed = safeJson(raw);
@@ -90,19 +110,24 @@ export class ProjectsStorageService {
   }
 
   async create(input: CreateProjectInput): Promise<Project> {
-    const projects = await this.list();
-    if (projects.some((p) => p.id === input.id)) {
+    const projects = await this.registry();
+    const source = this.systemSource();
+    // The derived id is taken too, unless this registers the recipes directory itself.
+    const derived = withSystemProject(projects, source).find((p) => p.system?.derived);
+    const adopts = !!source && !!input.path && isSamePath(input.path, source.root);
+    if (projects.some((p) => p.id === input.id) || (derived?.id === input.id && !adopts)) {
       throw new ProjectConflictError(input.id);
     }
     const project = ProjectSchema.parse(input);
     await this.writeAtomic([...projects, project]);
-    return project;
+    return this.get(project.id);
   }
 
   async update(id: string, patch: UpdateProjectInput): Promise<Project> {
-    const projects = await this.list();
-    const existing = projects.find((p) => p.id === id);
+    const existing = (await this.list()).find((p) => p.id === id);
     if (!existing) throw new ProjectNotFoundError(id);
+    if (existing.system) this.assertSystemPatch(existing, patch);
+    const projects = await this.registry();
     // `companyId: null` (Phase 72) is the explicit "unlink the company" signal —
     // distinct from an ABSENT `companyId` key, which leaves the current link
     // alone (a JSON PATCH body can't otherwise express "clear" since
@@ -136,17 +161,29 @@ export class ProjectsStorageService {
       id: existing.id,
     });
     await this.writeAtomic(projects.map((p) => (p.id === id ? merged : p)));
-    return merged;
+    return this.get(id);
   }
 
   async delete(id: string): Promise<void> {
-    const projects = await this.list();
-    if (!projects.some((p) => p.id === id)) {
-      throw new ProjectNotFoundError(id);
-    }
+    const existing = await this.get(id);
+    if (existing.system) throw new ProjectSystemError(id, "it cannot be deleted");
+    const projects = await this.registry();
     await this.writeAtomic(projects.filter((p) => p.id !== id));
     // The manifest entry is gone; drop any logo asset it owned too (Phase 113).
     await this.logoAssets.remove(id);
+  }
+
+  /** A derived entry takes no edit at all; a marked one keeps its directory and remote. */
+  private assertSystemPatch(existing: Project, patch: UpdateProjectInput): void {
+    if (existing.system?.derived) throw new ProjectSystemError(existing.id, "it cannot be edited");
+    const root = this.systemSource()?.root;
+    const pathChanged =
+      "path" in patch &&
+      patch.path !== existing.path &&
+      !(root && patch.path && isSamePath(patch.path, root));
+    if (pathChanged || ("gitRemote" in patch && patch.gitRemote !== existing.gitRemote)) {
+      throw new ProjectSystemError(existing.id, "its path and git remote cannot be changed");
+    }
   }
 
   /** Write via a temp file + atomic rename so a crash can't leave a torn manifest. */
@@ -159,6 +196,7 @@ export class ProjectsStorageService {
         const disk = await this.toDiskProject(project);
         const copy = { ...disk };
         delete copy.hasSecrets;
+        delete copy.system;
         return copy;
       }),
     );

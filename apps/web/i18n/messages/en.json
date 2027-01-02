@@ -2822,6 +2822,12 @@
       },
       "next": "Next",
       "back": "Back"
+    },
+    "system": {
+      "badge": "System",
+      "note": "This is the ZibbyOS recipes repository. The project cannot be deleted and its path and git remote cannot be changed.",
+      "derivedNote": "This project is derived from the recipes repository set in Settings. It cannot be edited or deleted.",
+      "settings": "Recipes repository settings"
     }
   },
   "companies": {
@@ -5511,7 +5517,11 @@
     "plugin": "Plugin",
     "mcp": "MCP",
     "state": "State",
-    "updateTo": "update → v{version}"
+    "updateTo": "update → v{version}",
+    "systemBadge": "system",
+    "systemNote": "System marketplace derived from the recipes repository. It cannot be removed and its plugins cannot be uninstalled.",
+    "systemSettings": "Recipes repository settings",
+    "systemError": "Linking to Claude Code failed: {error}"
   },
   "autonomy": {
     "companyAll": "All companies",

@@ -292,4 +292,13 @@ describe("ProjectDetailScreen (ZB-06)", () => {
       expect(cloneProjectMutate).toHaveBeenCalledWith({ params: { id: "media-vault" }, body: {} });
     });
   });
+
+  it("locks the derived recipes project", () => {
+    projectOverride = { system: { kind: "recipes", derived: true } };
+    render(<ProjectDetailScreen projectId="media-vault" />);
+    expect(screen.getByTestId("project-system-badge")).toBeInTheDocument();
+    expect(screen.queryByTestId("project-delete")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("project-setting-gitRemote")).not.toBeInTheDocument();
+    projectOverride = {};
+  });
 });

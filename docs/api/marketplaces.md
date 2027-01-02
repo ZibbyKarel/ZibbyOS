@@ -7,15 +7,15 @@ ZIBBY run. Design: `docs/plans/2026-10-26-marketplaces.md`.
 
 ## Pieces
 
-| Piece      | File                                                       | Role                                                                                                                                                         |
-| ---------- | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Contract   | `libs/contracts/src/marketplaces/marketplace.schema.ts`    | `MarketplaceSchema`, `MarketplaceSummarySchema`, `MarketplaceDetailSchema`, `MarketplacePluginSchema`, `AddMarketplaceInputSchema`, `MarketplaceSkillSchema` |
-| Contract   | `libs/contracts/src/marketplaces/marketplaces.contract.ts` | `marketplacesContract` under `/api/marketplaces` + `/api/marketplace-skills`                                                                                 |
-| Store      | `apps/api/src/marketplaces/marketplaces.store.ts`          | ZIBBY's record `<data>/marketplaces.json`, re-read per call                                                                                                  |
-| Catalog    | `apps/api/src/marketplaces/marketplace-catalog.ts`         | reads `marketplace.json` + plugin components and `installed_plugins.json` (`$TEST_CLAUDE_PLUGINS_DIR`)                                                       |
-| CLI        | `apps/api/src/marketplaces/marketplace-cli.ts`             | `MarketplaceCli` — the only `claude plugin` / `git` seam (env via `agentBaseEnv`); tests use a fake                                                          |
-| Service    | `apps/api/src/marketplaces/marketplaces.service.ts`        | add / update / install / uninstall / remove, dev links                                                                                                       |
-| Controller | `apps/api/src/marketplaces/marketplaces.controller.ts`     | 404 unknown marketplace/plugin, 400 bad source, 409 duplicate id / already-installed plugin, 422 refused path (guard), 502 CLI failure (its stderr)          |
+| Piece      | File                                                       | Role                                                                                                                                                                     |
+| ---------- | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Contract   | `libs/contracts/src/marketplaces/marketplace.schema.ts`    | `MarketplaceSchema`, `MarketplaceSummarySchema`, `MarketplaceDetailSchema`, `MarketplacePluginSchema`, `AddMarketplaceInputSchema`, `MarketplaceSkillSchema`             |
+| Contract   | `libs/contracts/src/marketplaces/marketplaces.contract.ts` | `marketplacesContract` under `/api/marketplaces` + `/api/marketplace-skills`                                                                                             |
+| Store      | `apps/api/src/marketplaces/marketplaces.store.ts`          | ZIBBY's record `<data>/marketplaces.json`, re-read per call                                                                                                              |
+| Catalog    | `apps/api/src/marketplaces/marketplace-catalog.ts`         | reads `marketplace.json` + plugin components and `installed_plugins.json` (`$TEST_CLAUDE_PLUGINS_DIR`)                                                                   |
+| CLI        | `apps/api/src/marketplaces/marketplace-cli.ts`             | `MarketplaceCli` — the only `claude plugin` / `git` seam (env via `agentBaseEnv`); tests use a fake                                                                      |
+| Service    | `apps/api/src/marketplaces/marketplaces.service.ts`        | add / update / install / uninstall / remove, dev links                                                                                                                   |
+| Controller | `apps/api/src/marketplaces/marketplaces.controller.ts`     | 404 unknown marketplace/plugin, 400 bad source, 409 duplicate id / already-installed plugin / system marketplace, 422 refused path (guard), 502 CLI failure (its stderr) |
 
 ## Rules
 
@@ -57,3 +57,30 @@ ZIBBY run. Design: `docs/plans/2026-10-26-marketplaces.md`.
   ship their own MCP servers (`.mcp.json` or plugin.json `mcpServers`), since either
   starts a process in the run outside the approval gate. The run
   log prints the init event's `plugin_errors` as `⚠ plugin …` lines.
+
+## System marketplace of the recipes repository
+
+When the recipes root is a git checkout with `.claude-plugin/marketplace.json`, its
+marketplace (`zibby-skills`) is a locked system entry: `system: { kind: "recipes", error? }`
+on list and detail, no remove and no uninstall (409; the web hides both and links to
+Settings → Runtime). Connecting another source of the same name is refused with 409 and
+Claude's entry is pointed back.
+
+`RecipesDevLinkService` calls `MarketplacesService.ensureRecipesLink()` after boot
+(non-blocking) and after a recipes sync that changed the version in `plugin.json`:
+
+1. upsert the dev-mode record (`source` = `localPath` = the checkout);
+2. if Claude does not list the name with that directory, `claude plugin marketplace add
+<checkout> --scope user`, which re-points an existing name (GitHub, another folder) and
+   keeps installed plugins; it is verified and reported if the source did not change.
+   Nothing is ever removed;
+3. install the missing plugins and dev-link them to the checkout.
+
+When all is right it only reads. It never runs with `ZIBBY_DATA_DIR`/`VITEST`, on a
+secondary instance or when the recipes root is not its own git checkout. A failure (no
+`claude` binary) is logged and shown as `system.error`; boot is unaffected. There is no
+retry until the next boot or version change.
+
+Being a managed marketplace, its plugins (and their dependencies) load into ZIBBY runs, and
+the web lists `zibby:<skill>` instead of the local duplicate. Claude Code's cache markers
+(`.in_use`, `.orphaned_at`) written through the link are never committed by the recipes sync.

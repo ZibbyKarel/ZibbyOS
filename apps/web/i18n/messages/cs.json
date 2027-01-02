@@ -2822,6 +2822,12 @@
       },
       "next": "Další",
       "back": "Zpět"
+    },
+    "system": {
+      "badge": "Systémový",
+      "note": "Tohle je repozitář receptů ZibbyOS. Projekt nelze smazat a cestu ani git remote nelze měnit.",
+      "derivedNote": "Projekt je odvozený z repozitáře receptů nastaveného v Nastavení. Nelze ho upravit ani smazat.",
+      "settings": "Nastavení repozitáře receptů"
     }
   },
   "companies": {
@@ -5511,7 +5517,11 @@
     "plugin": "Plugin",
     "mcp": "MCP",
     "state": "Stav",
-    "updateTo": "aktualizace → v{version}"
+    "updateTo": "aktualizace → v{version}",
+    "systemBadge": "systémový",
+    "systemNote": "Systémový marketplace odvozený z repozitáře receptů. Nelze ho odebrat ani z něj odinstalovat pluginy.",
+    "systemSettings": "Nastavení repozitáře receptů",
+    "systemError": "Propojení s Claude Code se nepodařilo: {error}"
   },
   "autonomy": {
     "companyAll": "Všechny firmy",

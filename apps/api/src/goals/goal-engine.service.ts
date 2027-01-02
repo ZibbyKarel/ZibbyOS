@@ -16,6 +16,7 @@ import {
   GoalPlanSchema,
   type GoalState,
   type GoalStep,
+  type Project,
   goalExpired,
   isGoalScopeArmed,
 } from "@zibby/contracts";
@@ -193,7 +194,8 @@ export class GoalEngineService extends TickingWatcherBase implements OnModuleIni
     this.dirtyRefs.clear();
     // Sources that fetch once per tick (the PR inbox) drop their per-tick memo here.
     this.facts.beginTick();
-    let projects: Promise<{ id: string; companyId?: string }[]> | null = null;
+    let projects: Promise<{ id: string; companyId?: string; system?: Project["system"] }[]> | null =
+      null;
     const listProjects = () => (projects ??= this.projects.list());
     const machine = await this.machineConfig?.read();
     const goals: Goal[] = [];
@@ -234,7 +236,7 @@ export class GoalEngineService extends TickingWatcherBase implements OnModuleIni
 
   private async instanceKeys(
     goal: Goal,
-    listProjects: () => Promise<{ id: string; companyId?: string }[]>,
+    listProjects: () => Promise<{ id: string; companyId?: string; system?: Project["system"] }[]>,
   ): Promise<string[]> {
     const scope = goal.scope;
     switch (scope.kind) {
@@ -247,7 +249,8 @@ export class GoalEngineService extends TickingWatcherBase implements OnModuleIni
           .filter((p) => p.companyId === scope.companyId)
           .map((p) => p.id);
       case "all":
-        return (await listProjects()).map((p) => p.id);
+        // Never plan autonomous work on the derived recipes project.
+        return (await listProjects()).filter((p) => !p.system?.derived).map((p) => p.id);
     }
   }
 
@@ -256,7 +259,7 @@ export class GoalEngineService extends TickingWatcherBase implements OnModuleIni
     now: Date,
     dirty: Set<string>,
     consumed: Set<string>,
-    listProjects: () => Promise<{ id: string; companyId?: string }[]>,
+    listProjects: () => Promise<{ id: string; companyId?: string; system?: Project["system"] }[]>,
   ): Promise<void> {
     const keys = await this.instanceKeys(goal, listProjects);
     // Resolved before bookkeeping: a held key's seeding writes no "started" lines.

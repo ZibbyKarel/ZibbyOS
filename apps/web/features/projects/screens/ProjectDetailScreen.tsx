@@ -69,6 +69,7 @@ import {
   useUpdateProjectMutation,
   useUpdateProjectProfileMutation,
 } from "../mutations";
+import { RECIPES_SETTINGS_HREF } from "../../system/components/RecipesStatusChip";
 import {
   useProjectCategoriesQuery,
   useProjectLocalStateQuery,
@@ -227,6 +228,8 @@ export function ProjectDetailScreen({ projectId, tab = "overview" }: ProjectDeta
   // In new mode the id-keyed query is inert; never read its data — the basics panel
   // starts empty and creates the record.
   const project = isNew ? undefined : projectQ.data;
+  // The derived recipes project is not in the registry: nothing on it can be edited.
+  const derived = project?.system?.derived === true;
 
   // `/projects/new?companyId=<id>` pre-links the created project to a
   // company (the company detail's "Create new project" action). A dangling id
@@ -368,18 +371,25 @@ export function ProjectDetailScreen({ projectId, tab = "overview" }: ProjectDeta
           {!isNew && project && (
             <EntityHeader
               actions={
-                <Button
-                  aria-label={tp("delete")}
-                  data-testid="project-delete"
-                  icon="trash"
-                  intent="ghost"
-                  onClick={() => setConfirmDelete(true)}
-                  size="sm"
-                />
+                project.system ? undefined : (
+                  <Button
+                    aria-label={tp("delete")}
+                    data-testid="project-delete"
+                    icon="trash"
+                    intent="ghost"
+                    onClick={() => setConfirmDelete(true)}
+                    size="sm"
+                  />
+                )
               }
               aside={<ProjectRunPulse projectId={id} />}
               chips={
                 <>
+                  {project.system && (
+                    <Tag data-testid="project-system-badge" tone="warn">
+                      {tp("system.badge")}
+                    </Tag>
+                  )}
                   <ProjectCiStatusChip projectId={id} />
                   <ProjectPrCountBadge projectId={id} />
                   {showClonedFromCloneRoot && (
@@ -395,6 +405,7 @@ export function ProjectDetailScreen({ projectId, tab = "overview" }: ProjectDeta
                   multiline
                   ariaLabel={tp("fields.desc")}
                   data-testid="project-desc"
+                  disabled={derived}
                   onSave={(desc) => update({ desc })}
                   placeholder={te("inline.descPlaceholder")}
                   value={project.desc ?? ""}
@@ -402,13 +413,17 @@ export function ProjectDetailScreen({ projectId, tab = "overview" }: ProjectDeta
               }
               // The lg IconTile uses the `sm` radius, so the overlay does too.
               mark={
-                <EditableEntityLogo
-                  onChange={(logo) => updateProject.mutate({ params: { id }, body: { logo } })}
-                  radius="sm"
-                  src={project.logo}
-                >
-                  <IconTile glyph="grid" size="lg" src={project.logo} />
-                </EditableEntityLogo>
+                derived ? (
+                  <IconTile glyph="grid" size="lg" />
+                ) : (
+                  <EditableEntityLogo
+                    onChange={(logo) => updateProject.mutate({ params: { id }, body: { logo } })}
+                    radius="sm"
+                    src={project.logo}
+                  >
+                    <IconTile glyph="grid" size="lg" src={project.logo} />
+                  </EditableEntityLogo>
+                )
               }
               summary={
                 <Typography size="sm" type="note" variant="secondary">
@@ -428,6 +443,7 @@ export function ProjectDetailScreen({ projectId, tab = "overview" }: ProjectDeta
                   required
                   ariaLabel={tp("fields.name")}
                   data-testid="project-name"
+                  disabled={derived}
                   onSave={(name) => update({ name })}
                   value={project.name}
                 />
@@ -477,6 +493,23 @@ export function ProjectDetailScreen({ projectId, tab = "overview" }: ProjectDeta
                 },
               ]}
             />
+          )}
+
+          {project?.system && (
+            <Alert data-testid="project-system-note" severity="info">
+              <Stack align="start" gap="100">
+                <Typography size="sm" type="note">
+                  {derived ? tp("system.derivedNote") : tp("system.note")}
+                </Typography>
+                <TextLink
+                  data-testid="project-system-settings"
+                  href={RECIPES_SETTINGS_HREF}
+                  linkComponent={Link as SubNavLinkComponent}
+                >
+                  {tp("system.settings")}
+                </TextLink>
+              </Stack>
+            </Alert>
           )}
 
           {showMissingCloneBanner && (
@@ -551,18 +584,24 @@ export function ProjectDetailScreen({ projectId, tab = "overview" }: ProjectDeta
                     <Stack gap="300">
                       <ProjectPullRequestsPanel projectId={id} />
                       <ProjectRunSummary projectId={id} />
-                      <ProjectSettingsPanel
-                        categories={categories}
-                        onSave={update}
-                        project={project}
-                        saving={updateProject.isPending}
-                      />
+                      {!derived && (
+                        <ProjectSettingsPanel
+                          categories={categories}
+                          onSave={update}
+                          project={project}
+                          saving={updateProject.isPending}
+                        />
+                      )}
                       {/* Raising or removing a cap needs the operator token (401 → where to set it). */}
                       {isOperatorTokenError(updateProject.error) && <OperatorTokenNotice />}
                     </Stack>
                     <Stack gap="300">
-                      <ProjectCompanyPanel companyId={project.companyId} projectId={id} />
-                      <ProjectTeamPanel projectId={id} teamId={project.teamId} />
+                      {!derived && (
+                        <>
+                          <ProjectCompanyPanel companyId={project.companyId} projectId={id} />
+                          <ProjectTeamPanel projectId={id} teamId={project.teamId} />
+                        </>
+                      )}
                       <TextLink
                         data-testid="project-monitoring-link"
                         href={`/projects/${id}/secrets`}
@@ -575,11 +614,13 @@ export function ProjectDetailScreen({ projectId, tab = "overview" }: ProjectDeta
                 </Stack>
               )}
 
-              {tab === "profile" && <Stack gap="300">{teamPanel}</Stack>}
+              {tab === "profile" && !derived && <Stack gap="300">{teamPanel}</Stack>}
 
               {tab === "secrets" && (
                 <Stack gap="300">
-                  <ProjectHealthPanel healthCheck={project.healthCheck} projectId={id} />
+                  {!derived && (
+                    <ProjectHealthPanel healthCheck={project.healthCheck} projectId={id} />
+                  )}
                   <ProjectSecretsPanel
                     hasSecrets={project.hasSecrets}
                     onClear={() => deleteSecrets.mutate({ params: { id } })}

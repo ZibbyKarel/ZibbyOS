@@ -110,6 +110,8 @@ export class ResolvedProjectService {
    * (see {@link resolveAccounts}).
    */
   async resolveIntegrations(project: Project): Promise<Integration[]> {
+    // The derived recipes project is served by no account: nothing polls or routes to it.
+    if (project.system?.derived) return [];
     const company = await this.findCompany(await this.effectiveCompanyId(project));
     return resolveAccounts(await this.integrations.list(), company?.id);
   }
@@ -139,6 +141,7 @@ export class ResolvedProjectService {
     const all = await this.integrations.list();
     const out: Project[] = [];
     for (const project of await this.projects.list()) {
+      if (project.system?.derived) continue;
       const company = await this.findCompany(await this.effectiveCompanyId(project));
       if (resolveAccounts(all, company?.id).some((i) => i.id === integration.id)) out.push(project);
     }

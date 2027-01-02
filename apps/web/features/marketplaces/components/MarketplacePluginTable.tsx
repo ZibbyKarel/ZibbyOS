@@ -30,6 +30,8 @@ export function hasUpdate(p: Pick<MarketplacePlugin, "version" | "installedVersi
 export interface MarketplacePluginTableProps {
   plugins: MarketplacePlugin[];
   pending: boolean;
+  /** The system marketplace: installed plugins cannot be uninstalled. */
+  locked?: boolean;
   onInstall: (plugin: string) => void;
   onUninstall: (plugin: string) => void;
 }
@@ -48,6 +50,7 @@ function Count({ n }: { n: number }) {
 export function MarketplacePluginTable({
   plugins,
   pending,
+  locked,
   onInstall,
   onUninstall,
 }: MarketplacePluginTableProps) {
@@ -156,16 +159,18 @@ export function MarketplacePluginTable({
       align: "right",
       render: (p) =>
         p.installed ? (
-          <Button
-            data-testid={MarketplacePluginTableTestId.Uninstall}
-            disabled={pending}
-            icon="trash"
-            intent="ghost"
-            onClick={() => onUninstall(p.name)}
-            size="sm"
-          >
-            {t("uninstall")}
-          </Button>
+          locked ? null : (
+            <Button
+              data-testid={MarketplacePluginTableTestId.Uninstall}
+              disabled={pending}
+              icon="trash"
+              intent="ghost"
+              onClick={() => onUninstall(p.name)}
+              size="sm"
+            >
+              {t("uninstall")}
+            </Button>
+          )
         ) : (
           <Button
             data-testid={MarketplacePluginTableTestId.Install}

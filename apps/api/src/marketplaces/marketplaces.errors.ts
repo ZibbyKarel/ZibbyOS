@@ -63,3 +63,14 @@ export class MarketplacePluginInstalledError extends Error {
     this.name = "MarketplacePluginInstalledError";
   }
 }
+
+/** Raised when removing/uninstalling the marketplace derived from the recipes repository. */
+export class MarketplaceSystemError extends Error {
+  constructor(public readonly id: string) {
+    super(
+      `Marketplace "${id}" is the system marketplace of the recipes repository; ` +
+        "change the repository in Settings → Runtime",
+    );
+    this.name = "MarketplaceSystemError";
+  }
+}

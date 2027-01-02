@@ -28,6 +28,7 @@ import { PageContainer } from "../../../components/PageContainer/PageContainer";
 import { apiErrorMessage } from "../../../state/apiErrorMessage";
 import { isOperatorTokenError } from "../../../state/operatorToken";
 import { OperatorTokenNotice } from "../../ai-providers";
+import { RECIPES_SETTINGS_HREF } from "../../system/components/RecipesStatusChip";
 import { MarketplacePluginTable } from "../components/MarketplacePluginTable";
 import {
   useInstallAllPluginsMutation,
@@ -53,6 +54,9 @@ export enum MarketplaceDetailScreenTestId {
   Mode = "marketplace-detail-mode",
   Source = "marketplace-detail-source",
   Error = "marketplace-detail-error",
+  System = "marketplace-detail-system",
+  SystemLink = "marketplace-detail-system-link",
+  SystemError = "marketplace-detail-system-error",
 }
 
 export interface MarketplaceDetailScreenProps {
@@ -140,16 +144,18 @@ function MarketplaceDetail({ marketplace }: { marketplace: MarketplaceDetail }) 
                     {t("installAll")}
                   </Button>
                 )}
-                <Button
-                  data-testid={MarketplaceDetailScreenTestId.Remove}
-                  disabled={busy}
-                  icon="trash"
-                  intent="danger"
-                  onClick={() => setConfirmRemove(true)}
-                  size="sm"
-                >
-                  {t("remove")}
-                </Button>
+                {!marketplace.system && (
+                  <Button
+                    data-testid={MarketplaceDetailScreenTestId.Remove}
+                    disabled={busy}
+                    icon="trash"
+                    intent="danger"
+                    onClick={() => setConfirmRemove(true)}
+                    size="sm"
+                  >
+                    {t("remove")}
+                  </Button>
+                )}
               </Stack>
             }
             eyebrow={
@@ -158,6 +164,11 @@ function MarketplaceDetail({ marketplace }: { marketplace: MarketplaceDetail }) 
                 <Tag data-testid={MarketplaceDetailScreenTestId.Mode}>
                   {marketplace.devMode ? t("modeDev") : t("modeNormal")}
                 </Tag>
+                {marketplace.system && (
+                  <Tag data-testid={MarketplaceDetailScreenTestId.System} tone="warn">
+                    {t("systemBadge")}
+                  </Tag>
+                )}
               </>
             }
             lede={
@@ -201,6 +212,28 @@ function MarketplaceDetail({ marketplace }: { marketplace: MarketplaceDetail }) 
             variant="project"
           />
 
+          {marketplace.system && (
+            <Alert severity="info">
+              <Stack align="start" gap="100">
+                <Typography size="sm" type="note">
+                  {t("systemNote")}
+                </Typography>
+                <TextLink
+                  data-testid={MarketplaceDetailScreenTestId.SystemLink}
+                  href={RECIPES_SETTINGS_HREF}
+                  linkComponent={Link as SubNavLinkComponent}
+                >
+                  {t("systemSettings")}
+                </TextLink>
+              </Stack>
+            </Alert>
+          )}
+          {marketplace.system?.error && (
+            <Alert data-testid={MarketplaceDetailScreenTestId.SystemError} severity="error">
+              {t("systemError", { error: marketplace.system.error })}
+            </Alert>
+          )}
+
           {failure !== undefined && isOperatorTokenError(failure) && <OperatorTokenNotice />}
           {failure !== undefined && !isOperatorTokenError(failure) && (
             <Alert data-testid={MarketplaceDetailScreenTestId.Error} severity="error">
@@ -217,6 +250,7 @@ function MarketplaceDetail({ marketplace }: { marketplace: MarketplaceDetail }) 
               </Container>
             ) : (
               <MarketplacePluginTable
+                locked={!!marketplace.system}
                 onInstall={(name) => {
                   setLast("install");
                   install.mutate({ params: { id, plugin: name } });

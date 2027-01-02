@@ -90,6 +90,7 @@ export function ProjectCard({
             </Stack>
           )}
         </Stack>
+        {project.system && <Tag tone="warn">{t("system.badge")}</Tag>}
         {otherMachine && <Tag tone="warn">{t("otherMachine")}</Tag>}
         {project.category && <Tag tone="neutral">{project.category}</Tag>}
       </Stack>

@@ -224,6 +224,18 @@ export const ProjectHealthCheckSchema = z
 export type ProjectHealthCheck = z.infer<typeof ProjectHealthCheckSchema>;
 
 /**
+ * Marks the project that is the configured recipes repository. `derived` = not in the
+ * registry at all (nothing about it can be edited); otherwise it is an operator-registered
+ * project with the same directory, which only refuses delete and path/remote changes.
+ * Computed at read time, never persisted.
+ */
+export const ProjectSystemSchema = z.object({
+  kind: z.literal("recipes"),
+  derived: z.boolean(),
+});
+export type ProjectSystem = z.infer<typeof ProjectSystemSchema>;
+
+/**
  * A target directory agents and skills can run against — the catalog of run
  * destinations the RunModal offers (instead of a hard-coded list). Projects live
  * in a registry the backend owns (`_projects.json`), not as files on disk, so
@@ -316,6 +328,8 @@ export const ProjectSchema = z.object({
    * the controller always layers the real value onto wire responses.
    */
   hasSecrets: z.boolean().optional(),
+  /** See {@link ProjectSystemSchema}. */
+  system: ProjectSystemSchema.optional(),
 
   /**
    * Optional custom logo, shown on the project card in place of the default
@@ -382,7 +396,7 @@ export const ProjectSchema = z.object({
 export type Project = z.infer<typeof ProjectSchema>;
 
 /** Body accepted by `createProject` — the full entity (`id` + `name` required; `path` optional). */
-export const CreateProjectSchema = ProjectSchema.omit({ hasSecrets: true }).extend({
+export const CreateProjectSchema = ProjectSchema.omit({ hasSecrets: true, system: true }).extend({
   logo: LogoInputSchema.optional(),
 });
 export type CreateProjectInput = z.infer<typeof CreateProjectSchema>;
@@ -398,7 +412,7 @@ export type CreateProjectInput = z.infer<typeof CreateProjectSchema>;
  * `avatar`) as the explicit "clear the logo" signal. `healthCheck` (TODO 11)
  * follows the same pattern: `null` stops monitoring the project.
  */
-export const UpdateProjectSchema = ProjectSchema.omit({ id: true, hasSecrets: true })
+export const UpdateProjectSchema = ProjectSchema.omit({ id: true, hasSecrets: true, system: true })
   .partial()
   .extend({
     companyId: z.string().optional().nullable(),

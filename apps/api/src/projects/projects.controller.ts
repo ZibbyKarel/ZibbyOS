@@ -22,6 +22,7 @@ import {
   ProjectConflictError,
   ProjectNoRemoteError,
   ProjectNotFoundError,
+  ProjectSystemError,
 } from "./projects.errors";
 import { ProjectsStorageService } from "./projects.storage.service";
 import { budgetCapsWiden, mergeBudget } from "./resolved-project.helpers";
@@ -31,6 +32,12 @@ const errors = makeErrorMapper("Project", {
   missing: [ProjectNotFoundError],
   conflict: [ProjectConflictError],
 });
+
+/** Delete/edit refused for the system (recipes) project → 409. */
+const systemConflict = (error: unknown) =>
+  error instanceof ProjectSystemError
+    ? { status: 409 as const, body: { message: error.message } }
+    : undefined;
 
 /** Extract the profile fields from a full project entity. */
 function toProfile(project: Project): ProjectProfile {
@@ -119,31 +126,39 @@ export class ProjectsController {
         errors.or404(id, async () => this.withSecretState(await this.storage.get(id))),
 
       updateProject: ({ params: { id }, body, headers }) =>
-        errors.or404(id, async () => {
-          // Raising or removing a cap needs the operator token (the Budgets page and the
-          // project detail share this write); lowering or adding one stays open. Compared on
-          // the EFFECTIVE (company-merged) caps, so an override above the company default or a
-          // move to a looser company counts as raising too.
-          const before = await this.storage.get(id);
-          requireOperatorTokenIf(
-            await this.capsWiden(before, { ...before, ...body } as Project),
-            this.tokens,
-            headers,
-            "Raising or removing a budget cap",
-          );
-          const updated = await this.storage.update(id, body);
-          void this.vault.write(updated, before);
-          return this.withSecretState(updated);
-        }),
+        errors.or404(
+          id,
+          async () => {
+            // Raising or removing a cap needs the operator token (the Budgets page and the
+            // project detail share this write); lowering or adding one stays open. Compared on
+            // the EFFECTIVE (company-merged) caps, so an override above the company default or a
+            // move to a looser company counts as raising too.
+            const before = await this.storage.get(id);
+            requireOperatorTokenIf(
+              await this.capsWiden(before, { ...before, ...body } as Project),
+              this.tokens,
+              headers,
+              "Raising or removing a budget cap",
+            );
+            const updated = await this.storage.update(id, body);
+            void this.vault.write(updated, before);
+            return this.withSecretState(updated);
+          },
+          systemConflict,
+        ),
 
       deleteProject: ({ params: { id } }) =>
-        errors.or404(id, async () => {
-          await this.storage.get(id); // 404 before any side effect
-          await this.storage.delete(id);
-          await this.secrets.remove(id);
-          void this.vault.remove(id);
-          return { id };
-        }),
+        errors.or404(
+          id,
+          async () => {
+            await this.storage.get(id); // 404 before any side effect
+            await this.storage.delete(id);
+            await this.secrets.remove(id);
+            void this.vault.remove(id);
+            return { id };
+          },
+          systemConflict,
+        ),
 
       setProjectSecrets: ({ params: { id }, body }) =>
         errors.or404(id, async () => {
@@ -163,12 +178,16 @@ export class ProjectsController {
         errors.or404(id, async () => toProfile(await this.storage.get(id))),
 
       updateProjectProfile: ({ params: { id }, body }) =>
-        errors.or404(id, async () => {
-          const before = await this.storage.get(id);
-          const updated = await this.storage.update(id, body);
-          void this.vault.write(updated, before);
-          return toProfile(updated);
-        }),
+        errors.or404(
+          id,
+          async () => {
+            const before = await this.storage.get(id);
+            const updated = await this.storage.update(id, body);
+            void this.vault.write(updated, before);
+            return toProfile(updated);
+          },
+          systemConflict,
+        ),
 
       getResolvedProject: ({ params: { id } }) =>
         errors.or404(id, async () => this.resolveContext(await this.storage.get(id))),

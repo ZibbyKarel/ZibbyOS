@@ -18,8 +18,20 @@ export const MarketplaceSchema = z.object({
 });
 export type Marketplace = z.infer<typeof MarketplaceSchema>;
 
+/**
+ * Marks the marketplace ZIBBY derives from the configured recipes repository: locked
+ * (no remove/uninstall). `error` is the last failed attempt to link Claude Code to it.
+ * Computed at read time, never persisted.
+ */
+export const MarketplaceSystemSchema = z.object({
+  kind: z.literal("recipes"),
+  error: z.string().optional(),
+});
+export type MarketplaceSystem = z.infer<typeof MarketplaceSystemSchema>;
+
 /** A list-view marketplace: the record plus its plugin counts. */
 export const MarketplaceSummarySchema = MarketplaceSchema.extend({
+  system: MarketplaceSystemSchema.optional(),
   pluginCount: z.number().int().nonnegative(),
   installedCount: z.number().int().nonnegative(),
 });
@@ -54,6 +66,7 @@ export type MarketplacePlugin = z.infer<typeof MarketplacePluginSchema>;
 
 /** The marketplace detail: the record plus its catalog. */
 export const MarketplaceDetailSchema = MarketplaceSchema.extend({
+  system: MarketplaceSystemSchema.optional(),
   description: z.string().optional(),
   plugins: z.array(MarketplacePluginSchema),
 });
