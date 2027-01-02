@@ -866,7 +866,8 @@ rows), but stay reachable from the loop's detail view. Workflow sub-runs (a run 
 parent's stage links to them. While a `parallel` phase waits, `TaskRun.pendingBranches`
 mirrors the run's branches (id, workflow, child run id, status) so the run detail can
 show them live, and a parent parked on branches reports its first parked branch as the
-waiting descendant. `TaskRun.department` (ZB-04a) is
+waiting descendant. `TaskRun.blockedBy` lists every parked sub-run the run waits on (see
+[workflows.md](./workflows.md) → "Phase: workflow"). `TaskRun.department` (ZB-04a) is
 enriched from the underlying task's `department` field in `enrichRunWithTask` — the same
 value the parent/subtask read model above uses.
 `TaskRun.engine` / `engineModel` (optional) name the engine the run executes on: an

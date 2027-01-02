@@ -47,6 +47,7 @@ import { useRunActions } from "../useRunActions";
 import { useRunArtifacts } from "../useRunArtifacts";
 import { HandoverRunDialog } from "./HandoverRunDialog";
 import { RunArtifactInfo } from "./RunArtifactInfo";
+import { RunBlockedBy } from "./RunBlockedBy";
 import { RunComposer } from "./RunComposer";
 import { RunDetailActions } from "./RunDetailActions";
 import { RunDetailHeader } from "./RunDetailHeader";
@@ -322,7 +323,10 @@ export function RunDetail({
         : null;
 
   // Spec §5: at most one banner, picked by severity.
-  const bannerKind = pickRunBanner(mode, !!approval);
+  // A run waiting on sub-runs has nothing of its own to decide: each sub-run gets its own block.
+  const blockedBy = run.blockedBy ?? [];
+  const bannerKind =
+    blockedBy.length > 0 && mode !== "error" ? null : pickRunBanner(mode, !!approval);
   const parkedStage =
     rail.find((r) => r.phaseId === run.parked?.phaseId) ?? rail.find((r) => r.current);
   // A stuck run's restart / give-up outranks the English outcome summary of the error banner.
@@ -411,6 +415,9 @@ export function RunDetail({
         <Container data-testid={RunDetailTestId.BannerSlot} padding={["0", "300", "150", "300"]}>
           {slot}
         </Container>
+      )}
+      {blockedBy.length > 0 && (
+        <RunBlockedBy blockedBy={blockedBy} onOpenApproval={onOpenApproval} />
       )}
       <RunReviewPasses
         onOpen={(id) => router.push(`/activity/runs/${id}`)}

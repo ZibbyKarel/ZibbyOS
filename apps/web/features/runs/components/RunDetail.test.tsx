@@ -86,6 +86,9 @@ vi.mock("../queries/useTaskRunFilesQuery", () => ({
   getTaskRunFilesQueryKey: (id: string) => ["files", id],
   useTaskRunFilesQuery: () => ({ data: undefined }),
 }));
+vi.mock("./RunBlockedBy", () => ({
+  RunBlockedBy: () => <div data-testid="run-blocked-by" />,
+}));
 vi.mock("./LoopDetailPanel", () => ({
   LoopDetailPanel: () => <div data-testid="loop-detail" />,
 }));
@@ -347,5 +350,22 @@ describe("RunDetail", () => {
     expect(screen.getByTestId("loop-detail")).toBeInTheDocument();
     // the loop panel has no tool log to fold, so no Focus-mode switch
     expect(screen.queryByTestId(RunDetailTestId.FocusToggle)).not.toBeInTheDocument();
+  });
+});
+
+describe("RunDetail waiting on a sub-run", () => {
+  it("shows the sub-run blocks instead of its own parked banner and skip", () => {
+    render(
+      <RunDetail
+        run={{
+          ...workflowRun,
+          status: "parked",
+          parked: { phaseId: "cast", attempts: 2, failureFile: "/f" },
+          blockedBy: [{ runId: "c1", workflowId: "build", name: "Build" }],
+        }}
+      />,
+    );
+    expect(screen.getByTestId("run-blocked-by")).toBeInTheDocument();
+    expect(screen.queryByTestId(RunFeedBannersTestId.Parked)).not.toBeInTheDocument();
   });
 });

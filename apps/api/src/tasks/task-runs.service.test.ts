@@ -934,6 +934,89 @@ describe("TaskRunsService", () => {
       expect(parked.approvalId).toBeUndefined();
     });
 
+    describe("blockedBy — the parked sub-runs of a run", () => {
+      const waiting = (childRunId: string): WorkflowRun["pendingChild"] => ({
+        phaseId: "generate",
+        childRunId,
+        attempt: 1,
+        stageDir: "01_generate",
+        handoffSource: null,
+      });
+      const child = (id: string, patch: Partial<WorkflowRun> = {}): WorkflowRun => ({
+        ...pipeP,
+        workflowRunId: id,
+        parentRunId: "parent",
+        status: "parked",
+        parkedReason: "retries",
+        parked: { phaseId: "cast", attempts: 2, failureFile: "/f" },
+        ...patch,
+      });
+      const onChild = (id: string, childId: string): WorkflowRun => ({
+        ...pipeP,
+        workflowRunId: id,
+        status: "parked",
+        parkedReason: "child",
+        pendingChild: waiting(childId),
+      });
+      const branches = (status: WorkflowRun["status"], ...ids: string[]): Partial<WorkflowRun> => ({
+        status,
+        ...(status === "parked" ? { parkedReason: "child" as const } : {}),
+        pendingBranches: {
+          phaseId: "fan",
+          attempt: 1,
+          stageDir: "01_fan",
+          handoffSource: null,
+          startedAt: pipeP.startedAt,
+          branches: ids.map((id) => ({
+            id: `b-${id}`,
+            workflow: "w",
+            childRunId: id,
+            produces: `${id}.md`,
+          })),
+        },
+      });
+      const read = async (...runs: WorkflowRun[]) => {
+        const { service, workflowRunner } = build();
+        workflowRunner.listAll.mockResolvedValue(runs);
+        return service.getTaskRun("parent");
+      };
+
+      it("names a single parked child and its phase", async () => {
+        const run = await read(onChild("parent", "c1"), child("c1"));
+        expect(run.blockedBy).toEqual([
+          { runId: "c1", workflowId: pipeP.workflowId, name: expect.any(String), phaseId: "cast" },
+        ]);
+      });
+
+      it("reports only the leaf of a nested chain", async () => {
+        const run = await read(onChild("parent", "c1"), onChild("c1", "c2"), child("c2"));
+        expect(run.blockedBy?.map((b) => b.runId)).toEqual(["c2"]);
+      });
+
+      it("lists every parked branch, also while a sibling still runs", async () => {
+        const run = await read(
+          { ...pipeP, workflowRunId: "parent", ...branches("running", "c1", "c2", "c3") },
+          child("c1"),
+          child("c2", { parkedReason: "gate", parked: undefined }),
+          child("c3", { status: "running", parkedReason: undefined, parked: undefined }),
+        );
+        expect(run.blockedBy?.map((b) => b.runId)).toEqual(["c1", "c2"]);
+      });
+
+      it("skips a missing child", async () => {
+        const run = await read(
+          {
+            ...pipeP,
+            workflowRunId: "parent",
+            ...branches("parked", "gone", "c1"),
+          },
+          child("c1"),
+        );
+        expect(run.blockedBy?.map((b) => b.runId)).toEqual(["c1"]);
+        expect((await read(onChild("parent", "gone"))).blockedBy).toBeUndefined();
+      });
+    });
+
     it("a pending approval keyed by a raw run id does not gate another task's run", async () => {
       const { service, workflowRunner, scheduled, approvals } = build();
       workflowRunner.listAll.mockResolvedValue([{ ...pipeP, status: "done", taskId: "task1" }]);

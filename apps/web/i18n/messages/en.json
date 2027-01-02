@@ -2382,6 +2382,12 @@
           "deliverTo": "Delivers to stage {stage}"
         }
       },
+      "blockedBy": {
+        "title": "Waiting on sub-workflow {name} · phase {phase}",
+        "open": "Open sub-run",
+        "decision": "The sub-run is waiting for a decision.",
+        "paused": "The sub-run is paused."
+      },
       "confirm": {
         "stopTitle": "Stop {id}",
         "stopBody": "The current stage ({stage}) is cancelled. Partial output and checkpoints are kept, and you can re-run later.",

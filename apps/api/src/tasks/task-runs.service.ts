@@ -8,6 +8,7 @@ import {
   type ArchiveCounts,
   type ArchivePage,
   type ArchiveSort,
+  type BlockedSubRun,
   type HandoverTaskRunInput,
   type LoopRun,
   type Processor,
@@ -911,8 +912,9 @@ export class TaskRunsService {
           projectNames,
         ),
       ),
-      ...workflows.map((r) =>
-        resolveProjectDisplay(
+      ...workflows.map((r) => {
+        const blockedBy = blockedSubRuns(r, workflowsById, workflowDefsById);
+        const view = resolveProjectDisplay(
           enrichRunWithTask(
             this.withProcessor(
               workflowRunToView(
@@ -928,8 +930,9 @@ export class TaskRunsService {
             pendingTaskIds,
           ),
           projectNames,
-        ),
-      ),
+        );
+        return blockedBy.length ? { ...view, blockedBy } : view;
+      }),
       ...loops.map((r) =>
         resolveProjectDisplay(
           enrichRunWithTask(
@@ -1184,6 +1187,46 @@ export function waitingDescendant(
     leaf = cur = next;
   }
   return leaf;
+}
+
+const MAX_BLOCKED_SUB_RUNS = 20;
+
+/**
+ * The parked sub-runs (leaves, any depth) a run is waiting on — a `workflow` phase's child or
+ * `parallel` branches. A sub-run that cannot be found is skipped.
+ */
+export function blockedSubRuns(
+  run: WorkflowRun,
+  byId: ReadonlyMap<string, WorkflowRun>,
+  defsById: ReadonlyMap<string, Workflow>,
+): BlockedSubRun[] {
+  const leaves: BlockedSubRun[] = [];
+  const seen = new Set<string>([run.workflowRunId]);
+  const visit = (parent: WorkflowRun): void => {
+    if (parent.status !== "running" && parent.parkedReason !== "child") return;
+    const children = parent.pendingChild
+      ? [{ id: parent.pendingChild.childRunId, branch: undefined }]
+      : (parent.pendingBranches?.branches ?? []).map((b) => ({ id: b.childRunId, branch: b.id }));
+    for (const { id, branch } of children) {
+      const child = id && !seen.has(id) ? byId.get(id) : undefined;
+      if (!child || leaves.length >= MAX_BLOCKED_SUB_RUNS) continue;
+      seen.add(child.workflowRunId);
+      if (child.pendingChild || child.pendingBranches) {
+        visit(child);
+      } else if (child.status === "parked" || child.status === "paused-limit") {
+        const phaseId = child.parked?.phaseId ?? child.pendingGate?.phaseId ?? child.currentStage;
+        leaves.push({
+          runId: child.workflowRunId,
+          workflowId: child.workflowId,
+          // An inline branch's synthetic workflow is not in the store: name it by its branch.
+          name: defsById.get(child.workflowId)?.name ?? branch ?? child.workflowId,
+          ...(phaseId ? { phaseId } : {}),
+        });
+      }
+    }
+  };
+  visit(run);
+  return leaves;
 }
 
 function workflowRunToView(

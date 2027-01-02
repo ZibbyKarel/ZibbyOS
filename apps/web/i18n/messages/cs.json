@@ -2382,6 +2382,12 @@
           "deliverTo": "Doručí se do fáze {stage}"
         }
       },
+      "blockedBy": {
+        "title": "Čeká na sub-workflow {name} · fáze {phase}",
+        "open": "Otevřít sub-běh",
+        "decision": "Sub-běh čeká na rozhodnutí.",
+        "paused": "Sub-běh je pozastavený."
+      },
       "confirm": {
         "stopTitle": "Zastavit {id}",
         "stopBody": "Aktuální fáze ({stage}) se zruší. Částečný výstup a checkpointy zůstanou a běh můžeš spustit znovu.",

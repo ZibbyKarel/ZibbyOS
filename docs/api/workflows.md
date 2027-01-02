@@ -629,6 +629,11 @@ own workflow.
   the child's persisted state (a missing child counts as failed).
 - Child runs are hidden from the task feed; the parent's stage links to them via
   `childRunId`.
+- **Acting from the parent:** a run view carries `blockedBy` — the parked sub-runs it waits
+  on (`workflow` child or `parallel` branches, leaves only, any depth, derived on read). The
+  run detail shows each one with its own continue / skip phase / approval controls, acting on
+  the sub-run's id. A sub-run offers no fresh re-run: it has no task, and a new run would not
+  re-attach to the parent. `resume` on the parent still forwards to its parked sub-runs.
 
 ### Phase: parallel (fan-out)
 
