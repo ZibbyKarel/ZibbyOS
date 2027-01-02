@@ -6709,6 +6709,14 @@
       "changeDestinationTitle": "Změnit cílovou složku ({count})",
       "destinationHint": "Nezačaté soubory se stáhnou do nové složky, rozstažené a hotové se do ní zkopírují.",
       "destinationPartial": "Složku se nepodařilo změnit u {failed} z {total} souborů.",
+      "clearDone": "Vyčistit",
+      "removeLinks": "Odstranit odkazy",
+      "removeTitle": "Odstranit z historie ({count})",
+      "removeHint": "Soubory můžete na disku nechat, nebo je smazat spolu s odkazy. Smazání souborů nejde vrátit.",
+      "removeLinksOnly": "Odstranit jen odkazy",
+      "removeWithFiles": "Odstranit odkazy a smazat soubory",
+      "removeFailed": "Nepodařilo se odstranit {failed} z {total} položek, zůstaly v historii.",
+      "removeKept": "Počet souborů ponechaných na disku, protože na ně odkazuje jiná položka: {count}.",
       "upload": "Nahrát .torrent"
     },
     "links": {

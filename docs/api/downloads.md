@@ -60,6 +60,11 @@ In the web: the `downloads` chat card, `/work/downloads` and the approval sheet 
   item already has is a no-op. 409 for a proposal, a started unfinished torrent, a finished file that is gone, not
   enough free space, a failed copy, or a second change while one is copying (pause, resume, retry, skip and cancel of
   that item too); 422 for a refused folder.
+- `POST /api/downloads/history/clear` -> `{ removed }`: remove every `done` item of every batch, also those outside
+  the listed page. Files stay; a batch left without items goes with its file.
+- `POST /api/downloads/history/remove` `{ items: [{ batchId, itemId }], deleteFiles }` -> `{ removed, kept, failed }`:
+  remove chosen finished (`done`, `failed`, `cancelled`) items. An unfinished one, one still in use or one of an
+  undecided proposal is reported in `failed`. See "Removing history".
 - `GET /api/downloads/control` -> `{ stopped }` (also on a secondary instance, from the file) and
   `POST /api/downloads/control` `{ stopped }` -> 200 `{ stopped }`: the global stop / play of the whole queue
   (idempotent, 409 on a secondary instance). The flag is persisted in `<data>/downloads/queue.control.json`, so a stop
@@ -70,6 +75,24 @@ carries `{ scope: "downloads", batchId }` on every state change and at most once
 the batch.
 
 There is **no start route** for a proposal: approving is the only way to start one, see below.
+
+## Removing history
+
+Without `deleteFiles` only records go (plus, as with clear history, a partial file kept by a failed item). With it, what
+each item wrote is deleted (`download-delete.ts`). Paths come only from the stored record:
+
+- the finished file and the `.part` file must lie directly in the item's destination, which must still be a real,
+  allowed folder (no link); a link in place of a file is refused, and so is a finished file whose size differs from the
+  download; an item never started deletes nothing;
+- a torrent's staging folder is removed whole; in a published torrent folder only the files listed in the item's
+  `files` are deleted, then the folders that became empty. Other files stay. A folder downloaded before `files` was
+  recorded is refused (delete it by hand, then remove the link only);
+- a file that is already gone is fine; a file another remaining record points at stays (counted in `kept`);
+- the destination folder itself is never removed; after a folder change only the current copy is deleted (the original
+  has no record).
+
+Anything refused or not deletable keeps the record and is listed in `failed`. Items are checked before anything is
+deleted; a deletion that fails half way leaves the record, so it can be repeated.
 
 ## Approval
 

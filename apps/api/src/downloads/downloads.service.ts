@@ -21,6 +21,8 @@ import {
   type DownloadReason,
   type DownloadSearchHit,
   type DownloadSelection,
+  type RemoveDownloads,
+  type RemoveDownloadsResult,
   type TorrentInspection,
 } from "@zibby/contracts";
 import { ActivityLogService } from "../activity/activity-log.service";
@@ -33,6 +35,7 @@ import { SystemConfigStore } from "../system/system-config.store";
 import { prepareFolder, resolveFolder } from "./destination";
 import { DownloadAccountsService } from "./accounts/download-accounts.service";
 import { linkKey } from "./collector-url";
+import { type DeletionPlan, claimedPaths, planDeletion, runDeletion } from "./download-delete";
 import { DownloadError } from "./download-error";
 import { DownloadEventsService } from "./download-events.service";
 import { copyIntoFolder } from "./download-copy";
@@ -960,6 +963,108 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     });
   }
 
+  /** Remove every successfully finished download from the history; their files stay. */
+  async clearDone(): Promise<number> {
+    return this.mutation(async () => {
+      this.assertOwner();
+      const done = [...this.batches.values()].flatMap((batch) =>
+        batch.items
+          .filter((item) => item.state === "done" && this.unremovable(batch, item) === null)
+          .map((item) => ({ batch, item })),
+      );
+      for (const { item } of done) await this.deleteKept(item);
+      await this.discard(done);
+      return done.length;
+    });
+  }
+
+  /**
+   * Remove chosen finished downloads from the history. With `deleteFiles` also what each one wrote
+   * ({@link planDeletion}); a record whose files cannot all be deleted stays and is reported.
+   */
+  async removeHistory({ items, deleteFiles }: RemoveDownloads): Promise<RemoveDownloadsResult> {
+    return this.mutation(async () => {
+      this.assertOwner();
+      const failed: RemoveDownloadsResult["failed"] = [];
+      const fail = (batch: DownloadBatch, item: DownloadItem, message: string) =>
+        failed.push({ batchId: batch.id, itemId: item.id, name: item.name, message });
+      const why = (error: unknown) => (error instanceof Error ? error.message : String(error));
+      const chosen = new Map<DownloadItem, DownloadBatch>();
+      for (const { batchId, itemId } of items) {
+        const batch = this.batches.get(batchId);
+        const item = batch?.items.find((i) => i.id === itemId);
+        // Already gone: nothing to do.
+        if (!batch || !item || chosen.has(item)) continue;
+        const problem = this.unremovable(batch, item);
+        if (problem === null) chosen.set(item, batch);
+        else fail(batch, item, problem);
+      }
+
+      let kept = 0;
+      const gone: { batch: DownloadBatch; item: DownloadItem }[] = [];
+      if (deleteFiles) {
+        const denied = await this.deniedRoots();
+        // Everything is checked before anything is deleted: a refused record keeps its claim.
+        const plans: { batch: DownloadBatch; item: DownloadItem; plan: DeletionPlan }[] = [];
+        for (const [item, batch] of chosen) {
+          try {
+            const folder = folderOf(batch, item);
+            const plan = await planDeletion(item, folder, this.options.home, denied);
+            plans.push({ batch, item, plan });
+          } catch (error) {
+            fail(batch, item, why(error));
+          }
+        }
+        const deleting = new Set(plans.map((p) => p.item));
+        const claimed = claimedPaths(
+          [...this.batches.values()].flatMap((b) => b.items.filter((i) => !deleting.has(i))),
+        );
+        for (const { batch, item, plan } of plans) {
+          try {
+            kept += await runDeletion(plan, claimed);
+            gone.push({ batch, item });
+          } catch (error) {
+            this.logger.warn(`Could not delete the files of ${batch.id}/${item.id}: ${why(error)}`);
+            fail(batch, item, why(error));
+          }
+        }
+      } else {
+        for (const [item, batch] of chosen) {
+          await this.deleteKept(item);
+          gone.push({ batch, item });
+        }
+      }
+      await this.discard(gone);
+      return { removed: gone.length, kept, failed };
+    });
+  }
+
+  /** Why an item's record may not be removed, or `null`. */
+  private unremovable(batch: DownloadBatch, item: DownloadItem): string | null {
+    if (!FINISHED.has(item.state)) return "only a finished download can be removed";
+    // The approval of an undecided proposal names every one of its files.
+    if (batch.startedAt === null && batch.items.some(isProposed))
+      return "its batch still waits for approval";
+    if (this.active.has(item) || this.moving.has(item)) return "the file is still in use";
+    return null;
+  }
+
+  /** Drop finished records; a batch without any goes with its file. */
+  private async discard(gone: readonly { batch: DownloadBatch; item: DownloadItem }[]) {
+    const items = new Set(gone.map((g) => g.item));
+    for (const batch of new Set(gone.map((g) => g.batch))) {
+      const rest = batch.items.filter((i) => !items.has(i));
+      if (rest.length > 0) {
+        batch.items = rest;
+        await this.commit(batch);
+        continue;
+      }
+      this.batches.delete(batch.id);
+      await this.store.remove(batch.id);
+      this.events.changed(batch.id);
+    }
+  }
+
   /**
    * Change an item's folder. A finished file and a partial one are copied there (the originals
    * stay) and the item then points at the copy; a running item goes back to the queue meanwhile.
@@ -1551,10 +1656,14 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
         );
   }
 
-  private finish(item: DownloadItem, result: { path: string; size: number }): void {
+  private finish(
+    item: DownloadItem,
+    result: { path: string; size: number; files?: string[] },
+  ): void {
     this.set(item, {
       state: "done",
       path: result.path,
+      ...(result.files ? { files: result.files } : {}),
       size: result.size,
       receivedBytes: result.size,
       bytesPerSec: null,
