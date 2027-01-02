@@ -129,7 +129,9 @@ export function MarketplacesListScreen() {
                 ]}
                 key={m.id}
                 kind={m.devMode ? "dev" : "regular"}
-                kindLabel={m.devMode ? t("devBadge") : t("normalBadge")}
+                kindLabel={
+                  m.system ? t("systemBadge") : m.devMode ? t("devBadge") : t("normalBadge")
+                }
                 name={m.id}
                 onOpen={() => open(m.id)}
                 openLabel={t("openAria", { name: m.id })}

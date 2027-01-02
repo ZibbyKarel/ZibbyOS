@@ -66,7 +66,7 @@ export const projectsContract = c.router(
       path: "/projects/:id",
       pathParams: z.object({ id: ProjectIdSchema }),
       body: UpdateProjectSchema,
-      responses: { 200: ProjectSchema, 401: ErrorSchema, 404: ErrorSchema },
+      responses: { 200: ProjectSchema, 401: ErrorSchema, 404: ErrorSchema, 409: ErrorSchema },
       summary:
         "Partially update an existing project; changing its budget caps needs the operator token",
     },
@@ -74,7 +74,7 @@ export const projectsContract = c.router(
       method: "DELETE",
       path: "/projects/:id",
       pathParams: z.object({ id: ProjectIdSchema }),
-      responses: { 200: z.object({ id: ProjectIdSchema }), 404: ErrorSchema },
+      responses: { 200: z.object({ id: ProjectIdSchema }), 404: ErrorSchema, 409: ErrorSchema },
       summary: "Delete a project (removes only the registry record; files on disk are untouched)",
     },
     setProjectSecrets: {
@@ -104,7 +104,12 @@ export const projectsContract = c.router(
       path: "/projects/:id/profile",
       pathParams: z.object({ id: ProjectIdSchema }),
       body: UpdateProjectProfileSchema,
-      responses: { 200: ProjectProfileSchema, 404: ErrorSchema, 422: ErrorSchema },
+      responses: {
+        200: ProjectProfileSchema,
+        404: ErrorSchema,
+        409: ErrorSchema,
+        422: ErrorSchema,
+      },
       summary: "Replace the operational profile of a project",
     },
     getResolvedProject: {

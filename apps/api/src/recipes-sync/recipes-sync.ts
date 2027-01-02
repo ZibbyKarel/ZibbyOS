@@ -69,8 +69,11 @@ const PUSH_ATTEMPTS = 3;
 const DIFF_MAX_BUFFER = 32 * 1024 * 1024;
 const BUMP_SUBJECT = "zibby: bump recipes version";
 const VERSION_FILES = [".claude-plugin/plugin.json", ".claude-plugin/marketplace.json"] as const;
-/** Never committed, whatever `.gitignore` says. */
-const EXCLUDED = new Set(["worktrees", ".DS_Store", "__pycache__"]);
+/**
+ * Never committed, whatever `.gitignore` says. `.in_use` / `.orphaned_at` are Claude Code's
+ * plugin-cache markers, written into the checkout through the dev link.
+ */
+const EXCLUDED = new Set(["worktrees", ".DS_Store", "__pycache__", ".in_use", ".orphaned_at"]);
 const PUSH_SECRET_RULES = [
   ...SECRET_RULES,
   { name: "anthropic-key", pattern: /sk-ant-[0-9A-Za-z_-]{20,}/ },
@@ -210,6 +213,14 @@ export async function cloneRecipes(t: RecipesCloneTarget): Promise<RecipesSyncRe
 // Shared across roots: production only ever syncs one root.
 let inFlight: Promise<RecipesSyncResult> | undefined;
 
+const syncListeners = new Set<() => void>();
+
+/** Called after every finished sync run; returns the unsubscribe. */
+export function onRecipesSync(listener: () => void): () => void {
+  syncListeners.add(listener);
+  return () => syncListeners.delete(listener);
+}
+
 /**
  * Two-way sync of the recipes checkout with `origin/main`: commit checked local changes,
  * rebase, bump the plugin version, push. Never throws, forces, hard-resets or stashes, and
@@ -222,6 +233,7 @@ export function syncRecipes(
 ): Promise<RecipesSyncResult> {
   inFlight ??= run(root, log, options).finally(() => {
     inFlight = undefined;
+    for (const listener of syncListeners) listener();
   });
   return inFlight;
 }

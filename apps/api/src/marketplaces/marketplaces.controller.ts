@@ -10,6 +10,7 @@ import {
   MarketplaceNotFoundError,
   MarketplacePluginInstalledError,
   MarketplacePluginNotFoundError,
+  MarketplaceSystemError,
   UnsafeMarketplacePathError,
 } from "./marketplaces.errors";
 import { MarketplacesService } from "./marketplaces.service";
@@ -46,6 +47,14 @@ const installErrors = (error: unknown) => {
   return mutationErrors(error);
 };
 
+/** Remove/uninstall: the system marketplace → 409, else as {@link mutationErrors}. */
+const removeErrors = (error: unknown) => {
+  if (error instanceof MarketplaceSystemError) {
+    return { status: 409 as const, body: message(error) };
+  }
+  return mutationErrors(error);
+};
+
 /** Connect: a bad source → 400, a refused path → 422, a CLI failure → 502 (a duplicate id → 409 via the mapper). */
 const addErrors = (error: unknown) => {
   if (error instanceof InvalidMarketplaceSourceError) {
@@ -55,6 +64,9 @@ const addErrors = (error: unknown) => {
     return { status: 422 as const, body: message(error) };
   }
   if (error instanceof MarketplaceCliError) return { status: 502 as const, body: message(error) };
+  if (error instanceof MarketplaceSystemError) {
+    return { status: 409 as const, body: message(error) };
+  }
   return undefined;
 };
 
@@ -79,7 +91,7 @@ export class MarketplacesController {
         errors.or404(id, () => this.marketplaces.get(id), cliOr404),
 
       removeMarketplace: ({ params: { id } }) =>
-        errors.or404(id, () => this.marketplaces.remove(id), mutationErrors),
+        errors.or404(id, () => this.marketplaces.remove(id), removeErrors),
 
       updateMarketplace: ({ params: { id } }) =>
         errors.or404(id, () => this.marketplaces.update(id), mutationErrors),
@@ -91,7 +103,7 @@ export class MarketplacesController {
         errors.or404(id, () => this.marketplaces.install(id, plugin), installErrors),
 
       uninstallPlugin: ({ params: { id, plugin } }) =>
-        errors.or404(id, () => this.marketplaces.uninstall(id, plugin), mutationErrors),
+        errors.or404(id, () => this.marketplaces.uninstall(id, plugin), removeErrors),
 
       listMarketplaceSkills: async () => ({ status: 200, body: await this.marketplaces.skills() }),
     });

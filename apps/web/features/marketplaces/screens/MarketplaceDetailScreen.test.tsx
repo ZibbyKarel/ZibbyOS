@@ -175,4 +175,18 @@ describe("sourceHref", () => {
     expect(sourceHref("ZibbyKarel/skills")).toBe("https://github.com/ZibbyKarel/skills");
     expect(sourceHref("/repo/skills")).toBeUndefined();
   });
+
+  it("locks the system marketplace: no remove, no uninstall, link to settings", () => {
+    hooks.query.data = { ...DETAIL, system: { kind: "recipes", error: "no claude binary" } };
+    render(<MarketplaceDetailScreen marketplaceId="zibby-skills" />);
+    expect(screen.queryByTestId(MarketplaceDetailScreenTestId.Remove)).not.toBeInTheDocument();
+    expect(screen.queryByTestId(MarketplacePluginTableTestId.Uninstall)).not.toBeInTheDocument();
+    expect(screen.getByTestId(MarketplaceDetailScreenTestId.SystemLink)).toHaveAttribute(
+      "href",
+      "/system/settings/runtime#recipes",
+    );
+    expect(screen.getByTestId(MarketplaceDetailScreenTestId.SystemError)).toHaveTextContent(
+      "no claude binary",
+    );
+  });
 });

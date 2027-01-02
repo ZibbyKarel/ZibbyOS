@@ -131,7 +131,8 @@ export function ProjectSettingsPanel({
       project.gitRemote ?? "",
       // Required by the schema: a cleared remote reverts.
       (v) => onSave({ gitRemote: v }),
-      { mono: true, required: true },
+      // The system project's remote belongs to the recipes setting.
+      { mono: true, required: true, disabled: !!project.system },
     ),
     text(
       "baseBranch",

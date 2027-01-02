@@ -1,7 +1,7 @@
-import { promises as fs } from "node:fs";
+import { existsSync, promises as fs } from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { Inject, Injectable } from "@nestjs/common";
+import { Inject, Injectable, Optional } from "@nestjs/common";
 import type {
   AddMarketplaceInput,
   Marketplace,
@@ -31,12 +31,15 @@ import {
   MarketplaceNotFoundError,
   MarketplacePluginInstalledError,
   MarketplacePluginNotFoundError,
+  MarketplaceSystemError,
   UnsafeMarketplacePathError,
 } from "./marketplaces.errors";
 import { MarketplacesStore } from "./marketplaces.store";
 
 export const CLAUDE_PLUGINS_DIR = "CLAUDE_PLUGINS_DIR";
 export const MARKETPLACES_CLONE_DIR = "MARKETPLACES_CLONE_DIR";
+/** The recipes checkout whose marketplace is the locked system entry. */
+export const RECIPES_ROOT = "RECIPES_ROOT";
 
 export function resolveMarketplacesCloneDir(): string {
   return (
@@ -89,11 +92,15 @@ const matchesSource = (m: KnownMarketplace, source: string) =>
  */
 @Injectable()
 export class MarketplacesService {
+  /** Why the last {@link ensureRecipesLink} failed, shown on the system entry. */
+  private systemError?: string;
+
   constructor(
     private readonly store: MarketplacesStore,
     private readonly cli: MarketplaceCli,
     @Inject(CLAUDE_PLUGINS_DIR) private readonly pluginsDir: string,
     @Inject(MARKETPLACES_CLONE_DIR) private readonly cloneDir: string,
+    @Optional() @Inject(RECIPES_ROOT) private readonly recipesRoot?: string,
   ) {}
 
   async list(): Promise<MarketplaceSummary[]> {
@@ -101,12 +108,14 @@ export class MarketplacesService {
     // Fail-soft: without a working CLI the list page still renders (counts read 0).
     const known = records.some((r) => !r.devMode) ? await this.known().catch(() => []) : [];
     const installed = await readInstalledPlugins(this.pluginsDir);
+    const systemId = await this.systemId();
     return Promise.all(
       records.map(async (record) => {
         const catalog = await this.catalogFor(record, known);
         const plugins = catalog?.plugins ?? [];
         return {
           ...record,
+          ...this.systemMark(record.id, systemId),
           pluginCount: plugins.length,
           installedCount: plugins.filter((p) => installed.has(`${p.name}@${record.id}`)).length,
         };
@@ -124,7 +133,19 @@ export class MarketplacesService {
       if (source.startsWith("-"))
         throw new InvalidMarketplaceSourceError(`Invalid source "${source}"`);
       // Every guard (incl. dev links) runs before the record is written.
-      const record = input.devMode ? await this.addDev(source) : await this.addNormal(source);
+      let record: Marketplace;
+      try {
+        record = input.devMode ? await this.addDev(source) : await this.addNormal(source);
+      } catch (error) {
+        // A remote source of the recipes marketplace re-points Claude's entry before the
+        // name is known: point it back and refuse.
+        const systemId = await this.systemId();
+        if (error instanceof MarketplaceConflictError && error.id === systemId) {
+          await this.linkRecipes();
+          throw new MarketplaceSystemError(error.id);
+        }
+        throw error;
+      }
       await this.store.add(record);
       return this.detail(record);
     });
@@ -133,6 +154,7 @@ export class MarketplacesService {
   remove(id: string): Promise<{ id: string }> {
     return withPathLock(LOCK, async () => {
       const record = await this.need(id);
+      await this.assertNotSystem(id);
       // Guard first, before any mutation: only a clone ZIBBY made, inside its clone root.
       const clone = record.managedClone ? record.localPath : undefined;
       if (clone) await this.assertInCloneDir(clone);
@@ -206,11 +228,93 @@ export class MarketplacesService {
   uninstall(id: string, plugin: string): Promise<MarketplaceDetail> {
     return withPathLock(LOCK, async () => {
       const record = await this.need(id);
+      await this.assertNotSystem(id);
       const install = (await this.installedOf(record)).get(plugin);
       if (!install) throw new MarketplacePluginNotFoundError(id, plugin, "is not installed");
       await this.uninstallOne(record, plugin, install.installPath);
       return this.detail(record);
     });
+  }
+
+  /**
+   * Make Claude Code's marketplace of the recipes checkout a local directory source
+   * pointing at it, with its plugins installed and dev-linked. Reads only when all is
+   * already right. Never throws: the failure is returned and shown on the system entry.
+   */
+  ensureRecipesLink(): Promise<string | undefined> {
+    return withPathLock(LOCK, async () => {
+      try {
+        await this.linkRecipes();
+        this.systemError = undefined;
+      } catch (error) {
+        this.systemError = error instanceof Error ? error.message : String(error);
+      }
+      return this.systemError;
+    });
+  }
+
+  /** Caller holds {@link LOCK}. A root that is no git checkout with a marketplace is a no-op. */
+  private async linkRecipes(): Promise<void> {
+    const root = this.recipesRoot;
+    if (!root || !(await isOwnGitCheckout(this.cli, root))) return;
+    const catalog = await readCatalog(root);
+    if (!catalog) return;
+    const id = catalog.name;
+    const existing = await this.store.get(id);
+    const record: Marketplace = {
+      id,
+      source: root,
+      devMode: true,
+      localPath: root,
+      managedClone: false,
+      addedAt: existing?.addedAt ?? new Date().toISOString(),
+    };
+    // The record goes first, so the entry (and its error) shows even when the CLI fails.
+    if (JSON.stringify(existing) !== JSON.stringify(record)) await this.store.add(record);
+
+    const pointsHere = async () => {
+      const entry = (await this.known()).find((m) => m.name === id);
+      const dir = entry?.path ?? entry?.installLocation;
+      return dir !== undefined && (await samePath(dir, root));
+    };
+    if (!(await pointsHere())) {
+      // `marketplace add` with a known name re-points it and keeps installed plugins.
+      // The CLI must never operate through a link into a checkout.
+      await this.unlinkAll(record);
+      try {
+        await this.cli.plugin(["marketplace", "add", root, "--scope", "user"]);
+      } finally {
+        await this.ensureLinks(record);
+      }
+      if (!(await pointsHere())) {
+        throw new MarketplaceCliError(
+          `Claude Code marketplace "${id}" still has another source; ` +
+            `run: claude plugin marketplace add "${root}"`,
+        );
+      }
+    }
+    const installed = await this.installedOf(record);
+    for (const plugin of catalog.plugins) {
+      if (plugin.dir && !installed.has(plugin.name)) await this.installOne(record, plugin.name);
+    }
+    await this.ensureLinks(record);
+  }
+
+  /** Marketplace name of the recipes checkout, when it is a git checkout with one. */
+  private async systemId(): Promise<string | undefined> {
+    const root = this.recipesRoot;
+    if (!root || !existsSync(path.join(root, ".git"))) return undefined;
+    return (await readCatalog(root))?.name;
+  }
+
+  private systemMark(id: string, systemId: string | undefined) {
+    if (id !== systemId) return {};
+    const error = this.systemError;
+    return { system: { kind: "recipes" as const, ...(error ? { error } : {}) } };
+  }
+
+  private async assertNotSystem(id: string): Promise<void> {
+    if (id === (await this.systemId())) throw new MarketplaceSystemError(id);
   }
 
   /** Skills of every installed plugin of every managed marketplace, as `/plugin:skill`. */
@@ -441,6 +545,7 @@ export class MarketplacesService {
     );
     return {
       ...record,
+      ...this.systemMark(record.id, await this.systemId()),
       ...(catalog?.description ? { description: catalog.description } : {}),
       plugins,
     };
@@ -490,6 +595,18 @@ export class MarketplacesService {
   private async assertInCloneDir(target: string): Promise<void> {
     await assertStrictlyInside(target, this.cloneDir);
   }
+}
+
+async function samePath(a: string, b: string): Promise<boolean> {
+  const real = (p: string) => fs.realpath(p).catch(() => path.resolve(p));
+  return (await real(a)) === (await real(b));
+}
+
+/** `root` is the top of its own git repository (never a folder nested in another one). */
+async function isOwnGitCheckout(cli: MarketplaceCli, root: string): Promise<boolean> {
+  if (!existsSync(path.join(root, ".git"))) return false;
+  const top = await cli.git(["rev-parse", "--show-toplevel"], root).catch(() => "");
+  return top.trim() !== "" && (await samePath(top.trim(), root));
 }
 
 /** `p` with its nearest EXISTING ancestor resolved through symlinks (the missing tail kept). */

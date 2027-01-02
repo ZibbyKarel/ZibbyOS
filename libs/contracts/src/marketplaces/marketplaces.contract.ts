@@ -17,7 +17,8 @@ const pluginParams = z.object({ id: z.string().min(1), plugin: z.string().min(1)
  * Claude Code plugin marketplaces connected to ZIBBY. Mutations drive the
  * `claude plugin` CLI (user scope); a CLI failure surfaces as 502 carrying the
  * CLI's own message, a filesystem guard refusing a path (e.g. an install dir
- * outside the plugins cache) as 422, re-installing an installed plugin as 409. Every
+ * outside the plugins cache) as 422, re-installing an installed plugin or removing/uninstalling
+ * the system (recipes) marketplace as 409. Every
  * mutation needs the operator token (401 otherwise): a plugin install runs its code.
  */
 export const marketplacesContract = c.router(
@@ -57,6 +58,7 @@ export const marketplacesContract = c.router(
         200: z.object({ id: z.string() }),
         401: ErrorSchema,
         404: ErrorSchema,
+        409: ErrorSchema,
         422: ErrorSchema,
         502: ErrorSchema,
       },
@@ -113,6 +115,7 @@ export const marketplacesContract = c.router(
         200: MarketplaceDetailSchema,
         401: ErrorSchema,
         404: ErrorSchema,
+        409: ErrorSchema,
         422: ErrorSchema,
         502: ErrorSchema,
       },

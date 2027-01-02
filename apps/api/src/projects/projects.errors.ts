@@ -100,3 +100,17 @@ export class PrUpdateRefusedError extends Error {
     this.name = "PrUpdateRefusedError";
   }
 }
+
+/** Raised when deleting the recipes (system) project, or editing what the setting owns. */
+export class ProjectSystemError extends Error {
+  constructor(
+    public readonly id: string,
+    what: string,
+  ) {
+    super(
+      `Project "${id}" is the recipes repository (system project): ${what}; ` +
+        "change the repository in Settings → Runtime",
+    );
+    this.name = "ProjectSystemError";
+  }
+}

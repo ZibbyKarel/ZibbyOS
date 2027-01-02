@@ -152,7 +152,8 @@ export class SecurityService {
 
   /** Scan every project for open CVEs + possible leaked secrets. */
   async scan(now: Date = new Date()): Promise<{ findings: SecurityFinding[] }> {
-    const projects = await this.projects.list().catch(() => []);
+    const all = await this.projects.list().catch(() => []);
+    const projects = all.filter((p) => !p.system?.derived);
     const findings: SecurityFinding[] = [];
     for (const project of projects) {
       try {

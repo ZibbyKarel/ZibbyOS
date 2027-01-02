@@ -294,7 +294,9 @@ export function TeamDetailScreen({ teamId }: TeamDetailScreenProps) {
         {!isNew && team && (
           <>
             <TeamProjectCards
-              candidates={(projectsQ.data ?? []).filter((p) => p.teamId !== id)}
+              candidates={(projectsQ.data ?? []).filter(
+                (p) => p.teamId !== id && !p.system?.derived,
+              )}
               integrations={integrationsQ.data ?? []}
               onLink={(pid) => updateProject.mutate({ params: { id: pid }, body: { teamId: id } })}
               onOpen={(pid) => router.push(`/projects/${pid}` as Route)}

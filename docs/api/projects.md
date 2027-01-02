@@ -109,6 +109,22 @@ on-disk reference. `onModuleInit` runs a one-shot idempotent sweep
 (`sweepInlineLogos`) migrating any pre-existing inline `data:` logo left in
 the raw manifest from before this externalization existed.
 
+## System project (the recipes repository)
+
+`system-project.ts` overlays the recipes checkout on `ProjectsStorageService.list()` when
+it is a git checkout. Nothing is written to `_projects.json`.
+
+- A registered project with the same real `path` (or, without a path, the same remote as
+  the recipes setting) is marked `system: { kind: "recipes", derived: false }`; id, links
+  and settings stay. Delete and a change of `path`/`gitRemote` are refused (409).
+- Otherwise a derived entry `zibby-recipes` is listed (`derived: true`), path following the
+  setting. Delete and any edit are refused (409); creating a project with its id is a 409
+  unless it registers the recipes directory itself (which then gets marked). Secrets can
+  still be set. Tasks can target it.
+- The derived entry starts nothing by itself: no `gitRemote` (no PR/CI polling), no account
+  resolves to it (`resolveIntegrations` and `inheritingProjects` skip it, so no issue sync
+  or channel routing), and goals with scope `all` and the security scan leave it out.
+
 ## Errors (`projects.errors.ts`)
 
 | Error                         | HTTP | Raised when                                                                                                                    |
