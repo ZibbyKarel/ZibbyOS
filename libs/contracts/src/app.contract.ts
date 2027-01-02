@@ -59,6 +59,7 @@ import { proposalsContract } from "./proposals/proposals.contract";
 import { quickActionsContract } from "./quick-actions/quick-actions.contract";
 import { marketplacesContract } from "./marketplaces/marketplaces.contract";
 import { todoContract } from "./todo/todo.contract";
+import { blackboardContract } from "./blackboard/blackboard.contract";
 import { projectsContract } from "./projects/projects.contract";
 import { reviewLearningContract } from "./review-learning/review-learning.contract";
 import { roadmapContract } from "./roadmap/roadmap.contract";
@@ -143,6 +144,7 @@ const appRoutes: AppContract = {
   quickActions: quickActionsContract,
   marketplaces: marketplacesContract,
   todo: todoContract,
+  blackboard: blackboardContract,
   roadmap: roadmapContract,
   inbox: inboxContract,
   activity: activityContract,
@@ -224,6 +226,7 @@ export type AppContract = {
   quickActions: typeof quickActionsContract;
   marketplaces: typeof marketplacesContract;
   todo: typeof todoContract;
+  blackboard: typeof blackboardContract;
   roadmap: typeof roadmapContract;
   inbox: typeof inboxContract;
   activity: typeof activityContract;

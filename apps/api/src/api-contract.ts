@@ -4,6 +4,7 @@ import {
   agentsContract,
   approvalsContract,
   automationsContract,
+  blackboardContract,
   categoriesContract,
   downloadAccountsContract,
   downloadsContract,
@@ -48,4 +49,5 @@ export const apiContract = initContract().router({
   roadmap: roadmapContract,
   inbox: inboxContract,
   registries: registriesContract,
+  blackboard: blackboardContract,
 });

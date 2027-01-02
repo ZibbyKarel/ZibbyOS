@@ -29,6 +29,7 @@ my channels and handle what you can."
 - [Gate policy engine](./api/gates.md) — the system floor, rules, decisions
 - [Workspace](./api/workspace.md) — per-run git worktree lifecycle
 - [Artifacts](./api/artifacts.md) — the durable artifact provenance registry
+- [Agent blackboard](./api/blackboard.md) — short records agents leave for each other, and how they are isolated
 - [Events](./api/events.md) — the single multiplexed SSE channel for live run/activity updates
 - [Projects](./api/projects.md) — the target-directory registry, per-machine clone resolution, GitHub PR overview/merge, standups
 - [Companies](./api/companies.md) — the super-entity above Project: canonical roster + default budget, merged at read time

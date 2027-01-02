@@ -109,6 +109,8 @@ export * from "./marketplaces/marketplace.schema";
 export * from "./marketplaces/marketplaces.contract";
 export * from "./todo/todo.schema";
 export * from "./todo/todo.contract";
+export * from "./blackboard/blackboard.schema";
+export * from "./blackboard/blackboard.contract";
 export * from "./roadmap/roadmap-item.schema";
 export * from "./roadmap/roadmap-readiness";
 export * from "./roadmap/roadmap-play.schema";
