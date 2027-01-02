@@ -1440,6 +1440,61 @@ describe("RunnerCore", () => {
     ).rejects.toThrow();
   });
 
+  it("a pending spec cleared while its write is in flight does not come back", async () => {
+    const files = (
+      new RunnerCore(dir, strategy) as unknown as {
+        files: {
+          writePendingSpec(id: string, spec: unknown): Promise<void>;
+          clearPendingSpec(id: string): Promise<void>;
+        };
+      }
+    ).files;
+    for (let i = 0; i < 20; i++) {
+      await Promise.all([
+        files.writePendingSpec(`race_${i}`, { ownerId: "x" }),
+        files.clearPendingSpec(`race_${i}`),
+      ]);
+    }
+    expect((await fs.readdir(dir)).filter((f) => f.startsWith("race_"))).toEqual([]);
+  });
+
+  it("cancel() before the limit pause resolved its epoch leaves no pending spec", async () => {
+    let asked = () => {};
+    const epochAsked = new Promise<void>((resolve) => {
+      asked = resolve;
+    });
+    let release: (ms: number) => void = () => {};
+    const core = new RunnerCore(
+      dir,
+      strategy,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      () =>
+        new Promise<number>((resolve) => {
+          release = resolve;
+          asked();
+        }),
+    );
+    await core.init();
+    const cwd = path.join(dir, "limit_early_cancel");
+    const run = await core.start({
+      kind: "agent",
+      ownerId: "lime",
+      command: NODE,
+      args: limitOnceScript(cwd, Math.floor(Date.now() / 1000) + 3600),
+      cwd,
+      extra: { label: "x" },
+    });
+    await epochAsked;
+    expect(core.cancel(run.runId).status).toBe("interrupted");
+    release(Date.now() + 3_600_000);
+    await sleep(100);
+    expect(core.get(run.runId).status).toBe("interrupted");
+    expect((await fs.readdir(dir)).filter((f) => f === `${run.runId}.pending.json`)).toEqual([]);
+  });
+
   it("cancel() on a paused-limit run lands it interrupted and drops its pending spec", async () => {
     const epoch = Math.floor(Date.now() / 1000) + 3600;
     const core = new RunnerCore(
@@ -1595,6 +1650,70 @@ describe("RunnerCore", () => {
     await core.resume(run.runId);
     await waitForStatus(core, run.runId, "done");
     expect(core.get(run.runId).costUsd).toBeCloseTo(0.3, 10);
+  });
+
+  it("a resume right at the limit pause keeps the respawned run's output", async () => {
+    const core = new RunnerCore(
+      dir,
+      strategy,
+      undefined,
+      undefined,
+      undefined,
+      formatClaudeStreamLine,
+      async (d) => d ?? 1,
+    );
+    await core.init();
+    // Hold the dead child's cleanup until a respawned child exists (or clearly will not).
+    type Handle = { child?: unknown };
+    const internals = core as unknown as { removeDurable(handle: Handle): Promise<void> };
+    const removeDurable = internals.removeDurable.bind(core);
+    internals.removeDurable = async (handle) => {
+      for (let i = 0; i < 60 && !handle.child; i++) await sleep(5);
+      await removeDurable(handle);
+    };
+    const cwd = path.join(dir, "cost_race");
+    const run = await core.start({
+      kind: "agent",
+      ownerId: "costrace",
+      command: NODE,
+      args: costLimitOnceScript(cwd, Math.floor(Date.now() / 1000) + 3600, 0.1, 0.2),
+      cwd,
+      extra: { label: "x" },
+    });
+    await waitForStatus(core, run.runId, "paused-limit");
+    await waitForPendingSpec(run.runId);
+    await core.resume(run.runId);
+    await waitForStatus(core, run.runId, "done");
+    expect(core.get(run.runId).costUsd).toBeCloseTo(0.3, 10);
+  });
+
+  it("a cancel while a resume prepares the respawn starts nothing", async () => {
+    const core = new RunnerCore(
+      dir,
+      strategy,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      async (d) => d ?? 1,
+    );
+    await core.init();
+    const cwd = path.join(dir, "limit_cancel_resume");
+    const run = await core.start({
+      kind: "agent",
+      ownerId: "limcr",
+      command: NODE,
+      args: limitOnceScript(cwd, Math.floor(Date.now() / 1000) + 3600),
+      cwd,
+      extra: { label: "x" },
+    });
+    await waitForStatus(core, run.runId, "paused-limit");
+    await waitForPendingSpec(run.runId);
+    const resumed = core.resume(run.runId);
+    core.cancel(run.runId);
+    expect((await resumed).status).toBe("interrupted");
+    await sleep(100);
+    expect(core.get(run.runId).status).toBe("interrupted");
   });
 
   it("captures a result event delivered as the last line WITHOUT a trailing newline", async () => {

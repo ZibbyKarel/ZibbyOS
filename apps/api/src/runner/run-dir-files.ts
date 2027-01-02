@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { rmSync } from "node:fs";
 import { promises as fs } from "node:fs";
 import * as path from "node:path";
-import { writeFileAtomic } from "../shared/file-storage";
+import { withPathLock, writeFileAtomic } from "../shared/file-storage";
 import type { RunSpec } from "./runner-core.types";
 import { type OpencodeRunFiles, agentSpawnEnv } from "./spawn-env";
 import { RunNotFoundError } from "./run-errors";
@@ -61,11 +61,10 @@ export class RunDirFiles {
     // Atomic for the same reason as the sidecar — a torn pending spec strands an
     // approval-parked run that can't be resumed after a restart.
     // 0600: the spec carries the per-run opencode config, which can hold a provider key.
-    await writeFileAtomic(
-      path.join(this.dir, `${runId}.pending.json`),
-      JSON.stringify(spec),
-      0o600,
-    ).catch(() => {});
+    const file = path.join(this.dir, `${runId}.pending.json`);
+    await withPathLock(file, () => writeFileAtomic(file, JSON.stringify(spec), 0o600)).catch(
+      () => {},
+    );
   }
 
   async readPendingSpec(runId: string): Promise<RunSpec | undefined> {
@@ -80,8 +79,10 @@ export class RunDirFiles {
     }
   }
 
+  /** Waits for a write in flight: landing later, it would bring the run back after a restart. */
   async clearPendingSpec(runId: string): Promise<void> {
-    await fs.rm(path.join(this.dir, `${runId}.pending.json`), { force: true }).catch(() => {});
+    const file = path.join(this.dir, `${runId}.pending.json`);
+    await withPathLock(file, () => fs.rm(file, { force: true })).catch(() => {});
   }
 
   /** Last `PROGRESS <n>` seen in a log, or `fallback` if none/unreadable. */

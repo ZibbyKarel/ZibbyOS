@@ -132,7 +132,7 @@ interface RunHandle<R extends BaseRun> {
    * on its own). Every `exit` / timer callback of a detached handle is a no-op.
    */
   detached?: boolean;
-  /** Resolves once a settled run's sidecar is written, status emitted and files removed. */
+  /** Resolves once a settled (or limit-paused) run is stored, emitted and its output removed. */
   settled?: Promise<void>;
   /** The opencode idle watchdog interval. */
   watchdogTimer?: ReturnType<typeof setInterval>;
@@ -671,11 +671,17 @@ export class RunnerCore<R extends BaseRun> {
     const spec = handle.pendingSpec;
     handle.pendingSpec = undefined;
     await this.files.clearPendingSpec(runId);
+    // The dead child's `.out` / `.tail.json` are removed first: the respawn reuses the names.
+    await handle.settled;
 
     await fs.mkdir(spec.cwd, { recursive: true });
     // Same per-run env + coordination-dir pin as the initial spawn (see {@link start});
     // an opencode run's config is rewritten here too, never reused from disk.
     const env = await this.files.spawnEnv(spec);
+    // Cancelled while this was preparing the respawn: start nothing.
+    if (handle.run.status !== "awaiting-approval" && handle.run.status !== "paused-limit") {
+      return handle.run;
+    }
     // The respawn is a fresh session: its output starts a fresh `<runId>.out`.
     const outFile = outputPath(this.dir, runId);
     const child = spawnToFile(spec, env, outFile, "w");
@@ -845,6 +851,8 @@ export class RunnerCore<R extends BaseRun> {
     } catch {
       resumeAt = detected ?? Date.now() + RESUME_FALLBACK_MS;
     }
+    // Cancelled or discarded while the epoch was being resolved: nothing to pause.
+    if (run.status !== "paused-limit") return;
     run.resumeAt = resumeAt;
     run.limitResumeCycles = run.limitResumeCycles ?? 0;
     if (handle.spec) {
@@ -1380,11 +1388,12 @@ export class RunnerCore<R extends BaseRun> {
         // The child is dead; clear it so {@link resume} respawns from the stashed spec
         // (the Variant-B "release a live blocked child" branch must not fire here).
         handle.child = undefined;
-        void this.completeLimitPause(handle, limitResetsAt).then(() => {
-          // A resume() may already have respawned into the same `.out` / `.tail.json`.
-          if (handle.child || handle.run.status === "running") return;
-          return this.removeDurable(handle);
-        });
+        // A resume() waits for this: the removal must not take the respawned child's files.
+        handle.settled = this.completeLimitPause(handle, limitResetsAt)
+          .catch((error: unknown) =>
+            this.logger?.warn("limit pause not fully stored", { runId: run.runId, error }),
+          )
+          .then(() => this.removeDurable(handle));
         this.logger?.warn("run paused on usage limit", { runId: run.runId });
         return;
       }
