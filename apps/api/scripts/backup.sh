@@ -98,7 +98,9 @@ if [ -n "${ZIBBY_BACKUP_DIR:-}" ]; then
     log "rsynced $d → $DEST/"
   done
   # The committed global config files travel too.
-  for f in budget.json mandate.json POLICY.md; do
+  # Plus what is switched on on this machine (not in the recipes repo).
+  for f in budget.json mandate.json POLICY.md automations-state.json mcp-enabled.json \
+    companies-state.json .machine-settings.done; do
     [ -e "$DATA_DIR/$f" ] && rsync -a "$DATA_DIR/$f" "$DEST/"
   done
   log "data backup complete → $DEST"

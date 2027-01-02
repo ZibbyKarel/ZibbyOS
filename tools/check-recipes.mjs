@@ -243,7 +243,8 @@ for (const e of jsonFiles("automations")) {
   const j = readJson(file);
   if (!j) continue;
   automationCount++;
-  const r = C.AutomationSchema.safeParse(j);
+  // `enabled` is per machine (rejected below), so the definition is parsed without it.
+  const r = C.AutomationSchema.safeParse({ ...j, enabled: false });
   if (!r.success) bad(file, `AutomationSchema: ${issues(r)}`);
   const t = j.target ?? {};
   if (t.type === "agent" && !agents.has(t.agentId))
@@ -271,6 +272,29 @@ for (const kind of ["teams", "commands"]) {
         if (typeof item?.[key] === "string" && !agents.has(item[key]))
           bad(file, `${key} "${item[key]}" not in agents/`);
   }
+}
+
+// Machine settings live in the app's data dir, never in recipes (they are shared between
+// machines): what is switched on, and user home paths (write `$HOME` instead).
+{
+  const forbid = (file, value, keys) => {
+    for (const key of keys)
+      if (value?.[key] !== undefined) bad(file, `"${key}" is a machine setting, remove it`);
+  };
+  const load = (kind, name) => {
+    const file = path.join(root, "zibbyos", kind, name);
+    return [file, existsSync(file) ? readJson(file) : null];
+  };
+  for (const e of jsonFiles("automations"))
+    forbid(...load("automations", e.name), ["enabled", "lastFiredAt"]);
+  for (const e of jsonFiles("mcp-servers")) {
+    const [file, server] = load("mcp-servers", e.name);
+    forbid(file, server, ["enabled"]);
+    const home = JSON.stringify(server ?? {}).match(/\/(Users|home)\/[^/"\\\s]+/);
+    if (home) bad(file, `absolute user home path "${home[0]}", use $HOME`);
+  }
+  const [file, companies] = load("companies", "_companies.json");
+  for (const c of Array.isArray(companies) ? companies : []) forbid(file, c, ["roadmapDefaults"]);
 }
 
 console.log(

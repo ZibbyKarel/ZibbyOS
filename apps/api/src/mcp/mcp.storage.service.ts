@@ -1,4 +1,6 @@
-import { Inject, Injectable } from "@nestjs/common";
+import * as path from "node:path";
+import { isDeepStrictEqual } from "node:util";
+import { Inject, Injectable, Optional } from "@nestjs/common";
 import {
   AGENT_ID_REGEX,
   type CreateMcpServerInput,
@@ -8,6 +10,13 @@ import {
 } from "@zibby/contracts";
 import { KbMcpAuthService } from "../kb/kb-mcp-auth.service";
 import { EntityFileStore } from "../shared/file-storage";
+import { safeJson } from "../shared/file-storage/file-utils";
+import {
+  type MachineState,
+  mcpStateFile,
+  mutateMachineState,
+  readMachineState,
+} from "../shared/machine-state";
 import { McpCredentialsStore } from "./mcp-credentials.store";
 import {
   InvalidMcpServerIdError,
@@ -16,6 +25,8 @@ import {
 } from "./mcp.errors";
 
 export const MCP_DIR = "MCP_DIR";
+/** DI token for this machine's on/off file (`<data>/mcp-enabled.json`). */
+export const MCP_ENABLED_FILE = "MCP_ENABLED_FILE";
 
 /** Stable id of the built-in entity-directory MCP server (Phase 106). */
 export const ENTITY_MCP_SERVER_ID = "zibby-entities";
@@ -27,164 +38,158 @@ export const KB_MCP_SERVER_ID = "zibby-kb";
 export const RUN_MCP_SERVER_ID = "zibby-run";
 
 /**
+ * ZIBBY's own in-process servers. They exist without a recipe file, are on unless
+ * switched off on this machine, and their URL always points at this process.
+ */
+const BUILTIN_SERVERS = [
+  {
+    id: ENTITY_MCP_SERVER_ID,
+    name: "ZIBBY entities",
+    desc:
+      "Internal entity directory: list_entities over ZIBBY's own catalogs " +
+      "(skills/mcp/commands/hooks/projects/companies/integrations/loops/" +
+      "automations) plus recall_memory over the mozek (the operator's brain / Obsidian vault).",
+    route: "/api/memory/mcp",
+  },
+  {
+    id: KB_MCP_SERVER_ID,
+    name: "ZIBBY team knowledge base",
+    desc:
+      "Read-only, team-scoped knowledge-base search/read (search_team_kb, " +
+      "read_team_kb_note) — see docs/api/teams.md.",
+    route: "/api/kb/mcp",
+  },
+  {
+    id: RUN_MCP_SERVER_ID,
+    name: "ZIBBY run control",
+    desc:
+      "ask_operator: an agent asks the operator one question through the approval " +
+      "gate — see docs/api/approvals.md.",
+    route: "/api/runs/mcp",
+  },
+] as const;
+
+export const isBuiltinMcpServer = (id: string): boolean => BUILTIN_SERVERS.some((b) => b.id === id);
+
+/**
  * Durable, file-backed persistence for MCP servers — one `<id>.json` each.
  * `hasCredentials` is intentionally NOT persisted — it's a read-time computation
  * the controller layers on from the credentials store — so it's stripped on
  * serialize and defaulted on parse (the schema default is `false`). Same JSON
  * store pattern as integrations; there is intentionally no database.
+ * `enabled` is this machine's state (`mcp-enabled.json`), never read from or written
+ * to a recipe file; a server without an entry is off (built-ins: on).
  */
 @Injectable()
 export class McpServersStorageService extends EntityFileStore<McpServer> {
   protected readonly fileExt = ".json";
   protected readonly idRegex = AGENT_ID_REGEX;
 
+  private readonly stateFile: string;
+
   constructor(
     @Inject(MCP_DIR) dir: string,
     private readonly credentials: McpCredentialsStore,
     private readonly kbAuth: KbMcpAuthService,
+    @Optional() @Inject(MCP_ENABLED_FILE) stateFile?: string,
   ) {
     super(dir);
+    this.stateFile = path.resolve(stateFile ?? mcpStateFile());
   }
 
+  /**
+   * Refresh the built-ins' bearer credential on every boot (`KbMcpAuthGuard` on their
+   * routes). Always the RUN token, never the chat token: runs mount these rows, and it
+   * is the token that fails CLOSED without a live run id. It lives only in the
+   * credentials store, never in `headers` (served as-is over `GET /api/mcp-servers`).
+   * Nothing is written to the recipes dir.
+   */
   async onModuleInit(): Promise<void> {
     await super.onModuleInit();
-    await this.seedEntitiesServer();
-    await this.seedKbServer();
-    await this.seedRunServer();
+    for (const { id } of BUILTIN_SERVERS) {
+      await this.credentials.write(id, { authToken: this.kbAuth.runBearerToken });
+    }
   }
 
-  /**
-   * Ensure the built-in `zibby-entities` row exists — nothing seeded
-   * `data/mcp-servers` before Phase 106, so without this the entity-directory
-   * MCP server (`EntityMcpController`, `apps/api/src/memory/entity-mcp.controller.ts`)
-   * is never actually reachable from a run's `--mcp-config`. Idempotent (mirrors
-   * `AutomationsStorageService.seedSystem`): only creates the row when absent —
-   * an operator who disables or edits it afterwards keeps their change across
-   * restarts, this never re-asserts fields on an existing row. The run bearer
-   * credential (todo-39: `KbMcpAuthGuard` on the route) is refreshed on every
-   * boot, exactly like {@link seedRunServer}.
-   */
-  private async seedEntitiesServer(): Promise<void> {
-    let existing: McpServer | null = null;
-    try {
-      existing = await this.get(ENTITY_MCP_SERVER_ID);
-    } catch (error) {
-      if (!(error instanceof McpServerNotFoundError)) throw error;
-    }
-    if (!existing) {
-      const port = Number(process.env.PORT ?? 3333);
-      const server = McpServerSchema.parse({
-        id: ENTITY_MCP_SERVER_ID,
-        name: "ZIBBY entities",
-        desc:
-          "Internal entity directory: list_entities over ZIBBY's own catalogs " +
-          "(skills/mcp/commands/hooks/projects/companies/integrations/loops/" +
-          "automations) plus recall_memory over the mozek (the operator's brain / Obsidian vault).",
-        type: "http",
-        url: `http://localhost:${port}/api/memory/mcp`,
-        enabled: true,
-      });
-      await this.writeEntity(server);
-    }
-    await this.credentials.write(ENTITY_MCP_SERVER_ID, { authToken: this.kbAuth.runBearerToken });
+  /** A built-in's code definition, overlaid by its recipe file when there is one. */
+  private builtin(id: string, recipe?: McpServer): McpServer | undefined {
+    const def = BUILTIN_SERVERS.find((b) => b.id === id);
+    if (!def) return undefined;
+    const port = Number(process.env.PORT ?? 3333);
+    return {
+      ...(recipe ?? { id: def.id, name: def.name, desc: def.desc, hasCredentials: false }),
+      type: "http",
+      url: `http://localhost:${port}${def.route}`,
+      enabled: true,
+    };
   }
 
-  /**
-   * Ensure the built-in `zibby-kb` row exists (Task 7b — `KbMcpController`,
-   * `apps/api/src/kb/kb-mcp.controller.ts`), and keep its bearer credential in
-   * sync with the CURRENT boot's {@link KbMcpAuthService.runBearerToken}.
-   *
-   * **The RUN token, never the chat token** (fix round 1, F3): this row is
-   * what `ClaudeRunCommandService.buildMcpConfig` folds into every agent/
-   * workflow run's `--mcp-config`, so it must carry the token that resolves
-   * to `KbScopeService.rootsForRun` — the path that fails CLOSED without a
-   * live run id. The chat token is never written here, and is not reachable
-   * through `GET /api/mcp-servers` either way (see below).
-   *
-   * The entity row itself follows the same idempotent "create only if absent"
-   * rule as {@link seedEntitiesServer} — an operator's edit (disabling it, say)
-   * survives a restart. The CREDENTIAL is deliberately different: it is
-   * OVERWRITTEN on every boot, unconditionally, so the store always matches
-   * `KbMcpAuthService.runBearerToken`. That token is persisted (stable across
-   * boots), so a run that survived the restart keeps authenticating with the
-   * credential already in its `--mcp-config`; the rewrite just self-heals a
-   * deleted/stale store. `ClaudeRunCommandService.buildMcpConfig` reads this credential
-   * fresh (live filesystem read) at EVERY run's spawn time, folding it into the
-   * `Authorization: Bearer` header exactly like any other server's stored
-   * `authToken` — so refreshing it once here, at boot, is sufficient; no
-   * further invalidation/rotation logic is needed. The token itself is never
-   * written into the entity row / `headers` field (that field is plain,
-   * served-as-is over `GET /api/mcp-servers` — see `McpServerSchema`'s "Law 3 /
-   * credentials hygiene" doc) — only into the separate, gitignored credentials
-   * store, exactly the channel `authToken` already exists for.
-   */
-  private async seedKbServer(): Promise<void> {
-    let existing: McpServer | null = null;
-    try {
-      existing = await this.get(KB_MCP_SERVER_ID);
-    } catch (error) {
-      if (!(error instanceof McpServerNotFoundError)) throw error;
-    }
-    if (!existing) {
-      const port = Number(process.env.PORT ?? 3333);
-      const server = McpServerSchema.parse({
-        id: KB_MCP_SERVER_ID,
-        name: "ZIBBY team knowledge base",
-        desc:
-          "Read-only, team-scoped knowledge-base search/read (search_team_kb, " +
-          "read_team_kb_note) — see docs/api/teams.md.",
-        type: "http",
-        url: `http://localhost:${port}/api/kb/mcp`,
-        enabled: true,
-      });
-      await this.writeEntity(server);
-    }
-    await this.credentials.write(KB_MCP_SERVER_ID, { authToken: this.kbAuth.runBearerToken });
+  private effective(server: McpServer, state: MachineState): McpServer {
+    const enabled = state[server.id]?.enabled;
+    return {
+      ...server,
+      enabled: typeof enabled === "boolean" ? enabled : isBuiltinMcpServer(server.id),
+    };
   }
 
-  /**
-   * Ensure the built-in `zibby-run` row exists (D-ASK — `RunMcpController`,
-   * `apps/api/src/runner/run-mcp.controller.ts`, the `ask_operator` tool). Same
-   * rules as {@link seedKbServer}: the row is created only when absent, the RUN
-   * bearer credential (stable across boots, persisted by `KbMcpAuthService`) is
-   * still rewritten on every boot.
-   */
-  private async seedRunServer(): Promise<void> {
-    let existing: McpServer | null = null;
-    try {
-      existing = await this.get(RUN_MCP_SERVER_ID);
-    } catch (error) {
-      if (!(error instanceof McpServerNotFoundError)) throw error;
+  /** The recipe (or built-in) definition, before this machine's state. */
+  private async definition(id: string): Promise<McpServer> {
+    const recipe = await super.get(id).catch((error: unknown) => {
+      if (error instanceof McpServerNotFoundError) return undefined;
+      throw error;
+    });
+    const found = this.builtin(id, recipe) ?? recipe;
+    if (!found) throw new McpServerNotFoundError(id);
+    return found;
+  }
+
+  override async get(id: string): Promise<McpServer> {
+    return this.effective(await this.definition(id), await readMachineState(this.stateFile));
+  }
+
+  override async list(): Promise<McpServer[]> {
+    const [recipes, state] = await Promise.all([super.list(), readMachineState(this.stateFile)]);
+    const byId = new Map(recipes.map((s) => [s.id, s]));
+    for (const { id } of BUILTIN_SERVERS) {
+      const builtin = this.builtin(id, byId.get(id));
+      if (builtin) byId.set(id, builtin);
     }
-    if (!existing) {
-      const port = Number(process.env.PORT ?? 3333);
-      const server = McpServerSchema.parse({
-        id: RUN_MCP_SERVER_ID,
-        name: "ZIBBY run control",
-        desc:
-          "ask_operator: an agent asks the operator one question through the approval " +
-          "gate — see docs/api/approvals.md.",
-        type: "http",
-        url: `http://localhost:${port}/api/runs/mcp`,
-        enabled: true,
-      });
-      await this.writeEntity(server);
-    }
-    await this.credentials.write(RUN_MCP_SERVER_ID, { authToken: this.kbAuth.runBearerToken });
+    return [...byId.values()].map((s) => this.effective(s, state)).sort(this.compare);
+  }
+
+  private async setEnabled(id: string, enabled: boolean): Promise<void> {
+    await mutateMachineState(this.stateFile, (state) => {
+      state[id] = { ...state[id], enabled };
+      return true;
+    });
   }
 
   async create(input: CreateMcpServerInput): Promise<McpServer> {
-    const created = await this.createEntity(input.id, () => McpServerSchema.parse({ ...input }));
+    this.resolveFile(input.id); // refuse unsafe ids before parsing
+    if (isBuiltinMcpServer(input.id)) throw new McpServerConflictError(input.id);
+    const server = McpServerSchema.parse({ ...input });
+    const created = await this.createEntity(input.id, () => server);
     if (created === null) throw new McpServerConflictError(input.id);
-    return created;
+    await this.setEnabled(server.id, server.enabled);
+    return server;
   }
 
   async update(id: string, patch: UpdateMcpServerInput): Promise<McpServer> {
-    const existing = await this.get(id);
+    const base = await this.definition(id);
+    const { enabled, ...rest } = patch;
     // Identity + transport type are immutable; everything else is a partial overwrite.
-    const merged: McpServer = { ...existing, ...patch, id: existing.id, type: existing.type };
-    await this.writeEntity(merged);
-    return merged;
+    const merged: McpServer = { ...base, ...rest, id: base.id, type: base.type };
+    if (!isDeepStrictEqual(merged, base)) await this.writeEntity(merged);
+    if (enabled !== undefined) await this.setEnabled(id, enabled);
+    return this.get(id);
+  }
+
+  /** Deleting a built-in only resets it: its recipe file and this machine's toggle. */
+  override async delete(id: string): Promise<void> {
+    await super.delete(id).catch((error: unknown) => {
+      if (!(isBuiltinMcpServer(id) && error instanceof McpServerNotFoundError)) throw error;
+    });
+    await mutateMachineState(this.stateFile, (state) => (id in state ? delete state[id] : false));
   }
 
   protected idOf(server: McpServer): string {
@@ -192,14 +197,18 @@ export class McpServersStorageService extends EntityFileStore<McpServer> {
   }
 
   protected serialize(server: McpServer): string {
-    // `hasCredentials` is computed at read time — never persist it.
+    // `hasCredentials` is computed at read time, `enabled` is this machine's state.
     const persisted: Partial<McpServer> = { ...server };
     delete persisted.hasCredentials;
+    delete persisted.enabled;
     return JSON.stringify(persisted);
   }
 
+  /** A recipe's `enabled` (older files carry it) is never trusted. */
   protected tryParse(raw: string): McpServer | null {
-    return this.parseJson(McpServerSchema, raw);
+    const json = safeJson(raw);
+    if (!json || typeof json !== "object") return null;
+    return McpServerSchema.safeParse({ ...json, enabled: false }).data ?? null;
   }
 
   protected compare(a: McpServer, b: McpServer): number {

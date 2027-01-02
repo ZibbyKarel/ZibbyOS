@@ -8,7 +8,5 @@
   "target": {
     "type": "workflow",
     "workflowId": "nightly-research"
-  },
-  "enabled": true,
-  "lastFiredAt": "2026-06-03T22:57:27.162Z"
+  }
 }

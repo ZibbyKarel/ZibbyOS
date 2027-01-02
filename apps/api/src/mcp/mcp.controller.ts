@@ -11,7 +11,7 @@ import {
   McpServerConflictError,
   McpServerNotFoundError,
 } from "./mcp.errors";
-import { McpServersStorageService } from "./mcp.storage.service";
+import { McpServersStorageService, isBuiltinMcpServer } from "./mcp.storage.service";
 
 const errors = makeErrorMapper("McpServer", {
   missing: [McpServerNotFoundError, InvalidMcpServerIdError],
@@ -83,7 +83,8 @@ export class McpController {
         errors.or404(id, async () => {
           await this.storage.get(id); // 404 before any side effect
           await this.storage.delete(id);
-          await this.credentials.remove(id);
+          // A built-in stays (delete only resets it), so it keeps its run token.
+          if (!isBuiltinMcpServer(id)) await this.credentials.remove(id);
           await this.probes.forget(id);
           return { id };
         }),

@@ -790,8 +790,16 @@ const AUTOMATIONS = [
 ];
 
 async function seedAutomations() {
-  for (const a of AUTOMATIONS)
-    await writeFile(recipe("automations", `${a.id}.json`), JSON.stringify(a, null, 2));
+  // The recipe holds the definition; `enabled` / `lastFiredAt` are this machine's state.
+  const state = {};
+  for (const { enabled, lastFiredAt, ...definition } of AUTOMATIONS) {
+    state[definition.id] = { enabled, ...(lastFiredAt ? { lastFiredAt } : {}) };
+    await writeFile(
+      recipe("automations", `${definition.id}.json`),
+      JSON.stringify(definition, null, 2),
+    );
+  }
+  await writeFile(dir("automations-state.json"), JSON.stringify(state));
   return AUTOMATIONS.length;
 }
 

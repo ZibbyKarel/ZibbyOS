@@ -1,1 +1,8 @@
-{"id":"vault-ingest","name":"Ingest do wiki","description":"Každou noc vydestiluje nové surové poznámky (Slack souhrny, distilled běhy, reporty, briefingy) do stránek wiki/topics a ke každé uchová odkazy na zdroje.","trigger":{"type":"cron","expr":"0 4 * * *"},"target":{"type":"vault-ingest"},"enabled":true,"system":true}
+{
+  "id": "vault-ingest",
+  "name": "Ingest do wiki",
+  "description": "Každou noc vydestiluje nové surové poznámky (Slack souhrny, distilled běhy, reporty, briefingy) do stránek wiki/topics a ke každé uchová odkazy na zdroje.",
+  "trigger": { "type": "cron", "expr": "0 4 * * *" },
+  "target": { "type": "vault-ingest" },
+  "system": true
+}
