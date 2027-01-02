@@ -44,7 +44,7 @@
     "prepare": "git config core.hooksPath .githooks",
     "setup:coloring-book": "bash scripts/setup-coloring-book.sh --auto",
     "format": "prettier --write .",
-    "test": "vitest run",
+    "test": "node tools/test.mjs",
     "test:watch": "vitest",
     "test:browser": "vitest run --config .claude/skills/design-match/scripts/vitest.browser.config.ts",
     "storybook": "storybook dev -p 6006 -c libs/design-system/.storybook",

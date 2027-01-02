@@ -1,5 +1,7 @@
 # Z.I.B.B.Y — North Star
 
+@AGENTS.md
+
 > 🎩 _Zestful Intuitive Brainy Butler — for You._
 
 ZIBBY is a personal JARVIS: a self-hosted, file-based agentic OS with a single
