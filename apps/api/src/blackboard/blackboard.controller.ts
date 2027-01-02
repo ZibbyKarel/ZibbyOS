@@ -17,6 +17,7 @@ import { BlackboardStore, type BoardEntry } from "./blackboard.store";
 const view = (entry: BoardEntry): BlackboardRecordView => {
   const record = { ...entry };
   delete record.resolvedBy;
+  delete record.reflected;
   return record;
 };
 

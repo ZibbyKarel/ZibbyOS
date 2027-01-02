@@ -83,7 +83,7 @@ const MAX_BOARD_CANDIDATES = 20;
  */
 export function isBoardCandidate(record: BoardEntry, all: readonly BoardEntry[]): boolean {
   if (record.type !== "finding" && record.type !== "answer") return false;
-  if (record.status === "promoted") return false;
+  if (record.status === "promoted" || record.reflected) return false;
   if (record.pinned || record.readers >= 2) return true;
   return (
     record.type === "answer" &&
@@ -246,22 +246,26 @@ export class MemoryDistillerService {
     const first = candidates[0];
     if (!first) return;
     const ids = new Set(candidates.map((c) => c.id));
-    const insights = ((await this.distiller.reflect(candidates)) ?? []).flatMap(
-      (raw): BoardInsight[] => {
-        const title = visible(raw.title, BLACKBOARD_TITLE_MAX)
-          .replace(/\s+/g, " ")
-          .replaceAll("@", "＠")
-          .trim();
-        const body = visible(raw.body, BLACKBOARD_BODY_MAX).replaceAll("@", "＠");
-        const sources = raw.sources.filter((id) => ids.has(id));
-        return title.length >= BLACKBOARD_TITLE_MIN && body && sources.length > 0
-          ? [{ title, body, sources }]
-          : [];
-      },
-    );
-    if (insights.length === 0) return;
-
-    await this.fileInsights(now, first, insights);
+    const reflected = await this.distiller.reflect(candidates);
+    if (!reflected) return;
+    const insights = reflected.flatMap((raw): BoardInsight[] => {
+      const title = visible(raw.title, BLACKBOARD_TITLE_MAX)
+        .replace(/\s+/g, " ")
+        .replaceAll("@", "＠")
+        .trim();
+      const body = visible(raw.body, BLACKBOARD_BODY_MAX).replaceAll("@", "＠");
+      const sources = raw.sources.filter((id) => ids.has(id));
+      return title.length >= BLACKBOARD_TITLE_MIN && body && sources.length > 0
+        ? [{ title, body, sources }]
+        : [];
+    });
+    // The operator asked for a pinned record, so it is filed as written when the model left it out.
+    const used = new Set(insights.flatMap((i) => i.sources));
+    for (const { id, title, body } of candidates.filter((c) => c.pinned && !used.has(c.id))) {
+      insights.push({ title, body, sources: [id] });
+      used.add(id);
+    }
+    if (insights.length > 0) await this.fileInsights(now, first, insights);
     for (const insight of insights) {
       const id = collisionResistantId("bb");
       const record: BlackboardRecord = {
@@ -278,9 +282,8 @@ export class MemoryDistillerService {
       };
       await board.post(record);
     }
-    for (const source of new Set(insights.flatMap((i) => i.sources))) {
-      await board.setStatus(source, "promoted", { kind: "system" });
-    }
+    for (const source of used) await board.setStatus(source, "promoted", { kind: "system" });
+    await board.markReflected(candidates.map((c) => c.id).filter((id) => !used.has(id)));
   }
 
   /**

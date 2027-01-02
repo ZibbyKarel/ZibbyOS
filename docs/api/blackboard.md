@@ -91,7 +91,8 @@ A step of the nightly `memory-distill` automation (`MemoryDistillerService`). A 
 it, its asker resolved the thread (answers only; an operator closing a thread does not count),
 or the operator pinned it. Per project (or project-less domain) a haiku call gets at most 20
 candidates, enveloped as data, and returns at most 5 insights with their source ids. Without
-candidates no model is called.
+candidates no model is called. A candidate the model makes nothing of is not offered again; a
+pinned one is then filed as written.
 
 Project insights are appended to the project note's lessons (`vault.appendLessons`, same
 cleaning and cap). Without a project, or without a project note, they go to

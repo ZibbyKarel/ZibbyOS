@@ -54,6 +54,7 @@ const EventSchema = z.discriminatedUnion("kind", [
     by: ActorSchema,
   }),
   z.object({ kind: z.literal("pin"), at: z.string(), id: z.string(), by: ActorSchema }),
+  z.object({ kind: z.literal("reflected"), at: z.string(), ids: z.array(z.string()) }),
 ]);
 type BoardEvent = z.infer<typeof EventSchema>;
 export type BoardStatusChange = Extract<BoardEvent, { kind: "status" }>["status"];
@@ -62,12 +63,15 @@ export type BoardStatusChange = Extract<BoardEvent, { kind: "status" }>["status"
 export interface BoardEntry extends BlackboardRecordView {
   /** Who closed it; `agent` is the asker confirming the answers of its own thread. */
   resolvedBy?: BoardActor["kind"];
+  /** The nightly reflection judged it and kept nothing; only a later pin brings it back. */
+  reflected?: boolean;
 }
 
 interface Stored {
   record: BlackboardRecord;
   pinned: boolean;
   resolvedBy?: BoardActor["kind"];
+  reflected?: boolean;
 }
 
 const day = (date: Date): string => date.toISOString().slice(0, 10);
@@ -124,7 +128,7 @@ export class BlackboardStore implements OnModuleDestroy {
       readers.set(read.recordId, set.add(read.runId));
     }
     const now = Date.now();
-    return [...this.records.values()].map(({ record, pinned, resolvedBy }) => ({
+    return [...this.records.values()].map(({ record, pinned, resolvedBy, reflected }) => ({
       ...record,
       status:
         (record.status === "open" || record.status === "answered") &&
@@ -135,6 +139,7 @@ export class BlackboardStore implements OnModuleDestroy {
       readers: readers.get(record.id)?.size ?? 0,
       pinned,
       ...(resolvedBy ? { resolvedBy } : {}),
+      ...(reflected ? { reflected } : {}),
     }));
   }
 
@@ -174,6 +179,12 @@ export class BlackboardStore implements OnModuleDestroy {
 
   async setStatus(id: string, status: BoardStatusChange, by: BoardActor): Promise<void> {
     await this.append([{ kind: "status", at: new Date().toISOString(), id, status, by }]);
+  }
+
+  /** The reflection saw these and made nothing of them: not again the next night. */
+  async markReflected(ids: readonly string[]): Promise<void> {
+    if (ids.length === 0) return;
+    await this.append([{ kind: "reflected", at: new Date().toISOString(), ids: [...ids] }]);
   }
 
   async pin(id: string, by: BoardActor): Promise<void> {
@@ -282,10 +293,19 @@ export class BlackboardStore implements OnModuleDestroy {
       }
       return;
     }
+    if (event.kind === "reflected") {
+      for (const id of event.ids) {
+        const seen = this.records.get(id);
+        if (seen) seen.reflected = true;
+      }
+      return;
+    }
     const stored = this.records.get(event.id);
     if (!stored) return;
-    if (event.kind === "pin") stored.pinned = true;
-    else {
+    if (event.kind === "pin") {
+      stored.pinned = true;
+      stored.reflected = false;
+    } else {
       stored.record = { ...stored.record, status: event.status };
       if (event.status === "resolved") stored.resolvedBy = event.by.kind;
     }

@@ -1000,7 +1000,7 @@ describe("MemoryDistillerService — blackboard reflection", () => {
     await post("used");
     await post("other");
     await board.pin("used", { kind: "operator" });
-    await board.pin("other", { kind: "operator" });
+    for (const runId of ["b", "c"]) await board.logRead({ runId }, ["other"], "board_read");
     await run(async () => [
       { title: "Keep @x", body: "It is [[flaky]].", sources: ["used", "made-up"] },
     ]);
@@ -1013,6 +1013,30 @@ describe("MemoryDistillerService — blackboard reflection", () => {
       author: { kind: "system" },
       sources: ["used"],
     });
+  });
+
+  it("offers a record once, and files a pinned one even when the model leaves it out", async () => {
+    await post("dull");
+    for (const runId of ["b", "c"]) await board.logRead({ runId }, ["dull"], "board_read");
+    const nothing = vi.fn(async () => []);
+    await run(nothing);
+    await run(nothing);
+    expect(nothing).toHaveBeenCalledTimes(1);
+    expect(appendLessons).not.toHaveBeenCalled();
+    expect(await statuses()).toEqual({ dull: "open" });
+
+    // The mark survives a restart; a pin asks again.
+    board.onModuleDestroy();
+    board = new BlackboardStore(dir);
+    await run(nothing);
+    expect(nothing).toHaveBeenCalledTimes(1);
+    await board.pin("dull", { kind: "operator" });
+    await run(nothing);
+    expect(nothing).toHaveBeenCalledTimes(2);
+    expect(appendLessons).toHaveBeenCalledWith("alpha", [
+      expect.stringContaining("Record dull: body"),
+    ]);
+    expect(await statuses()).toEqual({ dull: "promoted" });
   });
 
   it("keeps project-less personal insights in their own personal digest", async () => {
