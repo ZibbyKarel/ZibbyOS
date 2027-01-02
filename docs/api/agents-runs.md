@@ -174,6 +174,7 @@ For project-targeted runs, a git worktree is created:
 - Branch: `zibby/<runId>-<slug>`
 - Cut from the freshly fetched `origin/<project.baseBranch>` (fallback: the remote default branch); a PR/MR opened from the run targets `project.baseBranch` too.
 - Namespace `apps/api/src/workspace/` manages the lifecycle (create / cleanup) — see `docs/api/workspace.md`.
+- When the worktree cannot be created the run continues sandbox-only, unless its target sets `report`: then it fails.
 
 ## AgentRunnerService
 
@@ -208,6 +209,10 @@ claude -p "<prompt>" \
 The flags are resolved by type — `dontAsk` + `--agents catalog` +
 `--append-system-prompt` (verified with a spike test; see
 `project_claude_runner_flags.md`).
+
+The grounding context is a short brief plus the learned review rules; the run pulls everything
+else from memory with `recall_memory` (see [memory.md](./memory.md#groundingservice)). The brief
+names a memory tool only when `ClaudeRunCommandService.memoryTools` says the run has it.
 
 Two neighboring services in the same module round out the run-assembly seam:
 

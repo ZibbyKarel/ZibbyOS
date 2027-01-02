@@ -99,6 +99,15 @@ export function intersectToolGrants(
   return (toolGrants ?? []).filter((g) => ceiling.has(g));
 }
 
+/** `agent` with the run's model / effort; the same object when nothing is overridden. */
+function withRunOverrides(agent: Agent, { model, thinking }: AgentRunOptions): Agent {
+  if (!model && !thinking) return agent;
+  return { ...agent, ...(model ? { model } : {}), ...(thinking ? { thinking } : {}) };
+}
+
+/** Agents launched through `startSynthetic`: their commands are built `readOnly`. */
+const READ_ONLY_AGENTS = new WeakSet<Agent>();
+
 /**
  * Spawns agents as child processes and tracks their runs durably. A thin wrapper
  * over the shared {@link RunnerCore}: this class owns the Nest DI surface and the
@@ -116,14 +125,6 @@ export function intersectToolGrants(
  * hook that writes an `intent-request.json` into the sandbox and blocks; the core
  * watches for it and routes the action through {@link onIntent} (allow / ask / deny).
  */
-function withRunOverrides(agent: Agent, { model, thinking }: AgentRunOptions): Agent {
-  if (!model && !thinking) return agent;
-  return { ...agent, ...(model ? { model } : {}), ...(thinking ? { thinking } : {}) };
-}
-
-/** Agents launched through `startSynthetic`: their commands are built `readOnly`. */
-const READ_ONLY_AGENTS = new WeakSet<Agent>();
-
 @Injectable()
 export class AgentRunnerService implements OnModuleInit, OnModuleDestroy {
   private readonly dir: string;
