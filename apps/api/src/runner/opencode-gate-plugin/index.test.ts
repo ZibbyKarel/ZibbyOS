@@ -88,6 +88,9 @@ describe("opencode gate plugin → Claude PreToolUse events", () => {
       tool_name: "Task",
       tool_input: { subagent_type: "coder", prompt: "go" },
     });
+    expect(events("zibby-run_board_post", {}, "/c", ["zibby-run"])[0]?.tool_name).toBe(
+      "mcp__zibby-run__board_post",
+    );
     expect(events("zibby-run_ask_operator", { question: "ok?" }, "/c")[0]?.tool_name).toBe(
       "mcp__zibby-run__ask_operator",
     );

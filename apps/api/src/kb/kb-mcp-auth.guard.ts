@@ -28,6 +28,8 @@ export interface KbAuthedRequest extends IncomingMessage {
   kbCaller?: KbCaller;
   /** The run a run-token request acts as: `X-Zibby-Run-Id` only when `X-Zibby-Run-Sig` verifies. */
   kbRunId?: string;
+  /** The workflow phase of {@link kbRunId}, from a verified `X-Zibby-Stage`. */
+  kbStageId?: string;
 }
 
 const firstHeader = (value: string | string[] | undefined): string | undefined =>
@@ -88,6 +90,7 @@ export class KbMcpAuthGuard implements CanActivate {
             firstHeader(req.headers["x-zibby-run-sig"]),
           )
         : undefined;
+    req.kbStageId = this.auth.verifiedStage(req.kbRunId, firstHeader(req.headers["x-zibby-stage"]));
     return true;
   }
 

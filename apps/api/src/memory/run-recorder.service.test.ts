@@ -463,4 +463,44 @@ describe("RunRecorderService", () => {
       expect(await read()).toBe(full);
     });
   });
+
+  it("knows a run on the blackboard, and refuses one whose project nobody can resolve", async () => {
+    const projects = {
+      get: async (id: string) =>
+        id === "acme" ? ({ id, name: "acme" } as Project) : Promise.reject(new Error("nope")),
+      list: async () => [] as Project[],
+    };
+    const svc = build({
+      agent: makeRunner<AgentRun>(),
+      workflow: makeRunner<WorkflowRun>(),
+      projects,
+      agentList: () => [
+        agentRun({ runId: "coder_1_9", project: "acme" }),
+        agentRun({ runId: "coder_2_9", project: "gone" }),
+        agentRun({ runId: "coder_3_9", project: "" }),
+      ],
+      workflowList: () => [
+        workflowRun({ workflowRunId: "wf_parent", projectId: "acme" }),
+        workflowRun({ workflowRunId: "wf_child", parentRunId: "wf_parent" }),
+        workflowRun({ workflowRunId: "wf_lost", projectPath: "/nowhere" }),
+        workflowRun({ workflowRunId: "wf_orphan", parentRunId: "wf_missing" }),
+      ],
+    });
+    expect(await svc.boardRun("coder_1")).toMatchObject({
+      runId: "coder_1",
+      projectId: "acme",
+      domain: "work",
+      agentId: "coder",
+    });
+    expect(await svc.boardRun("coder_2")).toBeNull();
+    expect(await svc.boardRun("coder_3")).toEqual({
+      runId: "coder_3",
+      domain: "work",
+      agentId: "coder",
+    });
+    expect(await svc.boardRun("wf_child")).toMatchObject({ projectId: "acme" });
+    expect(await svc.boardRun("wf_lost")).toBeNull();
+    expect(await svc.boardRun("wf_orphan")).toBeNull();
+    expect(await svc.boardRun("unknown")).toBeNull();
+  });
 });

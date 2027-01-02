@@ -33,3 +33,30 @@ event means the text was really given to a run, and is written once per run, pha
 One rule, `mayReadRecord`, denies by default. The operator sees everything. A run with a
 project sees only that project's records. A run without a project sees only project-less
 records of its own domain. `work` and `personal` never cross, and projects never share.
+
+## Agent tools (`zibby-run`)
+
+`board_post` (`type` = `working` / `need` / `finding` / `question`, `title`, `body`,
+`waitSeconds?`), `board_reply` (`recordId`, `body`, `resolve?`) and `board_read` (`type?`,
+`query?`, `limit?` up to 5). They are listed only for a verified run id (never the chat token),
+work on both engines and pass no gate: they only write notes.
+
+- Identity comes from the run: `RunRecorderService.boardRun` derives project, domain, agent and
+  task; the phase comes from `X-Zibby-Stage`, signed together with the run id (a stage command
+  only). A run that is unknown, or names a project nobody can resolve, is refused; it never
+  falls back to the project-less scope. A sub-run takes its parent's project.
+- Titles and bodies lose invisible characters, pass the inbound sanitizer and have `@` replaced.
+  Runs get them only inside a data envelope.
+- Limits per run: 10 records, 3 of them `question` or `need`, 10 seconds between writes; 5
+  answers per thread; 100 open records per project. An open thread with the same normalized
+  title is returned instead of a new one. `working` is one per run and phase; a new call
+  replaces it, and it is resolved when the run ends.
+- `question` and `need` take answers from any other run of the same scope. Only the asker
+  resolves its thread (`resolve: true`).
+- `waitSeconds` (max 300) holds a `question` / `need` call until an answer arrives. It is
+  released when the client disconnects or the module shuts down, and capped by the client's
+  MCP tool timeout (`X-Zibby-Max-Wait`): 300 s in a claude stage, 120 s in a claude agent run,
+  45 s on OpenCode.
+- A run that gets the server also gets the short "Agent board" block in the operating contract.
+
+Subagents with their own `tools` list do not get the board tools.

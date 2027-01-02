@@ -5,6 +5,7 @@ import {
   type OnApplicationBootstrap,
   type OnModuleDestroy,
   type OnModuleInit,
+  Optional,
 } from "@nestjs/common";
 import type { AgentRun, NoteDomain, Project, WorkflowRun } from "@zibby/contracts";
 import { AgentRunnerService } from "../agents/agent-runner.service";
@@ -15,6 +16,8 @@ import { matchesAgentRunId } from "../kb/kb-scope.service";
 import { summaryBody } from "../agents/agent-run-summary";
 import { ScheduledTasksStorageService } from "../tasks/scheduled-tasks.storage.service";
 import type { RunProjectResolver } from "./recall.helper";
+import type { BoardRun } from "../blackboard/board-run";
+import { BlackboardStore } from "../blackboard/blackboard.store";
 import { ProjectsStorageService } from "../projects/projects.storage.service";
 import { fileExists, writeFileAtomic } from "../shared/file-storage/file-utils";
 import { runDomainOf, shelfDailyLink } from "./department-shelf";
@@ -29,6 +32,9 @@ const MARKER = "memory-recorded.json";
 const TERMINAL_AGENT = new Set<AgentRun["status"]>(["done", "error", "interrupted"]);
 /** Workflow run statuses that are terminal. `parked` is a pause, not an end. */
 const TERMINAL_WORKFLOW = new Set<WorkflowRun["status"]>(["done", "failed"]);
+
+/** A longer chain of sub-runs is a loop or a bug. */
+const MAX_PARENTS = 10;
 
 /**
  * Writes a durable trace of every finished run into the vault's episodic `raw/daily/`
@@ -61,15 +67,20 @@ export class RunRecorderService
     private readonly agentsStore: AgentsStorageService,
     private readonly workflowsStore: WorkflowsStorageService,
     private readonly tasks: ScheduledTasksStorageService,
+    @Optional() private readonly board?: BlackboardStore,
   ) {}
 
   onModuleInit(): void {
     this.unsubscribers.push(
       this.agentRunner.onRunStatus((run) => {
-        if (TERMINAL_AGENT.has(run.status)) void this.recordAgent(run);
+        if (!TERMINAL_AGENT.has(run.status)) return;
+        void this.recordAgent(run);
+        this.closeWorking((authorRunId) => matchesAgentRunId(run.runId, authorRunId));
       }),
       this.workflowRunner.onRunStatus((run) => {
-        if (TERMINAL_WORKFLOW.has(run.status)) void this.recordWorkflow(run);
+        if (!TERMINAL_WORKFLOW.has(run.status)) return;
+        void this.recordWorkflow(run);
+        this.closeWorking((authorRunId) => authorRunId === run.workflowRunId);
       }),
     );
   }
@@ -92,6 +103,13 @@ export class RunRecorderService
 
   onModuleDestroy(): void {
     for (const unsub of this.unsubscribers.splice(0)) unsub();
+  }
+
+  /** A finished run no longer "works on" anything on the blackboard. */
+  private closeWorking(isRun: (authorRunId: string) => boolean): void {
+    void this.board
+      ?.finishRun(isRun)
+      .catch((error) => this.logger.warn(`could not close working records: ${String(error)}`));
   }
 
   /** Reserve a run for recording: skip if already done, else write the marker first. */
@@ -194,6 +212,56 @@ export class RunRecorderService
     if (!workflow) return undefined;
     const definition = await this.workflowsStore.get(workflow.workflowId).catch(() => null);
     return runDomainOf(definition?.department, !!(workflow.projectId || workflow.projectPath));
+  }
+
+  /**
+   * Who a run is on the blackboard. Unlike {@link projectIdForRun} it fails closed: null for
+   * an unknown run and for a run that names a project nobody can resolve, so such a run never
+   * falls back to the shared, project-less scope. A sub-run takes its parent's project.
+   */
+  async boardRun(runId: string, phaseId?: string): Promise<BoardRun | null> {
+    const agents = await this.agentRunner.listAll().catch((): AgentRun[] => []);
+    const agent = agents.find((r) => matchesAgentRunId(r.runId, runId));
+    if (agent) {
+      const projectId = agent.projectId ?? (await this.resolveProjectRef(agent.project));
+      if (!projectId && agent.project) return null;
+      const owner = (await this.agentsStore.get(agent.agentId).catch(() => null))?.departments?.[0];
+      return {
+        runId,
+        ...(projectId ? { projectId } : {}),
+        domain: runDomainOf(owner, !!projectId) ?? "work",
+        agentId: agent.agentId,
+        ...(agent.taskId ? { taskId: agent.taskId } : {}),
+      };
+    }
+    const workflows = await this.workflowRunner.listAll().catch((): WorkflowRun[] => []);
+    const workflow = workflows.find((r) => r.workflowRunId === runId);
+    if (!workflow) return null;
+    const definition = await this.workflowsStore.get(workflow.workflowId).catch(() => null);
+    let projectId: string | null = null;
+    let named = !!definition?.project;
+    let taskId: string | undefined;
+    let current: WorkflowRun | undefined = workflow;
+    for (let i = 0; current && !projectId && i < MAX_PARENTS; i += 1) {
+      projectId = await this.projectOfWorkflow(current);
+      taskId ??= current.taskId;
+      const task = current.taskId ? await this.tasks.get(current.taskId).catch(() => null) : null;
+      named ||= !!(current.projectPath || task?.projectId);
+      const parentId: string | undefined = current.parentRunId;
+      if (!parentId) break;
+      current = workflows.find((r) => r.workflowRunId === parentId);
+      // A parent that cannot be found may have named a project.
+      if (!current) named = true;
+    }
+    if (!projectId && named) return null;
+    const phase = definition?.phases.find((p) => p.id === phaseId);
+    return {
+      runId,
+      ...(projectId ? { projectId } : {}),
+      domain: runDomainOf(definition?.department, !!projectId) ?? "work",
+      agentId: phase?.agent ?? workflow.workflowId,
+      ...(taskId ? { taskId } : {}),
+    };
   }
 
   /** The stored id, else its task's project (older runs carry no path), else the path's. */

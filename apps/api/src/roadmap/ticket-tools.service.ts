@@ -10,7 +10,7 @@ import { ActivityLogService } from "../activity/activity-log.service";
 import { AgentRunnerService } from "../agents/agent-runner.service";
 import { matchesAgentRunId } from "../kb/kb-scope.service";
 import { collisionResistantId, withPathLock } from "../shared/file-storage";
-import { sanitizeInbound } from "../shared/text/untrusted-envelope";
+import { normalizedName, visible } from "../shared/text/visible-text";
 import { ScheduledTasksStorageService } from "../tasks/scheduled-tasks.storage.service";
 import { WorkflowRunnerService } from "../workflows/workflow-runner.service";
 import { WorkflowsStorageService } from "../workflows/workflows.storage.service";
@@ -62,22 +62,6 @@ const invalid = (error: z.ZodError): TicketToolResult =>
   fail(
     `Invalid input: ${error.issues.map((i) => `${i.path.join(".") || "input"}: ${i.message}`).join("; ")}`,
   );
-
-/** Zero-width, bidi, tag and other characters nobody sees on screen. */
-const INVISIBLE = /[\p{Cf}\p{Default_Ignorable_Code_Point}]/gu;
-
-/** Agent text as stored: only what the operator can see, then the inbound sanitizer. */
-const visible = (text: string, max: number) => sanitizeInbound(text.replace(INVISIBLE, ""), max);
-
-/** Two names that differ only in case, spacing, width or punctuation are the same ticket. */
-function normalizedName(name: string): string {
-  return name
-    .replace(INVISIBLE, "")
-    .normalize("NFKC")
-    .toLowerCase()
-    .replace(/[^\p{L}\p{N}]+/gu, " ")
-    .trim();
-}
 
 /**
  * The ticket tools of the `zibby-run` MCP server. An agent can only file a proposal (it lands

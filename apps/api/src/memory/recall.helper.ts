@@ -1,4 +1,5 @@
 import type { NoteDomain, SearchHit } from "@zibby/contracts";
+import type { BoardRun } from "../blackboard/board-run";
 import { envelopeInbound } from "../shared/text/untrusted-envelope";
 import { type RunScope, hasTrustedId, mentionsProject, notesForRun } from "./run-wall";
 import type { VaultService } from "./vault.service";
@@ -17,7 +18,7 @@ const SLACK_DIGEST_ID = /^slack-(\d{4}-\d{2}-\d{2})$/;
 const fold = (s: string): string => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 
 /** Query terms (>= 3 chars), case- and diacritics-folded. */
-function queryTerms(query: string, folded = true): string[] {
+export function queryTerms(query: string, folded = true): string[] {
   return (folded ? fold(query) : query.toLowerCase())
     .split(/[^\p{L}\p{N}]+/u)
     .filter((t) => t.length >= 3);
@@ -104,6 +105,8 @@ export interface RunProjectResolver {
   projectIdForRun(runId: string): Promise<string | null>;
   /** The life-domain of a run that has no project; absent means work. */
   domainForRun?(runId: string): Promise<NoteDomain | undefined>;
+  /** The blackboard identity of a run; null when the run or its project cannot be determined. */
+  boardRun?(runId: string, phaseId?: string): Promise<BoardRun | null>;
 }
 
 /**

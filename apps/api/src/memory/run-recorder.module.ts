@@ -2,6 +2,7 @@ import { Module } from "@nestjs/common";
 import { AgentsModule } from "../agents/agents.module";
 import { WorkflowsModule } from "../workflows/workflows.module";
 import { ProjectsModule } from "../projects/projects.module";
+import { BlackboardModule } from "../blackboard/blackboard.module";
 import { MemoryModule } from "./memory.module";
 import { ScheduledTasksStorageModule } from "../tasks/scheduled-tasks-storage.module";
 import { RUN_PROJECT_RESOLVER } from "./recall.helper";
@@ -16,6 +17,7 @@ import { RunRecorderService } from "./run-recorder.service";
  */
 @Module({
   imports: [
+    BlackboardModule,
     MemoryModule,
     AgentsModule,
     WorkflowsModule,

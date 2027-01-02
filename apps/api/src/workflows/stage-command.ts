@@ -249,7 +249,7 @@ export class StageCommandBuilder {
         // Curated delegation roster + system prompt spilled to the sandbox: both keep
         // the run's argv under the OS limit (spawn E2BIG) as the agent library grows.
         ...(delegates ? { delegates } : {}),
-        ...(workflowRunId ? { runId: workflowRunId } : {}),
+        ...(workflowRunId ? { runId: workflowRunId, stageId: phase.id } : {}),
         systemPromptDir: cwd,
         pluginDirs: [
           ...(agent.plugins ?? []),

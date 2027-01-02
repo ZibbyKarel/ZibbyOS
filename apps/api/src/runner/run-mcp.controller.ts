@@ -6,6 +6,8 @@ import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/
 import { type Approval, OPERATOR_QUESTION_ACTION } from "@zibby/contracts";
 import { z } from "zod";
 import { ApprovalsService } from "../approvals/approvals.service";
+import { registerBoardTools } from "../blackboard/blackboard-mcp-tools";
+import { BlackboardToolsService, type BoardCall } from "../blackboard/blackboard-tools.service";
 import { registerDownloadTools } from "../downloads/download-mcp-tools";
 import { DownloadToolsService } from "../downloads/download-tools.service";
 import type { KbAuthedRequest } from "../kb/kb-mcp-auth.guard";
@@ -79,7 +81,8 @@ export function findAnswer(
 
 /**
  * The `zibby-run` MCP server (D-ASK), hosted in-process like `KbMcpController`. Tools:
- * `ask_operator({ question })` and (TODO 9) `ask_advisor({ question })`, see below. The asking itself is NOT done here: the
+ * `ask_operator({ question })` and (TODO 9) `ask_advisor({ question })`, see below, plus the
+ * agent blackboard (`board_*`, `../blackboard`). The asking itself is NOT done here: the
  * PreToolUse hook classifies the call as `operator.question` (a locked ask:human
  * floor), so the run holds on an approval until the operator answers it through
  * `POST /approvals/:id/answer`. Only once that gate releases does this handler run,
@@ -125,6 +128,15 @@ export class RunMcpController {
     }
   }
 
+  /** The blackboard tools; null when `BlackboardModule` is not mounted. Lazy like the others. */
+  private boardTools(): BlackboardToolsService | null {
+    try {
+      return this.moduleRef.get(BlackboardToolsService, { strict: false });
+    } catch {
+      return null;
+    }
+  }
+
   /** The goal director's tool handlers (GoalEngineModule); null when it is not mounted. */
   private directorTools(): DirectorToolsPort | null {
     try {
@@ -140,12 +152,24 @@ export class RunMcpController {
     // The chat token carries no run → treated like a missing run id (fail closed).
     // Only a run id the guard verified (`X-Zibby-Run-Sig`); a forged one is no run id.
     const runId = req.kbCaller === "run" ? req.kbRunId : undefined;
-    const server = this.buildServer(runId);
+    // A board call may be held open for an answer; it must let go when the client does.
+    const gone = new AbortController();
+    const maxWait = Number(req.headers["x-zibby-max-wait"]);
+    const call: BoardCall | undefined = runId
+      ? {
+          runId,
+          ...(req.kbStageId ? { phaseId: req.kbStageId } : {}),
+          ...(maxWait > 0 ? { maxWaitSeconds: maxWait } : {}),
+          signal: gone.signal,
+        }
+      : undefined;
+    const server = this.buildServer(runId, call);
     const transport = new StreamableHTTPServerTransport({
       sessionIdGenerator: undefined,
       enableJsonResponse: true,
     });
     res.on("close", () => {
+      gone.abort();
       void transport.close();
       void server.close();
     });
@@ -180,7 +204,7 @@ export class RunMcpController {
     );
   }
 
-  private buildServer(runId: string | undefined): McpServer {
+  private buildServer(runId: string | undefined, call?: BoardCall): McpServer {
     const server = new McpServer({ name: RUN_MCP_SERVER_ID, version: "1.0.0" });
     server.registerTool(
       "ask_operator",
@@ -219,6 +243,9 @@ export class RunMcpController {
     // Filing only creates a `triage` ticket, which nothing starts; the project comes from the run.
     const tickets = this.ticketTools();
     if (runId && tickets) registerTicketTools(server, tickets, runId);
+    // Notes between runs: scope and author come from the verified run; they gate nothing.
+    const board = this.boardTools();
+    if (call && board) registerBoardTools(server, board, call);
     this.registerDirectorTools(server, runId);
     return server;
   }

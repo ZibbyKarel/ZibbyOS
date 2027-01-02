@@ -1,4 +1,7 @@
+import { mkdtemp, rm } from "node:fs/promises";
 import type { AddressInfo } from "node:net";
+import * as os from "node:os";
+import * as path from "node:path";
 import type { INestApplication } from "@nestjs/common";
 import { Test } from "@nestjs/testing";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -7,6 +10,9 @@ import type { Approval } from "@zibby/contracts";
 import request from "supertest";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApprovalsService } from "../approvals/approvals.service";
+import { BlackboardToolsService } from "../blackboard/blackboard-tools.service";
+import { BLACKBOARD_DIR, BlackboardStore } from "../blackboard/blackboard.store";
+import { RUN_PROJECT_RESOLVER } from "../memory/recall.helper";
 import { KbMcpAuthGuard } from "../kb/kb-mcp-auth.guard";
 import { KbMcpAuthService } from "../kb/kb-mcp-auth.service";
 import { TicketToolsService } from "../roadmap/ticket-tools.service";
@@ -317,5 +323,101 @@ describe("RunMcpController ticket tools", () => {
     );
     expect(result.isError).toBe(true);
     expect(propose).not.toHaveBeenCalled();
+  });
+});
+
+describe("POST /api/runs/mcp — blackboard tools", () => {
+  let app: INestApplication;
+  let baseUrl: string;
+  let auth: KbMcpAuthService;
+  let dir: string;
+  let store: BlackboardStore;
+
+  beforeAll(async () => {
+    dir = await mkdtemp(path.join(os.tmpdir(), "bb-mcp-"));
+    const resolver = {
+      boardRun: async (runId: string) => ({
+        runId,
+        projectId: "alpha",
+        domain: "work",
+        agentId: "builder",
+      }),
+    };
+    const moduleRef = await Test.createTestingModule({
+      controllers: [RunMcpController],
+      providers: [
+        { provide: ApprovalsService, useValue: { list } },
+        { provide: BLACKBOARD_DIR, useValue: dir },
+        { provide: RUN_PROJECT_RESOLVER, useValue: resolver },
+        BlackboardStore,
+        BlackboardToolsService,
+        KbMcpAuthService,
+        KbMcpAuthGuard,
+      ],
+    }).compile();
+    app = moduleRef.createNestApplication();
+    await app.listen(0);
+    const { port } = app.getHttpServer().address() as AddressInfo;
+    baseUrl = `http://127.0.0.1:${port}`;
+    auth = moduleRef.get(KbMcpAuthService);
+    store = moduleRef.get(BlackboardStore);
+  });
+
+  afterAll(async () => {
+    await app.close();
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  const headers = (runId: string, stage?: string): Record<string, string> => ({
+    Authorization: `Bearer ${auth.runBearerToken}`,
+    "X-Zibby-Run-Id": runId,
+    "X-Zibby-Run-Sig": auth.signRunId(runId),
+    ...(stage ? { "X-Zibby-Stage": stage } : {}),
+  });
+
+  async function withClient<T>(h: Record<string, string>, fn: (c: Client) => Promise<T>) {
+    const client = new Client({ name: "board-test", version: "1.0.0" });
+    await client.connect(
+      new StreamableHTTPClientTransport(new URL(`${baseUrl}/api/runs/mcp`), {
+        requestInit: { headers: h },
+      }),
+    );
+    const out = await fn(client);
+    await client.close();
+    return out;
+  }
+
+  const post = (h: Record<string, string>, title: string) =>
+    withClient(h, (c) =>
+      c.callTool({ name: "board_post", arguments: { type: "finding", title, body: "x" } }),
+    );
+
+  it("lists the board tools for a verified run only", async () => {
+    const names = (h: Record<string, string>) =>
+      withClient(h, async (c) => (await c.listTools()).tools.map((t) => t.name));
+    expect(await names(headers("wf_1"))).toEqual(
+      expect.arrayContaining(["board_post", "board_reply", "board_read"]),
+    );
+    const forged = { ...headers("wf_1"), "X-Zibby-Run-Sig": "forged" };
+    expect(await names(forged)).not.toContain("board_post");
+    const chat = { ...headers("wf_1"), Authorization: `Bearer ${auth.chatBearerToken}` };
+    expect(await names(chat)).not.toContain("board_post");
+  });
+
+  it("takes the phase only from a stage header signed for this run", async () => {
+    await post(headers("wf_2", auth.signStage("wf_2", "build")), "signed phase");
+    await post(headers("wf_3", auth.signStage("wf_2", "build")), "another run's phase");
+    await post(headers("wf_4", "build.forged"), "forged phase");
+    const phases = new Map(
+      (await store.list()).map((r) => [
+        r.title,
+        r.author.kind === "agent" ? r.author.phaseId : "?",
+      ]),
+    );
+    expect(Object.fromEntries(phases)).toEqual({
+      "signed phase": "build",
+      "another run's phase": undefined,
+      "forged phase": undefined,
+    });
   });
 });

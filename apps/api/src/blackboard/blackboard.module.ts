@@ -1,4 +1,5 @@
 import { Module } from "@nestjs/common";
+import { BlackboardToolsService } from "./blackboard-tools.service";
 import { BlackboardStore } from "./blackboard.store";
 
 /**
@@ -6,7 +7,7 @@ import { BlackboardStore } from "./blackboard.store";
  * channel can all share the one store without a DI cycle.
  */
 @Module({
-  providers: [BlackboardStore],
-  exports: [BlackboardStore],
+  providers: [BlackboardStore, BlackboardToolsService],
+  exports: [BlackboardStore, BlackboardToolsService],
 })
 export class BlackboardModule {}

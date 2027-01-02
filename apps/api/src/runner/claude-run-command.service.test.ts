@@ -24,6 +24,7 @@ import type { SystemConfigStore } from "../system/system-config.store";
 import type { SkillsStorageService } from "../skills/skills.storage.service";
 import { RegistryUsageStore } from "../shared/registry-usage.store";
 import {
+  BOARD_BRIEF,
   CORE_DELEGATE_IDS,
   ClaudeRunCommandService,
   EXECUTION_DIRECTIVE,
@@ -719,6 +720,44 @@ describe("ClaudeRunCommandService.buildClaudeCommand", () => {
       "X-Zibby-Run-Id": "run-123",
       "X-Zibby-Run-Sig": "sig-run-123",
     });
+  });
+
+  it("signs the stage and briefs the board only for a run that gets zibby-run", async () => {
+    const server: McpServer = {
+      id: "zibby-run",
+      type: "http",
+      url: "http://localhost:3333/api/runs/mcp",
+      enabled: true,
+      hasCredentials: false,
+    };
+    const svc = makeService([CODER], [], { mcpServers: [server] });
+    (svc as unknown as { kbAuth: Pick<KbMcpAuthService, "signRunId" | "signStage"> }).kbAuth = {
+      signRunId: (id) => `sig-${id}`,
+      signStage: (id, phase) => `${phase}.sig-${id}`,
+    };
+    const headers = (args: string[]) =>
+      JSON.parse(flagValue(args, "--mcp-config") ?? "{}").mcpServers["zibby-run"].headers;
+    const opts = { instructions: "x", task: "t", runId: "wf_1", stageId: "build" };
+    const stage = await svc.buildClaudeCommand(opts);
+    expect(headers(stage.args)).toMatchObject({
+      "X-Zibby-Stage": "build.sig-wf_1",
+      "X-Zibby-Max-Wait": "300",
+    });
+    expect(flagValue(stage.args, "--append-system-prompt")).toContain(BOARD_BRIEF);
+    const agent = await svc.buildClaudeCommand({ ...opts, stageId: undefined });
+    expect(headers(agent.args)).not.toHaveProperty("X-Zibby-Stage");
+    expect(headers(agent.args)).toMatchObject({ "X-Zibby-Max-Wait": "120" });
+
+    const opencode = await svc.buildOpencodeCommand(opts, "openai/gpt");
+    const config = JSON.parse(opencode.opencodeConfig);
+    expect(config.mcp.servers["zibby-run"].headers).toMatchObject({
+      "X-Zibby-Stage": "build.sig-wf_1",
+      "X-Zibby-Max-Wait": "45",
+    });
+    expect(config.agents.zibby.system).toContain(BOARD_BRIEF);
+
+    const without = await makeService([CODER], []).buildClaudeCommand(opts);
+    expect(flagValue(without.args, "--append-system-prompt")).not.toContain("Agent board");
   });
 
   it("does not leak the run id to third-party MCP servers", async () => {

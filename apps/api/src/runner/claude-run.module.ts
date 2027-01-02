@@ -1,4 +1,5 @@
 import { Module } from "@nestjs/common";
+import { BlackboardModule } from "../blackboard/blackboard.module";
 import { AGENTS_DIR, AgentsStorageService } from "../agents/agents.storage.service";
 import { ApprovalsModule } from "../approvals/approvals.module";
 import { COMMANDS_DIR, CommandsStorageService } from "../commands/commands.storage.service";
@@ -52,7 +53,7 @@ import { RunMcpController } from "./run-mcp.controller";
  * module, so importing it here closes no cycle.
  */
 @Module({
-  imports: [KbAuthModule, ApprovalsModule],
+  imports: [KbAuthModule, ApprovalsModule, BlackboardModule],
   controllers: [RunMcpController],
   providers: [
     KbMcpAuthGuard,

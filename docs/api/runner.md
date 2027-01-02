@@ -445,7 +445,8 @@ Key assembled pieces:
   signature, so one run cannot act as another. `KbScopeService`
   (`apps/api/src/kb/kb-scope.service.ts`) consumes the header to scope what
   the run may read — see `docs/api/teams.md`'s "Scoping which KBs a caller
-  can reach" section.
+  can reach" section. A workflow stage also sends `X-Zibby-Stage` (phase id signed with the run
+  id) and every run `X-Zibby-Max-Wait`, both used by the blackboard tools.
 - `--resume <sessionId>` when `resumeSessionId` is set (Phase 49 — continuing
   a captured session instead of a cold start on retry).
 - `--model`/`--effort` from the agent's `model`/`thinking` (`THINKING_TO_EFFORT`
@@ -819,6 +820,10 @@ run id (`docs/api/downloads.md`); proposing only parks an approval.
 outside the task as a `triage` ticket in the run's own project and starts nothing
 (`docs/api/roadmap.md`, Tickets filed by agents). The operating contract tells every run to use it
 instead of doing or only mentioning such work.
+
+`zibby-run` also hosts the agent blackboard (`board_post`, `board_reply`, `board_read`; see
+`docs/api/blackboard.md`). A run that mounts the server gets a short "Agent board" block next to
+the operating contract (`BOARD_BRIEF`).
 
 `request_ticket_change` records what the run asks for the ticket it works on (`wont-do`,
 `duplicate`, or `done` from a review or testing gate phase only). It never changes the ticket's

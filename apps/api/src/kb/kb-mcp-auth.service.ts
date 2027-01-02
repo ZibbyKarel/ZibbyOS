@@ -119,6 +119,32 @@ export class KbMcpAuthService {
       : undefined;
   }
 
+  /**
+   * The `X-Zibby-Stage` value for a workflow stage: the phase id, signed together with the run
+   * id, so a run cannot name a phase of another run. Bound to the run, not to the process: a
+   * process an earlier phase left behind can still send its old phase.
+   */
+  signStage(runId: string, phaseId: string): string {
+    return `${encodeURIComponent(phaseId)}.${this.signRunId(`stage\n${runId}\n${phaseId}`)}`;
+  }
+
+  /** The phase of a verified run, from its `X-Zibby-Stage` header; else `undefined`. */
+  verifiedStage(runId: string | undefined, header: string | undefined): string | undefined {
+    if (!runId || !header) return undefined;
+    const dot = header.lastIndexOf(".");
+    let phaseId: string;
+    try {
+      phaseId = decodeURIComponent(header.slice(0, dot));
+    } catch {
+      return undefined;
+    }
+    const expected = Buffer.from(this.signStage(runId, phaseId), "utf8");
+    const provided = Buffer.from(header, "utf8");
+    return phaseId && provided.length === expected.length && timingSafeEqual(provided, expected)
+      ? phaseId
+      : undefined;
+  }
+
   /** The (boot-stable, persisted) bearer token for an agent/workflow run's `--mcp-config`
    * header — the ONLY token that can ever resolve via `rootsForRun`. */
   get runBearerToken(): string {
