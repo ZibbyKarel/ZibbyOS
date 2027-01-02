@@ -21,6 +21,10 @@ map of old→new (reversible by default).
   phases get it as `ZIBBY_GENERATED_DIR`. Changing it never moves existing files; the UI
   warns, and the brain's `generated-artifacts` note is updated to the new root (see
   `memory.md`). A config file from before a key existed keeps its keys and defaults the rest.
+- `recipesPath` / `recipesRemote` (optional) — the recipes checkout and its `origin` (Settings →
+  Runtime → Recipes repository). Changing either needs the operator token (401); a path that is
+  relative or inside the data / install root is a 422, a remote that is not `https://` / ssh without
+  credentials a 400. `null` removes the key. See "Recipes sync" in [overview.md](./overview.md).
 - `vaultPath` (optional) — the Obsidian vault ("mozek") folder, absolute or `~/…` (Settings →
   Stroj). Precedence in `resolveVaultDir()`: `TEST_VAULT_DIR` env (tests only), then an isolated root
   (`ZIBBY_DATA_DIR`/tests: `<root>/vault`, config never read), then `vaultPath`, then
