@@ -32,11 +32,14 @@ export interface LedgerEntry {
   costUsd?: number;
 }
 
+/** A run continued later than this after its last cost line counts in full again. */
+const CONTINUE_LOOKBACK_DAYS = 7;
+
 /** Sum + count of cost lines in a window — count is the average's denominator. */
 export interface CostWindowStats {
-  /** Total `costUsd` across the window's cost lines. */
+  /** USD spent in the window; a continued run adds only what it spent since its last line. */
   sum: number;
-  /** How many cost lines contributed to `sum` (0 → no cost data yet in the window). */
+  /** How many runs contributed to `sum` (0 → no cost data yet in the window). */
   count: number;
 }
 
@@ -126,12 +129,12 @@ export class BudgetLedgerStore {
     if (taskIds.length === 0) return 0;
     const ids = new Set(taskIds);
     let sum = 0;
-    for (const date of datesBetween(pragueDate(since), pragueDate(now))) {
-      for (const entry of await this.readDay(date)) {
-        if (entry.type === "cost" && entry.taskId && ids.has(entry.taskId)) {
-          sum += entry.costUsd ?? 0;
-        }
-      }
+    const dates = datesBetween(pragueDate(since), pragueDate(now));
+    for (const { added } of await this.costIncrements(
+      dates,
+      (entry) => entry.taskId !== undefined && ids.has(entry.taskId),
+    )) {
+      sum += added;
     }
     return sum;
   }
@@ -169,19 +172,46 @@ export class BudgetLedgerStore {
     return total;
   }
 
-  /** Sum + count matching *cost* lines across the given day-file names. */
+  /** Cost sum + run count of `projectId` across the given day-file names. */
   private async costStatsAcross(dates: string[], projectId: string): Promise<CostWindowStats> {
     let sum = 0;
-    let count = 0;
-    for (const date of dates) {
+    const runs = new Set<string>();
+    for (const { runRef, added } of await this.costIncrements(
+      dates,
+      (entry) => entry.projectId === projectId,
+    )) {
+      sum += added;
+      runs.add(runRef);
+    }
+    return { sum, count: runs.size };
+  }
+
+  /**
+   * What each matching cost line of `dates` (ascending) added to its run. A continued run records
+   * its cumulative cost again under the same `runRef`, so a line adds only the rise since the
+   * run's previous line, which may lie up to {@link CONTINUE_LOOKBACK_DAYS} before the window.
+   * A lower cost means the run's counter started over: the whole line counts, never less.
+   */
+  private async costIncrements(
+    dates: string[],
+    matches: (entry: LedgerEntry) => boolean,
+  ): Promise<{ runRef: string; added: number }[]> {
+    const first = dates[0];
+    if (first === undefined) return [];
+    const before = datesBetween(addDays(first, -CONTINUE_LOOKBACK_DAYS), addDays(first, -1));
+    const last = new Map<string, number>();
+    const out: { runRef: string; added: number }[] = [];
+    for (const [index, date] of [...before, ...dates].entries()) {
       for (const entry of await this.readDay(date)) {
-        if (entry.type === "cost" && entry.projectId === projectId) {
-          sum += entry.costUsd ?? 0;
-          count += 1;
-        }
+        if (entry.type !== "cost" || !matches(entry)) continue;
+        const cost = entry.costUsd ?? 0;
+        const previous = last.get(entry.runRef) ?? 0;
+        last.set(entry.runRef, cost);
+        if (index < before.length) continue;
+        out.push({ runRef: entry.runRef, added: cost >= previous ? cost - previous : cost });
       }
     }
-    return { sum, count };
+    return out;
   }
 
   /** Tolerant read of one day file. ENOENT → []; any other error → fail-closed throw. */

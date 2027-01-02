@@ -115,7 +115,7 @@ Every dispatch path (agent run, workflow run, one loop iteration) calls
    (`over: "global"`). Known gap: `ProjectsStorageService.list()` reads an unreadable
    `projects.json` as empty, so that case still looks like "project does not exist".
 3. **Per-project dollar caps** (Phase 12) — if the same effective budget has
-   cost-line sum + count (`BudgetLedgerStore.sumCostDaily`/`sumCostWeekly`/
+   cost sum + run count (`BudgetLedgerStore.sumCostDaily`/`sumCostWeekly`/
    `sumCostMonthly`) and estimate `spentUsd + averageCostPerRun` (average cost per
    _finished_ run in the window; no cost line yet → average is 0, estimate =
    spentUsd). Refuse when the estimate exceeds the cap
@@ -158,6 +158,12 @@ is the sum of its stage costs (`sumStageCosts`, shared with `task-runs.service.t
 `TaskRun.costUsd` projection); a loop or chain run carries no aggregate `costUsd` today,
 so no cost line is written directly on their outcomes — a loop's own maker runs are
 themselves agent/workflow runs whose outcomes record cost individually.
+
+A continued run records its cumulative cost again under the same `runRef`. Every cost sum
+therefore counts only the rise since that run's previous line (looked up to 7 days before the
+window), so a continue is never counted twice, and the part spent in an earlier window stays
+there. A lower cost than before means the run's counter started over: that line counts in full.
+The per-run average divides by the number of runs, not of lines.
 
 `BudgetLedgerStore.sumCostForTasks(taskIds, since, now)` sums the cost lines whose `taskId`
 is in the set, across the day files from `since` to `now` (`datesBetween`). The goal engine

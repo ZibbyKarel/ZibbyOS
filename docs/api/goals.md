@@ -297,7 +297,8 @@ allows only …"), a starting action (`start-task`,
 `report` naming what was not done, and so does a spending action (`start-task`, `run-loop`,
 `pr-action`: each starts a paid run) once `ctx.remainingBudget` is used up. A handler that
 throws (a refused or out-of-scope service, a host error) becomes a report "Not done: <type> —
-<error>" too: never a thrown tick and never a paid re-plan. After `done` or `park` no further
+<error>" too: never a thrown tick and never a paid re-plan. A `pr-action` refused again for the
+same reason is only a timeline note; the operator is told once per reason. After `done` or `park` no further
 action runs. A later phase adds a handler with `GoalActionExecutor.register(type, handler)`, a
 facts source by appending to the `GOAL_FACTS_SOURCES` factory.
 

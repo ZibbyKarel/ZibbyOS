@@ -300,6 +300,37 @@ describe("BudgetLedgerStore — cost lines (Phase 12)", () => {
     ).rejects.toThrow();
   });
 
+  it("a continued run adds only what it spent since its last line, in every window", async () => {
+    const mon = new Date("2026-06-08T08:00:00.000Z");
+    const tue = new Date("2026-06-09T08:00:00.000Z");
+    const line = (runRef: string, costUsd: number) => ({
+      at: mon.toISOString(),
+      projectId: "alpha",
+      taskId: "t1",
+      runRef,
+      kind: "agent",
+      costUsd,
+    });
+    await store.recordCost(line("r1", 1), mon);
+    await store.recordCost(line("r1", 3), mon);
+    await store.recordCost(line("r1", 7), tue);
+    await store.recordCost(line("r2", 2), tue);
+    expect(await store.sumCostDaily("alpha", mon)).toEqual({ sum: 3, count: 1 });
+    // The part spent on Monday stays in Monday's window.
+    expect(await store.sumCostDaily("alpha", tue)).toEqual({ sum: 6, count: 2 });
+    expect(await store.sumCostWeekly("alpha", tue)).toEqual({ sum: 9, count: 2 });
+    expect(await store.sumCostForTasks(["t1"], mon, tue)).toBe(9);
+    expect(await store.sumCostForTasks(["t1"], tue, tue)).toBe(6);
+  });
+
+  it("a run whose cost counter started over counts the new line in full", async () => {
+    const now = new Date("2026-06-12T08:00:00.000Z");
+    const line = { at: now.toISOString(), projectId: "alpha", runRef: "r1", kind: "agent" };
+    await store.recordCost({ ...line, costUsd: 5 }, now);
+    await store.recordCost({ ...line, costUsd: 2 }, now);
+    expect((await store.sumCostDaily("alpha", now)).sum).toBe(7);
+  });
+
   it("ticketSpendUsd counts a continued run once (the largest line per run)", async () => {
     const day1 = new Date("2026-06-11T08:00:00.000Z");
     const day2 = new Date("2026-06-12T08:00:00.000Z");

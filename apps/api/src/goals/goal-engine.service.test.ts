@@ -20,6 +20,7 @@ import { GoalActionExecutor } from "./goal-action-executor";
 import { GoalEngineService, PLAN_TIMEOUT_MS } from "./goal-engine.service";
 import { GoalFactsService, TaskFactsSource } from "./goal-facts";
 import { type GoalPlanner, type GoalPlannerContext, PlannerLimitError } from "./goal-planner";
+import { PrRefusedError } from "../inbox/inbox-rebase.service";
 import { GoalWorkHandlers } from "./goal-work-handlers";
 import { GoalStateStore } from "./goal-state.store";
 import { GoalsStorageService } from "./goals.storage.service";
@@ -1966,6 +1967,38 @@ describe("GoalEngineService", () => {
       expect(inst?.fingerprint).toBeDefined();
       expect(acted()).toContainEqual(
         expect.stringContaining("Not done: pr-action — review of o/web#7"),
+      );
+    });
+
+    it("a held PR action is reported once per reason, again only after it started", async () => {
+      await create({ scope: { kind: "projects", projectIds: ["web"] } });
+      prs = [prRow()];
+      const held = (why: string) => new PrRefusedError(`held: ${why}`);
+      review
+        .mockRejectedValueOnce(held("cost cap"))
+        .mockRejectedValueOnce(held("cost cap"))
+        .mockRejectedValueOnce(held("attempts cap"))
+        .mockResolvedValueOnce({ taskId: "rev-1" })
+        .mockRejectedValueOnce(held("attempts cap"));
+      plan(
+        ...["a", "b", "c", "d", "e"].map((actionId) => ({
+          type: "pr-action",
+          actionId,
+          op: "review",
+          projectId: "web",
+          repo: "o/web",
+          number: 7,
+        })),
+      );
+      await engine.tick(NOW);
+      const reports = acted().filter((t) => t.includes("held:"));
+      expect(reports.map((t) => t.split("held: ")[1])).toEqual([
+        "cost cap",
+        "attempts cap",
+        "attempts cap",
+      ]);
+      expect((await store.timeline("g")).map((l) => l.text)).toContain(
+        "Still not done: pr-action review — held: cost cap",
       );
     });
 

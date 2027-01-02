@@ -5,6 +5,7 @@ import { AutonomyService } from "../autonomy/autonomy.service";
 import { InboxAddressCommentsService } from "../inbox/inbox-address-comments.service";
 import { InboxFixCiService } from "../inbox/inbox-fix-ci.service";
 import { InboxReviewService } from "../inbox/inbox-review.service";
+import { PrRefusedError } from "../inbox/inbox-rebase.service";
 import {
   isFresh,
   prLocationOf,
@@ -72,6 +73,9 @@ export class GoalWorkHandlers implements OnModuleInit {
 
   private readonly log = new Logger(GoalWorkHandlers.name);
 
+  /** The last refusal the operator was told of, per goal instance and PR action. */
+  private readonly reportedHolds = new Map<string, string>();
+
   onModuleInit(): void {
     this.executor.register("start-task", async (a, ctx) => {
       const target = a.targetId ? await this.catalogTarget(a.targetId) : undefined;
@@ -92,7 +96,26 @@ export class GoalWorkHandlers implements OnModuleInit {
         name: loop.loopId,
       });
     });
-    this.executor.register("pr-action", (a, ctx) => this.prAction(a, ctx));
+    this.executor.register("pr-action", (a, ctx) => this.reportHoldOnce(a, ctx));
+  }
+
+  /**
+   * A held PR action (a ticket cap, a pause) is planned again on every pass: the operator hears
+   * each reason once, a repeat is only a timeline note. Starting it clears the memory.
+   */
+  private async reportHoldOnce(a: PrAction, ctx: GoalActionContext): Promise<void> {
+    const key = [ctx.goal.id, ctx.instanceKey, a.op, a.projectId, a.repo, a.number].join("|");
+    try {
+      await this.prAction(a, ctx);
+      this.reportedHolds.delete(key);
+    } catch (error) {
+      if (!(error instanceof PrRefusedError)) throw error;
+      if (this.reportedHolds.get(key) !== error.message) {
+        this.reportedHolds.set(key, error.message);
+        throw error;
+      }
+      ctx.timeline("note", `Still not done: pr-action ${a.op} — ${error.message.slice(0, 300)}`);
+    }
   }
 
   private async startTask(
