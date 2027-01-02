@@ -1,6 +1,6 @@
 import type { RoadmapItem } from "@zibby/contracts";
 import { describe, expect, it } from "vitest";
-import { inFlightCount, ticketLimitVerdict } from "./ticket-limits";
+import { inFlightCount, reviewPassTaskIds, ticketLimitVerdict } from "./ticket-limits";
 
 const base = { inFlight: 0, attempts: 0, spendUsd: 0 };
 
@@ -45,5 +45,23 @@ describe("inFlightCount", () => {
         of("done", 1),
       ]),
     ).toBe(2);
+  });
+
+  it("does not count goal-owned tickets", () => {
+    const of = (lifecycle: RoadmapItem["lifecycle"], goalId?: string) =>
+      ({ lifecycle, goalId, runs: [{ prNumber: 1 }] }) as RoadmapItem;
+    expect(inFlightCount([of("running", "g"), of("awaiting-merge", "g"), of("running")])).toBe(1);
+  });
+});
+
+describe("reviewPassTaskIds", () => {
+  it("lists only this ticket's review passes", () => {
+    const tasks = [
+      { id: "impl", projectId: "acme", roadmapItemId: "i1" },
+      { id: "pass", projectId: "acme", roadmapItemId: "i1", reworkOfTaskId: "impl" },
+      { id: "other", projectId: "acme", roadmapItemId: "i2", reworkOfTaskId: "x" },
+      { id: "elsewhere", projectId: "b", roadmapItemId: "i1", reworkOfTaskId: "x" },
+    ];
+    expect(reviewPassTaskIds(tasks as never, "acme", "i1")).toEqual(["pass"]);
   });
 });

@@ -7,6 +7,7 @@ import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AppModule } from "../src/app.module";
 import { withOperator } from "./operator-token";
+import { adoptStore } from "../src/shared/data-root.fixture";
 
 describe("Mandate API (e2e)", () => {
   let app: INestApplication;
@@ -15,7 +16,7 @@ describe("Mandate API (e2e)", () => {
   beforeAll(async () => {
     const dir = await fs.mkdtemp(path.join(os.tmpdir(), "mandate-e2e-"));
     mandateFile = path.join(dir, "mandate.json");
-    process.env.MANDATE_FILE = mandateFile;
+    mandateFile = adoptStore("MANDATE_FILE", mandateFile);
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = moduleRef.createNestApplication();
     await app.init();
@@ -23,8 +24,12 @@ describe("Mandate API (e2e)", () => {
 
   afterAll(async () => {
     await app.close();
-    await fs.rm(path.dirname(mandateFile), { recursive: true, force: true });
-    delete process.env.MANDATE_FILE;
+    await fs.rm(path.dirname(mandateFile), {
+      recursive: true,
+      force: true,
+      maxRetries: 5,
+      retryDelay: 50,
+    });
   });
 
   it("GET returns the seeded conservative default (dispatch on, reply off)", async () => {

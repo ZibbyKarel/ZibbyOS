@@ -29,6 +29,12 @@ describe("PaperSheet", () => {
     expect(screen.getByTestId(PaperSheetTestId.Text)).toHaveTextContent("ping @anna and bob@x");
   });
 
+  it("renders a checked, struck line when checked", () => {
+    render(line({ checked: true }));
+    expect(screen.getByRole("checkbox")).toBeChecked();
+    expect(screen.getByTestId(PaperSheetTestId.Text)).toHaveClass("line-through");
+  });
+
   it("fires onCheck from the checkbox", async () => {
     const onCheck = vi.fn();
     render(line({ onCheck, rowKey: "w:1" }));

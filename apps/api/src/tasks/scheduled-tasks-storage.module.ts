@@ -4,7 +4,7 @@ import { ScheduledTasksStorageService, TASKS_DIR } from "./scheduled-tasks.stora
 
 /** Default scheduled-tasks dir, anchored to `apps/api/data/tasks/scheduled`. */
 export function resolveTasksDir(): string {
-  return process.env.TASKS_DIR ?? dataDir("tasks", "scheduled");
+  return dataDir("tasks", "scheduled");
 }
 
 /**

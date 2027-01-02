@@ -18,13 +18,15 @@ describe.skipIf(!supported)("backup.sh", () => {
   let dataDir: string;
   let backupDir: string;
 
-  const run = (args: string[] = []) =>
+  const run = (args: string[] = [], env: Record<string, string> = {}) =>
     execFileSync("bash", [SCRIPT, ...args], {
       env: {
         ...process.env,
+        HOME: root,
         ZIBBY_DATA_DIR: dataDir,
         ZIBBY_BACKUP_DIR: backupDir,
-        BACKUP_DATE: "2026-06-12",
+        TEST_BACKUP_DATE: "2026-06-12",
+        ...env,
       },
       encoding: "utf8",
     });
@@ -46,7 +48,7 @@ describe.skipIf(!supported)("backup.sh", () => {
   });
 
   afterEach(async () => {
-    await fs.rm(root, { recursive: true, force: true });
+    await fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
 
   const exists = async (p: string) =>
@@ -86,5 +88,44 @@ describe.skipIf(!supported)("backup.sh", () => {
       encoding: "utf8",
     });
     expect(remotes.trim()).toBe(""); // Law 3: no remote, nothing to push
+  });
+
+  const vaultAt = async (dir: string) => {
+    await fs.mkdir(dir, { recursive: true });
+    await fs.writeFile(path.join(dir, "note.md"), "# note\n");
+  };
+  const machineConfig = async (body: string) => {
+    await fs.mkdir(path.join(dataDir, "machine"), { recursive: true });
+    await fs.writeFile(path.join(dataDir, "machine", "config.json"), body);
+  };
+
+  it("commits the vault named by vaultPath in the machine config", async () => {
+    const vault = path.join(root, "brain");
+    await vaultAt(vault);
+    await machineConfig(JSON.stringify({ vaultPath: vault }));
+    run();
+    expect(await exists(path.join(vault, ".git"))).toBe(true);
+    expect(await exists(path.join(dataDir, "vault", ".git"))).toBe(false);
+  });
+
+  it("expands ~/ in vaultPath", async () => {
+    await vaultAt(path.join(root, "notes"));
+    await machineConfig(JSON.stringify({ vaultPath: "~/notes" }));
+    run();
+    expect(await exists(path.join(root, "notes", ".git"))).toBe(true);
+  });
+
+  it("falls back to the data-root vault on a corrupt machine config", async () => {
+    await machineConfig("{ nope");
+    run();
+    expect(await exists(path.join(dataDir, "vault", ".git"))).toBe(true);
+  });
+
+  it("ignores VAULT_DIR", async () => {
+    const other = path.join(root, "other");
+    await vaultAt(other);
+    run([], { VAULT_DIR: other });
+    expect(await exists(path.join(other, ".git"))).toBe(false);
+    expect(await exists(path.join(dataDir, "vault", ".git"))).toBe(true);
   });
 });

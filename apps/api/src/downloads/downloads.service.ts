@@ -1,7 +1,4 @@
-import { type FSWatcher, mkdirSync, watch } from "node:fs";
-import { cp, lstat, rm } from "node:fs/promises";
-import { AsyncLocalStorage } from "node:async_hooks";
-import { homedir } from "node:os";
+import { lstat, rm } from "node:fs/promises";
 import * as path from "node:path";
 import {
   Inject,
@@ -24,43 +21,68 @@ import {
   type DownloadReason,
   type DownloadSearchHit,
   type DownloadSelection,
-  MAX_OPEN_PROPOSALS,
-  MAX_OPEN_PROPOSALS_PER_REQUESTER,
-  MAX_PROPOSALS_PER_WINDOW,
-  PROPOSAL_WINDOW_MS,
-  parseMagnet,
-  trackerHosts,
+  type TorrentInspection,
 } from "@zibby/contracts";
 import { ActivityLogService } from "../activity/activity-log.service";
 import { ApprovalsService } from "../approvals/approvals.service";
 import { AutonomyService } from "../autonomy/autonomy.service";
-import { agentSandboxActive } from "../shared/agent-sandbox";
 import { collisionResistantId } from "../shared/file-storage";
 import { isPrimaryInstance } from "../shared/instance-role";
 import { KbRegistryService } from "../memory/kb-registry.service";
 import { SystemConfigStore } from "../system/system-config.store";
-import {
-  assertWritableFile,
-  numberedName,
-  prepareFolder,
-  resolveFolder,
-  sanitizeFileName,
-} from "./destination";
+import { prepareFolder, resolveFolder } from "./destination";
 import { DownloadAccountsService } from "./accounts/download-accounts.service";
 import { linkKey } from "./collector-url";
 import { DownloadError } from "./download-error";
 import { DownloadEventsService } from "./download-events.service";
+import { copyIntoFolder } from "./download-copy";
+import { DownloadFileSync } from "./download-file-sync";
 import { DownloadHttp, toNetworkError } from "./download-http";
 import {
   DownloadConflictError,
   DownloadInvalidError,
   DownloadNotFoundError,
 } from "./downloads.errors";
+import {
+  FINISHED,
+  PAUSABLE,
+  RETRYABLE,
+  folderOf,
+  formatSize,
+  hostOf,
+  isProposed,
+  iso,
+  queueOrder,
+  rethrowInvalid,
+  setItem,
+} from "./download-item";
+import {
+  approvalLines as describeForApproval,
+  problemEntry,
+  restartEntry,
+} from "./download-reports";
+import { type LookupContext, lookUpAll, probeItem, proposeItem } from "./download-lookup";
+import {
+  canonical,
+  handStarts,
+  mergedFields,
+  replaceContent,
+  withEditable,
+} from "./download-merge";
+import { revalidateBatch } from "./download-revalidate";
+
+export { formatSize };
+import {
+  DEFAULT_DOWNLOADS_OPTIONS,
+  DOWNLOADS_OPTIONS,
+  type DownloadsOptions,
+} from "./downloads-options";
+import { ProposalLimiter } from "./proposal-limiter";
+import { ProviderSlots, UNSPECIFIED_WAIT_MS } from "./provider-slots";
 import { DownloadsStore } from "./downloads.store";
 import {
   DOWNLOAD_PROVIDERS,
   type DownloadProvider,
-  type ProbeResult,
   type ResolveResult,
 } from "./providers/provider";
 import {
@@ -70,75 +92,26 @@ import {
   TorrentEngineCrashedError,
   type TorrentMeta,
 } from "./torrent/torrent-engine";
-import { readTorrentFile } from "./torrent/torrent-file";
+import {
+  type UploadedTorrent,
+  readUploadedTorrent,
+  torrentInspection,
+} from "./torrent/torrent-intake";
 import { planLayout } from "./torrent/torrent-layout";
+import { type TorrentSelection, planSelection } from "./torrent/torrent-selection";
 import {
   TorrentStalledError,
+  createStaging,
+  planStaging,
   savedMeta,
   stableFileName,
-  stageTorrent,
   transferTorrent,
 } from "./torrent/torrent-transfer";
-import { magnetOf } from "./torrent/uploaded-torrent";
-import { urlFileName } from "./remote-file";
-import {
-  type FreeBytes,
-  MAX_NAME_TRIES,
-  ResumeRejectedError,
-  assertSpace,
-  diskFreeBytes,
-  removePart,
-  transfer,
-} from "./transfer";
+import { ResumeRejectedError, removePart, transfer } from "./transfer";
 import { quarantineFile, quarantineTree } from "./quarantine";
-import { unverifiedNote } from "./unverified-magnet";
 
-export interface DownloadsOptions {
-  /** The home folder every destination must lie in. */
-  home: string;
-  freeBytes: FreeBytes;
-  /** Slots taken although none of our transfers runs (another program): wait this long, step by step. */
-  slotBackoffMs: readonly number[];
-  /** Slots taken by our own transfers: the latest re-check if none of them ends sooner. */
-  slotRecheckMs: number;
-  /** Waits before the automatic retries of a retryable failure; then the item fails. */
-  retryBackoffMs: readonly number[];
-  /** How long a shutdown waits for aborted transfers (the process is killed after 5 s). */
-  shutdownGraceMs: number;
-  /** The longest an item keeps waiting for its link (busy provider, no free slot) before it fails. */
-  maxWaitMs: number;
-  /** How long one attempt looks for a torrent's metadata; it holds a download slot meanwhile. */
-  torrentMetadataMs: number;
-  /** A torrent without a new verified byte for this long gives its slot back. */
-  torrentStallMs: number;
-  /** The first wait before peers of a torrent are looked for again; it doubles with every miss. */
-  torrentRetryMs: number;
-  /** The first wait after a site's free limit; it doubles with every miss, up to 12 times this. */
-  freeLimitRetryMs: number;
-  /** Whether agents are sandboxed, so that they cannot have written the state files. */
-  sandboxed: () => boolean;
-}
-export const DOWNLOADS_OPTIONS = Symbol("DOWNLOADS_OPTIONS");
-export const DEFAULT_DOWNLOADS_OPTIONS: DownloadsOptions = {
-  home: homedir(),
-  freeBytes: diskFreeBytes,
-  slotBackoffMs: [30_000, 60_000, 120_000, 300_000],
-  slotRecheckMs: 300_000,
-  // 3 quick tries, then 12 more 5 minutes apart (about an hour); each attempt probes the file first.
-  retryBackoffMs: [10_000, 30_000, 60_000, ...Array<number>(12).fill(300_000)],
-  shutdownGraceMs: 3_000,
-  maxWaitMs: 24 * 60 * 60_000,
-  torrentMetadataMs: 90_000,
-  torrentStallMs: 300_000,
-  torrentRetryMs: 300_000,
-  freeLimitRetryMs: 300_000,
-  sandboxed: () => agentSandboxActive(),
-};
+export { DEFAULT_DOWNLOADS_OPTIONS, DOWNLOADS_OPTIONS, type DownloadsOptions };
 
-/** Wait for a provider that asked for one without saying how long. */
-const UNSPECIFIED_WAIT_MS = 5 * 60_000;
-/** Most lookups at once per provider; a provider that allows fewer transfers gets that many. */
-const PROBE_PARALLEL = 4;
 /** Restarts from byte 0 of a file that cannot be resumed; each one downloads it all again. */
 const MAX_ZERO_RESTARTS = 3;
 const SPEED_SAMPLE_MS = 1_000;
@@ -150,22 +123,6 @@ const MAX_FREE_LIMIT_WAIT_FACTOR = 12;
 const MAX_ENGINE_CRASHES = 3;
 /** `setTimeout` cannot hold arbitrarily long waits; the queue just looks again. */
 const MAX_TIMER_MS = 60 * 60_000;
-
-const FINISHED: ReadonlySet<DownloadItemState> = new Set(["done", "failed", "cancelled"]);
-/** Waits for the operator, has ended or is gone: nothing but the operator sets it running. */
-const isStopped = (state: DownloadItemState | undefined) =>
-  state === undefined || state === "paused" || state === "needs-operator" || FINISHED.has(state);
-const RETRYABLE: ReadonlySet<DownloadItemState> = new Set([
-  "failed",
-  "cancelled",
-  "needs-operator",
-]);
-const PAUSABLE: ReadonlySet<DownloadItemState> = new Set([
-  "queued",
-  "resolving",
-  "downloading",
-  "waiting",
-]);
 
 /** A running attempt. Aborting it means someone else already set the item's next state. */
 interface Attempt {
@@ -182,62 +139,6 @@ interface Attempt {
   /** Host of the transfer link once the provider resolved one (for the restart log). */
   host?: string;
 }
-
-/** A provider that answered "no free slot": nothing new is asked of it before `until`. */
-interface SlotHold {
-  until: number;
-  step: number;
-}
-
-/** Host of a link, or `""` when it is not a URL. */
-function hostOf(url: string): string {
-  try {
-    return new URL(url).host;
-  } catch {
-    return "";
-  }
-}
-
-/** Human-readable size. */
-export function formatSize(bytes: number | null): string {
-  if (bytes === null) return "unknown size";
-  const units = ["B", "KB", "MB", "GB", "TB"];
-  const step = Math.min(Math.floor(Math.log10(Math.max(bytes, 1)) / 3), units.length - 1);
-  return `${(bytes / 1000 ** step).toFixed(step === 0 ? 0 : 1)} ${units[step]}`;
-}
-
-const isProposed = (item: DownloadItem) => item.state === "proposed";
-
-const iso = (ms: number) => new Date(ms).toISOString();
-
-/** Wait this long after the last file event before reloading. */
-const RELOAD_DEBOUNCE_MS = 150;
-
-/** JSON with sorted keys: equal content compares equal whatever the key order. */
-function canonical(value: unknown): string {
-  return JSON.stringify(value, (_key, v: unknown) =>
-    v !== null && typeof v === "object" && !Array.isArray(v)
-      ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a.localeCompare(b)))
-      : v,
-  );
-}
-
-/** Make `target` hold exactly `source`'s fields, keeping the object (others hold references to it). */
-function replaceContent<T extends object>(target: T, source: T): void {
-  for (const key of Object.keys(target))
-    if (!(key in source)) delete (target as Record<string, unknown>)[key];
-  Object.assign(target, source);
-}
-
-/** `was` with the fields a hand edit may change without touching a running attempt. */
-const withEditable = (was: DownloadItem, edited: DownloadItem): DownloadItem => {
-  const next = { ...was, position: edited.position, restarts: edited.restarts };
-  if (!next.restarts) delete next.restarts;
-  return next;
-};
-
-/** Queue order: the lowest starts first ({@link DownloadItem.position}, else the start time). */
-const queueOrder = (item: DownloadItem) => item.position ?? Date.parse(item.acceptedAt ?? "");
 
 /**
  * The download queue. The batch files are the source of truth: the primary instance runs the queue
@@ -259,9 +160,6 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
   private readonly active = new Map<DownloadItem, Attempt>();
   /** Items whose file is being copied to another folder: nothing starts or changes them. */
   private readonly moving = new Set<DownloadItem>();
-  /** Provider id -> times at which slots of ended transfers become free again. */
-  private readonly cooling = new Map<string, number[]>();
-  private readonly holds = new Map<string, SlotHold>();
   /**
    * When an item began waiting for its link (the wait is capped from there,
    * {@link DownloadsOptions.maxWaitMs}) and how many times in a row it was sent to wait. From
@@ -277,10 +175,14 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
   /** Broken transfers of an item that cost all its bytes; see {@link MAX_ZERO_RESTARTS}. */
   private readonly zeroRestarts = new WeakMap<DownloadItem, number>();
   private readonly writes = new Set<Promise<void>>();
-  /** Agent proposals being looked up right now (not stored yet), per requester. */
-  private readonly proposing = new Map<string, string[]>();
-  /** When each agent last proposed, for the rate limit. */
-  private readonly proposedAt = new Map<string, number[]>();
+  private readonly limiter = new ProposalLimiter();
+  private readonly slots = new ProviderSlots();
+  /** Watches the batch files and keeps reloads and mutations apart. */
+  private readonly sync = new DownloadFileSync(
+    this.logger,
+    () => this.running,
+    () => this.reloadFiles(),
+  );
   private timer: NodeJS.Timeout | undefined;
   private running = false;
   /** The operator stopped every download ({@link setStopped}). */
@@ -291,23 +193,8 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
    */
   private released = new WeakSet<DownloadItem>();
   private unsubscribe: () => void = () => undefined;
-  /** Watches the batch files for hand edits ({@link reload}). */
-  private watcher: FSWatcher | undefined;
-  private reloadTimer: NodeJS.Timeout | undefined;
   /** Batches whose first write is on its way ({@link createBatch}); a reload leaves them alone. */
   private readonly creating = new Set<string>();
-  /** Changes running now ({@link mutation}); a reload waits until none is. */
-  private inflight = 0;
-  private readonly idle: (() => void)[] = [];
-  private reloadActive = false;
-  /**
-   * The mutation the current async context runs in. Continuations it leaves behind (an attempt the
-   * pump started, a timer) inherit the store after it ended: `open` tells them apart.
-   */
-  private readonly mutationContext = new AsyncLocalStorage<{ open: boolean }>();
-  /** The reload running now (reloads run one after another). */
-  private reloading: Promise<void> = Promise.resolve();
-
   constructor(
     private readonly store: DownloadsStore,
     private readonly config: SystemConfigStore,
@@ -376,7 +263,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
       this.autonomy?.onChange(() => this.pump()),
     ];
     this.unsubscribe = () => unsubscribers.forEach((off) => off?.());
-    this.watch();
+    this.sync.watch(this.store.path);
     this.pump();
   }
 
@@ -385,9 +272,8 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     if (!this.running) return;
     this.running = false;
     this.unsubscribe();
-    this.watcher?.close();
-    clearTimeout(this.reloadTimer);
-    await this.reloading;
+    this.sync.close();
+    await this.sync.reloading;
     clearTimeout(this.timer);
     const attempts = this.requeueActive();
     let grace: NodeJS.Timeout | undefined;
@@ -446,94 +332,13 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
 
   // --- the files are the source of truth ---
 
-  private watch(): void {
-    try {
-      mkdirSync(this.store.path, { recursive: true });
-      this.watcher = watch(this.store.path, () => this.scheduleReload());
-      this.watcher.on("error", (error) =>
-        this.logger.warn(`Download state watch failed: ${String(error)}`),
-      );
-      this.watcher.unref();
-    } catch (error) {
-      this.logger.warn(`Cannot watch the download state files: ${String(error)}`);
-    }
-  }
-
-  private scheduleReload(): void {
-    if (!this.running) return;
-    clearTimeout(this.reloadTimer);
-    // Outside any mutation's async context (a leaked one would skip the reload's exclusion).
-    this.reloadTimer = this.mutationContext.exit(() =>
-      setTimeout(() => {
-        this.reloadTimer = undefined;
-        void this.reload();
-      }, RELOAD_DEBOUNCE_MS),
-    );
-    this.reloadTimer.unref();
-  }
-
-  /**
-   * A reload a file event asked for runs now; then waits for the running one. Inside a mutation
-   * (also a nested one, e.g. an approval handler called back from it) it returns at once: the
-   * reload waits for the mutation, so waiting here would deadlock.
-   */
-  private async synced(): Promise<void> {
-    if (this.inMutation()) return;
-    if (this.reloadTimer) {
-      clearTimeout(this.reloadTimer);
-      this.reloadTimer = undefined;
-      void this.reload();
-    }
-    await this.reloading;
-  }
-
-  /** Whether the caller runs inside a mutation that has not ended yet. */
-  private inMutation(): boolean {
-    return this.mutationContext.getStore()?.open === true;
-  }
-
-  /**
-   * Run an operator/approval change exclusive of a reload: a reload never merges a hand edit into
-   * an item a change is working on (both would write the same objects).
-   */
-  private async mutation<T>(fn: () => Promise<T>): Promise<T> {
-    if (this.inMutation()) return fn();
-    do await this.synced();
-    while (this.reloadActive);
-    this.inflight++;
-    const context = { open: true };
-    try {
-      return await this.mutationContext.run(context, fn);
-    } finally {
-      context.open = false;
-      if (--this.inflight === 0) for (const wake of this.idle.splice(0)) wake();
-    }
-  }
-
-  /**
-   * Take in what changed in the batch files by hand (the watcher calls this; tests may too).
-   * ponytail: re-reads every batch file per reload; a per-file reload from the watch events'
-   * file names if the history ever grows into thousands of files.
-   */
+  /** Take in what changed in the batch files by hand; see {@link DownloadFileSync.reload}. */
   reload(): Promise<void> {
-    if (!this.running) return this.reloading;
-    this.reloading = this.reloading
-      .then(() => this.mutationContext.exit(() => this.reloadNow()))
-      .catch((error: unknown) =>
-        this.logger.error(`Could not reload the download state: ${String(error)}`),
-      );
-    return this.reloading;
+    return this.sync.reload();
   }
 
-  private async reloadNow(): Promise<void> {
-    while (this.inflight > 0) await new Promise<void>((wake) => this.idle.push(wake));
-    if (!this.running) return;
-    this.reloadActive = true;
-    try {
-      await this.reloadFiles();
-    } finally {
-      this.reloadActive = false;
-    }
+  private mutation<T>(fn: () => Promise<T>): Promise<T> {
+    return this.sync.mutation(fn);
   }
 
   private async reloadFiles(): Promise<void> {
@@ -623,29 +428,8 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
   ): Promise<void> {
     const baseItems = new Map(base?.items.map((i) => [i.id, i]));
     const before = new Map(base?.items.map((i) => [i.id, canonical(i)]));
-    const liveStates = new Map(live.items.map((i) => [i.id, i.state]));
-    for (const item of edited.items) {
-      const was = baseItems.get(item.id);
-      // New unfinished items, new acceptances, changed links, and items put back to `proposed`
-      // (a pending approval would start them unseen) are never taken from the edit.
-      const handStart =
-        was === undefined
-          ? item.acceptedAt !== null || !FINISHED.has(item.state)
-          : (item.acceptedAt !== null &&
-              (was.acceptedAt === null ||
-                was.url !== item.url ||
-                was.providerId !== item.providerId)) ||
-            (item.state === "proposed" && was.state !== "proposed") ||
-            // Without the sandbox an edit may only stop an item. `base` can lag behind a pause
-            // not yet written, or hold a forged one, so an edited item that is stopped now counts too.
-            (!this.trustsFiles() &&
-              item.acceptedAt !== null &&
-              item.state !== "paused" &&
-              !FINISHED.has(item.state) &&
-              (item.state !== was.state ||
-                (canonical(item) !== before.get(item.id) && isStopped(liveStates.get(item.id)))));
-      if (handStart) this.refuseHandStart(item);
-    }
+    for (const item of handStarts(live, edited, base, this.trustsFiles()))
+      this.refuseHandStart(item);
     const asRead = new Map(edited.items.map((i) => [i.id, canonical(i)]));
     await this.revalidate(edited);
     const liveItems = new Map(live.items.map((i) => [i.id, i]));
@@ -706,19 +490,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
       items.push(target);
     }
     for (const removed of liveItems.values()) await this.halt(removed, "cancelled");
-    const fields: Record<string, unknown> = { items };
-    const keys = new Set([...Object.keys(live), ...Object.keys(edited)]);
-    for (const key of keys) {
-      if (key === "items") continue;
-      const fromFile = (edited as Record<string, unknown>)[key];
-      const fromBase = (base as Record<string, unknown> | undefined)?.[key];
-      const value =
-        base === undefined || canonical(fromFile) !== canonical(fromBase)
-          ? fromFile
-          : (live as Record<string, unknown>)[key];
-      if (value !== undefined) fields[key] = value;
-    }
-    replaceContent(live, fields as DownloadBatch);
+    replaceContent(live, mergedFields(live, edited, base, items));
   }
 
   /** An item that claims a start nobody approved: kept as `failed`, never queued. */
@@ -738,7 +510,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
   // --- reads ---
 
   async list(): Promise<DownloadBatch[]> {
-    if (this.running && !this.inMutation()) await this.reloading;
+    if (this.running && !this.sync.inMutation()) await this.sync.reloading;
     const all = this.running ? [...this.batches.values()] : await this.store.readAll();
     return structuredClone(all).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   }
@@ -749,7 +521,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
    * this, so it must not clone all of it.
    */
   async listRecent(finished: number = DEFAULT_FINISHED_BATCHES): Promise<DownloadBatch[]> {
-    if (this.running && !this.inMutation()) await this.reloading;
+    if (this.running && !this.sync.inMutation()) await this.sync.reloading;
     const all = this.running ? [...this.batches.values()] : await this.store.readAll();
     const open = (b: DownloadBatch) => b.items.some((i) => !FINISHED.has(i.state));
     const byNewest = (a: DownloadBatch, b: DownloadBatch) => b.createdAt.localeCompare(a.createdAt);
@@ -825,7 +597,11 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     /** Set for an agent (a run id, or `chat`): its proposals are capped and rate-limited. */
     agent?: string,
   ): Promise<DownloadBatch> {
-    const release = agent ? this.reserveProposal(input.urls, agent) : () => undefined;
+    const release = agent
+      ? this.limiter.reserve(input.urls, agent, [...this.batches.values()], (url) =>
+          this.linkKey(url),
+        )
+      : () => undefined;
     let id: string;
     try {
       ({ id } = await this.createBatch(input, agent));
@@ -871,51 +647,6 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
   }
 
   /**
-   * Admit one more proposal of an agent or refuse it with a message the agent can act on. The
-   * returned function ends the reservation once the batch is stored (or failed).
-   */
-  private reserveProposal(urls: readonly string[], agent: string): () => void {
-    const keyOf = (links: readonly string[]) =>
-      [...new Set(links.map((url) => this.linkKey(url)))].sort().join("\n");
-    const key = keyOf(urls);
-    const open = [...this.batches.values()].filter(
-      (b) => b.requestedBy !== undefined && b.startedAt === null && b.items.some(isProposed),
-    );
-    const ours = open.filter((b) => b.requestedBy === agent);
-    const inFlight = this.proposing.get(agent) ?? [];
-    const same = open.find((b) => keyOf(b.items.map((i) => i.url)) === key);
-    if (same || inFlight.includes(key))
-      throw new DownloadConflictError(
-        same
-          ? `These links are already proposed (batch ${same.id}) and wait for the operator. Do not propose them again.`
-          : "These links are being proposed right now. Do not propose them again.",
-      );
-    const all = [...this.proposing.values()].reduce((n, keys) => n + keys.length, open.length);
-    if (ours.length + inFlight.length >= MAX_OPEN_PROPOSALS_PER_REQUESTER)
-      throw new DownloadConflictError(
-        `You already have ${MAX_OPEN_PROPOSALS_PER_REQUESTER} download proposals waiting for the operator. ` +
-          "Do not propose more until the operator has decided some of them.",
-      );
-    if (all >= MAX_OPEN_PROPOSALS)
-      throw new DownloadConflictError(
-        "Too many download proposals are waiting for the operator. Try again after they decided some.",
-      );
-    const now = Date.now();
-    const recent = (this.proposedAt.get(agent) ?? []).filter((t) => t > now - PROPOSAL_WINDOW_MS);
-    if (recent.length >= MAX_PROPOSALS_PER_WINDOW)
-      throw new DownloadConflictError(
-        "You propose downloads too fast. Wait a few minutes before proposing again.",
-      );
-    this.proposedAt.set(agent, [...recent, now]);
-    this.proposing.set(agent, [...inFlight, key]);
-    return () => {
-      const left = (this.proposing.get(agent) ?? []).filter((k) => k !== key);
-      if (left.length > 0) this.proposing.set(agent, left);
-      else this.proposing.delete(agent);
-    };
-  }
-
-  /**
    * Look the links up and store them as a batch of proposed items. Starts nothing. `approve`, when
    * given, runs after every check and probe and right before the first write (only when some item
    * is still `proposed`); the id it returns is
@@ -947,20 +678,9 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     const destination = await this.folder(
       input.destination ?? this.config.current().defaultDownloadDir,
     );
-    const items: DownloadItem[] = new Array(urls.length);
-    // ponytail: the limit holds within one batch; parallel batches can still add up.
-    const lookUp = async (provider: DownloadProvider) => {
-      const mine = urls.flatMap((link, i) => (link.provider === provider ? [i] : []));
-      const worker = async () => {
-        for (let i = mine.shift(); i !== undefined; i = mine.shift()) {
-          const { url } = urls[i] as (typeof urls)[number];
-          items[i] = await this.proposeItem(String(i + 1), url, provider, destination, agent);
-        }
-      };
-      const parallel = Math.min(PROBE_PARALLEL, provider.capabilities.anonymous.maxParallel);
-      await Promise.all(Array.from({ length: parallel }, worker));
-    };
-    await Promise.all([...new Set(urls.map((link) => link.provider))].map(lookUp));
+    const items = await lookUpAll(urls, (id, url, provider) =>
+      proposeItem(id, url, provider, destination, agent, this.lookupContext()),
+    );
     const first = (items[0] as DownloadItem).name;
     const batch: DownloadBatch = {
       id: collisionResistantId("dl"),
@@ -1039,50 +759,64 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
    */
   async readTorrent(
     bytes: Uint8Array,
-  ): Promise<{ magnet: string; name: string; torrentFile: Uint8Array }> {
+    selectedFiles?: readonly number[],
+  ): Promise<UploadedTorrent> {
     this.assertOwner();
     if (!this.torrents) throw new Error("no torrent engine");
-    try {
-      const { torrentFile, trackers, isPrivate } = readTorrentFile(bytes);
-      // Private trackers count upload. This client never uploads, so they would ban the account.
-      if (isPrivate)
-        throw new DownloadInvalidError("Private torrents are not supported: ZIBBY never uploads");
-      const meta = await this.torrents.parse(torrentFile);
-      const name = stableFileName(planLayout(meta).name);
-      const magnet = magnetOf(meta, trackers);
+    return readUploadedTorrent(this.torrents, bytes, selectedFiles, (magnet) => {
       const key = this.linkKey(magnet);
-      if (this.openUrls().some((url) => this.linkKey(url) === key))
-        throw new DownloadConflictError("This torrent is already in the download queue");
-      return { magnet, name, torrentFile };
-    } catch (error) {
-      if (error instanceof InvalidTorrentError || error instanceof DownloadError)
-        throw new DownloadInvalidError(`Torrent not accepted: ${error.message}`);
-      throw error;
-    }
+      return this.openUrls().some((url) => this.linkKey(url) === key);
+    });
+  }
+
+  /** What an uploaded `.torrent` file holds, to choose from. Stores nothing; throws as {@link readTorrent}. */
+  async inspectTorrent(bytes: Uint8Array): Promise<TorrentInspection> {
+    return torrentInspection(await this.readTorrent(bytes));
   }
 
   /**
    * Put an uploaded file's metadata into the staging folder of the (one) item it became, before its
    * start: no attempt then needs the swarm for it.
    */
-  async seedTorrent(id: string, name: string, torrentFile: Uint8Array): Promise<void> {
+  async seedTorrent(
+    id: string,
+    name: string,
+    torrentFile: Uint8Array,
+    selection: TorrentSelection,
+    /** Set when only some files are wanted. */
+    selectedFiles?: number[],
+  ): Promise<void> {
     return this.mutation(async () => {
       const batch = this.owned(id);
       const [item] = this.pick(batch, {});
-      const partPath = await stageTorrent({
-        folder: item ? this.folderOf(batch, item) : batch.destination,
+      const cancelled = () => new DownloadConflictError("The download was cancelled");
+      if (!item) throw cancelled();
+      const partPath = await planStaging({
+        folder: folderOf(batch, item),
         home: this.options.home,
         denied: await this.deniedRoots(),
         name,
-        torrentFile,
       }).catch(rethrowInvalid);
-      // Cancelled meanwhile: the cancel saw no staging folder, so nobody else removes it.
-      if (item?.state !== "proposed" || this.batches.get(id) !== batch) {
-        await removePart(partPath, { folder: true });
-        throw new DownloadConflictError("The download was cancelled");
-      }
-      this.set(item, { partPath });
+      const isCancelled = () => item.state !== "proposed" || this.batches.get(id) !== batch;
+      if (isCancelled()) throw cancelled();
+      // Write-ahead: a crash from here on leaves a folder some item knows of.
+      const { size, fileCount } = selection;
+      this.set(item, { partPath, name, size, fileCount, selectedFiles });
       await this.commit(batch);
+      try {
+        await createStaging(partPath, torrentFile);
+      } catch (error) {
+        this.set(item, { partPath: null });
+        await this.commit(batch);
+        rethrowInvalid(error);
+      }
+      // Cancelled meanwhile: the cancel may have looked for the folder before it was there.
+      if (isCancelled()) {
+        await removePart(partPath, { folder: true });
+        this.set(item, { partPath: null });
+        await this.commit(batch);
+        throw cancelled();
+      }
     });
   }
 
@@ -1127,7 +861,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     }
     if (!written) {
       // A hand edit came first: it is reloaded, and the end is claimed on the next change.
-      this.scheduleReload();
+      this.sync.scheduleReload();
       return null;
     }
     return structuredClone(batch);
@@ -1238,7 +972,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
       if (item.acceptedAt === null)
         throw new DownloadConflictError("A proposal's folder is chosen when you approve it");
       const resolved = await this.folder(folder);
-      if (this.folderOf(batch, item) === resolved) return structuredClone(item);
+      if (folderOf(batch, item) === resolved) return structuredClone(item);
       this.assertMovable(item);
       await prepareFolder(resolved, this.options.home, await this.deniedRoots()).catch(
         rethrowInvalid,
@@ -1274,7 +1008,12 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     const present = source !== null && (await lstat(source).catch(() => null)) !== null;
     if (done && !present) throw new DownloadConflictError("The downloaded file is no longer there");
     const copy = present
-      ? await this.copyInto(item, source as string, folder, done && isTorrent)
+      ? await copyIntoFolder(item, source as string, folder, done && isTorrent, {
+          home: this.options.home,
+          freeBytes: this.options.freeBytes,
+          reservedBytes: this.outstandingBytes(item),
+          deniedRoots: () => this.deniedRoots(),
+        })
       : null;
     // Cancelled or cleared while the copy ran: nobody would own the copy.
     if (this.batches.get(batch.id) !== batch || (!done && item.state === "cancelled")) {
@@ -1291,43 +1030,6 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
       // A part that is gone starts again from zero.
       ...(!done && !copy ? { receivedBytes: 0 } : {}),
     });
-  }
-
-  /** Copy `source` under the first free name in `folder`; never overwrites. */
-  private async copyInto(
-    item: DownloadItem,
-    source: string,
-    folder: string,
-    recursive: boolean,
-  ): Promise<string> {
-    await assertSpace(
-      {
-        folder,
-        freeBytes: this.options.freeBytes,
-        reservedBytes: this.outstandingBytes(item),
-      },
-      item.state === "done" ? (item.size ?? item.receivedBytes) : item.receivedBytes,
-    ).catch((error: unknown) => {
-      if (error instanceof DownloadError) throw new DownloadConflictError(error.message);
-      throw error;
-    });
-    const denied = await this.deniedRoots();
-    for (let n = 0; n < MAX_NAME_TRIES; n++) {
-      const target = path.join(folder, numberedName(path.basename(source), n));
-      await assertWritableFile(target, this.options.home, denied).catch(rethrowInvalid);
-      if ((await lstat(target).catch(() => null)) !== null) continue;
-      try {
-        await cp(source, target, { recursive, errorOnExist: true, force: false });
-        return target;
-      } catch (error) {
-        const code = (error as NodeJS.ErrnoException).code ?? "error";
-        if (code === "EEXIST" || code === "ERR_FS_CP_EEXIST") continue;
-        // Half a copy is ours to remove; the source is never touched.
-        await rm(target, { recursive: true, force: true }).catch(() => undefined);
-        throw new DownloadConflictError(`The file could not be copied (${code})`);
-      }
-    }
-    throw new DownloadConflictError("No free file name found");
   }
 
   /** A started torrent's staging folder belongs to the engine until it is done. */
@@ -1364,8 +1066,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
   // --- item state ---
 
   private set(item: DownloadItem, patch: Partial<DownloadItem>): void {
-    Object.assign(item, patch, { updatedAt: iso(Date.now()) });
-    if (item.state !== "downloading") delete item.peers;
+    setItem(item, patch);
   }
 
   private enqueue(item: DownloadItem): void {
@@ -1427,106 +1128,15 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
       );
   }
 
-  /**
-   * Check a batch read from disk as if it came from a stranger (a run agent may have written the
-   * file): acceptance needs an approved `download-batch` approval of this very batch, and every
-   * item must still be one the proposal could have produced. What fails is parked as `failed`
-   * and never accepted. Returns whether anything changed.
-   */
-  private async revalidate(batch: DownloadBatch): Promise<boolean> {
-    const now = iso(Date.now());
-    let changed = false;
-    const reject = (item: DownloadItem, reason: DownloadReason, message: string) => {
-      const keep = FINISHED.has(item.state) && item.state !== "done";
-      this.set(item, {
-        state: keep ? item.state : "failed",
-        acceptedAt: null,
-        wait: null,
-        bytesPerSec: null,
-        error: { reason, message },
-        finishedAt: item.finishedAt ?? now,
-      });
-      changed = true;
-    };
-    const refuseAll = (reason: DownloadReason, message: string) => {
-      for (const item of batch.items)
-        if (item.acceptedAt !== null || !FINISHED.has(item.state)) reject(item, reason, message);
-    };
-
-    const denied = await this.deniedRoots();
-    const destination = await resolveFolder(batch.destination, this.options.home, denied).catch(
-      () => null,
-    );
-    if (destination !== batch.destination) {
-      this.logger.warn(`Download batch ${batch.id}: the stored folder is not allowed`);
-      refuseAll("destination-denied", "the stored folder is not an allowed one");
-      return changed;
-    }
-    if (batch.items.some((i) => i.acceptedAt !== null) && !(await this.approvedBatch(batch))) {
-      this.logger.warn(`Download batch ${batch.id} claims a start no approval backs, parked`);
-      refuseAll("start-failed", "no approved approval of this batch was found");
-      return changed;
-    }
-    for (const item of batch.items) {
-      if (item.destination !== undefined) {
-        const own = await resolveFolder(item.destination, this.options.home, denied).catch(
-          () => null,
-        );
-        if (own !== item.destination) {
-          this.logger.warn(
-            `Download batch ${batch.id}, item ${item.id}: its folder is not allowed`,
-          );
-          reject(item, "destination-denied", "the item's folder is not an allowed one");
-          continue;
-        }
-      }
-      const problem = this.itemProblem(batch, item);
-      if (problem === null) continue;
-      this.logger.warn(`Download batch ${batch.id}, item ${item.id}: ${problem}`);
-      reject(item, "start-failed", problem);
-    }
-    return changed;
-  }
-
-  /** Where an item's files live: its own folder, else the batch's. */
-  private folderOf(batch: DownloadBatch, item: DownloadItem): string {
-    return item.destination ?? batch.destination;
-  }
-
-  /** Why a stored item cannot be one this service wrote, or `null`. */
-  private itemProblem(batch: DownloadBatch, item: DownloadItem): string | null {
-    if (item.name !== sanitizeFileName(item.name)) return "the stored file name is not a safe one";
-    const provider = this.provider(item.providerId);
-    if (provider) {
-      let matches = false;
-      try {
-        matches = provider.matches(new URL(item.url));
-      } catch {
-        // not a URL
-      }
-      if (!matches) return "the stored link does not belong to its provider";
-    }
-    const { partPath, path: finished } = item;
-    const folder = this.folderOf(batch, item);
-    if (partPath !== null && (path.dirname(partPath) !== folder || !partPath.endsWith(".part")))
-      return "the partial file lies outside the folder";
-    if (finished !== null && path.dirname(finished) !== folder)
-      return "the finished file lies outside the folder";
-    return null;
-  }
-
-  /** Whether the batch's own approval exists, is of this batch and was approved. */
-  private async approvedBatch(batch: DownloadBatch): Promise<boolean> {
-    if (batch.approvalId === null) return false;
-    const approval = await this.approvals.get(batch.approvalId).catch(() => null);
-    return (
-      approval !== null &&
-      approval.id === batch.approvalId &&
-      approval.kind === "download-batch" &&
-      approval.runId === batch.id &&
-      approval.status === "approved" &&
-      approval.decidedAt !== undefined
-    );
+  /** See {@link revalidateBatch}. */
+  private revalidate(batch: DownloadBatch): Promise<boolean> {
+    return revalidateBatch(batch, {
+      home: this.options.home,
+      logger: this.logger,
+      approvals: this.approvals,
+      provider: (id) => this.provider(id),
+      deniedRoots: () => this.deniedRoots(),
+    });
   }
 
   /**
@@ -1559,82 +1169,6 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
       return true;
     }
     return false;
-  }
-
-  private async proposeItem(
-    id: string,
-    url: string,
-    provider: DownloadProvider,
-    destination: string,
-    agent: string | undefined,
-  ): Promise<DownloadItem> {
-    const now = iso(Date.now());
-    const item: DownloadItem = {
-      id,
-      providerId: provider.id,
-      url,
-      name: "download",
-      size: null,
-      state: "proposed",
-      acceptedAt: null,
-      receivedBytes: 0,
-      bytesPerSec: null,
-      wait: null,
-      error: null,
-      retries: 0,
-      partPath: null,
-      path: null,
-      createdAt: now,
-      updatedAt: now,
-      finishedAt: null,
-    };
-    // A lookup would send a request to an address the agent chose, a way to send data out: it waits
-    // for the approval (every attempt looks the file up first).
-    if (agent !== undefined && provider.anyHost)
-      return { ...item, name: stableFileName(urlFileName(url)) };
-    try {
-      await this.probe(item, provider, destination);
-    } catch (error) {
-      const { reason, message, retryable } = toNetworkError(error);
-      // A passing problem leaves a proposal whose file is looked up again when it runs.
-      this.set(item, {
-        error: { reason, message },
-        ...(retryable ? {} : { state: "failed" as const, finishedAt: now }),
-      });
-    }
-    return item;
-  }
-
-  /** Fill in name and size; throws when the file is gone, refused or no longer the same. */
-  private async probe(
-    item: DownloadItem,
-    provider: DownloadProvider,
-    destination: string,
-    signal?: AbortSignal,
-  ): Promise<Extract<ProbeResult, { kind: "file" }>> {
-    const found = await provider.probe(item.url, signal);
-    if (found.kind === "failed")
-      throw new DownloadError(
-        found.reason,
-        found.message,
-        found.retryable,
-        false,
-        found.maxRetries,
-      );
-    if (item.size !== null && found.size !== null && found.size !== item.size)
-      throw new DownloadError("file-changed", "the file changed since it was proposed", false);
-    if (item.size === null)
-      this.set(item, {
-        name: stableFileName(found.name),
-        size: found.size,
-        ...(found.size === null && found.approxSize ? { approxSize: found.approxSize } : {}),
-      });
-    await assertWritableFile(
-      path.join(destination, item.name),
-      this.options.home,
-      await this.deniedRoots(),
-    );
-    return found;
   }
 
   // --- queue ---
@@ -1706,26 +1240,18 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
           i.state === "waiting" && i.wait?.until ? [Date.parse(i.wait.until)] : [],
         ),
       ),
-      ...[...this.cooling.values()].flat(),
-      ...[...this.holds.values()].map((h) => h.until),
+      ...this.slots.times(),
     ].filter((t) => t > now);
     if (times.length === 0) return;
     this.timer = setTimeout(() => this.pump(), Math.min(...times, now + MAX_TIMER_MS) - now);
     this.timer.unref();
   }
 
-  private coolingSlots(provider: DownloadProvider, now: number): number[] {
-    const left = (this.cooling.get(provider.id) ?? []).filter((t) => t > now);
-    this.cooling.set(provider.id, left);
-    return left;
-  }
-
   private hasSlot(provider: DownloadProvider, now: number): boolean {
-    if ((this.holds.get(provider.id)?.until ?? 0) > now) return false;
     const inUse = [...this.active.values()].filter((a) => a.item.providerId === provider.id);
     const { anonymous, account } = provider.capabilities;
     const mode = (this.accounts?.isUsed(provider.id) && account) || anonymous;
-    return inUse.length + this.coolingSlots(provider, now).length < mode.maxParallel;
+    return this.slots.hasRoom(provider, now, inUse.length, mode.maxParallel);
   }
 
   private run(batch: DownloadBatch, item: DownloadItem, provider: DownloadProvider): void {
@@ -1746,7 +1272,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     this.set(item, { state: "resolving", bytesPerSec: null });
     this.announce(batch);
     // Outside any mutation's async context: the attempt outlives the change that started it.
-    attempt.settled = this.mutationContext.exit(() =>
+    attempt.settled = this.sync.outside(() =>
       this.attempt(attempt, provider)
         .catch(async (error: unknown) => {
           const before = item.receivedBytes;
@@ -1796,10 +1322,11 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
   private async attempt(attempt: Attempt, provider: DownloadProvider): Promise<void> {
     const { batch, item, abort } = attempt;
     const { signal } = abort;
-    const { approxSize: approx, unavailable } = await this.probe(
+    const { approxSize: approx, unavailable } = await probeItem(
       item,
       provider,
-      this.folderOf(batch, item),
+      folderOf(batch, item),
+      this.lookupContext(),
       signal,
     );
     signal.throwIfAborted();
@@ -1830,7 +1357,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     if (link.kind === "wait") return this.waitForLink(item, provider, link);
     if (link.kind === "torrent") return this.attemptTorrent(attempt, provider, link);
     this.waitingSince.delete(item);
-    this.holds.delete(provider.id);
+    this.slots.clearHold(provider.id);
     // Paused or stopped while the link was looked up: the next attempt gets a fresh one.
     const hold = this.held(item);
     if (hold) return this.waitUntil(item, null, hold);
@@ -1848,7 +1375,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
         provider.capabilities.transferHosts,
       resumable: link.resumable,
       size: item.size,
-      folder: this.folderOf(batch, item),
+      folder: folderOf(batch, item),
       home: this.options.home,
       denied: await this.deniedRoots(),
       name: item.name,
@@ -1938,14 +1465,25 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     const hold = this.held(item);
     if (hold) return this.waitUntil(item, null, hold);
     const layout = planLayout(meta);
+    let selection: TorrentSelection;
+    try {
+      selection = planSelection(meta, item.selectedFiles);
+    } catch (error) {
+      if (!(error instanceof InvalidTorrentError)) throw error;
+      throw new DownloadError("invalid-torrent", error.message, false);
+    }
     if (item.size === null)
       this.set(item, {
         name: stableFileName(layout.name),
-        size: layout.size,
-        fileCount: layout.fileCount,
+        size: selection.size,
+        fileCount: selection.fileCount,
       });
-    else if (item.size !== layout.size)
-      throw new DownloadError("file-changed", "the size is not the torrent's", false);
+    else if (item.size !== selection.size) {
+      // An item stored before the selection counted its padding in.
+      if (item.selectedFiles || item.size !== layout.size)
+        throw new DownloadError("file-changed", "the size is not the torrent's", false);
+      this.set(item, { size: selection.size });
+    }
     attempt.transferring = true;
     attempt.host = "torrent";
     this.set(item, { state: "downloading", error: null });
@@ -1957,7 +1495,8 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
         source,
         meta,
         layout,
-        folder: this.folderOf(batch, item),
+        files: selection.files,
+        folder: folderOf(batch, item),
         home: this.options.home,
         denied: await this.deniedRoots(),
         partPath: item.partPath,
@@ -2071,34 +1610,15 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
 
   /** "No free slot": decide when to ask this provider again. */
   private holdSlots(provider: DownloadProvider, item: DownloadItem): number {
-    const now = Date.now();
-    const hold = this.holds.get(provider.id);
-    // A parallel attempt got the same answer a moment ago.
-    if (hold && hold.until > now) return hold.until;
-    const cooling = this.coolingSlots(provider, now);
     const ours = [...this.active.values()].some(
       (a) => a.transferring && a.item !== item && a.item.providerId === provider.id,
     );
-    let step = 0;
-    let until: number;
-    if (cooling.length > 0) until = Math.min(...cooling);
-    else if (ours) until = now + this.options.slotRecheckMs;
-    else {
-      step = hold?.step ?? 0;
-      const backoff = this.options.slotBackoffMs;
-      until = now + (backoff[Math.min(step, backoff.length - 1)] ?? UNSPECIFIED_WAIT_MS);
-      step += 1;
-    }
-    this.holds.set(provider.id, { until, step });
-    return until;
+    return this.slots.hold(provider, ours, this.options);
   }
 
   /** One of our transfers ended: its slot frees shortly, so wake whoever waits for one. */
   private coolDown(provider: DownloadProvider): void {
-    const free = Date.now() + provider.capabilities.slotReleaseMs;
-    this.cooling.set(provider.id, [...this.coolingSlots(provider, Date.now()), free]);
-    const hold = this.holds.get(provider.id);
-    if (hold) this.holds.set(provider.id, { until: Math.min(hold.until, free), step: 0 });
+    const free = this.slots.release(provider);
     for (const batch of this.batches.values())
       for (const item of batch.items)
         if (
@@ -2159,22 +1679,8 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
    * A restart from zero is a separate entry ({@link recordRestart}, `action: "downloads.restart"`).
    */
   recordProblem(batch: Pick<DownloadBatch, "id">, item: DownloadItem): void {
-    const message = (item.error?.message ?? "no reason given").slice(0, 200);
-    const reason = item.error?.reason ?? "unknown";
-    const needsOperator = item.state === "needs-operator";
     void this.activity
-      ?.record({
-        kind: "download-batch",
-        summary: `${needsOperator ? "download needs the operator" : "download failed"}: ${item.name}: ${message}`,
-        summaryKey: needsOperator ? "downloads.itemNeedsOperator" : "downloads.itemFailed",
-        summaryParams: { name: item.name.slice(0, 200), message, reason },
-        refs: {
-          runRef: batch.id,
-          itemId: item.id,
-          action: "downloads.item",
-          status: item.state,
-        },
-      })
+      ?.record(problemEntry(batch.id, item))
       .catch((error: unknown) =>
         this.logger.warn(`Could not record a download problem: ${String(error)}`),
       );
@@ -2203,26 +1709,16 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     );
     const logRef =
       (await this.activity
-        ?.record({
-          kind: "download-batch",
-          summary: `download restarted from zero: ${name}: ${reason} (${message}), ${bytesBefore} bytes lost, host ${host}, resume ${resumeAttempted ? "attempted" : "not attempted"}`,
-          summaryKey: "downloads.itemRestarted",
-          summaryParams: {
+        ?.record(
+          restartEntry(batch.id, item.id, {
             name,
             reason,
             message,
             host,
             bytesBefore,
-            lost: formatSize(bytesBefore),
-            resumeAttempted: resumeAttempted ? "yes" : "no",
-          },
-          refs: {
-            runRef: batch.id,
-            itemId: item.id,
-            action: "downloads.restart",
-            status: reason,
-          },
-        })
+            resumeAttempted,
+          }),
+        )
         .catch((error: unknown) => {
           this.logger.warn(`Could not record a download restart: ${String(error)}`);
           return null;
@@ -2243,20 +1739,9 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     return this.providers.find((p) => p.id === id);
   }
 
-  /**
-   * The approval `detail` line(s) of one item. The name of a provider that takes any site says nothing,
-   * so its host goes on a line of its own, above: a file name is remote text and could spell a host.
-   * The same for the trackers of a magnet: the operator approves whom ZIBBY contacts.
-   */
+  /** See {@link describeForApproval}. */
   approvalLines(item: DownloadItem): string[] {
-    const provider = this.provider(item.providerId);
-    const line =
-      `${item.name} · ${formatSize(item.size)} · ${provider?.name ?? item.providerId}` +
-      unverifiedNote(item);
-    if (provider?.anyHost) return [`From ${hostOf(item.url)}:`, line];
-    const { hosts, more } = trackerHosts(parseMagnet(item.url)?.trackers ?? []);
-    const rest = more > 0 ? ` … and ${more} more` : "";
-    return hosts.length > 0 ? [`Trackers: ${hosts.join(", ")}${rest}`, line] : [line];
+    return describeForApproval(item, this.provider(item.providerId));
   }
 
   /** Throws `DownloadConflictError` on a secondary instance: what the link collector checks before it changes. */
@@ -2291,6 +1776,10 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     return resolveFolder(folder, this.options.home, await this.deniedRoots()).catch(rethrowInvalid);
   }
 
+  private lookupContext(): LookupContext {
+    return { home: this.options.home, deniedRoots: () => this.deniedRoots() };
+  }
+
   /** The connected knowledge bases' roots: no download may land in one. */
   private async deniedRoots(): Promise<string[]> {
     const entries = await (this.kbs?.list() ?? Promise.resolve([])).catch(() => []);
@@ -2303,7 +1792,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
 
   /** Write the batch, tell the clients and let the queue react; returns a snapshot. */
   private async commit(batch: DownloadBatch): Promise<DownloadBatch> {
-    if (!(await this.store.write(batch, this.isLive(batch)))) this.scheduleReload();
+    if (!(await this.store.write(batch, this.isLive(batch)))) this.sync.scheduleReload();
     // The operator cancelled the whole proposal here: its approval has nothing left to decide.
     if (batch.startedAt === null && !batch.items.some((i) => i.state === "proposed"))
       await this.approvals.cancelPendingForRun(batch.id);
@@ -2327,7 +1816,7 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
     const write = this.store
       .write(batch, this.isLive(batch))
       .then((written) => {
-        if (!written && this.batches.get(batch.id) === batch) this.scheduleReload();
+        if (!written && this.batches.get(batch.id) === batch) this.sync.scheduleReload();
       })
       .catch((error: unknown) =>
         this.logger.error(`Could not save download batch ${batch.id}: ${String(error)}`),
@@ -2339,10 +1828,4 @@ export class DownloadsService implements OnModuleInit, OnApplicationBootstrap, O
   private async flush(): Promise<void> {
     while (this.writes.size > 0) await Promise.all(this.writes);
   }
-}
-
-function rethrowInvalid(error: unknown): never {
-  if (error instanceof DownloadError)
-    throw new DownloadInvalidError(`Folder not allowed: ${error.message}`);
-  throw error;
 }

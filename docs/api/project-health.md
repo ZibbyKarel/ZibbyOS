@@ -41,7 +41,7 @@ health of one project:
 ## Storage
 
 `ProjectHealthStore` writes one JSON file per project at
-`PROJECT_HEALTH_DIR ?? ZIBBY_DATA_DIR/project-health/<projectId>.json`. Each check
+`<data>/project-health/<projectId>.json`. Each check
 overwrites it (state, not history). Writes are atomic (tmp + rename). The project
 id is checked against the project id pattern and a containment check before any path
 join.

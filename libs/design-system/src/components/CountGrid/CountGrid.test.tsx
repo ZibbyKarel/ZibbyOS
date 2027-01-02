@@ -8,6 +8,14 @@ describe("CountGrid", () => {
     expect(screen.getByTitle("Awaiting merge")).toHaveClass("truncate");
   });
 
+  it("lays out two columns when asked", () => {
+    const items = [{ id: "a", label: "A", value: 1 }];
+    const { rerender } = render(<CountGrid items={items} />);
+    expect(screen.getByTestId(CountGridTestId.Root)).toHaveClass("grid-cols-3");
+    rerender(<CountGrid cols={2} items={items} />);
+    expect(screen.getByTestId(CountGridTestId.Root)).toHaveClass("grid-cols-2");
+  });
+
   it("renders link cells and plain cells", () => {
     render(
       <CountGrid

@@ -173,6 +173,13 @@ describe("groupByColumn", () => {
     expect(allRendered.some((i) => i.id === "gone")).toBe(false);
   });
 
+  it("puts triage tickets in their own group, not TO DO", () => {
+    const items = [item({ id: "filed", lifecycle: "triage" })];
+    const groups = groupByColumn(items, buildRoadmapLookup(items));
+    expect(groups.triage.map((i) => i.id)).toEqual(["filed"]);
+    expect(groups.ready).toEqual([]);
+  });
+
   it("keeps insertion order within the unblocked and blocked runs alike", () => {
     const items = [
       item({ id: "b1", dependsOn: ["u2"] }),
@@ -184,8 +191,8 @@ describe("groupByColumn", () => {
     expect(groups.ready.map((i) => i.id)).toEqual(["u1", "u2", "b1", "b2"]);
   });
 
-  it("BOARD_COLUMNS lists neither blocked nor archived — three columns, TO DO first", () => {
-    expect(BOARD_COLUMNS).toEqual(["ready", "in-progress", "done"]);
+  it("BOARD_COLUMNS lists neither blocked nor archived — triage first, then TO DO", () => {
+    expect(BOARD_COLUMNS).toEqual(["triage", "ready", "in-progress", "done"]);
   });
 });
 

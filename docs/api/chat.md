@@ -406,6 +406,31 @@ Server id `zibby`:
 | `open_folder`                                               | `MachineService` (via `ChatToolsService.proposeOpenFolder`) | PROPOSEs opening a named folder in the operator's file manager — still approval-gated. To just show a folder inside ZibbyOS use `show_folder`.                                                                                                                                                                                                                                                                         |
 | `search_downloads` / `propose_downloads` / `list_downloads` | `DownloadToolsService`                                      | Search a file hoster, PROPOSE a batch of at most 50 file or magnet links, list batches. Proposing parks a `download-batch` approval and drops a `downloads` card; nothing downloads before the operator approves. In an interactive turn (token minted with the `interactive` profile) `propose_downloads` is the operator's add instead: straight to the end of the queue, no approval (see `docs/api/downloads.md`). |
 
+### Self-API: roadmap operations
+
+`api_call` reaches the roadmap with these operations (`self-api.catalog.ts`):
+
+| Operation                                                                           | Tier  | Body keys                                                           |
+| ----------------------------------------------------------------------------------- | ----- | ------------------------------------------------------------------- |
+| `roadmap.getRoadmapBoard`, `listRoadmapItems`, `getRoadmapItem`, `getRoadmapConfig` | read  | —                                                                   |
+| `roadmap.createRoadmapItem`                                                         | write | `level, name, description, parentId, dependsOn, assignee, priority` |
+| `roadmap.updateRoadmapItem`                                                         | write | `name, description, level, parentId, dependsOn, assignee, priority` |
+
+Play, restart, resume, override, accept, close, reopen and `putRoadmapConfig` are denied routes
+(Law 1 floor): the chat starts roadmap work only through a `roadmap-plan` approval. An item
+filed this way is an ordinary `todo` ticket, so a project whose automation picks up `todo`
+tickets will start it like any other.
+
+### Direction intake — `propose_roadmap_plan`
+
+`propose_roadmap_plan({direction, epics})` is how a direction the operator states becomes work:
+the turn reads the projects and their roadmaps (`api_call`), writes a multi-project
+epic/task breakdown and sends it as one plan. The tool only validates and stores it and requests
+the `roadmap-plan` approval (`docs/api/roadmap.md`, "Roadmap plan"); approving that one approval
+creates the items and dispatches them. It is approval-gated in every turn, interactive operator
+turns too: the one approval is the decision to start the whole plan. An invalid plan comes back
+as a tool error naming each problem, so the model can correct it.
+
 ### Canvas — `publish_canvas`
 
 `publish_canvas({title, html, id?, note?})` publishes a visual / interactive answer through
@@ -799,7 +824,7 @@ chat-writable.
 
 - **Transcript:** append-only JSONL `data/chat/<conversationId>.jsonl` (one
   `ChatMessage` per line) + a sidecar `<id>.meta.json` holding the session id +
-  `active.json` (a pointer to the active thread). `CHAT_DIR` env override.
+  `active.json` (a pointer to the active thread).
 - **Distillation:** the nightly `MemoryDistillerService` sweep also covers
   conversations — **incrementally** (a thread is long-lived): it distills only
   the messages past the `<id>.distilled.json` marker (a message count) and
@@ -968,7 +993,51 @@ deferred increment (spec §2).
 
 The chat "about" URL may be a GitLab merge request: its host + path is matched against the projects' `gitRemote` to pick the turn project.
 
-## Accounts and the chat self-API
+## The chat self-API
+
+### Recipes and registry entities (todo-31)
+
+Create and delete, and edits of recipe bodies, depend on the turn. `interactive` comes only from
+the turn token (`ChatMcpAuthService`); a missing or unknown context counts as not interactive.
+
+| Operation                                                                                                       | Operator's own chat turn | Any other turn  |
+| --------------------------------------------------------------------------------------------------------------- | ------------------------ | --------------- |
+| `workflows.updateWorkflow` with `phases, outputs, instructions, budget, complexity, advisor, requires, project` | applied at once          | parked          |
+| `agents.updateAgent` with `instructions, model, thinking`                                                       | applied at once          | parked          |
+| `skills.updateSkill` with `instructions`                                                                        | applied at once          | parked          |
+| other allowed keys of those updates                                                                             | applied at once          | applied at once |
+| `workflows.createWorkflow`, `agents.createAgent`, `skills.createSkill`                                          | applied at once          | parked          |
+| `deleteWorkflow`, `deleteAgent`, `deleteSkill`, `deleteAutomation`, `deleteGoal`, `deleteTeam`, `deleteCompany` | applied at once          | parked          |
+
+Creating automations, goals, teams, companies and projects is unchanged (automations and goals
+stay disabled).
+
+**Parked** means a `self-api-edit` approval with the full new body in its detail. Nothing changes
+until it is approved; approving applies it once. A value changed meanwhile, or a create whose id
+was taken meanwhile, ends as `stale` with a `self-api-write-failed` activity. It is never
+auto-approved. A change cut off by a restart is failed, not repeated.
+
+**Deletes** first store the entity in `<data>/self-api-proposals/<id>.json` (`before`), and copy
+an agent's, workflow's or skill's own files to `<id>.files/`; if that fails, nothing is deleted.
+For a goal the copy holds everything its delete removes: `<goal>.goal.md` and, when present,
+`state/<goal>/` (state, timeline, director data). The stale check compares the definition only, so
+a ticking goal is not `stale`. Referrers include roadmap items with its `goalId`. A run in
+progress is not checked or stopped (as in the UI): it runs on, and a director turn still running
+can write new files under `state/<goal>/`.
+The approval detail and the tool's answer list what still refers to the entity (roadmap items and
+past tasks are not searched). Nothing cascades, and restoring is done by hand from the record.
+
+**Not deletable from chat:** projects (secrets and the vault note go with them), integrations
+(credentials), a team with a knowledge base (it edits the vault registry),
+system automations and external skills.
+
+**Never from chat:** an agent's `tools`, `optionalTools`, `plugins`, `status`, `risk`; any
+`engine`, `engineModel` or `openaiModel`. A workflow may only name agents and workflows that exist.
+An agent created without `tools` gets the runner's default (`read`, `write`) in its allow list;
+this is not a denial of other tools, which stay subject to permission mode `auto` and the approval
+hook.
+
+### Accounts
 
 Integrations are accounts owned by a company or by the operator (personal) — never by a
 project (`docs/api/integrations.md`). The chat self-API may create and edit an account, but

@@ -12,12 +12,12 @@ import { LOOPS_DIR, LoopsStorageService } from "./loops.storage.service";
 
 /** Default loops dir, anchored to `apps/api/data/loops` like agents/workflows. */
 export function resolveLoopsDir(): string {
-  return process.env.LOOPS_DIR ?? dataDir("loops");
+  return dataDir("loops");
 }
 
 /** Default directory for loop run artifacts (per-run roots with the worktree + iteration logs). */
 export function resolveLoopRunsDir(): string {
-  return process.env.LOOP_RUNS_DIR ?? dataDir("loops", "runs");
+  return dataDir("loops", "runs");
 }
 
 @Module({

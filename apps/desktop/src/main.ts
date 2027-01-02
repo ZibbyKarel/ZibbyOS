@@ -58,7 +58,7 @@ import {
   spawnNodeChild,
   waitForHealthy,
 } from "./processes";
-import { superviseChild } from "./respawn";
+import { startSupervised } from "./respawn";
 import {
   type UpdateState,
   acknowledgeUpdate,
@@ -255,9 +255,6 @@ async function bootstrap(): Promise<void> {
     CORS_ORIGIN: `http://localhost:${WEB_PORT}`,
     ZIBBY_ROLE: "primary",
     ZIBBY_CLIPBOARD_INGEST_HASH: clipboardSecret.hash,
-    // Dev reads this from apps/api/.env (cwd-relative, absent in the bundle). The
-    // app always runs real agents; without it workflows fall back to demo stages.
-    AGENT_RUNNER_MODE: "claude",
     ZIBBY_SOURCE_ROOT: sourceRoot,
     // The top bar shows this and compares it with the newest desktop-v* release.
     ZIBBY_APP_VERSION: app.getVersion(),
@@ -267,7 +264,13 @@ async function bootstrap(): Promise<void> {
     pipeChildLogs(apiChild, "api");
     return apiChild;
   };
-  const firstApi = spawnApi();
+  const apiHealthy = startSupervised({
+    spawn: spawnApi,
+    isQuitting: () => quitting,
+    onGiveUp: (retry) => void onApiGivenUp(retry),
+    waitHealthy: () =>
+      waitForHealthy(API_HEALTH_URL, { timeoutMs: API_STARTUP_TIMEOUT_MS, intervalMs: 500 }),
+  });
 
   webChild = spawnNodeChild(webServerEntry(), {
     ...process.env,
@@ -277,20 +280,11 @@ async function bootstrap(): Promise<void> {
   });
   pipeChildLogs(webChild, "web");
 
-  const apiReady = await waitForHealthy(API_HEALTH_URL, {
-    timeoutMs: API_STARTUP_TIMEOUT_MS,
-    intervalMs: 500,
-  });
+  const apiReady = await apiHealthy;
   if (!apiReady) {
     onStartupTimeout("API", API_PORT);
     return;
   }
-  superviseChild(firstApi, {
-    spawn: spawnApi,
-    isQuitting: () => quitting,
-    onGiveUp: (retry) => void onApiGivenUp(retry),
-  });
-
   const webReady = await waitForHealthy(WEB_HEALTH_URL, {
     timeoutMs: WEB_STARTUP_TIMEOUT_MS,
     intervalMs: 500,
@@ -408,6 +402,7 @@ async function bootstrapRemote(remote: { apiUrl: string; token: string }): Promi
 }
 
 const SLEEP_CHECK_INTERVAL_MS = 15_000;
+const SLEEP_MAX_UNKNOWN_CHECKS = 8; // 2 min at SLEEP_CHECK_INTERVAL_MS
 let sleepBlocker: ReturnType<typeof createSleepBlocker> | undefined;
 let sleepTimer: NodeJS.Timeout | undefined;
 
@@ -417,6 +412,7 @@ function startSleepBlocker(): void {
   const blocker = createSleepBlocker({
     count: () => countActiveDownloads(API_BASE_URL, localToken ?? undefined),
     power: powerSaveBlocker,
+    maxUnknown: SLEEP_MAX_UNKNOWN_CHECKS,
   });
   sleepBlocker = blocker;
   void blocker.check();

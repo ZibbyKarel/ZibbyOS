@@ -16,21 +16,14 @@ import { AGENTS_DIR, AgentsStorageService } from "./agents.storage.service";
 import { CategoriesController } from "./categories.controller";
 import { CategoriesStorageService } from "./categories.storage.service";
 
-/**
- * Default data directory when `AGENTS_DIR` is not set. Anchored to the api app's
- * own `apps/api/data/agents` (gitignored) via this file's location rather than
- * the process cwd, so dev (`ts-node`, cwd `apps/api`) and the test runner
- * (cwd = repo root) resolve to the same place instead of scattering a stray
- * `data/agents` wherever the process happened to start.
- */
+/** Agent definitions: `<recipes>/agents`. */
 export function resolveAgentsDir(): string {
-  return process.env.AGENTS_DIR ?? recipesDir("agents");
+  return recipesDir("agents");
 }
 
-/** Default directory for run artifacts (logs + per-run sandboxes); a sibling of the
- * agents dir, resolved the same way so dev and the test runner agree. */
+/** Run artifacts (logs + per-run sandboxes): `<data>/agents/runs`. */
 export function resolveRunsDir(): string {
-  return process.env.AGENT_RUNS_DIR ?? dataDir("agents", "runs");
+  return dataDir("agents", "runs");
 }
 
 @Module({

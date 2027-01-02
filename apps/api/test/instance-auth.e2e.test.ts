@@ -7,6 +7,7 @@ import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AppModule } from "../src/app.module";
 import { applyInstanceAuth } from "../src/instance-auth/apply-instance-auth";
+import { adoptStore } from "../src/shared/data-root.fixture";
 
 const TOKEN = "test-instance-token";
 
@@ -39,8 +40,8 @@ describe("Instance auth (e2e)", () => {
 
   beforeAll(async () => {
     dir = await fs.mkdtemp(path.join(os.tmpdir(), "instance-auth-e2e-"));
-    process.env.AGENTS_DIR = path.join(dir, "agents");
-    process.env.AGENT_RUNS_DIR = path.join(dir, "runs");
+    adoptStore("AGENTS_DIR", path.join(dir, "agents"));
+    adoptStore("AGENT_RUNS_DIR", path.join(dir, "runs"));
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = moduleRef.createNestApplication();
     applyInstanceAuth(app);
@@ -51,9 +52,7 @@ describe("Instance auth (e2e)", () => {
 
   afterAll(async () => {
     await app.close();
-    await fs.rm(dir, { recursive: true, force: true });
-    delete process.env.AGENTS_DIR;
-    delete process.env.AGENT_RUNS_DIR;
+    await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
 
   it("guards every route except the pinned exempt set", async () => {
@@ -230,8 +229,8 @@ describe("Instance auth (e2e) — global guard not applied", () => {
 
   beforeAll(async () => {
     dir = await fs.mkdtemp(path.join(os.tmpdir(), "instance-auth-noguard-e2e-"));
-    process.env.AGENTS_DIR = path.join(dir, "agents");
-    process.env.AGENT_RUNS_DIR = path.join(dir, "runs");
+    adoptStore("AGENTS_DIR", path.join(dir, "agents"));
+    adoptStore("AGENT_RUNS_DIR", path.join(dir, "runs"));
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = moduleRef.createNestApplication();
     // Listen once: supertest otherwise binds a fresh ephemeral port per request, and with
@@ -241,9 +240,7 @@ describe("Instance auth (e2e) — global guard not applied", () => {
 
   afterAll(async () => {
     await app.close();
-    await fs.rm(dir, { recursive: true, force: true });
-    delete process.env.AGENTS_DIR;
-    delete process.env.AGENT_RUNS_DIR;
+    await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
 
   it("GET /token and POST /session refuse a caller without the token", async () => {

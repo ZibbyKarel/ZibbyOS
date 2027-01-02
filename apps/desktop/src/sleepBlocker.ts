@@ -9,6 +9,8 @@ export interface SleepBlockerOptions {
   /** Files being transferred right now; rejects when that is unknown. */
   count: () => Promise<number>;
   power: PowerBlocker;
+  /** After this many unknown counts in a row the blocker is released. */
+  maxUnknown: number;
 }
 
 export interface SleepBlocker {
@@ -20,11 +22,16 @@ export interface SleepBlocker {
 
 /**
  * Keeps the Mac from suspending the app while a download is transferring, and lets it sleep
- * again when none is. An unknown count changes nothing: a flaky check must not drop the lock
- * mid-transfer, nor start one for nothing.
+ * again when none is. An unknown count changes nothing, until `maxUnknown` of them in a row: an API
+ * that stopped answering holds no lock.
  */
-export function createSleepBlocker({ count, power }: SleepBlockerOptions): SleepBlocker {
+export function createSleepBlocker({
+  count,
+  power,
+  maxUnknown,
+}: SleepBlockerOptions): SleepBlocker {
   let id: number | null = null;
+  let unknown = 0;
   const release = () => {
     if (id !== null && power.isStarted(id)) power.stop(id);
     id = null;
@@ -35,8 +42,10 @@ export function createSleepBlocker({ count, power }: SleepBlockerOptions): Sleep
       try {
         active = await count();
       } catch {
+        if (++unknown >= maxUnknown) release();
         return;
       }
+      unknown = 0;
       if (active > 0 && id === null) id = power.start("prevent-app-suspension");
       else if (active === 0) release();
     },

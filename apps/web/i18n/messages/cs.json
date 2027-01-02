@@ -1160,7 +1160,7 @@
       "editTitle": "Upravit příkaz",
       "submitLabel": "Vytvořit příkaz",
       "idLabel": "Identifikátor",
-      "idHint": "Slouží jako /<id> — v editaci zamčeno",
+      "idHint": "Slouží jako /'<id>' — v editaci zamčeno",
       "descLabel": "Popis",
       "descHint": "uloží se jako description ve frontmatteru",
       "descPlaceholder": "Co příkaz dělá…",
@@ -1171,7 +1171,7 @@
       "modelLabel": "Model",
       "modelHint": "Volitelný override (např. opus)",
       "disableInvocationLabel": "Zakázat model invocation",
-      "disableInvocationHint": "Spustí jen člověk přes /<id>",
+      "disableInvocationHint": "Spustí jen člověk přes /'<id>'",
       "enabledLabel": "Aktivní",
       "instructionsLabel": "Instrukce",
       "instructionsPlaceholder": "Markdown tělo příkazu (podpora $ARGUMENTS)…"
@@ -2416,7 +2416,8 @@
       "about": {
         "goal": "Cíl",
         "source": "Zdroj",
-        "result": "Výsledek"
+        "result": "Výsledek",
+        "origin": "Navazuje na"
       },
       "artifact": {
         "folder": "Výstupní složka",
@@ -2426,7 +2427,8 @@
         "copyPath": "Kopírovat cestu",
         "preview": "Náhled",
         "modelUnavailable": "3D náhled není v tomto prohlížeči dostupný"
-      }
+      },
+      "originRun": "Původní běh"
     },
     "artifacts": {
       "title": "Artefakty",
@@ -2497,6 +2499,9 @@
       "filesTruncated": "Zobrazeny jsou jen první soubory.",
       "unreadable": "Tento soubor tady zobrazit nejde",
       "unreadableHint": "Najdete ho ve složce běhu."
+    },
+    "reviewPasses": {
+      "title": "Kola review"
     }
   },
   "gates": {
@@ -3634,7 +3639,8 @@
       "columns": {
         "ready": "To Do",
         "inProgress": "In Progress",
-        "done": "Done"
+        "done": "Done",
+        "triage": "K posouzení"
       },
       "empty": "prázdno",
       "columnsAria": "Sloupce nástěnky",
@@ -3728,7 +3734,8 @@
       },
       "filedByAgent": "Založil agent",
       "filedRun": "Běh, který ho založil",
-      "filedOrigin": "Původní tiket"
+      "filedOrigin": "Původní tiket",
+      "goalOwned": "Řídí cíl"
     },
     "closeDialog": {
       "title": "Uzavřít: {name}",
@@ -3738,7 +3745,9 @@
       "duplicateOf": "Duplikuje ticket",
       "duplicatePlaceholder": "Vyberte ticket…",
       "confirm": "Uzavřít ticket",
-      "error": "Ticket se nepodařilo uzavřít"
+      "error": "Ticket se nepodařilo uzavřít",
+      "rejectTitle": "Odmítnout: {name}",
+      "rejectConfirm": "Odmítnout ticket"
     },
     "assignee": {
       "label": "Řešitel",
@@ -3899,7 +3908,9 @@
         "goal-message": "Zpráva k cíli",
         "goal-decision": "Rozhodnutí o cíli",
         "download-batch": "Stahování",
-        "chat": "Chat"
+        "chat": "Chat",
+        "roadmap-plan": "Plán roadmapy",
+        "self-api-edit": "Změna z chatu"
       },
       "columns": {
         "id": "ID",
@@ -4871,7 +4882,9 @@
         "openSources": "Zdrojové zprávy ({count})",
         "emptyPaper": "Prázdný papír.",
         "doneLabel": "Hotovo: „{name}“",
-        "deleteLabel": "Smazat „{name}“"
+        "deleteLabel": "Smazat „{name}“",
+        "handledTask": "Úkol",
+        "handledLabel": "Odbaveno: {name}"
       },
       "quickActions": {
         "edit": "Upravit",
@@ -5086,6 +5099,19 @@
           "time": "čas"
         },
         "gone": "Tento cíl už neexistuje."
+      },
+      "needsYou": {
+        "empty": "Nic na tebe nečeká.",
+        "group": {
+          "question": "Otázky agentů",
+          "approval": "Schválení",
+          "pr-merge": "PR čekající na merge",
+          "parked": "Zaparkované běhy",
+          "goal": "Cíle",
+          "ci-red": "Červené CI",
+          "proposal": "Návrhy",
+          "todo": "Ruční úkoly"
+        }
       }
     },
     "you": "{n} na tebe",
@@ -5172,6 +5198,10 @@
       "board": {
         "label": "Nástěnka",
         "desc": "Tickety všech projektů podle fáze."
+      },
+      "needsYou": {
+        "label": "Potřebuje tě",
+        "desc": "Jediné místo rozhodnutí: schválení, otázky agentů, zaparkované běhy a PR čekající na merge"
       }
     },
     "sheet": {
@@ -6244,7 +6274,10 @@
         "high": "Vysoké",
         "medium": "Střední",
         "low": "Nízké"
-      }
+      },
+      "triageTickets": "Rozhodovat o ticketech od agentů",
+      "triageTicketsHint": "Cíl smí přijmout nebo odmítnout ticket, který v jeho projektu založil agent. V Poloautomatu jen doporučí. Zapnutí potřebuje operátorský token.",
+      "triageTicketsLocked": "Cíl nesmí nic jiného než třídit tickety, takže to tady vypnout nejde."
     },
     "settings": {
       "maxRuns": "{count, plural, one {# běh} few {# běhy} other {# běhů}} na cyklus",
@@ -6255,7 +6288,10 @@
       "noBudget": "Bez limitu",
       "engine": "Engine",
       "engineDirector": "Director · {model} · {effort}",
-      "enginePlanner": "Planner"
+      "enginePlanner": "Planner",
+      "triage": "Tickety od agentů",
+      "triageOn": "Rozhoduje",
+      "triageOff": "Nerozhoduje"
     },
     "steps": {
       "noProject": "Bez projektu",
@@ -6615,7 +6651,7 @@
       "torrentUnverified": "Název je neověřený, uvádí ho jen odkaz. Skutečný obsah se ukáže až po spuštění. Hash: {hash}",
       "host": "Server: {host}",
       "trackers": "Trackery: {hosts}",
-      "trackersMore": "… a další ({count})",
+      "trackersIgnored": "(dalších {count} ZIBBY nekontaktuje)",
       "directUnverified": "Název je neověřený, pochází jen z adresy. Skutečný název a velikost se ukážou až po schválení."
     },
     "row": {
@@ -6677,7 +6713,8 @@
       "changeDestination": "Změnit cílovou složku",
       "changeDestinationTitle": "Změnit cílovou složku ({count})",
       "destinationHint": "Nezačaté soubory se stáhnou do nové složky, rozstažené a hotové se do ní zkopírují.",
-      "destinationPartial": "Složku se nepodařilo změnit u {failed} z {total} souborů."
+      "destinationPartial": "Složku se nepodařilo změnit u {failed} z {total} souborů.",
+      "upload": "Nahrát .torrent"
     },
     "links": {
       "title": "Přidat odkazy",
@@ -6796,7 +6833,21 @@
       "usePackageFolder": "Použít složku balíku",
       "packageDestination": "Složka balíku"
     },
-    "reencoded": "překódované video, ne originál"
+    "reencoded": "překódované video, ne originál",
+    "torrent": {
+      "title": "Nahrát .torrent",
+      "drop": "Přetáhni sem soubor .torrent, nebo klikni a vyber ho",
+      "files": "Soubory ke stažení",
+      "size": "{count, plural, one {Vybrán # soubor} few {Vybrány # soubory} other {Vybráno # souborů}}, {size}",
+      "submit": "Přidat ke stažení",
+      "cancel": "Zrušit",
+      "none": "Vyber aspoň jeden soubor.",
+      "tooBig": "Soubor je větší než {max}.",
+      "notTorrent": "Tohle není soubor .torrent.",
+      "invalid": "Torrent nejde stáhnout: {message}",
+      "conflict": "Tenhle torrent už se stahuje.",
+      "failed": "Torrent se nepodařilo přidat."
+    }
   },
   "activitySummary": {
     "downloads": {

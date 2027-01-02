@@ -15,9 +15,21 @@ export const BriefingNeedsYouItemSchema = z.object({
    * `goal`: a parked goal instance (refs.goalId). `todo`: a workflow run finished since the
    * last briefing and left manual items for the operator (its `operatorTodos`; refs.runRef).
    * `proposal`: an open system proposal (`/api/proposals`; refs.itemId = the proposal id), so
-   * needs-you is the one read view of every pending decision.
+   * needs-you is the one read view of every pending decision. `question`: an agent asks the
+   * operator (an `operator.question` approval; the summary is the question text, agent-written,
+   * rendered as plain text). `pr-merge`: a roadmap item in `awaiting-merge` (refs.projectId,
+   * refs.itemId = the roadmap item id).
    */
-  kind: z.enum(["approval", "parked", "ci-red", "goal", "todo", "proposal"]),
+  kind: z.enum([
+    "approval",
+    "question",
+    "parked",
+    "ci-red",
+    "goal",
+    "todo",
+    "proposal",
+    "pr-merge",
+  ]),
   id: z.string(),
   summary: z.string(),
   at: IsoDateTimeSchema,

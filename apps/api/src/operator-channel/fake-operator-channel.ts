@@ -9,8 +9,8 @@ import type {
 
 /**
  * The offline operator channel — used by tests and whenever the fake channel seam is
- * on (`CHANNEL_FAKE_DIR`, which the test harness always sets, or
- * `CHANNEL_ADAPTER_MODE=fake`). Nothing leaves the process: sends are recorded in
+ * on (`TEST_CHANNEL_FAKE_DIR`, which the test harness always sets, or
+ * `TEST_CHANNEL_ADAPTER_MODE=fake`). Nothing leaves the process: sends are recorded in
  * {@link sent}, so a test asserts exactly what the operator would have received.
  * {@link failNext} queues errors (e.g. a `RateLimitedError`) for the next sends;
  * {@link receive} plays an inbound event as if Slack had delivered it.

@@ -1,7 +1,7 @@
 @import "@zibby/design-system/theme/globals.css";
 
-/* Explicit content sources for the app — v4 auto-detect won't cross the
-   workspace package boundary into @zibby/design-system. */
-@source "../../libs/design-system/src";
-@source "./app";
-@source "./features";
+/* Explicit content sources of the app, relative to this file: auto-detection depends on the
+   directory the build runs from. The design system lists its own sources. */
+@source "../app";
+@source "../features";
+@source "../components";

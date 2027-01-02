@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 import { useTranslations } from "next-intl";
-import { Alert, Button, Grid, SelectField, Stack, Toggle } from "@zibby/design-system";
+import { Alert, Button, Grid, SelectField, Stack, Toggle, Typography } from "@zibby/design-system";
 import {
   Controller,
   FormSegmentPicker,
@@ -32,6 +32,7 @@ export enum GoalFormTestId {
   MaxDecisions = "goal-form-max-decisions",
   MatrixNote = "goal-form-matrix-note",
   Checklist = "goal-form-checklist",
+  TriageTickets = "goal-form-triage-tickets",
   Cancel = "goal-form-cancel",
   Error = "goal-form-error",
 }
@@ -45,6 +46,8 @@ export interface GoalFormProps {
   error?: string;
   onSubmit: (values: GoalFormValues) => void;
   onCancel: () => void;
+  /** Triage is all the goal may do, so the triage switch cannot be turned off. */
+  triageLocked?: boolean;
   /**
    * Places the three parts of the form (name/outcome/predicate, everything else, error +
    * buttons) anywhere inside the one `<form>`. Default: a single stack in that order.
@@ -70,6 +73,7 @@ export function GoalForm({
   error,
   onSubmit,
   onCancel,
+  triageLocked,
   layout,
 }: GoalFormProps) {
   const t = useTranslations("goals.form");
@@ -281,6 +285,26 @@ export function GoalForm({
           ]}
         />
       )}
+
+      <Stack gap="50">
+        <Controller
+          control={form.control}
+          name="triageTickets"
+          render={({ field }) => (
+            <Toggle
+              checked={field.value}
+              data-testid={GoalFormTestId.TriageTickets}
+              disabled={triageLocked}
+              label={t("triageTickets")}
+              onChange={field.onChange}
+              size="md"
+            />
+          )}
+        />
+        <Typography size="xs" type="note" variant="secondary">
+          {t(triageLocked ? "triageTicketsLocked" : "triageTicketsHint")}
+        </Typography>
+      </Stack>
 
       <Controller
         control={form.control}

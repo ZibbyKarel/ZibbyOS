@@ -7,12 +7,12 @@ import { COMMS_LEDGER_DIR, ReplyLedgerStore } from "./reply-ledger.store";
 
 /** Default ledger dir, anchored to `apps/api/data/comms/ledger`. */
 export function resolveHeraldLedgerDir(): string {
-  return process.env.COMMS_LEDGER_DIR ?? dataDir("com", "ledger");
+  return dataDir("com", "ledger");
 }
 
 /** Default graduations file, anchored to `apps/api/data/comms/graduations.json`. */
 export function resolveHeraldGraduationFile(): string {
-  return process.env.COMMS_GRADUATION_FILE ?? dataDir("com", "graduations.json");
+  return dataDir("com", "graduations.json");
 }
 
 /**

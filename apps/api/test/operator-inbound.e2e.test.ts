@@ -27,6 +27,7 @@ import { threadConversationId } from "../src/operator-channel/thread-binding.sto
 import { ScheduledTasksStorageService } from "../src/tasks/scheduled-tasks.storage.service";
 import { WorkflowRunnerService } from "../src/workflows/workflow-runner.service";
 import { withOperator } from "./operator-token";
+import { adoptStore } from "../src/shared/data-root.fixture";
 
 const OPERATOR = "U0E2EOPERATOR";
 const PARENT_PR = "https://github.com/acme/app/pull/77";
@@ -134,7 +135,7 @@ describe("Operator channel inbound (e2e)", () => {
 
   beforeAll(async () => {
     dir = await fs.mkdtemp(path.join(os.tmpdir(), "operator-inbound-e2e-"));
-    process.env.OPERATOR_CHANNEL_DIR = dir;
+    dir = adoptStore("OPERATOR_CHANNEL_DIR", dir);
     process.env.CLAUDE_BIN = FAKE_CLAUDE;
     process.env.FAKE_CLAUDE_STEPS = "1";
     process.env.FAKE_CLAUDE_DELAY_MS = "10";
@@ -166,13 +167,8 @@ describe("Operator channel inbound (e2e)", () => {
 
   afterAll(async () => {
     await app.close();
-    await fs.rm(dir, { recursive: true, force: true });
-    for (const k of [
-      "OPERATOR_CHANNEL_DIR",
-      "CLAUDE_BIN",
-      "FAKE_CLAUDE_STEPS",
-      "FAKE_CLAUDE_DELAY_MS",
-    ]) {
+    await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+    for (const k of ["CLAUDE_BIN", "FAKE_CLAUDE_STEPS", "FAKE_CLAUDE_DELAY_MS"]) {
       delete process.env[k];
     }
   });

@@ -44,8 +44,8 @@ logged at **warn** (it also catches the sweeper being unreachable via `moduleRef
 Then, for each enabled integration with credentials:
 
 1. `adapter.poll(integration, credentials, cursor, ctx?)` → new items, retried with
-   exponential backoff (`withRetry`; `CHANNEL_POLL_RETRIES` default 2,
-   `CHANNEL_POLL_BACKOFF_MS` default 250 ms) before the poll is considered failed.
+   exponential backoff (`withRetry`; `TEST_CHANNEL_POLL_RETRIES` default 2,
+   `TEST_CHANNEL_POLL_BACKOFF_MS` default 250 ms) before the poll is considered failed.
    `ctx` is a per-poll context the **watcher** resolves and adapters read only if
    they need it — today only the GitHub adapter does, for the set of PR numbers
    ZIBBY itself opened (see below). It is optional by design: an adapter that does

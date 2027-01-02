@@ -6,7 +6,7 @@ import { ProjectTodoService } from "./project-todo.service";
 import { TODO_FILE, TodoStore } from "./todo.store";
 
 export function resolveTodoFile(): string {
-  return process.env.TODO_FILE ?? dataDir("todo", "items.json");
+  return dataDir("todo", "items.json");
 }
 
 @Module({

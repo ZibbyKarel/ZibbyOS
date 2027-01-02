@@ -27,7 +27,7 @@ import { TriageService } from "./triage/triage.service";
 
 /** Default channels dir, anchored to `apps/api/data/channels`. */
 export function resolveChannelsDir(): string {
-  return process.env.CHANNELS_DIR ?? dataDir("channels");
+  return dataDir("channels");
 }
 
 /**

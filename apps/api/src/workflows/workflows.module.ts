@@ -24,14 +24,12 @@ import { WORKFLOWS_DIR, WorkflowsStorageService } from "./workflows.storage.serv
 
 /** Default workflows dir, anchored to `apps/api/data/workflows` like agents/skills. */
 export function resolveWorkflowsDir(): string {
-  return process.env.WORKFLOWS_DIR ?? process.env.PIPELINES_DIR ?? recipesDir("workflows");
+  return recipesDir("workflows");
 }
 
 /** Default directory for workflow run artifacts (per-run roots with stage sandboxes). */
 export function resolveWorkflowRunsDir(): string {
-  return (
-    process.env.WORKFLOW_RUNS_DIR ?? process.env.PIPELINE_RUNS_DIR ?? dataDir("workflows", "runs")
-  );
+  return dataDir("workflows", "runs");
 }
 import { MachineConfigModule } from "../machine/machine-config.module";
 

@@ -2,7 +2,7 @@
 
 ZIBBY reaches beyond the repo onto the operator's machine — **Tier-3 only**.
 Proposing an action never executes anything: it computes a dry-run preview,
-stores a durable record (`MACHINE_ACTIONS_DIR`, default `ZIBBY_DATA_DIR/machine`)
+stores a durable record (`<data>/machine`)
 and parks an approval of `kind: "machine"` (risk high). Only the operator's
 approval executes the action — exactly once. The pattern mirrors the
 jira-issue flow (`ResumableRunner` registry), but the pending state is a
@@ -12,11 +12,11 @@ map of old→new (reversible by default).
 ## Per-machine config (`/machine/config`)
 
 `GET`/`PUT /api/machine/config` — this machine's never-synced settings
-(`MACHINE_CONFIG_FILE`, default `ZIBBY_DATA_DIR/machine/config.json`, gitignored):
+(`<data>/machine/config.json`, gitignored):
 
 - `cloneRoot` — where project clones land (`<cloneRoot>/<project.id>`).
 - `generatedRoot` — root folder for run deliverables (default `~/Documents/AI/Generated`,
-  env `GENERATED_DIR`; isolated roots/tests keep it inside the data root). Workflow `folder`
+  isolated roots/tests keep it inside the data root). Workflow `folder`
   sinks and `file` sinks with `dest: generated` resolve relative targets under it, and tool
   phases get it as `ZIBBY_GENERATED_DIR`. Changing it never moves existing files; the UI
   warns, and the brain's `generated-artifacts` note is updated to the new root (see

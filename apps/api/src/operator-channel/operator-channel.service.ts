@@ -18,9 +18,11 @@ import { SlackOperatorChannel } from "./slack-operator-channel";
 /** DI token: the credentials store instance scoped to `credentials/operator-channel/`. */
 export const OPERATOR_CREDENTIALS = "OPERATOR_CREDENTIALS";
 
-/** The fake seam — the harness's `CHANNEL_FAKE_DIR` (always set under test) or `CHANNEL_ADAPTER_MODE=fake`. */
+/** The fake seam — the harness's `TEST_CHANNEL_FAKE_DIR` (always set under test) or `TEST_CHANNEL_ADAPTER_MODE=fake`. */
 export function operatorChannelFakeMode(): boolean {
-  return Boolean(process.env.CHANNEL_FAKE_DIR) || process.env.CHANNEL_ADAPTER_MODE === "fake";
+  return (
+    Boolean(process.env.TEST_CHANNEL_FAKE_DIR) || process.env.TEST_CHANNEL_ADAPTER_MODE === "fake"
+  );
 }
 
 const tokenOf = (creds: unknown): string | null =>

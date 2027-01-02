@@ -20,7 +20,7 @@ import { useSendTaskRunMessageMutation } from "../mutations";
 import type { RunView } from "../run";
 import type { RunMode } from "../runDetailModel";
 import type { RunActions } from "../useRunActions";
-import { useContinueTaskContext } from "./RunOutputView";
+import { continueFromRun, useContinueTaskContext } from "./RunOutputView";
 
 export enum RunComposerTestId {
   Root = "run-composer",
@@ -151,7 +151,7 @@ export function RunComposer({
         resume(run, { mode: "continue", note: trimmed, ...callbacks });
         return;
       case "newTask":
-        openNewTask({ text: trimmed, context: continueContext });
+        openNewTask({ text: trimmed, context: continueContext, ...continueFromRun(run) });
         settled();
         done();
         return;

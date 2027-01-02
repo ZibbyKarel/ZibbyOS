@@ -6,7 +6,7 @@ import { MANDATE_FILE, MandateStorageService } from "./mandate.storage.service";
 
 /** Default mandate file, anchored to `apps/api/data/mandate.json`. */
 export function resolveMandateFile(): string {
-  return process.env.MANDATE_FILE ?? dataDir("mandate.json");
+  return dataDir("mandate.json");
 }
 
 /**

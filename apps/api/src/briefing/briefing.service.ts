@@ -7,6 +7,7 @@ import type {
   CiStatus,
   DepartmentWithStatus,
   Proposal,
+  RoadmapItem,
   WatcherHealth,
 } from "@zibby/contracts";
 import { ACTIVITY_DIR, ActivityLogService } from "../activity/activity-log.service";
@@ -28,6 +29,7 @@ import { ScheduledTasksStorageService } from "../tasks/scheduled-tasks.storage.s
 import { GoalStateStore } from "../goals/goal-state.store";
 import { GoalsStorageService } from "../goals/goals.storage.service";
 import { ProposalsService } from "../proposals/proposals.service";
+import { RoadmapStore } from "../roadmap/roadmap.store";
 import { ensureDir, safeJson, writeFileAtomic } from "../shared/file-storage";
 import { LoggerService, type ScopedLogger } from "../shared/logging/logger.service";
 import {
@@ -148,6 +150,8 @@ export class BriefingService {
     @Optional() private readonly goalStates?: GoalStateStore,
     // Open system proposals — each a needs-you decision. Optional (last) for the same reason.
     @Optional() private readonly proposals?: ProposalsService,
+    // PRs awaiting merge (roadmap items), read from disk. Optional (last) for the same reason.
+    @Optional() private readonly roadmap?: RoadmapStore,
   ) {
     this.log = logger.child(BriefingService.name);
   }
@@ -223,6 +227,7 @@ export class BriefingService {
       reminders,
       goals,
       proposals,
+      awaitingMerge,
     ] = await Promise.all([
       this.readTrend7d(now),
       this.readLearnedPatterns(),
@@ -253,6 +258,7 @@ export class BriefingService {
       this.readGoals().catch((): GoalWithState[] => []),
       // Same fail-open guard: a failed read drops the proposals, never the briefing.
       (this.proposals?.list(now) ?? Promise.resolve([])).catch((): Proposal[] => []),
+      this.readAwaitingMerge().catch((): RoadmapItem[] => []),
     ]);
     const departments = departmentRows
       ? buildDepartmentLines(departmentRows, ciStatuses, weeklyPct)
@@ -282,9 +288,18 @@ export class BriefingService {
       reminders,
       goals,
       proposals,
+      awaitingMerge,
       ...(departments ? { departments } : {}),
       ...(selfKnowledgeDrift ? { selfKnowledgeDrift } : {}),
     });
+  }
+
+  /** Roadmap items parked at the merge gate (empty when the store is not wired). */
+  private async readAwaitingMerge(): Promise<RoadmapItem[]> {
+    const { roadmap } = this;
+    if (!roadmap) return [];
+    const lists = await Promise.all((await roadmap.projectIds()).map((id) => roadmap.list(id)));
+    return lists.flat().filter((item) => item.lifecycle === "awaiting-merge");
   }
 
   /** Enabled goals with their state (empty when the goal stores are not wired). */

@@ -6,24 +6,24 @@ import type { ChannelAdapter, InboundMessage, PollResult } from "./adapter";
 
 /**
  * Kind-agnostic test double for the channel seam (the `gh`-shim precedent from
- * Phase 3.3). When the harness sets `CHANNEL_FAKE_DIR`, {@link AdapterRegistry}
+ * Phase 3.3). When the harness sets `TEST_CHANNEL_FAKE_DIR`, {@link AdapterRegistry}
  * substitutes this for every integration kind, so the 5.2/5.3 suites — and the 5.4
  * email re-run — drive ingestion, triage and replies without a network.
  *
- * Fixtures live as JSON files under `CHANNEL_FAKE_DIR/<integrationId>/*.json`
+ * Fixtures live as JSON files under `TEST_CHANNEL_FAKE_DIR/<integrationId>/*.json`
  * (falling back to the dir root), sorted lexically and consumed once via the
  * cursor (filename of the last consumed message). `send()` records each outbound
- * payload to `CHANNEL_FAKE_DIR/sent/<n>.json` so an e2e can assert exact replies.
+ * payload to `TEST_CHANNEL_FAKE_DIR/sent/<n>.json` so an e2e can assert exact replies.
  */
 export class FakeChannelAdapter implements ChannelAdapter {
   readonly kind = "fake" as const;
 
   private dir(): string {
-    return process.env.CHANNEL_FAKE_DIR ?? path.join(process.cwd(), "channel-fake");
+    return process.env.TEST_CHANNEL_FAKE_DIR ?? path.join(process.cwd(), "channel-fake");
   }
 
   test(): Promise<TestResult> {
-    if (process.env.CHANNEL_FAKE_TEST_FAIL) {
+    if (process.env.TEST_CHANNEL_FAKE_FAIL) {
       return Promise.resolve({ ok: false, detail: "fake adapter forced failure" });
     }
     return Promise.resolve({ ok: true, detail: "fake adapter ok" });

@@ -213,4 +213,50 @@ describe("TodoStore", () => {
       "{ not json",
     );
   });
+
+  it("markHandled stamps the first task, keeps the note and sorts it last", async () => {
+    const store = new TodoStore(file);
+    const a = await store.create("a");
+    const b = await store.create("b");
+    const now = new Date();
+    expect(await store.markHandled(a.id, "task_1", now)).toBe(true);
+    expect(await store.markHandled(a.id, "task_2")).toBe(true);
+    expect(await store.markHandled("todo_nope", "task_3")).toBe(false);
+    const list = await store.list();
+    expect(list.map((i) => i.id)).toEqual([b.id, a.id]);
+    expect(list[1]?.handled).toEqual({ taskId: "task_1", at: now.toISOString() });
+  });
+
+  it("handled notes do not count toward the cap", async () => {
+    const at = new Date().toISOString();
+    await seed(
+      Array.from({ length: TODO_MAX_ITEMS }, (_, n) => ({
+        id: `todo_${n}`,
+        text: `n${n}`,
+        createdAt: at,
+        handled: { taskId: "task_1", at },
+      })),
+    );
+    await expect(new TodoStore(file).create("y")).resolves.toMatchObject({ text: "y" });
+  });
+
+  it("prunes handled notes older than 7 days on write", async () => {
+    const old = new Date(Date.now() - 8 * 24 * 60 * 60 * 1000).toISOString();
+    await seed([
+      { id: "todo_old", text: "old", createdAt: old, handled: { taskId: "t", at: old } },
+      { id: "todo_open", text: "open", createdAt: old },
+    ]);
+    const store = new TodoStore(file);
+    await store.create("z");
+    expect((await store.list()).map((i) => i.text)).toEqual(["open", "z"]);
+  });
+
+  it("addSourced never merges into a handled note", async () => {
+    const store = new TodoStore(file);
+    const first = await store.addSourced("Opravit login", { url: U1 });
+    await store.markHandled(first.item.id, "task_1");
+    const second = await store.addSourced("Opravit login", { url: U1 });
+    expect(second.merged).toBe(false);
+    expect(await store.list()).toHaveLength(2);
+  });
 });

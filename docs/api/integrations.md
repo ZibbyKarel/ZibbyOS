@@ -148,7 +148,7 @@ credential-less integration kind. One git host per project. See `gitlab.md` for 
 
 `POST /integrations/:id/test` calls the `ConnectionTester` seam (bound to the
 channels `AdapterRegistry`, so the real adapter — or the fake one under
-`CHANNEL_FAKE_DIR` in tests — does the actual probe) and stamps the result
+`TEST_CHANNEL_FAKE_DIR` in tests — does the actual probe) and stamps the result
 onto the sync-state sidecar: `connected` + `lastSyncAt` on success, `error` +
 `lastError` on failure. It returns `409` if no credentials are configured yet
 — there is nothing to test.

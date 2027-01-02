@@ -8,7 +8,7 @@ import { ProjectHealthWatcherService } from "./project-health-watcher.service";
 
 /** Default project-health status dir, anchored to the data root. */
 export function resolveProjectHealthDir(): string {
-  return process.env.PROJECT_HEALTH_DIR ?? dataDir("project-health");
+  return dataDir("project-health");
 }
 
 /**

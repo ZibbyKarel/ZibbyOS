@@ -46,3 +46,14 @@ export function superviseChild(first: ChildProcess, o: SuperviseOptions): void {
   };
   watch(first);
 }
+
+/**
+ * Spawns the first child and supervises it at once: a crash during a long startup (migrations,
+ * indexing) is restarted too. Resolves as `waitHealthy` does.
+ */
+export function startSupervised(
+  o: SuperviseOptions & { waitHealthy(): Promise<boolean> },
+): Promise<boolean> {
+  superviseChild(o.spawn(), o);
+  return o.waitHealthy();
+}

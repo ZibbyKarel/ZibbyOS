@@ -8,6 +8,7 @@ import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AppModule } from "../src/app.module";
 import { SkillRepoGit } from "../src/external-skills/skill-repo-git";
+import { adoptStore, storePath } from "../src/shared/data-root.fixture";
 
 const url = "https://github.com/cloudflare/security-audit-skill";
 
@@ -23,11 +24,11 @@ describe("External skills API (e2e)", () => {
       path.join(fixture, "skills", "security-audit", "SKILL.md"),
       "---\nname: security-audit\ndescription: Audit code\n---\nHunt bugs.\n",
     );
-    process.env.SKILLS_DIR = path.join(tmp, "skills");
-    process.env.EXTERNAL_SKILLS_FILE = path.join(tmp, "external-skills.json");
-    process.env.EXTERNAL_SKILLS_DIR = path.join(tmp, "skills-external");
-    process.env.WORKFLOWS_DIR = path.join(tmp, "workflows");
-    await mkdir(process.env.WORKFLOWS_DIR, { recursive: true });
+    adoptStore("SKILLS_DIR", path.join(tmp, "skills"));
+    adoptStore("EXTERNAL_SKILLS_FILE", path.join(tmp, "external-skills.json"));
+    adoptStore("EXTERNAL_SKILLS_DIR", path.join(tmp, "skills-external"));
+    adoptStore("WORKFLOWS_DIR", path.join(tmp, "workflows"));
+    await mkdir(storePath("WORKFLOWS_DIR"), { recursive: true });
     const phase = (id: string, consumes: string, produces: string, skill?: string) => ({
       id,
       agent: "coder",
@@ -38,14 +39,14 @@ describe("External skills API (e2e)", () => {
       ...(skill ? { skills: [skill] } : {}),
     });
     await writeFile(
-      path.join(process.env.WORKFLOWS_DIR, "audit-only.workflow.md"),
+      path.join(storePath("WORKFLOWS_DIR"), "audit-only.workflow.md"),
       matter.stringify("x\n", {
         name: "Audit only",
         phases: [phase("audit", "in.md", "a.md", "security-audit")],
       }),
     );
     await writeFile(
-      path.join(process.env.WORKFLOWS_DIR, "build.workflow.md"),
+      path.join(storePath("WORKFLOWS_DIR"), "build.workflow.md"),
       matter.stringify("x\n", {
         name: "Build",
         phases: [
@@ -73,11 +74,7 @@ describe("External skills API (e2e)", () => {
 
   afterAll(async () => {
     await app.close();
-    await rm(tmp, { recursive: true, force: true });
-    delete process.env.SKILLS_DIR;
-    delete process.env.EXTERNAL_SKILLS_FILE;
-    delete process.env.EXTERNAL_SKILLS_DIR;
-    delete process.env.WORKFLOWS_DIR;
+    await rm(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
 
   it("scans, installs, lists and refuses to edit an external skill", async () => {

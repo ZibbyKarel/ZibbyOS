@@ -18,11 +18,21 @@ export interface CloseItemDialogProps {
   item: RoadmapItem;
   /** Filled in when the operator confirms what a run asked for. */
   initial?: { resolution: RoadmapResolution; duplicateOf?: string };
+  /** `reject`: the confirmation of a triage ticket's Reject; picks the title and confirm label. */
+  mode?: "close" | "reject";
   onClose: () => void;
+  /** After a successful close, before `onClose`. */
+  onClosed?: () => void;
 }
 
 /** Close a ticket without doing it: the reason, and for a duplicate the ticket it duplicates. */
-export function CloseItemDialog({ item, initial, onClose }: CloseItemDialogProps) {
+export function CloseItemDialog({
+  item,
+  initial,
+  mode = "close",
+  onClose,
+  onClosed,
+}: CloseItemDialogProps) {
   const t = useTranslations("roadmap.closeDialog");
   const tk = useTranslations();
   const closeMut = useCloseRoadmapItemMutation(item.projectId);
@@ -38,7 +48,12 @@ export function CloseItemDialog({ item, initial, onClose }: CloseItemDialogProps
         params: { projectId: item.projectId, itemId: item.id },
         body: resolution === "duplicate" ? { resolution, duplicateOf } : { resolution },
       },
-      { onSuccess: onClose },
+      {
+        onSuccess: () => {
+          onClosed?.();
+          onClose();
+        },
+      },
     );
   }
 
@@ -49,6 +64,8 @@ export function CloseItemDialog({ item, initial, onClose }: CloseItemDialogProps
     if ("status" in err && (err.status === 409 || err.status === 422)) return err.body.message;
     return t("error");
   })();
+
+  const title = t(mode === "reject" ? "rejectTitle" : "title", { name: item.name });
 
   return (
     <Dialog
@@ -64,14 +81,14 @@ export function CloseItemDialog({ item, initial, onClose }: CloseItemDialogProps
             loading={closeMut.isPending}
             onClick={confirm}
           >
-            {t("confirm")}
+            {t(mode === "reject" ? "rejectConfirm" : "confirm")}
           </Button>
         </Stack>
       }
-      ariaLabel={t("title", { name: item.name })}
+      ariaLabel={title}
       closeLabel={tk("common.close")}
       onClose={onClose}
-      title={t("title", { name: item.name })}
+      title={title}
     >
       <Stack gap="200">
         <Stack data-testid={CloseItemDialogTestId.Reason}>

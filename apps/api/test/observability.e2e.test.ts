@@ -7,6 +7,7 @@ import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AppModule } from "../src/app.module";
 import { TRACE_HEADER } from "../src/shared/logging/trace.middleware";
+import { adoptStore } from "../src/shared/data-root.fixture";
 
 /**
  * Covers the observability layer's externally-observable contract: every response
@@ -20,7 +21,7 @@ describe("Observability (e2e)", () => {
 
   beforeAll(async () => {
     dir = await fs.mkdtemp(path.join(os.tmpdir(), "obs-e2e-"));
-    process.env.AGENTS_DIR = dir;
+    dir = adoptStore("AGENTS_DIR", dir);
 
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = moduleRef.createNestApplication();
@@ -29,8 +30,7 @@ describe("Observability (e2e)", () => {
 
   afterAll(async () => {
     await app.close();
-    await fs.rm(dir, { recursive: true, force: true });
-    delete process.env.AGENTS_DIR;
+    await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
 
   it("stamps a trace id on a normal response", async () => {

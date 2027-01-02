@@ -12,6 +12,8 @@ import { RoadmapBoardService } from "./roadmap-board.service";
 import { RoadmapController } from "./roadmap.controller";
 import { RoadmapDecompositionService } from "./roadmap-decomposition.service";
 import { RoadmapGateService } from "./roadmap-gate.service";
+import { RoadmapPlanService } from "./roadmap-plan.service";
+import { ROADMAP_PLANS_DIR, RoadmapPlanStore } from "./roadmap-plan.store";
 import { RoadmapTickService } from "./roadmap-tick.service";
 import { ROADMAP_DIR, RoadmapStore } from "./roadmap.store";
 import { ROUTING_PROPOSALS_DIR, RoutingProposalStore } from "./routing-proposal.store";
@@ -20,7 +22,7 @@ import { TicketToolsService } from "./ticket-tools.service";
 
 /** Default roadmap dir, anchored to `<data>/roadmap`. */
 export function resolveRoadmapDir(): string {
-  return process.env.ROADMAP_DIR ?? dataDir("roadmap");
+  return dataDir("roadmap");
 }
 
 /**
@@ -32,7 +34,12 @@ export function resolveRoadmapDir(): string {
  * every project-wide sweep.
  */
 export function resolveRoutingProposalsDir(): string {
-  return process.env.ROUTING_PROPOSALS_DIR ?? dataDir("routing-proposals");
+  return dataDir("routing-proposals");
+}
+
+/** Direction-intake plans; a sibling of the roadmap dir for the same reason as above. */
+export function resolveRoadmapPlansDir(): string {
+  return dataDir("roadmap-plans");
 }
 
 /**
@@ -105,6 +112,10 @@ export function resolveRoutingProposalsDir(): string {
     RoutingProposalStore,
     RoadmapGateService,
     RoutingProposalService,
+    // Direction intake: the stored plan and its `roadmap-plan` approval runner.
+    { provide: ROADMAP_PLANS_DIR, useFactory: resolveRoadmapPlansDir },
+    RoadmapPlanStore,
+    RoadmapPlanService,
     // 125h — the gate-poll + auto-pickup heartbeat. Its own extra deps
     // (SystemConfigStore, WatcherHealthRegistry, ActivityLogService) are all
     // `@Global()` already, so no new import above is needed for it.
@@ -120,6 +131,6 @@ export function resolveRoutingProposalsDir(): string {
   // `@Global()`, needs no importer) so `ProjectPrService` can inject it (125e).
   // RoadmapDecompositionService is exported too (125g) so a future consumer —
   // 125h's tick, or anything else — can reach `reconcile()` the same way.
-  exports: [RoadmapStore, RoadmapGateService, RoadmapDecompositionService],
+  exports: [RoadmapStore, RoadmapGateService, RoadmapDecompositionService, RoadmapPlanService],
 })
 export class RoadmapModule {}

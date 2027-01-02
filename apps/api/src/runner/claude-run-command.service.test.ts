@@ -444,7 +444,7 @@ describe("ClaudeRunCommandService.buildClaudeCommand", () => {
       const written = await fs.readFile(file as string, "utf8");
       expect(written).toBe(`${OPERATING_CONTRACT}Jsi Kodér.`);
     } finally {
-      await fs.rm(dir, { recursive: true, force: true });
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
   });
 
@@ -903,7 +903,7 @@ describe("ClaudeRunCommandService.buildClaudeCommand", () => {
       const mode = (await fs.stat(file as string)).mode & 0o777;
       expect(mode).toBe(0o600);
     } finally {
-      await fs.rm(dir, { recursive: true, force: true });
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
   });
 
@@ -1001,7 +1001,7 @@ describe("ClaudeRunCommandService.buildClaudeCommand", () => {
 
     beforeEach(async () => {
       pluginsDir = await fs.mkdtemp(path.join(os.tmpdir(), "run-marketplace-plugins-"));
-      process.env.CLAUDE_PLUGINS_DIR = pluginsDir;
+      process.env.TEST_CLAUDE_PLUGINS_DIR = pluginsDir;
       for (const p of ["/cache/mine/zibby/1", "/cache/mine/hooked/1", "/cache/foreign/other/1"]) {
         await fs.mkdir(path.join(pluginsDir, p), { recursive: true });
       }
@@ -1027,8 +1027,8 @@ describe("ClaudeRunCommandService.buildClaudeCommand", () => {
       );
     });
     afterEach(async () => {
-      delete process.env.CLAUDE_PLUGINS_DIR;
-      await fs.rm(pluginsDir, { recursive: true, force: true });
+      delete process.env.TEST_CLAUDE_PLUGINS_DIR;
+      await fs.rm(pluginsDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     });
 
     const pluginDirsOf = (args: string[]) =>
@@ -1050,7 +1050,7 @@ describe("ClaudeRunCommandService.buildClaudeCommand", () => {
       // settings.json sits next to the plugins dir, so nest one under the tmp dir.
       const claudeDir = path.join(pluginsDir, "claude");
       await fs.mkdir(path.join(claudeDir, "plugins"), { recursive: true });
-      process.env.CLAUDE_PLUGINS_DIR = path.join(claudeDir, "plugins");
+      process.env.TEST_CLAUDE_PLUGINS_DIR = path.join(claudeDir, "plugins");
       await fs.rename(
         path.join(pluginsDir, "installed_plugins.json"),
         path.join(claudeDir, "plugins", "installed_plugins.json"),
@@ -1082,7 +1082,7 @@ describe("buildOpencodeCommand", () => {
     dir = await fs.mkdtemp(path.join(os.tmpdir(), "oc-cmd-"));
   });
   afterEach(async () => {
-    await fs.rm(dir, { recursive: true, force: true });
+    await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
 
   it("spawns a standalone gated run with no --auto and the config in a 0600 sandbox file", async () => {
@@ -1535,7 +1535,7 @@ describe("ClaudeRunCommandService — registry usage counters (B11)", () => {
     dir = await fs.mkdtemp(path.join(os.tmpdir(), "run-usage-"));
   });
   afterEach(async () => {
-    await fs.rm(dir, { recursive: true, force: true });
+    await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
 
   const hook = (id: string, extra: Partial<Hook> = {}): Hook => ({

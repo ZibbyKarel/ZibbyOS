@@ -14,7 +14,7 @@ import { SKILLS_DIR, SkillsStorageService } from "./skills.storage.service";
 
 /** Default skills dir, anchored to `apps/api/data/skills` the same way agents are. */
 export function resolveSkillsDir(): string {
-  return process.env.SKILLS_DIR ?? recipesDir("skills");
+  return recipesDir("skills");
 }
 
 // Skills are catalog-only: a skill is a capability an agent invokes, not an

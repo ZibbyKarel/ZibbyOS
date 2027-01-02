@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { createSleepBlocker } from "./sleepBlocker";
 
-function setup(counts: Array<number | Error>) {
+function setup(counts: Array<number | Error>, maxUnknown = 3) {
   const queue = [...counts];
   const power = { start: vi.fn(() => 7), stop: vi.fn(), isStarted: vi.fn(() => true) };
   const blocker = createSleepBlocker({
@@ -11,6 +11,7 @@ function setup(counts: Array<number | Error>) {
       return next;
     },
     power,
+    maxUnknown,
   });
   return { power, blocker };
 }
@@ -35,6 +36,29 @@ describe("createSleepBlocker", () => {
     expect(power.stop).not.toHaveBeenCalled();
     await blocker.check();
     expect(power.stop).toHaveBeenCalledTimes(1);
+  });
+
+  it("releases after maxUnknown unknown counts in a row", async () => {
+    const down = new Error("hung");
+    const { power, blocker } = setup([1, down, down, down], 3);
+    for (let i = 0; i < 3; i++) await blocker.check();
+    expect(power.stop).not.toHaveBeenCalled();
+    await blocker.check();
+    expect(power.stop).toHaveBeenCalledWith(7);
+  });
+
+  it("a successful count resets the unknown streak", async () => {
+    const down = new Error("flaky");
+    const { power, blocker } = setup([1, down, down, 1, down, down], 3);
+    for (let i = 0; i < 6; i++) await blocker.check();
+    expect(power.stop).not.toHaveBeenCalled();
+  });
+
+  it("starts again once the count is known and positive", async () => {
+    const down = new Error("hung");
+    const { power, blocker } = setup([1, down, down, down, 2], 3);
+    for (let i = 0; i < 5; i++) await blocker.check();
+    expect(power.start).toHaveBeenCalledTimes(2);
   });
 
   it("releases on dispose", async () => {

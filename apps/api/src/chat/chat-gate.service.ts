@@ -197,11 +197,7 @@ export function protectedDirs({ recipes = true }: { recipes?: boolean } = {}): s
     dataDir(),
     // Same resolver as every recipe store; falls back to the data root (deduplicated here).
     recipes ? resolveRecipesRoot() : undefined,
-    process.env.GATE_RULES_DIR,
-    // `autonomy-actions.json`, the truth behind the system rules' decisions.
-    process.env.AUTONOMY_DIR,
-    process.env.AUTOPILOT_DIR,
-    process.env.APPROVALS_DIR,
+    dataDir("approvals"),
   ]) {
     if (!d) continue;
     dirs.add(d);

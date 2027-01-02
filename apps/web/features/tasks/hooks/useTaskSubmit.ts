@@ -57,8 +57,10 @@ export interface UseTaskSubmitArgs {
    * one-shot task override. Paths, attachments, output, grants and loops don't apply.
    */
   issue?: InboxRoadmapItem;
-  /** A TODO note id: rides the create body so the server removes the note once the task exists. */
+  /** A TODO note id: rides the create body so the server marks the note handled once the task exists. */
   todoId?: string;
+  /** The workflow run whose output the server hands to the new task. */
+  fromRunRef?: string;
   /** Run past the concurrency cap (a quick action flagged `immediate`). */
   immediate?: boolean;
 }
@@ -95,6 +97,7 @@ export function useTaskSubmit({
   onLaunched,
   issue,
   todoId,
+  fromRunRef,
   immediate,
 }: UseTaskSubmitArgs): UseTaskSubmit {
   const router = useRouter();
@@ -153,6 +156,7 @@ export function useTaskSubmit({
             ...(output ? { output } : {}),
             ...(toolGrants && toolGrants.length > 0 ? { toolGrants } : {}),
             ...(todoId ? { todoId } : {}),
+            ...(fromRunRef ? { fromRunRef } : {}),
             ...(immediate ? { immediate: true } : {}),
           },
         },
@@ -161,6 +165,7 @@ export function useTaskSubmit({
     },
     [
       todoId,
+      fromRunRef,
       immediate,
       chosenTarget,
       createTask,
@@ -231,6 +236,7 @@ export function useTaskSubmit({
                   target: { kind: "loop", id: loopId, name: body.name ?? seed.slice(0, 80) },
                   ...(toolGrants && toolGrants.length > 0 ? { toolGrants } : {}),
                   ...(todoId ? { todoId } : {}),
+                  ...(fromRunRef ? { fromRunRef } : {}),
                   ...(immediate ? { immediate: true } : {}),
                 },
               },
@@ -249,6 +255,7 @@ export function useTaskSubmit({
       attachmentSetId,
       toolGrants,
       todoId,
+      fromRunRef,
       immediate,
       createLoop,
       createTask,

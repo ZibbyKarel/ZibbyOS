@@ -2,7 +2,13 @@ import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { DnsLookup } from "../../shared/net/ssrf-guard";
-import { type AnnounceRequest, type HttpTrackerOptions, announceHttp } from "./http-tracker";
+import {
+  type AnnounceRequest,
+  type AnnounceResult,
+  type HttpTrackerOptions,
+  announceHttp,
+  announceLoop,
+} from "./http-tracker";
 
 const HASH = `ff00${"7f80".repeat(9)}`;
 const REQUEST: AnnounceRequest = {
@@ -202,5 +208,64 @@ describe("announceHttp", () => {
     await expect(announce(url, o)).rejects.toMatchObject({ code: "EBLOCKED" });
     expect(asked).toEqual(["t.example", "t.example"]);
     expect(seen).toEqual([]);
+  });
+});
+
+describe("announceLoop", () => {
+  const ok = (peers: string[] = [], intervalMs = 60_000) => ({ peers, intervalMs });
+  const fail = new Error("down");
+
+  /** Runs the loop over `answers` and stops it in the wait after the last one. */
+  async function run(answers: (AnnounceResult | Error)[]) {
+    const closing = new AbortController();
+    const started: boolean[] = [];
+    const waits: number[] = [];
+    const peers: string[] = [];
+    await announceLoop({
+      closing: closing.signal,
+      announce: async (first) => {
+        const answer = answers[started.push(first) - 1];
+        if (!answer || answer instanceof Error) throw answer ?? fail;
+        return answer;
+      },
+      onPeers: (found) => peers.push(...found),
+      sleep: async (ms) => {
+        if (waits.push(ms) === answers.length) closing.abort();
+      },
+    });
+    return { started, waits, peers };
+  }
+
+  it("says started until an announce succeeds", async () => {
+    const { started } = await run([fail, fail, ok(), ok()]);
+    expect(started).toEqual([true, true, true, false]);
+  });
+
+  it("backs off from 60 s, doubling, capped at an hour", async () => {
+    const { waits } = await run(Array.from({ length: 8 }, () => fail));
+    expect(waits).toEqual([
+      60_000, 120_000, 240_000, 480_000, 960_000, 1_920_000, 3_600_000, 3_600_000,
+    ]);
+  });
+
+  it("waits the tracker's interval after a success and resets the backoff", async () => {
+    const { waits } = await run([fail, ok([], 900_000), fail]);
+    expect(waits).toEqual([60_000, 900_000, 60_000]);
+  });
+
+  it("hands over the peers of each success", async () => {
+    const { peers } = await run([ok(["1.2.3.4:5"]), fail, ok(["5.6.7.8:9"])]);
+    expect(peers).toEqual(["1.2.3.4:5", "5.6.7.8:9"]);
+  });
+
+  it("stops when closing aborts, also in the middle of a wait", async () => {
+    const closing = new AbortController();
+    const announce = vi.fn(async () => ok());
+    // The real sleep: it has to end with the abort, not after the minute.
+    const loop = announceLoop({ closing: closing.signal, announce, onPeers: () => undefined });
+    await vi.waitFor(() => expect(announce).toHaveBeenCalled());
+    closing.abort();
+    await loop;
+    expect(announce).toHaveBeenCalledTimes(1);
   });
 });

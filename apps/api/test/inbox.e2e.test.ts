@@ -9,6 +9,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { AppModule } from "../src/app.module";
 import { InboxIssuesService } from "../src/inbox/inbox-issues.service";
 import { withOperator } from "./operator-token";
+import { adoptStore } from "../src/shared/data-root.fixture";
 
 const NOW = "2026-10-01T10:00:00.000Z";
 
@@ -49,9 +50,9 @@ describe("Inbox API (e2e)", () => {
     roadmapDir = await fs.mkdtemp(path.join(os.tmpdir(), "inbox-e2e-roadmap-"));
     projectsDir = await fs.mkdtemp(path.join(os.tmpdir(), "inbox-e2e-projects-"));
     stateDir = await fs.mkdtemp(path.join(os.tmpdir(), "inbox-e2e-state-"));
-    process.env.ROADMAP_DIR = roadmapDir;
-    process.env.PROJECTS_DIR = projectsDir;
-    process.env.INBOX_STATE_FILE = path.join(stateDir, "inbox-state.json");
+    roadmapDir = adoptStore("ROADMAP_DIR", roadmapDir);
+    projectsDir = adoptStore("PROJECTS_DIR", projectsDir);
+    adoptStore("INBOX_STATE_FILE", path.join(stateDir, "inbox-state.json"));
 
     const items = [
       item("epic-1", { level: "epic", name: "Rollout" }),
@@ -80,11 +81,8 @@ describe("Inbox API (e2e)", () => {
   afterAll(async () => {
     await app.close();
     for (const dir of [roadmapDir, projectsDir, stateDir]) {
-      await fs.rm(dir, { recursive: true, force: true });
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
-    delete process.env.ROADMAP_DIR;
-    delete process.env.PROJECTS_DIR;
-    delete process.env.INBOX_STATE_FILE;
   });
 
   it("lists live issues only: items synced to disk earlier are not listed, refresh=true is accepted", async () => {

@@ -18,12 +18,12 @@ import { SIGNAL_BUS_DIR, SignalBusStore } from "./signal-bus.store";
   providers: [
     {
       provide: AUTOMATIONS_DIR,
-      useFactory: () => process.env.AUTOMATIONS_DIR ?? recipesDir("automations"),
+      useFactory: () => recipesDir("automations"),
     },
     AutomationsStorageService,
     {
       provide: SIGNAL_BUS_DIR,
-      useFactory: () => process.env.SIGNAL_BUS_DIR ?? dataDir("automations-fired"),
+      useFactory: () => dataDir("automations-fired"),
     },
     SignalBusStore,
     SignalBusService,

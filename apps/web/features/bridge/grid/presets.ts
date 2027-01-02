@@ -3,24 +3,27 @@ import { type BridgeWidget, type WidgetTuple, compact, fromArr } from "./layout"
 export const DEFAULT_PRESET = "DEFAULT";
 export const REVIEW_PRESET = "REVIEW";
 
-/** Direction A (design `aDefault`): Today (7) + Indicators (5) over 12 columns; PRs 5 + Runs 4 + a span-3 column
+/** Direction A (design `aDefault`): Today (7) + Indicators (5) over 12 columns; full-width
+ *  "Potřebuje tě" with the Board under it; PRs 5 + Runs 4 + a span-3 column
  *  (Proposals / Project status / Automation runs); Issues 5 + a span-4 column (Mentions / Team
  *  knowledge) + a span-3 column (Budgets / TODO / Quick actions / Pinned). */
 const DEFAULT_TUPLES: readonly WidgetTuple[] = [
   ["briefing", 0, 0, 7, 3],
   ["indicators", 7, 0, 5, 3],
-  ["prs", 0, 3, 5, 14],
-  ["runs", 5, 3, 4, 14],
-  ["proposals", 9, 3, 3, 6],
-  ["projectStatus", 9, 9, 3, 5],
-  ["automationRuns", 9, 14, 3, 3],
-  ["issues", 0, 17, 5, 13],
-  ["mentions", 5, 17, 4, 6],
-  ["teamKb", 5, 23, 4, 7],
-  ["budgets", 9, 17, 3, 8],
-  ["todo", 9, 25, 3, 4],
-  ["quickActions", 9, 29, 3, 2],
-  ["pins", 9, 31, 3, 3],
+  ["needsYou", 0, 3, 12, 5],
+  ["board", 0, 8, 12, 3],
+  ["prs", 0, 11, 5, 14],
+  ["runs", 5, 11, 4, 14],
+  ["proposals", 9, 11, 3, 6],
+  ["projectStatus", 9, 17, 3, 5],
+  ["automationRuns", 9, 22, 3, 3],
+  ["issues", 0, 25, 5, 13],
+  ["mentions", 5, 25, 4, 6],
+  ["teamKb", 5, 31, 4, 7],
+  ["budgets", 9, 25, 3, 8],
+  ["todo", 9, 33, 3, 4],
+  ["quickActions", 9, 37, 3, 2],
+  ["pins", 9, 39, 3, 3],
 ];
 
 /** Design `aReview`: Today + slim Indicators (2 rows), PRs 6 wide, two span-3 columns

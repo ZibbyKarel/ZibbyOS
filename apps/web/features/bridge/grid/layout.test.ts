@@ -199,7 +199,7 @@ describe("add/remove/view", () => {
   it("viewLayout shrinks widgets and moves neighbours up", () => {
     const l = viewLayout(DEFAULT_LAYOUT, new Set(["briefing", "indicators"]));
     expect(get(l, "briefing").h).toBe(1);
-    expect(get(l, "runs").y).toBe(1);
+    expect(get(l, "runs").y).toBe(9);
     expect(get(DEFAULT_LAYOUT, "briefing").h).toBe(3);
   });
 });

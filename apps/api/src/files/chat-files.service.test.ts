@@ -143,7 +143,7 @@ describe("ChatFilesService", () => {
     await writeFile(path.join(home, ".ssh", "key"), "SECRET");
     svc = new TestChatFilesService(store, home);
   });
-  afterEach(async () => rm(root, { recursive: true, force: true }));
+  afterEach(async () => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
 
   it("registers a real file with a stable 16-hex id", async () => {
     const file = path.join(home, "proj", "report.md");
@@ -254,7 +254,7 @@ describe("ChatFilesService.listFolder (todo-28 confinement)", () => {
   let root: string;
   let home: string;
   let svc: ChatFilesService;
-  const prevGateDir = process.env.GATE_RULES_DIR;
+  const prevDataDir = process.env.ZIBBY_DATA_DIR;
 
   beforeEach(async () => {
     root = await realpath(await mkdtemp(path.join(os.tmpdir(), "chat-folders-")));
@@ -273,13 +273,12 @@ describe("ChatFilesService.listFolder (todo-28 confinement)", () => {
     await symlink(path.join(root, "outside", "loot.md"), path.join(home, "proj", "loot.md"));
     await symlink(path.join(home, "proj", "report.md"), path.join(home, "proj", "alias.md"));
     await symlink(path.join(root, "outside"), path.join(home, "escape"));
-    process.env.GATE_RULES_DIR = path.join(home, "gates");
+    process.env.ZIBBY_DATA_DIR = path.join(home, "gates");
     svc = new TestChatFilesService(path.join(root, "store.json"), home);
   });
   afterEach(async () => {
-    if (prevGateDir === undefined) delete process.env.GATE_RULES_DIR;
-    else process.env.GATE_RULES_DIR = prevGateDir;
-    await rm(root, { recursive: true, force: true });
+    process.env.ZIBBY_DATA_DIR = prevDataDir;
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
 
   it("lists a folder: dirs first, hidden / secret / out-of-home links omitted, openable flagged", async () => {
@@ -372,7 +371,7 @@ describe("ChatFilesService: browse roots outside home", () => {
     await symlink("/", path.join(vols, "Boot"));
     svc = new TestChatFilesService(path.join(root, "store.json"), home, "", vols, [scratch]);
   });
-  afterEach(async () => rm(root, { recursive: true, force: true }));
+  afterEach(async () => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
 
   it("registers a file on a volume (normalized), re-checks it at read time", async () => {
     const real = path.join(nas(), "Downloads", "notes.md");

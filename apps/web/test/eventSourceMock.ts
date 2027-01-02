@@ -20,6 +20,7 @@ export class MockEventSource {
   onerror: ((event: unknown) => void) | null = null;
   onopen: ((event: unknown) => void) | null = null;
   closed = false;
+  private readonly named = new Map<string, ((event: { data: string }) => void)[]>();
 
   constructor(url: string, init?: { withCredentials?: boolean }) {
     this.url = url;
@@ -30,6 +31,15 @@ export class MockEventSource {
   /** Push a JSON-serialisable payload through `onmessage` (mirrors an SSE frame). */
   emit(payload: unknown): void {
     this.onmessage?.({ data: JSON.stringify(payload) });
+  }
+
+  addEventListener(type: string, listener: (event: { data: string }) => void): void {
+    this.named.set(type, [...(this.named.get(type) ?? []), listener]);
+  }
+
+  /** Fire a named SSE event (`event: ping`), which `onmessage` never sees. */
+  emitNamed(type: string): void {
+    for (const listener of this.named.get(type) ?? []) listener({ data: "" });
   }
 
   /** Fire the `onerror` handler (e.g. to simulate a dropped connection). */

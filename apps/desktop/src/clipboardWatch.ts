@@ -70,19 +70,27 @@ function hasInfoHash(magnet: string): boolean {
   );
 }
 
+/** A magnet that is a whole quoted HTML attribute value. */
+const QUOTED_MAGNET = /(["'])(magnet:\?[^"'<>\r\n]*)\1/gi;
+
 /**
  * A magnet copied with raw spaces in its name would be cut at the first one and lose its trackers.
- * Repaired only when it is the whole text and a parameter follows the last space: prose after a
- * magnet must not be sent.
+ * Repaired only where its end is certain, as prose after a magnet must not be sent: when it is the
+ * whole text and a parameter follows the last space, or when it stands in a quoted HTML attribute.
  */
 function encodeMagnetSpaces(text: string): string {
   const line = text.trim();
-  if (!/^magnet:\?/i.test(line) || line.length > MAX_LINK_LENGTH) return text;
-  if (/[\r\n\t<>"`]/.test(line) || / (?:https?:|magnet:)/i.test(line)) return text;
+  if (isWholeMagnet(line)) return line.replaceAll(" ", "%20");
+  return text.replace(QUOTED_MAGNET, (quoted, quote: string, link: string) =>
+    link.length > MAX_LINK_LENGTH ? quoted : quote + link.replaceAll(" ", "%20") + quote,
+  );
+}
+
+function isWholeMagnet(line: string): boolean {
+  if (!/^magnet:\?/i.test(line) || line.length > MAX_LINK_LENGTH) return false;
+  if (/[\r\n\t<>"`]/.test(line) || / (?:https?:|magnet:)/i.test(line)) return false;
   const last = line.slice(line.lastIndexOf(" ") + 1);
-  return /&(?:tr|ws|xl|xs|as|kt|so|xt|dn|x\.pe)(?:\.\d+)?=/i.test(last)
-    ? line.replaceAll(" ", "%20")
-    : text;
+  return /&(?:tr|ws|xl|xs|as|kt|so|xt|dn|x\.pe)(?:\.\d+)?=/i.test(last);
 }
 
 /**

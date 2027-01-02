@@ -34,7 +34,7 @@ Defined in `libs/contracts/src/review-learning/review-rule.schema.ts`:
 ## `ReviewRulesStore` (`review-rules.store.ts`)
 
 File-backed persistence, one JSON file per scope key under the directory injected
-via the `REVIEW_RULES_DIR` token: `<projectId>.json` per project, plus a single
+via the `REVIEW_RULES_DIR` token (`<data>/review-rules`): `<projectId>.json` per project, plus a single
 `_global.json` (key `GLOBAL_SCOPE_KEY`) for rules promoted to every run. A scope
 key is resolved to its file via `resolveSafeFile` (same guard `RoadmapStore` uses
 for a caller-supplied id turned into a filename) — an unsafe key (e.g. containing
@@ -309,7 +309,7 @@ a project's workflow runs, mapped onto `FetchedComment` so the distiller, store 
 approval flow run unchanged. `fetchNew({ projectId, projectPath, cursor? })` returns
 `{ comments, incomplete }`.
 
-- **Runs:** every directory under `WORKFLOW_RUNS_DIR` whose `run.json` parses as a
+- **Runs:** every directory under `<data>/workflows/runs` whose `run.json` parses as a
   `WorkflowRun` and whose `projectPath` resolves to the project's path. A run with
   no registered project is never read (grounding is keyed by project id).
 - **Sources per run:** (a) `workflow-gate` approvals with `status: "revised"` and a
@@ -591,7 +591,7 @@ Coverage is split deliberately: `review-learning.controller.test.ts` unit-tests
 both routes over HTTP through supertest — the only suite that actually exercises
 `handler()`'s `tsRestHandler` route map and the module's `controllers`
 registration, both invisible to the unit tests. It isolates a temp
-`REVIEW_RULES_DIR`/`TEST_VAULT_DIR` per file and asserts on the rendered vault note
+a data root per file and asserts on the rendered vault note
 contents on disk, not just the HTTP response.
 
 ### GitLab projects

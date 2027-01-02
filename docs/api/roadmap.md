@@ -32,7 +32,7 @@ toggle, now the Autonomy `autoImplement` toggle in the Autonomy dialog's automat
 | Pure fn    | `apps/api/src/roadmap/decomposition-ingest.ts`                | `ingestDecomposition()` (125g) — a validated artifact → child `RoadmapItem[]`, no I/O                                                          |
 | Skill      | `<recipes>/skills/roadmap-decomposer/SKILL.md`                | The decomposition skill, run by `builder` and explicitly routed (125g)                                                                         |
 | Controller | `apps/api/src/roadmap/roadmap.controller.ts`                  | implements `roadmapContract`                                                                                                                   |
-| Module     | `apps/api/src/roadmap/roadmap.module.ts`                      | resolves `ROADMAP_DIR` (`$ROADMAP_DIR` env or `<data>/roadmap`); `@Global()` (125e, see below)                                                 |
+| Module     | `apps/api/src/roadmap/roadmap.module.ts`                      | resolves `ROADMAP_DIR` (`<data>/roadmap`); `@Global()` (125e, see below)                                                                       |
 
 `ProjectPrService` (`apps/api/src/projects/project-pr.service.ts`) also grows
 two 125e pieces: `getPr`/`isMerged` (the merge-state poll read) and a
@@ -84,6 +84,7 @@ output?             // 125e: the gate's terminal output choice for this item's t
 lifecycle           // "triage" | "todo" | "external" | "enqueued" | "running" | "awaiting-merge" | "done" | "failed" | "archived"
 resolution?         // "wont-do" | "duplicate": why an `archived` item was closed; absent on an old synced copy
 duplicateOf?        // the item (same project) a "duplicate" points to
+goalId?             // server-set: the goal that owns this item (see "Goal-owned items")
 discoveredFrom?     // { runId, taskId, itemId? }: the run that filed this ticket; server-set, no API body accepts it
 requestedChange?    // { change, duplicateOf?, reason, runId, taskId, phaseId?, at }: what the run asked for its own
                     // ticket; server-set, cleared by the next release, resume, close and reopen
@@ -119,6 +120,16 @@ tight enum distinct from `RunStatusSchema` (which describes an agent/skill/
 workflow run in general). It only describes a run record's own point of view
 and deliberately excludes `todo`/`enqueued`/`archived`, which describe the
 **item** before/after a run exists, never a run itself.
+
+### Goal-owned items (`goalId`)
+
+`goalId?` is server-set (no create or update body accepts it). Such an item mirrors a goal's
+step, or is the per-goal epic (`docs/api/goals.md`, "Steps on the roadmap"), and the goal engine
+owns it. The roadmap gate never drives it: `play`, `restart` and `resume` answer 409 ("is driven
+by goal <id>"), and `playBulk`, auto-pickup and both reconcile passes skip it. The board and the
+ticket page offer no start action; the ticket links to the goal. The next sync overwrites
+operator edits to name, description, `dependsOn`, lifecycle and runs. A goal-owned
+`awaiting-merge` PR still shows in needs-you: the merge stays the operator's.
 
 ### `blocked` is derived, never stored
 
@@ -201,12 +212,14 @@ Three optional knobs on the project budget (company default merged under the pro
 own; raising or removing one needs the operator token): `wipLimit`, `ticketMaxAttempts`,
 `ticketCostCapUsd`. They apply only right before a release, i.e. before a **new attempt**
 on a ticket. PR maintenance tasks (fix CI, address comments, rebase, review) never pass
-through the gate and are not affected; neither is the `resume` of a failed run.
+through the gate and are not affected; neither is the `resume` of a failed run. The exception is
+an **automatic** address-comments pass on a PR a ticket opened: it obeys the ticket's attempt and
+cost caps (see [inbox.md](./inbox.md#address-review-comments-post-apiinboxprsaddress-comments)).
 
 - **WIP** counts the project's `running` tickets plus `awaiting-merge` ones whose last run
   has a `prNumber` (one without could never be released by a merge).
-- **Attempts** is `runs.length`.
-- **Cost** is the ticket's ledger spend, one largest cost line per run
+- **Attempts** is `runs.length` plus the ticket's PR review passes.
+- **Cost** is the ticket's ledger spend (review passes included), one largest cost line per run
   (see [budget.md](./budget.md)).
 
 A held item stays `enqueued` with `limitHold: { reason, at, used?, cap? }`, where `reason`
@@ -799,6 +812,30 @@ The board header's epic name is a `Pressable` that opens that epic's detail dial
 selecting an epic in the list only re-points the board, so without this there was no
 way to read or edit the epic itself.
 
+## Roadmap plan (direction intake)
+
+`RoadmapPlanService` turns a direction into epics and tasks across projects behind one approval.
+
+- Shape (`roadmap-plan.schema.ts`): `{ direction, epics: [{ key, projectId, name, description,
+tasks: [{ key, name, description, dependsOn }] }] }`.
+- Caps: 8 epics, 15 tasks per epic, 60 tasks in total; name 200, description 4000, direction
+  2000 characters.
+- Refused at propose time, with no approval: an unknown project, a duplicate epic or task key, a
+  `dependsOn` key that is unknown or in another project, and a `dependsOn` cycle.
+- Approval: kind `roadmap-plan`, action `roadmap.plan.dispatch`, risk `medium`, never
+  auto-approved. Its `runId` is the plan id and its detail lists the whole plan, with every epic and
+  task description in full (the approval history table shows only its first line).
+- Approving creates, per project, the epics and then the tasks in dependency order
+  (`origin: "zibby-decomposed"`, `lifecycle: "todo"`) and calls `playBulk` with the task ids in
+  plan order. Only a `pending` plan is applied, so a repeated decision creates nothing. A failure
+  marks the plan `failed` with `error`; items already created stay and are listed in
+  `createdItemIds`. Rejecting marks it `rejected`.
+- A failed plan is recorded in the activity log (`roadmap-item-outcome`, `status: "failed"`,
+  `action: "roadmap.plan.dispatch"`, `runRef` = plan id).
+- At boot the primary instance fails (and records) any `pending` plan whose approval is already
+  approved: it was interrupted while being applied. It is not applied again.
+- Files: `<data>/roadmap-plans/<id>.json`.
+
 ## Decomposition (125g)
 
 Play on an epic branches on whether it already has children, in
@@ -1082,7 +1119,7 @@ every literal that omits it.
 
 ### Running the API against this module locally
 
-`ROADMAP_DIR` defaults to `dataDir("roadmap")`, i.e. it follows `ZIBBY_DATA_DIR`.
+The roadmap store is `dataDir("roadmap")`, i.e. it follows `ZIBBY_DATA_DIR`.
 Booting the API with `ZIBBY_DATA_DIR` pointed at a **committed** fixture root
 (`apps/api/data-test`) is not read-only: the app seeds `automations/*.json` and
 reserializes the fixture agents/workflows as YAML on write. Use a throwaway root

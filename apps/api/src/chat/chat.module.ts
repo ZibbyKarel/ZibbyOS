@@ -33,6 +33,16 @@ import { ChatRunWatchService } from "./chat-run-watch.service";
 import { ChatRunWatchStore } from "./chat-run-watch.store";
 import { ChatToolResultRegistry } from "./chat-tool-result.registry";
 import { ChatToolsService } from "./chat-tools.service";
+import { resolveSkillsDir } from "../skills/skills.module";
+import { resolveGoalsDir } from "../goals/goals.module";
+import { resolveAgentsDir } from "../agents/agents.module";
+import { resolveWorkflowsDir } from "../workflows/workflows.module";
+import { SELF_API_PROPOSALS_DIR, SelfApiProposalStore } from "./self-api/self-api-proposal.store";
+import {
+  SELF_API_ENTITY_DIRS,
+  type SelfApiEntityDirs,
+  SelfApiProposalService,
+} from "./self-api/self-api-proposal.service";
 import {
   SELF_API_CLIENT,
   SelfApiExecutor,
@@ -42,9 +52,9 @@ import { InstanceTokenService } from "../instance-auth/instance-token.service";
 import { CHAT_DIR, ChatTranscriptStore } from "./chat-transcript.store";
 import { ChatTurnStore } from "./chat-turn.store";
 
-/** Default chat dir, anchored to `apps/api/data/chat` (gitignored), overridable by env. */
+/** The chat dir: `<data>/chat`. */
 export function resolveChatDir(): string {
-  return process.env.CHAT_DIR ?? dataDir("chat");
+  return dataDir("chat");
 }
 
 /**
@@ -114,6 +124,21 @@ export function resolveChatDir(): string {
     ChatMcpAuthService,
     ChatMcpAuthGuard,
     SelfApiExecutor,
+    SelfApiProposalService,
+    SelfApiProposalStore,
+    {
+      provide: SELF_API_PROPOSALS_DIR,
+      useFactory: () => dataDir("self-api-proposals"),
+    },
+    {
+      provide: SELF_API_ENTITY_DIRS,
+      useFactory: (): SelfApiEntityDirs => ({
+        agents: resolveAgentsDir(),
+        workflows: resolveWorkflowsDir(),
+        skills: resolveSkillsDir(),
+        goals: resolveGoalsDir(),
+      }),
+    },
     {
       provide: SELF_API_CLIENT,
       inject: [InstanceTokenService],

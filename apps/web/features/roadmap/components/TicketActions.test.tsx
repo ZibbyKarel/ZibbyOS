@@ -114,7 +114,21 @@ describe("TicketActions", () => {
     await userEvent.click(screen.getByTestId(TicketActionsTestId.Accept));
     expect(acceptItem.mock.calls[0]![0]).toEqual({ params, body: {} });
     await userEvent.click(screen.getByTestId(TicketActionsTestId.Reject));
+    expect(closeItem).not.toHaveBeenCalled();
+    const confirm = screen.getByTestId(CloseItemDialogTestId.Confirm);
+    expect(confirm).toHaveTextContent(/^(Odmítnout ticket|Reject ticket)$/);
+    await userEvent.click(confirm);
     expect(closeItem.mock.calls[0]![0]).toEqual({ params, body: { resolution: "wont-do" } });
+  });
+
+  it("cancelling the reject dialog closes nothing", async () => {
+    render(<TicketActions item={item({ id: "t1", lifecycle: "triage" })} />);
+    await userEvent.click(screen.getByTestId(TicketActionsTestId.Reject));
+    await userEvent.click(screen.getByRole("button", { name: /^(Zrušit|Cancel)$/ }));
+    expect(closeItem).not.toHaveBeenCalled();
+    expect(screen.queryByTestId(CloseItemDialogTestId.Confirm)).not.toBeInTheDocument();
+    expect(screen.getByTestId(TicketActionsTestId.Accept)).toBeInTheDocument();
+    expect(screen.getByTestId(TicketActionsTestId.Reject)).toBeInTheDocument();
   });
 
   it("confirms a run's requested duplicate through the filled-in close dialog", async () => {
@@ -178,6 +192,7 @@ describe("TicketActions", () => {
     );
     rejectItemSucceeds();
     await userEvent.click(screen.getByTestId(TicketActionsTestId.Reject));
+    await userEvent.click(screen.getByTestId(CloseItemDialogTestId.Confirm));
     expect(screen.getByRole("main")).toHaveFocus();
   });
 });

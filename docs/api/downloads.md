@@ -34,7 +34,8 @@ In the web: the `downloads` chat card, `/work/downloads` and the approval sheet 
   `GET /api/downloads/search?provider=&q=` (404 unknown provider, 502 provider error; torrents have no search).
 - `GET /api/downloads/active` -> `{ active }`: files being resolved or transferred right now. The desktop app reads it
   (`apps/desktop/src/sleepBlocker.ts`, `updater/activeRuns.ts`): it keeps the Mac from suspending the app while
-  `active > 0`, and the updater counts these files as busy runs, so an update never installs mid-transfer.
+  `active > 0`, and the updater counts these files as busy runs, so an update never installs mid-transfer. An API that
+  does not answer the check for 2 minutes lets the Mac sleep again; one that is not running counts as no download.
 - `GET /api/downloads/batches?finished=` (newest first): every open batch (an undecided proposal, or one with a file
   queued, running, waiting, paused or needing the operator) plus the newest `finished` finished ones (default 20, at most
   200), so the live views do not carry the whole history; `GET /api/downloads/batches/:id`.
@@ -224,7 +225,8 @@ no API of its own to hand links to, and nothing is sent to a remote instance.
   text over 100 000 characters is not looked at. A link over 8192 characters is dropped, also an `https` one that only
   exceeds it once percent-encoded. A link ends at whitespace, `<`, `>`, a double quote or a backtick, so a magnet with a
   raw space in its name is cut there, unless it is the whole text (one line, no other `https:`/`magnet:` link after a
-  space) and a magnet parameter (`&tr=`, `&dn=`, …) follows the last space: then the spaces are sent as `%20`. A magnet inside an `https` link stays part of that link; one inside other text
+  space) and a magnet parameter (`&tr=`, `&dn=`, …) follows the last space, or the magnet stands in a quoted HTML attribute (`href="magnet:?…"`): then the spaces are sent
+  as `%20`. A magnet inside an `https` link stays part of that link; one inside other text
   (an `http:` link, say) is taken. The API receives a list, it does no extraction of its own; everything else is dropped on the spot and is not stored,
   sent or logged. The API's providers still decide what is really supported. A failed send is tried again on the next
   poll, three times at most per clipboard text (the count restarts with every new text). A clipboard that cannot be read is
@@ -486,9 +488,9 @@ per download, and the call succeeds only after the process is gone (waited for a
   not "the download moves". After 6 silent intervals (about a minute) the API kills it. They are counted in ticks, so a
   Mac waking from sleep costs one tick, not the process. A busy child is not silent: hashing the data on disk reads it
   piece by piece and yields between the pieces, however large the torrent is. What this catches is a loop that never
-  yields. It does not catch a child that lives but never becomes ready: there is no time limit for that, because the
-  check of a large file already on disk reports nothing until it ends; such a child holds its slot until the operator
-  skips it. A download that is ready but gets nothing is the 5-minute stall (see In the queue).
+  yields. A child that lives but never becomes ready is caught by the check's own progress: while it checks the data on
+  disk, it reports how many bytes it has looked at (`checking`), and 5 minutes without a new one is a stall (staging
+  kept, no retry used). A download that is ready but gets nothing is the 5-minute stall too (see In the queue).
 - A process that ends without a result, closes the pipe, stops responding for a minute, sends a malformed or oversized
   message, or reports the end before every byte is verified is a `TorrentEngineCrashedError` (see In the queue). The start of its stderr goes to
   the API log, and so does the text of an error it reports: the item gets a fixed message instead.
@@ -532,6 +534,13 @@ that goes straight to the end of the queue, like every operator add, not to the 
 - A torrent with the `private` flag is refused (422): private trackers count upload, and ZIBBY never uploads, so the
   operator's account there would suffer.
 - A torrent an unfinished item already has is refused (409). A finished one is downloaded again under a numbered name.
+- The staging path is stored on the item before the folder is made, so a crash in between leaves no folder that no item
+  knows of.
+- `POST /downloads/torrents/inspect` (operator token) reads a file and answers `{ name, size, files }`, where each file
+  has its `index`, `path` and `length`; it stores nothing and refuses what an upload refuses.
+- The upload takes `selectedFiles` (indexes from the inspect answer). Only those files are published; bytes of others
+  that share a piece are dropped with staging. The item's size and file count are those of the selection, without
+  padding. A selection that is empty, repeats an index, names padding or is out of range is a 422.
 - Agents cannot upload: no agent tool and no self-API route takes a file. A URL that ends in `.torrent` is an ordinary
   direct link that downloads the file itself.
 
@@ -558,7 +567,12 @@ The staging folder is removed afterwards. `removePart` (`transfer.ts`) deletes o
 folder and its name ends in `.torrent.part`, so a hoster item cannot delete a torrent's staging.
 
 Pause, stop, shutdown and waits keep the staging folder; cancel and a final failure delete it, except a failure by engine
-crashes (see In the queue). The next attempt reads the saved `meta.torrent` (same info hash), so it needs no swarm for metadata, and the engine hashes the data on disk again.
+crashes (see In the queue). The next attempt reads the saved `meta.torrent` (same info hash), so it needs no swarm for
+metadata. While it downloads, the engine also saves which pieces are verified (`bitfield`, at most every 5 s). A resume
+trusts those bits the way WebTorrent does: it hashes a sample of them in each file and rechecks a whole file when a
+sampled piece fails; pieces not marked are downloaded again. A missing file, or one of the wrong length or kind, is
+ignored and all the data is hashed. Since saved bits can be ahead of the disk, a download that started from them ends
+with one more pass without them: every piece is hashed and a bad one is fetched again before anything is published.
 Those bytes do not count as speed. A restart entry (`resume-unavailable`) is written when the item's staging folder is
 gone or nothing in it verifies.
 
@@ -566,7 +580,8 @@ gone or nothing in it verifies.
 
 - An attempt looks for metadata for at most 90 s, holding a download slot, then the item waits with `no-peers`.
 - 5 minutes without a new verified byte is a stall: the item waits with `no-peers`, keeps its staging and uses up no
-  retry. The clock starts after the data on disk was hashed.
+  retry. The check of the data on disk has its own 5 minutes per reported byte; the clock for verified bytes starts
+  after it.
 - An engine crash is retried like a network error and keeps the staging folder. The third crash without a new verified
   byte in between fails the item with `invalid-torrent` and "the torrent engine crashed"; its staging folder still
   stays, so a retry by the operator continues from it. It is deleted with the item's batch (clear history, or the batch
@@ -582,7 +597,8 @@ gone or nothing in it verifies.
 
 The `udp`, `http` and `https` trackers of the link are used, and none from inside the torrent. `ws` and `wss` are
 dropped: peers from WebSocket trackers skip the peer block. A torrent whose trackers are all dropped relies on the DHT.
-At most 20 trackers are looked at, over all schemes; private and local hosts (`localhost.` with a trailing dot too) are
+At most 20 trackers are looked at, over all schemes (the first 20 readable, unique ones, `trackerCandidates`); the rest
+are never contacted. Of those 20, private and local hosts (`localhost.` with a trailing dot too) are
 dropped (`torrent/trackers.ts`). Peers on private addresses are not dialled (`client.blocked`). The interval a tracker
 asks for is clamped to 60 s to 1 h: a huge one would overflow the timer to 1 ms and open a socket on every tick.
 
@@ -601,7 +617,8 @@ asks for is clamped to 60 s to 1 h: a huge one would overflow the timer to 1 ms 
   contents: every piece is checked against the torrent's hashes.
 
 The operator approves whom ZIBBY contacts: the approval `detail` has a line `Trackers: <host:port>, …` above a magnet's
-name, and the proposal form shows the same (`trackerHosts`, at most 20 hosts, then `… and N more`; the list includes hosts that are blocked and not contacted).
+name, and the proposal form shows the same (`trackerHosts`: the hosts of those 20 candidates, blocked ones included,
+then the count of the other hosts as `(N more ignored, never contacted)`).
 
 ### Not covered
 

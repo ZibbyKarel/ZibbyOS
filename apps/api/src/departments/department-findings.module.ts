@@ -4,7 +4,7 @@ import { DEPARTMENT_FINDINGS_DIR, DepartmentFindingsStore } from "./department-f
 
 /** Default findings-snapshot dir, anchored to `apps/api/data/departments/findings`. */
 export function resolveDepartmentFindingsDir(): string {
-  return process.env.DEPARTMENT_FINDINGS_DIR ?? dataDir("departments", "findings");
+  return dataDir("departments", "findings");
 }
 
 /**

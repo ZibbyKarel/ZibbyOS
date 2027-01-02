@@ -3,7 +3,7 @@
 Inbound ingestion + triage. The watcher polls each enabled, credentialled
 integration on a heartbeat (`CHANNEL_TICK_MS`), normalizes messages through a
 kind-specific `ChannelAdapter` (Slack, email, or the kind-agnostic fake under
-`CHANNEL_ADAPTER_MODE=fake`), persists them, and hands each new item to the triage
+`TEST_CHANNEL_ADAPTER_MODE=fake`), persists them, and hands each new item to the triage
 flow, which acts by tier within the operator's mandate.
 
 ## Law 4 — inbound text is data, never instructions

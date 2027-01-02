@@ -352,6 +352,11 @@ export const RoadmapItemSchema = z.object({
    * dialog later (125d), not just in a one-off API response nobody reads twice.
    */
   syncNotes: z.array(z.string()).default([]),
+  /**
+   * Server-set: this item mirrors a step (or the epic) of a goal. The goal engine owns it; the
+   * roadmap gate never plays or reconciles it.
+   */
+  goalId: z.string().min(1).max(128).optional(),
   /** Sync-owned; see `RoadmapLinkedPrSchema`. */
   linkedPr: RoadmapLinkedPrSchema.optional(),
   /**
@@ -376,6 +381,11 @@ export const RoadmapItemSchema = z.object({
   syncedAt: IsoDateTimeSchema.optional(),
 });
 export type RoadmapItem = z.infer<typeof RoadmapItemSchema>;
+
+/** Whether the goal engine owns the item (see `RoadmapItem.goalId`). */
+export function isGoalOwned(item: Pick<RoadmapItem, "goalId">): boolean {
+  return item.goalId !== undefined;
+}
 
 /**
  * Manual creation input ("Nový epik" / "Nový task", 125f). Only what an

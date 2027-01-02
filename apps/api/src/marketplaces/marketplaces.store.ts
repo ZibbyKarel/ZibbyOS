@@ -9,7 +9,7 @@ import { ensureDir, safeJson, writeFileAtomic } from "../shared/file-storage";
 export const MARKETPLACES_FILE = "MARKETPLACES_FILE";
 
 export function resolveMarketplacesFile(): string {
-  return process.env.MARKETPLACES_FILE ?? dataDir("marketplaces.json");
+  return dataDir("marketplaces.json");
 }
 
 const RecordsSchema = z.array(MarketplaceSchema);

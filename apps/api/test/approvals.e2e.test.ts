@@ -9,6 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AgentRunnerService } from "../src/agents/agent-runner.service";
 import { AppModule } from "../src/app.module";
 import { withOperator } from "./operator-token";
+import { adoptStore } from "../src/shared/data-root.fixture";
 
 const FAKE_CLAUDE = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -54,9 +55,9 @@ describe("Mid-run approval gate (Variant B, e2e)", () => {
   let approvalsDir: string;
 
   async function boot(): Promise<INestApplication> {
-    process.env.AGENTS_DIR = agentsDir;
-    process.env.AGENT_RUNS_DIR = runsDir;
-    process.env.APPROVALS_DIR = approvalsDir;
+    agentsDir = adoptStore("AGENTS_DIR", agentsDir);
+    runsDir = adoptStore("AGENT_RUNS_DIR", runsDir);
+    approvalsDir = adoptStore("APPROVALS_DIR", approvalsDir);
     process.env.CLAUDE_BIN = FAKE_CLAUDE;
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
     const fresh = moduleRef.createNestApplication();
@@ -113,12 +114,9 @@ describe("Mid-run approval gate (Variant B, e2e)", () => {
   afterAll(async () => {
     await app.close();
     for (const d of [agentsDir, runsDir, approvalsDir]) {
-      await fs.rm(d, { recursive: true, force: true });
+      await fs.rm(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
     for (const k of [
-      "AGENTS_DIR",
-      "AGENT_RUNS_DIR",
-      "APPROVALS_DIR",
       "CLAUDE_BIN",
       "FAKE_CLAUDE_STEPS",
       "FAKE_CLAUDE_DELAY_MS",
@@ -239,9 +237,9 @@ describe("Mid-run pause survives a restart (e2e)", () => {
   let approvalsDir: string;
 
   async function boot(): Promise<INestApplication> {
-    process.env.AGENTS_DIR = agentsDir;
-    process.env.AGENT_RUNS_DIR = runsDir;
-    process.env.APPROVALS_DIR = approvalsDir;
+    agentsDir = adoptStore("AGENTS_DIR", agentsDir);
+    runsDir = adoptStore("AGENT_RUNS_DIR", runsDir);
+    approvalsDir = adoptStore("APPROVALS_DIR", approvalsDir);
     process.env.CLAUDE_BIN = FAKE_CLAUDE;
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
     const fresh = moduleRef.createNestApplication();
@@ -257,12 +255,9 @@ describe("Mid-run pause survives a restart (e2e)", () => {
 
   afterAll(async () => {
     for (const d of [agentsDir, runsDir, approvalsDir]) {
-      await fs.rm(d, { recursive: true, force: true });
+      await fs.rm(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
     for (const k of [
-      "AGENTS_DIR",
-      "AGENT_RUNS_DIR",
-      "APPROVALS_DIR",
       "CLAUDE_BIN",
       "FAKE_CLAUDE_STEPS",
       "FAKE_CLAUDE_DELAY_MS",

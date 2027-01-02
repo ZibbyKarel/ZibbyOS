@@ -3,9 +3,9 @@
 
 /* ---------------------------------------------------------------------------
  * Content sources — v4 auto-detect does NOT cross workspace package boundaries.
+ * The whole package: shared class strings also live outside components/ (utils/focus.ts).
  * --------------------------------------------------------------------------- */
-@source "../components";
-@source "../primitives";
+@source "..";
 
 /* ---------------------------------------------------------------------------
  * Dark mode — triggered by data-theme="dark" on DesignSystemProvider's root.

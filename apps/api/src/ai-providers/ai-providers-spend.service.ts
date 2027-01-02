@@ -23,9 +23,7 @@ const monthOf = (d: Date): string => {
 @Injectable()
 export class AiProvidersSpendService {
   // Same default as `resolveWorkflowRunsDir` (not imported: workflows.module imports this module).
-  private readonly runsDir = path.resolve(
-    process.env.WORKFLOW_RUNS_DIR ?? process.env.PIPELINE_RUNS_DIR ?? dataDir("workflows", "runs"),
-  );
+  private readonly runsDir = path.resolve(dataDir("workflows", "runs"));
 
   async spend(now: Date = new Date()): Promise<AiProvidersSpend> {
     const month = monthOf(now);

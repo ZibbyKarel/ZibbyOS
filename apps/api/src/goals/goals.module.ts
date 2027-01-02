@@ -7,9 +7,9 @@ import { GoalStateStore } from "./goal-state.store";
 import { GoalsController } from "./goals.controller";
 import { GOALS_DIR, GoalsStorageService } from "./goals.storage.service";
 
-/** Default goals dir: `dataDir("goals")`, overridable with `GOALS_DIR`. */
+/** The goals dir: `<data>/goals`. */
 export function resolveGoalsDir(): string {
-  return process.env.GOALS_DIR ?? dataDir("goals");
+  return dataDir("goals");
 }
 
 @Module({

@@ -16,7 +16,7 @@ import { SlackChannelAdapter } from "./slack.adapter";
 /**
  * Resolves the {@link ChannelAdapter} for an integration. In production it always picks
  * the real adapter by `integration.kind`. The kind-agnostic {@link FakeChannelAdapter}
- * is a test-only seam: it is substituted for every kind ONLY when `CHANNEL_FAKE_DIR` is
+ * is a test-only seam: it is substituted for every kind ONLY when `TEST_CHANNEL_FAKE_DIR` is
  * set (the offline e2e/unit mode), an env the harness owns — never operator-facing config.
  * This is ALSO the integrations module's {@link ConnectionTester} — the 5.1 stub is gone;
  * `test()` now performs the real (or faked) probe through the resolved adapter.
@@ -40,9 +40,9 @@ export class AdapterRegistry implements ConnectionTester {
     );
   }
 
-  /** Test-only fake-channel seam — on iff the harness set `CHANNEL_FAKE_DIR`. */
+  /** Test-only fake-channel seam — on iff the harness set `TEST_CHANNEL_FAKE_DIR`. */
   private fakeMode(): boolean {
-    return Boolean(process.env.CHANNEL_FAKE_DIR);
+    return Boolean(process.env.TEST_CHANNEL_FAKE_DIR);
   }
 
   /** The adapter that should service this integration this run. */

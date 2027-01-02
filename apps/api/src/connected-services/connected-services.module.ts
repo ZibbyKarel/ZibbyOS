@@ -15,15 +15,15 @@ import {
   providers: [
     {
       provide: CONNECTED_SERVICES_DIR,
-      useFactory: () => process.env.CONNECTED_SERVICES_DIR ?? recipesDir("connected-services"),
+      useFactory: () => recipesDir("connected-services"),
     },
     {
       provide: BROWSER_PROFILES_DIR,
-      useFactory: () => process.env.BROWSER_PROFILES_DIR ?? `${zibbyHome()}/browser-profiles`,
+      useFactory: () => process.env.TEST_BROWSER_PROFILES_DIR ?? `${zibbyHome()}/browser-profiles`,
     },
     {
       provide: MCP_SERVERS_DIR,
-      useFactory: () => process.env.MCP_DIR ?? recipesDir("mcp-servers"),
+      useFactory: () => recipesDir("mcp-servers"),
     },
     { provide: CHROME_LAUNCHER, useValue: openChrome },
     ConnectedServicesService,

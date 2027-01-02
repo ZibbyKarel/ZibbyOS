@@ -5,9 +5,9 @@ import { dataDir } from "../shared/data-dir";
 import { AutonomyController } from "./autonomy.controller";
 import { AUTONOMY_DIR, AUTONOMY_GATE_RULES_DIR, AutonomyService } from "./autonomy.service";
 
-/** Default dir (`AUTONOMY_DIR`, else the legacy `AUTOPILOT_DIR`): the data root itself (`<data>/autopilot.json`). */
+/** The autonomy dir: the data root itself (`<data>/autopilot.json`). */
 export function resolveAutonomyDir(): string {
-  return process.env.AUTONOMY_DIR ?? process.env.AUTOPILOT_DIR ?? dataDir();
+  return dataDir();
 }
 
 /**
@@ -26,7 +26,7 @@ export function resolveAutonomyDir(): string {
     // The one-shot actions migration reads `gate-rules.json` here; same env var the chat gate protects.
     {
       provide: AUTONOMY_GATE_RULES_DIR,
-      useFactory: () => process.env.GATE_RULES_DIR ?? dataDir(),
+      useFactory: () => dataDir(),
     },
     AutonomyService,
   ],

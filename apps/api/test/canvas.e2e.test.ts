@@ -8,6 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AppModule } from "../src/app.module";
 import { CanvasStore } from "../src/canvas/canvas.store";
 import { withOperator } from "./operator-token";
+import { adoptStore } from "../src/shared/data-root.fixture";
 
 describe("Canvas API (e2e)", () => {
   let app: INestApplication;
@@ -15,7 +16,7 @@ describe("Canvas API (e2e)", () => {
 
   beforeAll(async () => {
     canvasDir = await fs.mkdtemp(path.join(os.tmpdir(), "canvas-e2e-"));
-    process.env.CANVAS_DIR = canvasDir;
+    canvasDir = adoptStore("CANVAS_DIR", canvasDir);
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = moduleRef.createNestApplication();
     await app.init();
@@ -23,8 +24,7 @@ describe("Canvas API (e2e)", () => {
 
   afterAll(async () => {
     await app.close();
-    await fs.rm(canvasDir, { recursive: true, force: true });
-    delete process.env.CANVAS_DIR;
+    await fs.rm(canvasDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
 
   it("gets a published canvas's meta; unknown/malformed id → 404", async () => {

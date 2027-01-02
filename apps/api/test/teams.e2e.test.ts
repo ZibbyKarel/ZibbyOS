@@ -6,6 +6,7 @@ import { Test } from "@nestjs/testing";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AppModule } from "../src/app.module";
+import { adoptStore } from "../src/shared/data-root.fixture";
 
 const BASE = "/api/teams";
 const PROJECTS_BASE = "/api/projects";
@@ -20,8 +21,8 @@ describe("Teams API (e2e)", () => {
   beforeAll(async () => {
     dir = await fs.mkdtemp(path.join(os.tmpdir(), "teams-e2e-"));
     projectsDir = await fs.mkdtemp(path.join(os.tmpdir(), "teams-e2e-projects-"));
-    process.env.TEAMS_DIR = dir;
-    process.env.PROJECTS_DIR = projectsDir;
+    dir = adoptStore("TEAMS_DIR", dir);
+    projectsDir = adoptStore("PROJECTS_DIR", projectsDir);
 
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = moduleRef.createNestApplication();
@@ -30,10 +31,8 @@ describe("Teams API (e2e)", () => {
 
   afterAll(async () => {
     await app.close();
-    await fs.rm(dir, { recursive: true, force: true });
-    await fs.rm(projectsDir, { recursive: true, force: true });
-    delete process.env.TEAMS_DIR;
-    delete process.env.PROJECTS_DIR;
+    await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+    await fs.rm(projectsDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
 
   it("starts empty", async () => {
@@ -84,7 +83,7 @@ describe("Teams API (e2e)", () => {
 
     await request(http).delete(`${BASE}/kbteam`).expect(200);
     await request(http).delete(`${BASE}/nokb`).expect(200);
-    await fs.rm(kb, { recursive: true, force: true });
+    await fs.rm(kb, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
 
   it("serves a KB digest: 404 for unknown team / no KB, 200 with a temp KB", async () => {
@@ -115,7 +114,7 @@ describe("Teams API (e2e)", () => {
 
     await request(http).delete(`${BASE}/digestteam`).expect(200);
     await request(http).delete(`${BASE}/digestnokb`).expect(200);
-    await fs.rm(kb, { recursive: true, force: true });
+    await fs.rm(kb, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
 
   it("resolves an open question into the KB inbox", async () => {
@@ -147,7 +146,7 @@ describe("Teams API (e2e)", () => {
       .expect(404);
 
     await request(http).delete(`${BASE}/resolveteam`).expect(200);
-    await fs.rm(kb, { recursive: true, force: true });
+    await fs.rm(kb, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
 
   it("writes an operator note into the team KB inbox", async () => {
@@ -174,7 +173,7 @@ describe("Teams API (e2e)", () => {
     await request(http).post(url).send({ title: "x", body: "" }).expect(400);
 
     await request(http).delete(`${BASE}/captureteam`).expect(200);
-    await fs.rm(kb, { recursive: true, force: true });
+    await fs.rm(kb, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
 
   it("browses a team KB read-only: list, open note, 404s, no escape", async () => {
@@ -227,7 +226,7 @@ describe("Teams API (e2e)", () => {
 
     await request(http).delete(`${BASE}/browse`).expect(200);
     await request(http).delete(`${BASE}/plain`).expect(200);
-    await fs.rm(kb, { recursive: true, force: true });
+    await fs.rm(kb, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     await fs.rm(outside, { force: true });
   });
 
@@ -265,7 +264,7 @@ describe("Teams API (e2e)", () => {
     await request(http).delete(`${PROJECTS_BASE}/ingest-kb`).expect(200);
     await request(http).delete(`${BASE}/ingest`).expect(200);
     await fs.rm(link, { force: true });
-    await fs.rm(kb, { recursive: true, force: true });
+    await fs.rm(kb, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
 
   it("rejects a duplicate id (409) and an invalid body (400)", async () => {

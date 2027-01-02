@@ -91,7 +91,7 @@ describe("MonitorWatcherService", () => {
     activity = { record: vi.fn(async () => {}) };
   });
   afterEach(async () => {
-    await fs.rm(dir, { recursive: true, force: true });
+    await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
 
   it("a new alert is persisted, recorded, and dispatched with the owning project", async () => {
@@ -390,12 +390,12 @@ describe("MonitorWatcherService", () => {
     healthy.poll.mockResolvedValue({ events: [{ ...ALERT, id: "ok-1" }], cursor: "S1" });
     registry.register(broken);
     registry.register(healthy);
-    process.env.MONITOR_POLL_RETRIES = "0";
+    process.env.TEST_MONITOR_POLL_RETRIES = "0";
     try {
       const ingested = await makeWatcher().tick();
       expect(ingested).toEqual(["ok-1"]);
     } finally {
-      delete process.env.MONITOR_POLL_RETRIES;
+      delete process.env.TEST_MONITOR_POLL_RETRIES;
     }
 
     // A disabled integration (or one no adapter wants) polls nothing.

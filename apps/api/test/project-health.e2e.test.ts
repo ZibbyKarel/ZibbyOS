@@ -9,6 +9,7 @@ import { Test } from "@nestjs/testing";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AppModule } from "../src/app.module";
+import { adoptStore, storePath } from "../src/shared/data-root.fixture";
 
 const FAKE_CLAUDE = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -24,8 +25,8 @@ describe("Project health API (e2e)", () => {
   beforeAll(async () => {
     dir = await fs.mkdtemp(path.join(os.tmpdir(), "project-health-e2e-"));
     process.env.CLAUDE_BIN = FAKE_CLAUDE;
-    process.env.PROJECTS_DIR = path.join(dir, "projects");
-    process.env.PROJECT_HEALTH_DIR = path.join(dir, "project-health");
+    adoptStore("PROJECTS_DIR", path.join(dir, "projects"));
+    adoptStore("PROJECT_HEALTH_DIR", path.join(dir, "project-health"));
 
     // A local health endpoint the real `fetch` can reach — always 200.
     target = createServer((_req, res) => {
@@ -43,9 +44,8 @@ describe("Project health API (e2e)", () => {
   afterAll(async () => {
     await app.close();
     await new Promise<void>((resolve) => target.close(() => resolve()));
-    await fs.rm(dir, { recursive: true, force: true });
-    delete process.env.PROJECTS_DIR;
-    delete process.env.PROJECT_HEALTH_DIR;
+    await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+
     delete process.env.CLAUDE_BIN;
   });
 
@@ -90,7 +90,7 @@ describe("Project health API (e2e)", () => {
     expect(list.body).toHaveLength(1);
     // Durable on disk — one file per project.
     const onDisk = JSON.parse(
-      await fs.readFile(path.join(dir, "project-health", "acme.json"), "utf8"),
+      await fs.readFile(path.join(storePath("PROJECT_HEALTH_DIR"), "acme.json"), "utf8"),
     );
     expect(onDisk.state).toBe("up");
 

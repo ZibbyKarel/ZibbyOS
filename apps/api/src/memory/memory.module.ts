@@ -83,22 +83,22 @@ export { resolveVaultDir };
     // Fresh-install seeding (F4c) — MemoryModule only, see VaultSeedService's doc.
     VaultSeedService,
     VaultLayoutMigrationService,
-    { provide: PROJECTS_DIR, useFactory: () => process.env.PROJECTS_DIR ?? dataDir("projects") },
+    { provide: PROJECTS_DIR, useFactory: () => dataDir("projects") },
     ProjectsStorageService,
     {
       provide: INTEGRATIONS_DIR,
-      useFactory: () => process.env.INTEGRATIONS_DIR ?? dataDir("integrations"),
+      useFactory: () => dataDir("integrations"),
     },
     {
       provide: INTEGRATION_STATE_DIR,
-      useFactory: () => process.env.INTEGRATION_STATE_DIR ?? dataDir("integration-state"),
+      useFactory: () => dataDir("integration-state"),
     },
     IntegrationsStorageService,
-    { provide: LOOPS_DIR, useFactory: () => process.env.LOOPS_DIR ?? dataDir("loops") },
+    { provide: LOOPS_DIR, useFactory: () => dataDir("loops") },
     LoopsStorageService,
     {
       provide: AUTOMATIONS_DIR,
-      useFactory: () => process.env.AUTOMATIONS_DIR ?? recipesDir("automations"),
+      useFactory: () => recipesDir("automations"),
     },
     AutomationsStorageService,
   ],

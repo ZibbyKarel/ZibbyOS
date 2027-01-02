@@ -34,7 +34,7 @@ generic plug icon when that fails to load.
 
 ## Generated MCP server
 
-Create also writes `recipesDir("mcp-servers")/playwright-<id>.json` (override: `MCP_DIR`), the same shape as the
+Create also writes `recipesDir("mcp-servers")/playwright-<id>.json`, the same shape as the
 hand-made `playwright-kdp` / `playwright-makerworld`: stdio, `grantOnly: true`, `enabled: true`, args
 `--browser chrome --headless --user-data-dir <browser-profiles>/<profile> --config <browser-profiles>/.live-cdp.json --allow-unrestricted-file-access`
 (headless + a CDP port for the live view, see [browser-live.md](browser-live.md); Connect below stays a real window). `command` is `playwright-mcp` next to
@@ -57,8 +57,8 @@ Publishing workflows for them are out of scope.
 
 ## Definitions
 
-One JSON per service in `recipesDir("connected-services")` (override: `CONNECTED_SERVICES_DIR`). Profiles root:
-`<zibbyHome>/browser-profiles` (override: `BROWSER_PROFILES_DIR`).
+One JSON per service in `recipesDir("connected-services")`. Profiles root:
+`<zibbyHome>/browser-profiles` (override: `TEST_BROWSER_PROFILES_DIR`).
 
 ```json
 {

@@ -45,11 +45,11 @@ node apps/api/scripts/seed.mjs   # writes into the data root (stop the API first
 Optional, feature-specific (each degrades gracefully when absent — `pnpm check:deps` tells
 you exactly which is missing and how to fix it):
 
-| Tool                                           | Needed for                                                                                                           |
-| ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| [`gh`](https://cli.github.com) (authed)        | Top-bar open-PR panel (`SelfFreshness`)                                                                              |
-| [`claude`](https://claude.com/claude-code) CLI | Real agent/workflow runs, chat, triage, briefing (`AGENT_RUNNER_MODE=claude`) — not needed for the default demo mode |
-| Playwright chromium browser                    | `pnpm e2e` (`pnpm exec playwright install chromium`)                                                                 |
+| Tool                                           | Needed for                                                     |
+| ---------------------------------------------- | -------------------------------------------------------------- |
+| [`gh`](https://cli.github.com) (authed)        | Top-bar open-PR panel (`SelfFreshness`)                        |
+| [`claude`](https://claude.com/claude-code) CLI | Real agent/workflow runs, chat, triage, briefing (the default) |
+| Playwright chromium browser                    | `pnpm e2e` (`pnpm exec playwright install chromium`)           |
 
 > **pnpm is the canonical package manager** for this monorepo (it uses the
 > `workspace:` protocol and `pnpm-lock.yaml`). Use `pnpm`, not `npm`.
@@ -107,12 +107,12 @@ Override the port with `PORT=<n>`.
 
 ## Real mode runbook
 
-Agent runs always spawn a real `claude -p` session. Workflows additionally support a
-deterministic **demo mode** (the default), which is the test/e2e seam — stages run a
-token-free demo script instead of claude. Real mode for workflows:
+Agent runs and workflow stages spawn a real `claude -p` session by default. Workflows
+additionally have a deterministic **demo mode**, the test/e2e seam — stages run a token-free
+demo script instead of claude (agent runs and chat still use `claude`, or `CLAUDE_BIN`):
 
 ```bash
-AGENT_RUNNER_MODE=claude pnpm api:dev
+TEST_AGENT_RUNNER_MODE=demo pnpm api:dev
 ```
 
 - **CLAUDE_BIN resolution** — runs spawn `${CLAUDE_BIN ?? "claude"}`. Production uses
@@ -171,27 +171,9 @@ Copy `apps/api/.env.example` → `apps/api/.env` and `apps/web/.env.example` →
 
 ### Data storage
 
-| Variable         | Default                                      | Description                                                                                                                                                                                                                                              |
-| ---------------- | -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ZIBBY_DATA_DIR` | `~/Library/Application Support/ZibbyOS/data` | Root for runtime state (`<data>`). Recipes (agents, workflows, …) resolve separately via `ZIBBY_RECIPES_DIR`. Every `*_DIR` variable below can still override an individual store on top of this. The `:test` scripts set this to an isolated temp root. |
-
-Individual store directories default to the corresponding subfolder of `ZIBBY_DATA_DIR` but can each be overridden independently:
-
-| Variable            | Default (relative to `ZIBBY_DATA_DIR`)                                                     |
-| ------------------- | ------------------------------------------------------------------------------------------ |
-| `AGENTS_DIR`        | `agents`                                                                                   |
-| `AGENT_RUNS_DIR`    | `agents/runs`                                                                              |
-| `SKILLS_DIR`        | `skills`                                                                                   |
-| `SKILL_RUNS_DIR`    | `skills/runs`                                                                              |
-| `WORKFLOWS_DIR`     | `workflows`                                                                                |
-| `WORKFLOW_RUNS_DIR` | `workflows/runs`                                                                           |
-| `APPROVALS_DIR`     | `approvals`                                                                                |
-| `AUTOMATIONS_DIR`   | `automations`                                                                              |
-| `PROJECTS_DIR`      | `projects`                                                                                 |
-| `GATE_RULES_DIR`    | `.` (holds `gate-rules.json`)                                                              |
-| `POLICY_DIR`        | `.` (holds `POLICY.md`)                                                                    |
-| `TEST_VAULT_DIR`    | `vault` (tests only; the real vault is set in Settings → Runtime → Mozek)                  |
-| `GENERATED_DIR`     | `generated` (live: `~/Documents/AI/Generated`; per-machine override in Settings → Machine) |
+| Variable         | Default                                      | Description                                                                                                                                                                                                                                   |
+| ---------------- | -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ZIBBY_DATA_DIR` | `~/Library/Application Support/ZibbyOS/data` | Root for runtime state (`<data>`). Recipes (agents, workflows, …) resolve separately via `ZIBBY_RECIPES_DIR`. It is the only path switch: every store lives at a fixed place under it. The `:test` scripts set this to an isolated temp root. |
 
 #### Obsidian vault
 
@@ -204,21 +186,15 @@ ZIBBY only appends episodic lines and links learned notes.
 
 ### Runner / demo mode
 
-| Variable                     | Default                      | Values / Description                                                                                                                           |
-| ---------------------------- | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `AGENT_RUNNER_MODE`          | `demo`                       | `demo` — token-free simulation (default). `claude` — real Claude CLI; uses the agent/skill instructions as the system prompt.                  |
-| `AGENT_DEMO_STEPS`           | `25`                         | Number of steps emitted by a demo agent/skill run.                                                                                             |
-| `AGENT_DEMO_DELAY_MS`        | `1000`                       | Delay in milliseconds between demo steps.                                                                                                      |
-| `AGENT_DEMO_SCRIPT`          | _(bundled `demo-task.mjs`)_  | Path to a custom demo-task script used for agent and skill runs.                                                                               |
-| `WORKFLOW_DEMO_STAGE_SCRIPT` | _(bundled `demo-stage.mjs`)_ | Path to a custom demo-stage script used for workflow runs.                                                                                     |
-| `WORKFLOW_DEMO_FAIL_PHASES`  | _(empty)_                    | Comma-separated phase IDs that should fail during demo runs — useful for testing failure paths.                                                |
-| `WORKFLOW_DEMO_EMIT_LEARNED` | _(empty)_                    | Phase ID whose demo stage also writes a deterministic `learned.md` next to its produces file — exercises the memory recorder's delivery trace. |
-
-### Scheduler
-
-| Variable             | Default | Description                                                                                                                    |
-| -------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `AUTOMATION_TICK_MS` | `60000` | Automation scheduler tick interval in milliseconds. Set to `0` to disable the background loop (tests drive the tick directly). |
+| Variable                          | Default                      | Values / Description                                                                                                                           |
+| --------------------------------- | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `TEST_AGENT_RUNNER_MODE`          | _(unset = real)_             | `demo` — token-free simulation of workflow stages (tests, e2e). Unset or anything else — the real Claude CLI.                                  |
+| `TEST_AGENT_DEMO_STEPS`           | `25`                         | Number of steps emitted by a demo agent/skill run.                                                                                             |
+| `TEST_AGENT_DEMO_DELAY_MS`        | `1000`                       | Delay in milliseconds between demo steps.                                                                                                      |
+| `AGENT_DEMO_SCRIPT`               | _(bundled `demo-task.mjs`)_  | Path to a custom demo-task script used for agent and skill runs.                                                                               |
+| `TEST_WORKFLOW_DEMO_STAGE_SCRIPT` | _(bundled `demo-stage.mjs`)_ | Path to a custom demo-stage script used for workflow runs.                                                                                     |
+| `TEST_WORKFLOW_DEMO_FAIL_PHASES`  | _(empty)_                    | Comma-separated phase IDs that should fail during demo runs — useful for testing failure paths.                                                |
+| `TEST_WORKFLOW_DEMO_EMIT_LEARNED` | _(empty)_                    | Phase ID whose demo stage also writes a deterministic `learned.md` next to its produces file — exercises the memory recorder's delivery trace. |
 
 ### Rate limits
 

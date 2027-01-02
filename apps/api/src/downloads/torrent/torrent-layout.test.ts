@@ -14,6 +14,7 @@ const pad = (length: number): TorrentFileEntry => ({
 const meta = (files: TorrentFileEntry[], name = "t"): TorrentMeta => ({
   infoHash: "0".repeat(40),
   name,
+  pieceLength: 16_384,
   files,
   torrentFile: new Uint8Array(),
 });

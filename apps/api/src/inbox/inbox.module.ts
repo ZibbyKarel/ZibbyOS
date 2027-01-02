@@ -1,5 +1,6 @@
 import { Module } from "@nestjs/common";
 import { ApprovalsModule } from "../approvals/approvals.module";
+import { BudgetModule } from "../budget/budget.module";
 import { GitHostModule } from "../git-host/git-host.module";
 import { IntegrationsModule } from "../integrations/integrations.module";
 import { ProjectsModule } from "../projects/projects.module";
@@ -24,7 +25,7 @@ import { PrAutomationService } from "./pr-automation.service";
 import { PrReplyRewriteService } from "./pr-reply-rewrite.service";
 
 export function resolveInboxStateFile(): string {
-  return process.env.INBOX_STATE_FILE ?? dataDir("inbox-state.json");
+  return dataDir("inbox-state.json");
 }
 
 /** Inbox (docs/api/inbox.md). `RoadmapStore`/`RoadmapGateService` come from the @Global RoadmapModule. */
@@ -33,6 +34,7 @@ export function resolveInboxStateFile(): string {
   // (Phase 129 P2: the review flow creates a task and runs the `pr-review` approval kind.) None import this module — no cycle.
   imports: [
     ProjectsModule,
+    BudgetModule,
     ResolvedProjectModule,
     IntegrationsModule,
     GitHostModule,

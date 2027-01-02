@@ -11,11 +11,11 @@ export const EXTERNAL_SKILLS_FILE = "EXTERNAL_SKILLS_FILE";
 export const EXTERNAL_SKILLS_DIR = "EXTERNAL_SKILLS_DIR";
 
 export function resolveExternalSkillsFile(): string {
-  return process.env.EXTERNAL_SKILLS_FILE ?? dataDir("external-skills.json");
+  return dataDir("external-skills.json");
 }
 
 export function resolveExternalSkillsDir(): string {
-  return process.env.EXTERNAL_SKILLS_DIR ?? dataDir("skills-external");
+  return dataDir("skills-external");
 }
 
 /** Serializes every install/update/remove of external skills and own-skill creates. */

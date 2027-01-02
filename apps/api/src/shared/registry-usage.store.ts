@@ -121,8 +121,7 @@ export class RegistryUsageStore {
   }
 }
 
-const usageFile = (name: string) =>
-  path.join(process.env.REGISTRY_USAGE_DIR ?? dataDir("registry-usage"), `${name}.json`);
+const usageFile = (name: string) => path.join(dataDir("registry-usage"), `${name}.json`);
 
 export const hookUsageProvider: Provider = {
   provide: HOOK_USAGE,

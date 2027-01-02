@@ -33,7 +33,7 @@ function item(partial: Partial<RoadmapItem> & Pick<RoadmapItem, "id">): RoadmapI
 
 const epic = item({ id: "epic-1", level: "epic", name: "Rate limiting", parentId: undefined });
 
-/** Columns render in BOARD_COLUMNS order: to-do, in-progress, done. */
+/** Columns render in BOARD_COLUMNS order; with nothing in triage: to-do, in-progress, done. */
 const TODO = 0;
 const DONE = 2;
 
@@ -73,7 +73,7 @@ describe("RoadmapBoard", () => {
     expect(screen.queryByTestId(RoadmapCardTestId.Blocker)).not.toBeInTheDocument();
   });
 
-  it("renders three columns — BLOKOVANÉ is no longer one of them", () => {
+  it("keeps three columns when nothing waits in triage — BLOKOVANÉ is not one either", () => {
     render(
       <RoadmapBoard epic={epic} items={[epic]} onSelectEpic={vi.fn()} onSelectItem={vi.fn()} />,
     );
@@ -125,15 +125,19 @@ describe("RoadmapBoard", () => {
     expect(within(todo).getByTestId(RoadmapCardTestId.Failed)).toHaveTextContent("Selhalo");
   });
 
-  it("puts a triage item in TO DO with its badge", () => {
+  it("shows a triage column first when a ticket waits in triage", () => {
     const items = [epic, item({ id: "t-new", name: "Filed task", lifecycle: "triage" })];
     render(
       <RoadmapBoard epic={epic} items={items} onSelectEpic={vi.fn()} onSelectItem={vi.fn()} />,
     );
-
-    const todo = screen.getAllByTestId(RoadmapBoardTestId.Column)[TODO]!;
-    expect(within(todo).getByText("Filed task")).toBeInTheDocument();
-    expect(within(todo).getByTestId(RoadmapCardTestId.Triage)).toBeInTheDocument();
+    const columns = screen.getAllByTestId(RoadmapBoardTestId.Column);
+    expect(columns).toHaveLength(4);
+    expect(within(columns[0]!).getByTestId("panel-header").textContent).toMatch(
+      /To triage|K posouzení/,
+    );
+    expect(within(columns[0]!).getByText("Filed task")).toBeInTheDocument();
+    expect(within(columns[0]!).getByTestId(RoadmapCardTestId.Triage)).toBeInTheDocument();
+    expect(within(columns[1]!).queryByText("Filed task")).not.toBeInTheDocument();
   });
 
   it("keeps done items in DONE even when an edge is added to them later", () => {

@@ -46,8 +46,7 @@ omits `id` and makes every other field optional (a PATCH body).
 
 `CompaniesStorageService` is a byte-for-byte mirror of `ProjectsStorageService`
 (Phase 69's "mirrors ProjectsStorageService verbatim"): a single JSON manifest
-(`_companies.json`) in a configurable directory (`COMPANIES_DIR`, default
-`apps/api/data/companies`), sorted by id, atomic writes (temp file + rename).
+(`_companies.json`) in `<recipes>/zibbyos/companies`, sorted by id, atomic writes (temp file + rename).
 A fresh install starts empty; the manifest is created on the first `create`.
 
 - `list()` drops schema-invalid entries rather than failing the whole listing

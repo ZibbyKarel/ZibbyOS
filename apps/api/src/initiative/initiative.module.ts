@@ -10,7 +10,7 @@ import { ProjectDependencies } from "./project-dependencies";
 
 /** Default dir of the curiosity ledger + seen index, anchored to the data root. */
 export function resolveInitiativeDir(): string {
-  return process.env.INITIATIVE_DIR ?? dataDir("initiative");
+  return dataDir("initiative");
 }
 
 /**

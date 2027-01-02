@@ -66,7 +66,11 @@ Body: {
   attachmentSetId?: string    # a previously-uploaded attachment set (POST /api/tasks/attachments)
                               # a workflow target gets it in <run>/context/attachments/
   todoId?: string              # the TODO note (docs/api/todo.md) this task was created
-                               # from; deleted after the task is created (best-effort)
+                               # from; stamped handled after the task is created (best-effort)
+  projectTodo?: { projectId, number }  # vault TODO line to tick when the run is done
+                               # (docs/api/todo.md)
+  fromRunRef?: string          # start from that workflow run's latest artifact: a workflow run
+                               # gets it in context/from-run/, an agent run appended to the prompt
   scheduledAt?: number         # epoch ms; absent or in the past → immediate dispatch
   output?: TaskOutput          # what happens to the finished work (PR / file / void).
                                # Absent = inherit (a workflow target keeps its own
@@ -114,6 +118,13 @@ this input: they are provenance too, written onto the persisted `ScheduledTask` 
 `TaskRun` in `enrichRunWithTask`, so a run detail can link back to the issue it
 solves. A client-settable "this task belongs to issue X" would be forgeable
 provenance.
+
+**`reworkOfTaskId`** is likewise server-written only: an address-comments pass carries the id of
+the task that opened its PR (see
+[inbox.md](./inbox.md#address-review-comments-post-apiinboxprsaddress-comments)). The run feed
+and archive fold such a pass into the origin run, which lists it in `reviewPasses` (oldest
+first); the pass is still served by id and links back through `reworkOf`. A pass whose origin run
+is gone stays a feed row of its own.
 
 **`prReview`** (Phase 129 P2) is the same kind of server-only provenance: stamped by
 the PR inbox's "Do code review" flow (`InboxReviewService`, `docs/api/inbox.md`) via
@@ -182,9 +193,9 @@ The PR heartbeat then moves it to `rerun` (failed jobs re-run; `awaiting-approva
 `state === "running"` gets an error outcome.
 
 `todoId` (the new-task sheet's `todo` preset) names a TODO note: once the task exists — in any
-starting state (queued, running, scheduled, held) — `createTask` deletes the note from the TODO
-list. A missing note is ignored; a failed delete is logged and never fails the create. The id
-is not stored on the task.
+starting state (queued, running, scheduled, held) — `createTask` stamps the note
+`handled: { taskId, at }` (see [todo.md](./todo.md#task-link)). A missing note is ignored; a failed
+write is logged and never fails the create. The id is not stored on the task.
 
 `scheduledAt` absent or in the past → `createTask` runs classification + dispatch
 immediately. From the dialog (`background = true`), dispatch happens in the

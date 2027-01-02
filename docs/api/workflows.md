@@ -164,11 +164,11 @@ relative path some phase `produces`. The `pr` sink pushes and opens the PR throu
 (`docs/api/broker.md`): it is refused while ZIBBY is paused and leaves receipts stamped with the
 workflow run id.
 
-| `type`   | Fields               | What it does                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| -------- | -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `pr`     | `from`               | Composes a PR from `from` (Markdown `# title` + body) and opens it via `git push && gh pr create` (`glab mr create` on GitLab), targeting the project's `baseBranch` when set (the run's worktree is cut from the freshly fetched `origin/<baseBranch>`; fallback: the remote default branch). **Tier-2 (act-then-report): opened immediately** when the phases finish (`runOutputs` → `openPrOutput`), recorded in `WorkflowRun.prOutput`; `pr.open` is a notify rule, so it shows in the briefing. The gate is the operator's review and merge of the opened PR (`pr.merge` is a locked deny); a project's `prOpenMode` can open it as a draft.                                 |
-| `folder` | `from`, `to`         | Copies the run folder `<run dir>/<from>` (relative, no `..`; **not** a handoff file, so no phase has to `produce` it) recursively into `<to>/<YYYY-MM-DD>-<title-slug>/` (title from the folder's `publish.json` / `model/publish.json`, else the README `# ` heading, else the run id; a name taken by another run gets `-<runId ms>`). `to` is a relative subfolder of the **generated root** (no `..`; Settings → Machine, default `~/Documents/AI/Generated`, env `GENERATED_DIR`) or an explicit absolute / `~/…` override; parents are created. A missing source is logged and skipped. Recorded as a `project-file` run artifact whose locator is the delivered directory. |
-| `file`   | `from`, `dest`, `to` | Copies `from` to `to` — into the project worktree (`dest: project`, on a `zibby/*` branch) as a file under the generated root (`dest: generated`), or as a vault note (`dest: vault`, a durable second-brain record for workflows whose result is information, not code; the source's own YAML frontmatter, e.g. `domain: personal`, becomes the note's frontmatter).                                                                                                                                                                                                                                                                                                             |
+| `type`   | Fields               | What it does                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| -------- | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `pr`     | `from`               | Composes a PR from `from` (Markdown `# title` + body) and opens it via `git push && gh pr create` (`glab mr create` on GitLab), targeting the project's `baseBranch` when set (the run's worktree is cut from the freshly fetched `origin/<baseBranch>`; fallback: the remote default branch). **Tier-2 (act-then-report): opened immediately** when the phases finish (`runOutputs` → `openPrOutput`), recorded in `WorkflowRun.prOutput`; `pr.open` is a notify rule, so it shows in the briefing. The gate is the operator's review and merge of the opened PR (`pr.merge` is a locked deny); a project's `prOpenMode` can open it as a draft.            |
+| `folder` | `from`, `to`         | Copies the run folder `<run dir>/<from>` (relative, no `..`; **not** a handoff file, so no phase has to `produce` it) recursively into `<to>/<YYYY-MM-DD>-<title-slug>/` (title from the folder's `publish.json` / `model/publish.json`, else the README `# ` heading, else the run id; a name taken by another run gets `-<runId ms>`). `to` is a relative subfolder of the **generated root** (no `..`; Settings → Machine, default `~/Documents/AI/Generated`) or an explicit absolute / `~/…` override; parents are created. A missing source is logged and skipped. Recorded as a `project-file` run artifact whose locator is the delivered directory. |
+| `file`   | `from`, `dest`, `to` | Copies `from` to `to` — into the project worktree (`dest: project`, on a `zibby/*` branch) as a file under the generated root (`dest: generated`), or as a vault note (`dest: vault`, a durable second-brain record for workflows whose result is information, not code; the source's own YAML frontmatter, e.g. `domain: personal`, becomes the note's frontmatter).                                                                                                                                                                                                                                                                                        |
 
 A `pr` sink opens the PR immediately (Tier-2) and the run finishes `done`. If no PR
 opens and the worktree holds work (dirty, or `commitsAhead > 0`), the run parks
@@ -190,8 +190,7 @@ which suppresses even a declared PR) and the runner reads
 ### Artifact registry (N2a) — provenance records
 
 Every successful delivery writes a **durable provenance record** to the
-artifact registry — one plain-JSON file under `ARTIFACTS_DIR` (default
-`ZIBBY_DATA_DIR/artifacts`), owned by `ArtifactsStorageService` (the
+artifact registry — one plain-JSON file under `ZIBBY_DATA_DIR/artifacts`, owned by `ArtifactsStorageService` (the
 `artifacts/` module — see `docs/api/artifacts.md`). A record carries `kind`
 (`vault-note` | `project-file` | `pr`), `locator` (note id / project path /
 PR URL), `from` (the handoff name), and `producedBy` (`runRef`,
@@ -458,7 +457,8 @@ Only agent phases may set `engine` / `engineModel`; neither combines with `opena
 (422 at the schema). Creating or updating a workflow whose phases' `engine` /
 `engineModel` differ from the stored ones (per phase id; a new phase counts as unpinned)
 needs the operator token (401 without it); other workflow edits stay open. The chat
-self-API can't write `phases` at all.
+self-API never sets or changes a phase's `engine`, `engineModel` or `openaiModel`; it writes
+`phases` under the rules in `docs/api/chat.md` ("The chat self-API").
 
 A run's start preflights each engine its agent phases resolve to, every escalation rung
 included (claude once, each distinct opencode model once). An opencode stage is
@@ -848,7 +848,7 @@ phases are gates.
 ### Demo stage (tests)
 
 Without an LLM, stages run `demo-stage.mjs`. Besides its fail/gap/drift knobs,
-`WORKFLOW_DEMO_FIXTURE_DIR` lets a demo run feed real artifacts to downstream `tool`
+`TEST_WORKFLOW_DEMO_FIXTURE_DIR` lets a demo run feed real artifacts to downstream `tool`
 phases: when `<dir>/<phaseId>/<produces>` exists it is copied as the work product (the
 verdict tag, if any, is appended); otherwise the usual placeholder text is written.
 
@@ -941,6 +941,10 @@ folders, created in `start()`:
   unless it is blank, except an `openaiModel` phase; tool phases get no task at all. A resumed or re-driven
   phase with nothing produced upstream receives it as its handoff
   (`recomputeHandoff`).
+  A task created with `fromRunRef` gets that run's latest artifact copied read-only into
+  `context/from-run/<name>`, listed under a `## Výstup běhu <runRef>` section of
+  `context/input.md` with its registered deliveries; an unknown run or one with no artifact
+  adds nothing and never fails the new run.
   A task's attachment set (when the task targets a workflow) is copied into `context/attachments/<name>` and listed
   under a `## Přílohy` section appended to `context/input.md`; unsafe names
   (separator or `..`) are skipped with a warning.
@@ -1030,7 +1034,7 @@ run is still working, before it drains the queues, and releases it when the run 
 
 <!-- ZibbyOS ZB-05a (2026-09-25): recordArtifact gains the chain-step emitter (fail-soft, like the scout emission). -->
 
-<!-- Publishing factory P1/P4 (2026-10-01): tool phase, approval: ask, budget, default project, run-folder line in the stage task, WORKFLOW_DEMO_FIXTURE_DIR. -->
+<!-- Publishing factory P1/P4 (2026-10-01): tool phase, approval: ask, budget, default project, run-folder line in the stage task, TEST_WORKFLOW_DEMO_FIXTURE_DIR. -->
 
 ## Rename from "pipeline" (2026-10-02)
 
@@ -1043,8 +1047,7 @@ idempotent `migrateWorkflowRename` (`apps/api/src/shared/migrations/workflow-ren
 `pipeline-started|finished|parked`, a phase's `pipeline:` field, `AUTO:PIPELINES` markers) in
 JSON/JSONL and in workflow/loop frontmatter. Free text is never rewritten. A per-machine
 marker (`<data>/.workflow-rename.done`, git-ignored) makes it run once; an interrupted
-run is simply re-run. The old env names (`PIPELINES_DIR`, `PIPELINE_RUNS_DIR`,
-`PIPELINE_DEMO_*`) are still read as a fallback. Old web URLs (`/pipelines…`) redirect.
+run is simply re-run. Old web URLs (`/pipelines…`) redirect.
 
 `WorkflowRunnerService.runFolder(runId)` returns the folder shown to the operator for a run
 (`<run dir>/book` when present, else the run root; `null` if unknown) — used by

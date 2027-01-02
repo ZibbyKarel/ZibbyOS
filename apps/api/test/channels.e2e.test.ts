@@ -1,5 +1,4 @@
 import { promises as fs } from "node:fs";
-import * as os from "node:os";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { INestApplication } from "@nestjs/common";
@@ -9,6 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AppModule } from "../src/app.module";
 import { ChannelWatcherService } from "../src/channels/channel-watcher.service";
 import { withOperator } from "./operator-token";
+import { type FreshDataRoot, freshDataRoot } from "../src/shared/data-root.fixture";
 
 const FAKE_CLAUDE = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -46,15 +46,16 @@ async function boot() {
 describe("Channels triage throughline (e2e)", () => {
   let app: INestApplication;
   let root: string;
+  let dataRoot: FreshDataRoot;
   let fakeDir: string;
 
   beforeAll(async () => {
-    root = await fs.mkdtemp(path.join(os.tmpdir(), "channels-flow-e2e-"));
+    dataRoot = freshDataRoot({ seed: "none" });
+    root = dataRoot.root;
     fakeDir = path.join(root, "fake");
     // One data root isolates every store (integrations, credentials, channels,
     // approvals, tasks, agents, mandate, policy floor).
-    process.env.ZIBBY_DATA_DIR = root;
-    process.env.CHANNEL_FAKE_DIR = fakeDir;
+    process.env.TEST_CHANNEL_FAKE_DIR = fakeDir;
     process.env.CLAUDE_BIN = FAKE_CLAUDE;
     process.env.FAKE_CLAUDE_STEPS = "2";
     process.env.FAKE_CLAUDE_DELAY_MS = "20";
@@ -110,10 +111,9 @@ describe("Channels triage throughline (e2e)", () => {
 
   afterAll(async () => {
     await app.close();
-    await fs.rm(root, { recursive: true, force: true });
+    dataRoot.cleanup();
     for (const k of [
-      "ZIBBY_DATA_DIR",
-      "CHANNEL_FAKE_DIR",
+      "TEST_CHANNEL_FAKE_DIR",
       "CLAUDE_BIN",
       "FAKE_CLAUDE_STEPS",
       "FAKE_CLAUDE_DELAY_MS",

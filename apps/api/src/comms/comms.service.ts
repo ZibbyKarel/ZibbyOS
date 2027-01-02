@@ -33,7 +33,7 @@ export interface RecordProposalInput {
  * NS2 F6a — the ledger/graduation brain AND the `comms-graduation`
  * {@link ResumableRunner}. Records every drafted reply (Tier-2 auto-send or Tier-3
  * parked draft) to the durable ledger; when a `(integrationId, category)` pair
- * accumulates {@link COMMS_GRADUATION_THRESHOLD} CONSECUTIVE `approved` (unedited)
+ * accumulates {@link TEST_COMMS_GRADUATION_THRESHOLD} CONSECUTIVE `approved` (unedited)
  * proposals, it parks a Tier-3 `comms-graduation` approval — the operator's
  * explicit sign-off is what widens autonomy, never Comms itself. Email can never
  * reach this path BY CONSTRUCTION: `ChannelTriageFlowService.handleNotifyOnly`
@@ -57,7 +57,7 @@ export class CommsService implements OnModuleInit, ResumableRunner {
     // Read at construction (not module load) so tests can set the env before
     // building the service; production reads it once at boot like every other
     // TickingWatcherBase-adjacent env knob.
-    this.threshold = intEnv("COMMS_GRADUATION_THRESHOLD", 10);
+    this.threshold = intEnv("TEST_COMMS_GRADUATION_THRESHOLD", 10);
   }
 
   onModuleInit(): void {

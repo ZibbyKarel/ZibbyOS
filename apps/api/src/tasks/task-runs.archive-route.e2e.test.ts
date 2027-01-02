@@ -8,6 +8,7 @@ import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AgentRunnerService } from "../agents/agent-runner.service";
 import { AppModule } from "../app.module";
+import { adoptStore } from "../shared/data-root.fixture";
 
 /** Token-free stand-in for the real `claude` CLI (see fixtures/fake-claude.mjs). */
 const FAKE_CLAUDE = path.resolve(
@@ -47,8 +48,8 @@ describe("GET /api/tasks/runs/archive — route-ordering regression (Phase 126e)
     agentsDir = await fs.mkdtemp(path.join(os.tmpdir(), "archive-route-e2e-agents-"));
     runsDir = await fs.mkdtemp(path.join(os.tmpdir(), "archive-route-e2e-runs-"));
     vaultDir = await fs.mkdtemp(path.join(os.tmpdir(), "archive-route-e2e-vault-"));
-    process.env.AGENTS_DIR = agentsDir;
-    process.env.AGENT_RUNS_DIR = runsDir;
+    agentsDir = adoptStore("AGENTS_DIR", agentsDir);
+    runsDir = adoptStore("AGENT_RUNS_DIR", runsDir);
     process.env.TEST_VAULT_DIR = vaultDir;
     process.env.CLAUDE_BIN = FAKE_CLAUDE;
     process.env.FAKE_CLAUDE_STEPS = "1";
@@ -85,8 +86,7 @@ describe("GET /api/tasks/runs/archive — route-ordering regression (Phase 126e)
     await fs.rm(agentsDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     await fs.rm(runsDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     await fs.rm(vaultDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
-    delete process.env.AGENTS_DIR;
-    delete process.env.AGENT_RUNS_DIR;
+
     delete process.env.TEST_VAULT_DIR;
     delete process.env.CLAUDE_BIN;
     delete process.env.FAKE_CLAUDE_STEPS;

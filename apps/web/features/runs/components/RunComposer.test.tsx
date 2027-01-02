@@ -20,7 +20,10 @@ vi.mock("../mutations", () => ({
 vi.mock("../../tasks", () => ({
   useNewTask: () => ({ open: m.openNewTask, close: vi.fn(), isOpen: false }),
 }));
-vi.mock("./RunOutputView", () => ({ useContinueTaskContext: () => "CTX" }));
+vi.mock("./RunOutputView", () => ({
+  useContinueTaskContext: () => "CTX",
+  continueFromRun: () => ({ fromRun: "r1" }),
+}));
 
 const workflowRun: RunView = {
   runId: "delivery_42",
@@ -154,7 +157,11 @@ describe("RunComposer", () => {
   it("done opens a follow-up task with the output as context", async () => {
     renderComposer("done", { status: "done" });
     await typeAndSend("now add docs");
-    expect(m.openNewTask).toHaveBeenCalledWith({ text: "now add docs", context: "CTX" });
+    expect(m.openNewTask).toHaveBeenCalledWith({
+      text: "now add docs",
+      context: "CTX",
+      fromRun: "r1",
+    });
     expect(onSent).toHaveBeenCalledOnce();
   });
 
