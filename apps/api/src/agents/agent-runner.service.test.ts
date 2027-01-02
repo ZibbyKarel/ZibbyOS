@@ -1268,7 +1268,10 @@ describe("AgentRunnerService — a task target's run options", () => {
       dir,
       log: { info: () => undefined, warn: () => undefined },
       preflight: { assertAvailable: async () => undefined },
-      claude: { resolveRunEngine: async () => ({ engine: "claude" }) },
+      claude: {
+        resolveRunEngine: async () => ({ engine: "claude" }),
+        memoryTools: async () => ({ recall: true, teamKb: false }),
+      },
       agents: { get: async () => agentFixture },
       projects: { get: async (id: string) => ({ id }) },
       projectLocal: { resolveForRun: async () => ({ isGitRepo: true, path: dir }) },
