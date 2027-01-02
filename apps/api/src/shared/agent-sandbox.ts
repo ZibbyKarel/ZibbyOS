@@ -8,6 +8,17 @@ export const AGENT_SANDBOX_ENV = "ZIBBY_AGENT_SANDBOX";
 const SANDBOX_EXEC = "/usr/bin/sandbox-exec";
 
 /**
+ * Env every sandboxed agent (and so every MCP server it starts) gets: macOS refuses a nested
+ * seatbelt, so Chrome's own sandbox fails to initialise inside ours ("sandbox initialization
+ * failed: Operation not permitted") and the browser dies at launch. This tells every
+ * `playwright-mcp` — generated or hand-made recipe — to launch Chrome with `--no-sandbox`; the
+ * outer agent sandbox still binds Chrome and all its child processes.
+ */
+export const SANDBOXED_AGENT_ENV: Readonly<Record<string, string>> = {
+  PLAYWRIGHT_MCP_SANDBOX: "false",
+};
+
+/**
  * The data-dir directories that hold stored secrets (security audit leads 8/9): integration,
  * MCP, AI-provider, project and download-provider credentials, the download link collector (what the operator copied), the `.secrets` bearers (KB run token, run-id key)
  * and the chat dir (live chat MCP bearers). The ONE list: RunnerCore pins it in
@@ -105,6 +116,8 @@ export function agentSandboxActive(env: Record<string, string | undefined> = pro
  * directories, whatever tool or path trick it uses. macOS only; {@link AGENT_SANDBOX_ENV}=`0`
  * switches it off, and under vitest it is on only when set to `1` (tests spawn fake commands).
  * `readable`: files inside those dirs the command itself must read (see {@link agentSandboxProfile}).
+ * The command runs through `/usr/bin/env` with {@link SANDBOXED_AGENT_ENV} set (`env` execs it,
+ * so the pid stays the command's own).
  */
 export function sandboxAgentCommand(
   command: string,
@@ -115,6 +128,13 @@ export function sandboxAgentCommand(
   if (!agentSandboxActive(env)) return { command, args };
   return {
     command: SANDBOX_EXEC,
-    args: ["-p", agentSandboxProfile(agentSecretDirs(), readable), command, ...args],
+    args: [
+      "-p",
+      agentSandboxProfile(agentSecretDirs(), readable),
+      "/usr/bin/env",
+      ...Object.entries(SANDBOXED_AGENT_ENV).map(([k, v]) => `${k}=${v}`),
+      command,
+      ...args,
+    ],
   };
 }

@@ -45,8 +45,26 @@ describe("agent sandbox (lead 3)", () => {
     expect(wrapped.command).toBe("/usr/bin/sandbox-exec");
     expect(wrapped.args.slice(0, 1)).toEqual(["-p"]);
     expect(wrapped.args[1]).toContain(".config/zibby");
-    expect(wrapped.args.slice(2)).toEqual(["claude", "-p", "x"]);
+    expect(wrapped.args.slice(2)).toEqual([
+      "/usr/bin/env",
+      "PLAYWRIGHT_MCP_SANDBOX=false",
+      "claude",
+      "-p",
+      "x",
+    ]);
   });
+
+  it.runIf(process.platform === "darwin")(
+    "tells the agent's children (playwright-mcp) to start Chrome without its own, nested sandbox",
+    () => {
+      const wrapped = sandboxAgentCommand("/bin/sh", ["-c", 'echo "$PLAYWRIGHT_MCP_SANDBOX"'], {
+        [AGENT_SANDBOX_ENV]: "1",
+      });
+      const r = spawnSync(wrapped.command, wrapped.args, { encoding: "utf8" });
+      expect(r.status).toBe(0);
+      expect(r.stdout.trim()).toBe("false");
+    },
+  );
 
   it.runIf(process.platform === "darwin")(
     "the kernel refuses the token directory to the process and its children, by any path",

@@ -134,7 +134,7 @@ describe("startOpencodeEventServer", () => {
         const [command, args] = mock.mock.calls[0] as unknown as [string, string[]];
         expect(command).toBe("/usr/bin/sandbox-exec");
         expect(args[1]).toContain('(allow file-read* (literal "/x/chat/opencode-chat_1_ab.json"))');
-        expect(args.slice(3)).toEqual(["serve", "--port", "0", "--hostname", "127.0.0.1"]);
+        expect(args.slice(5)).toEqual(["serve", "--port", "0", "--hostname", "127.0.0.1"]);
       } finally {
         vi.unstubAllEnvs();
       }
