@@ -23,6 +23,7 @@ import { getTaskDetailRootKey } from "../tasks/queries/useTaskQuery";
 import { getDownloadCollectorQueryKey, getDownloadsRootKey } from "../downloads/queries/keys";
 import { refreshDownloadBatch } from "../downloads/queries/refreshDownloadBatch";
 import { API_URL } from "../../state/api";
+import { blackboardRootKey } from "../blackboard/queries/keys";
 import { taskRunsRootKey } from "./queries/keys";
 
 /**
@@ -44,7 +45,8 @@ export interface RunStatusEvent {
     | "automation-fires"
     | "goals"
     | "ai-engine-switch"
-    | "downloads";
+    | "downloads"
+    | "blackboard";
   runId?: string;
   /** Downloads scope only: the batch whose items changed. */
   batchId?: string;
@@ -155,6 +157,7 @@ export function RunEventsProvider({ children }: { children: ReactNode }) {
           getBriefingQueryKey(),
           getGoalsQueryKey(),
           getDownloadsRootKey(),
+          blackboardRootKey,
         ])
           void qc.invalidateQueries({ queryKey });
       dropped = false;
@@ -249,6 +252,9 @@ export function RunEventsProvider({ children }: { children: ReactNode }) {
         // Every state change, and at most once a second while bytes arrive: write that one batch
         // into the caches rather than refetching the list of all of them.
         void refreshDownloadBatch(qc, parsed.batchId);
+      } else if (parsed.scope === "blackboard") {
+        // A signal without content, at most once a second: refetch the board and open thread.
+        void qc.invalidateQueries({ queryKey: blackboardRootKey });
       } else if (parsed.scope === "channel-items") {
         // Triage filed/transitioned an inbound item — refresh the inbox and the
         // approvals queue (a Tier-3 reply lands as a pending channel approval).

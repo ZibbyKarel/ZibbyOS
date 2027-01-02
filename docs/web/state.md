@@ -155,11 +155,12 @@ similar. No global store for UI state.
 `GET /api/events` endpoint and turns each event into a targeted query
 invalidation, rather than polling:
 
-- Merges five scopes into one stream: `agent-runs`, `workflow-runs`,
-  `loop-runs`, `channel-items`, `activity`
+- Merges the scopes into one stream, e.g. `agent-runs`, `workflow-runs`,
+  `loop-runs`, `channel-items`, `activity`, `blackboard`
 - Each event is a thin signal (`{ scope, runId, status }` or, for the
   activity scope, `{ scope: "channel-items"/"activity", ... }` with the full
-  entry) — "this family changed, refetch"; the channel is not the source of
+  entry) — "this family changed, refetch"; the `blackboard` scope carries no
+  content and refetches the [agent board](../api/blackboard.md); the channel is not the source of
   truth, the list endpoints are
 - `useRunEventsConnected()` exposes whether the channel is currently
   connected. While connected, the individual run queries drop their own

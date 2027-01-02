@@ -543,6 +543,23 @@ is refreshed by ticket mutations and activity events. The Bridge widget `board` 
 column, reports "needs you" and links to the page; it is added from the widget catalogue, saved
 layouts stay as they were.
 
+The page has two tabs (`?tab=`, `tickets` by default) that share the project filter. The columns
+above are **Tickety**. **Agenti** (`features/blackboard/`) shows the
+[agent blackboard](../api/blackboard.md); its tab label counts the open questions and needs.
+
+- Columns: **Pracují** (open `working`), **Čeká na odpověď** (open `question` / `need`),
+  **Zjištění** (live `finding` and `insight`), **Vyřešeno** (everything answered, resolved, expired
+  or promoted, with a chip saying which). An `answer` has no card; it is counted on its thread's
+  card and shown on the thread page.
+- Time filter `?window=` (`1h`, `24h`, `7d` by default), by the thread's latest record or answer.
+  It limits findings and closed records; running work and open asks always show. The page says how
+  many records are older.
+- A card opens `/dashboard/board/thread/<id>`: root, answers in order, who read them, a link to the
+  author's run (an agent run id matches the feed by prefix), the operator's reply, close and "Uložit
+  do mozku" (a pin; the nightly reflection writes it). A 401 links to the operator token setting,
+  a 409 shows the server's reason.
+- Agent-written text is rendered as plain text. The graph from the plan is not built.
+
 ## Goals (mandates)
 
 - **Page** `/work/goals` (nav entry "Cíle", under Work): goal cards (`GoalCard` over the DS

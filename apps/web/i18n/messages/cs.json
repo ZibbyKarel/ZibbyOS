@@ -3785,6 +3785,11 @@
         "failed": "Běh selhal",
         "routing": "Čeká na přiřazení",
         "run": "Běh čeká na tebe"
+      },
+      "tabs": {
+        "tickets": "Tickety",
+        "agents": "Agenti",
+        "openAsks": "{count, plural, one {# otevřená otázka nebo potřeba} few {# otevřené otázky a potřeby} other {# otevřených otázek a potřeb}}"
       }
     },
     "priority": {
@@ -6918,6 +6923,81 @@
       "remoteInvalid": "Povolená je jen adresa https:// nebo ssh bez přihlašovacích údajů.",
       "stateLabel": "Stav",
       "restartNeeded": "ZibbyOS stále čte původní cestu. Restartujte ho."
+    }
+  },
+  "blackboard": {
+    "window": "Období",
+    "windows": {
+      "1h": "Poslední hodina",
+      "24h": "Posledních 24 hodin",
+      "7d": "Posledních 7 dní"
+    },
+    "columns": {
+      "working": "Pracují",
+      "waiting": "Čeká na odpověď",
+      "findings": "Zjištění",
+      "done": "Vyřešeno"
+    },
+    "type": {
+      "working": "Pracuje na",
+      "need": "Potřebuje",
+      "question": "Otázka",
+      "answer": "Odpověď",
+      "finding": "Zjištění",
+      "insight": "Poznatek"
+    },
+    "status": {
+      "answered": "Zodpovězeno",
+      "resolved": "Uzavřeno",
+      "expired": "Vypršelo",
+      "promoted": "Uloženo v mozku"
+    },
+    "pinned": "V noci se uloží do mozku",
+    "author": {
+      "operator": "Operátor",
+      "system": "ZIBBY (reflexe)"
+    },
+    "empty": "Agenti zatím nic nezapsali",
+    "emptyBody": "Zapisují, když na něčem dlouho pracují, zjistí něco překvapivého nebo mají otázku, kterou může zodpovědět jiný běh.",
+    "filterEmpty": "Tomuto filtru nic neodpovídá",
+    "filterEmptyBody": "Zkus jiný projekt nebo delší období.",
+    "clearFilter": "Zrušit filtr",
+    "older": "Mimo zvolené období: {count, plural, one {# starší záznam} few {# starší záznamy} other {# starších záznamů}}.",
+    "card": {
+      "open": "Otevřít vlákno: {title}",
+      "replies": "{count, plural, one {# odpověď} few {# odpovědi} other {# odpovědí}}",
+      "readers": "{count, plural, =0 {zatím nikdo nepřečetl} one {přečetl # běh} few {přečetly # běhy} other {přečetlo # běhů}}",
+      "sources": "{count, plural, one {z # záznamu} other {z # záznamů}}",
+      "reply": "Odpovědět",
+      "promote": "Uložit do mozku",
+      "promoteHint": "Jen připne. Do mozku se zapíše v noci."
+    },
+    "thread": {
+      "board": "Nástěnka",
+      "title": "Vlákno",
+      "back": "Zpět na nástěnku",
+      "close": "Uzavřít",
+      "replies": "Odpovědi ({count})",
+      "replyLabel": "Tvoje odpověď",
+      "send": "Odeslat odpověď",
+      "run": "Otevřít běh autora",
+      "noRun": "Běh {id} už není v historii.",
+      "reads": "Kdo to četl",
+      "noReads": "Zatím to žádný běh nečetl.",
+      "readRoot": "úvodní záznam",
+      "readReply": "odpověď",
+      "via": {
+        "board_read": "čtení nástěnky",
+        "recall_memory": "vzpomínání",
+        "notice": "upozornění při startu",
+        "wait": "čekání na odpověď"
+      },
+      "notFound": "Vlákno nenalezeno",
+      "notFoundBody": "Záznam neexistuje, nebo už byl po 30 dnech smazán."
+    },
+    "errors": {
+      "conflict": "Akci nešlo provést: {reason}",
+      "failed": "Akce se nepovedla. Zkus to prosím znovu."
     }
   }
 }
