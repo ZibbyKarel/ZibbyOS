@@ -118,6 +118,12 @@ jobs:
             echo "::error::Bundle contains env files:"; echo "$FOUND"; exit 1
           fi
 
+      # Runs the ZIP's copy of the app: a build that does not start publishes nothing. Keep it
+      # after the keychain removal (the app's code never runs next to the signing key).
+      - name: Smoke the packaged app
+        timeout-minutes: 5
+        run: node apps/desktop/scripts/smoke-packaged.mjs
+
       # Push: draft first, publish last. The updater ignores drafts, so a release that dies
       # mid-upload is never visible, and a rerun of the same tag picks it up (idempotent).
       - name: Publish release

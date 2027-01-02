@@ -28,6 +28,10 @@ pnpm release:major   # 0.1.0 → 1.0.0
 
 The script bumps `apps/desktop/package.json`, commits only that file, tags `desktop-v<version>` and pushes main plus the tag. The tag triggers `.github/workflows/desktop-release.yml`: a macOS runner builds the app and publishes a GitHub Release with `ZibbyOS-<v>-arm64.zip`, its `.sha256` and the DMG. Running the workflow by hand (workflow_dispatch) builds main into a **draft** release, which the updater never sees, so you can test the pipeline.
 
+### Smoke of the packaged app
+
+`node apps/desktop/scripts/smoke-packaged.mjs [buildOutputDir]` (default `apps/desktop/release`) runs the packaged app with a throwaway home: it checks the signature, runs the ZIP's copy, waits for the API, the web and the window, loads the dashboard, loads the native modules and checks that quitting stops everything. The release workflow runs it before publishing, so a build that does not start is never released. On Linux it takes a `--linux dir` build (`xvfb-run -a node …/smoke-packaged.mjs <dir>`) and needs ports 4000, 4333 and 4334 free.
+
 ### Releasing
 
 `pnpm release:*` is guarded so a failed build never leaves an orphan tag:
