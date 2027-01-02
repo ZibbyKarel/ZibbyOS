@@ -198,7 +198,7 @@ function Thread({ thread }: { thread: BlackboardThread }) {
             <Button
               data-testid={BlackboardThreadTestId.Resolve}
               disabled={resolve.isPending}
-              intent="ghost"
+              intent="secondary"
               onClick={() => resolve.mutate({ params: { id: root.id } })}
               size="sm"
             >
