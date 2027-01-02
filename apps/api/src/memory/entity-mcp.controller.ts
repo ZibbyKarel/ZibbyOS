@@ -14,6 +14,8 @@ import { type KbAuthedRequest, KbMcpAuthGuard } from "../kb/kb-mcp-auth.guard";
 import { McpServersStorageService } from "../mcp/mcp.storage.service";
 import { ProjectsStorageService } from "../projects/projects.storage.service";
 import { SkillsStorageService } from "../skills/skills.storage.service";
+import { recallBoard } from "../blackboard/board-reading";
+import { BlackboardStore } from "../blackboard/blackboard.store";
 import { RUN_PROJECT_RESOLVER, type RunProjectResolver, recallMemory } from "./recall.helper";
 import type { RunScope } from "./run-wall";
 import { VaultService } from "./vault.service";
@@ -120,12 +122,13 @@ export class EntityMcpController {
     private readonly loops: LoopsStorageService,
     private readonly automations: AutomationsStorageService,
     @Optional() private readonly moduleRef?: ModuleRef,
+    @Optional() private readonly board?: BlackboardStore,
   ) {}
 
   @Post("api/memory/mcp")
   @UseGuards(KbMcpAuthGuard)
   async handle(@Req() req: KbAuthedRequest, @Res() res: ServerResponse): Promise<void> {
-    const server = this.buildServer(req.kbRunId);
+    const server = this.buildServer(req.kbRunId, req.kbStageId);
     // Stateless: no session id, single JSON response per request (simplest round-trip).
     const transport = new StreamableHTTPServerTransport({
       sessionIdGenerator: undefined,
@@ -169,7 +172,7 @@ export class EntityMcpController {
   }
 
   /** Build a per-request MCP server with the entity-directory tools registered. */
-  private buildServer(runId: string | undefined): McpServer {
+  private buildServer(runId: string | undefined, phaseId?: string): McpServer {
     const server = new McpServer({ name: "zibby-entities", version: "1.0.0" });
 
     server.registerTool(
@@ -203,8 +206,11 @@ export class EntityMcpController {
           query: z.string().describe("What to look up in memory."),
         },
       },
-      async ({ query }) =>
-        text(await recallMemory(this.vault, query, await this.scopeOfRun(runId))),
+      async ({ query }) => {
+        const memory = await recallMemory(this.vault, query, await this.scopeOfRun(runId));
+        const board = await this.boardHits(query, runId, phaseId);
+        return text(board ? `${memory}\n\n${board}` : memory);
+      },
     );
 
     return server;
@@ -226,6 +232,25 @@ export class EntityMcpController {
       return { domain: await resolver.domainForRun?.(runId) };
     } catch {
       return {};
+    }
+  }
+
+  /** Blackboard records of the run's scope that match `query`. Any failure adds nothing. */
+  private async boardHits(
+    query: string,
+    runId: string | undefined,
+    phaseId: string | undefined,
+  ): Promise<string> {
+    if (!runId || !this.board || !this.moduleRef) return "";
+    try {
+      const resolver = this.moduleRef.get<RunProjectResolver>(RUN_PROJECT_RESOLVER, {
+        strict: false,
+      });
+      const run = await resolver.boardRun?.(runId, phaseId);
+      return run ? await recallBoard(this.board, run, phaseId, query) : "";
+    } catch (error) {
+      this.logger.warn(`recall_memory board hits failed: ${String(error)}`);
+      return "";
     }
   }
 

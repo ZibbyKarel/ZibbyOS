@@ -3,6 +3,7 @@ import {
   AUTOMATIONS_DIR,
   AutomationsStorageService,
 } from "../automations/automations.storage.service";
+import { BlackboardModule } from "../blackboard/blackboard.module";
 import { CommandsModule } from "../commands/commands.module";
 import { CompaniesModule } from "../companies/companies.module";
 import { LOOPS_DIR, LoopsStorageService } from "../loops/loops.storage.service";
@@ -66,6 +67,7 @@ export { resolveVaultDir };
     TodoModule,
     // The leaf auth module for EntityMcpController's run bearer — never re-provide the service.
     KbAuthModule,
+    BlackboardModule,
   ],
   controllers: [MemoryController, EntityMcpController],
   providers: [

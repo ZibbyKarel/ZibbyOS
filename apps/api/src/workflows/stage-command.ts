@@ -214,6 +214,16 @@ export class StageCommandBuilder {
       const grounding = await this.grounding.compose({
         projectId: project?.id,
         domain: runDomainOf(department, namesProject),
+        ...(workflowRunId
+          ? {
+              boardRun: {
+                runId: workflowRunId,
+                phaseId: phase.id,
+                agentId: agent.id,
+                namesProject,
+              },
+            }
+          : {}),
         ...(await this.claude.memoryTools(agent.tools)),
       });
       // P1-T2: `cwd` is THIS stage's own sandbox folder, a subdirectory of the run

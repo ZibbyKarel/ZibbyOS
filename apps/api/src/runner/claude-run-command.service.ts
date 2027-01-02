@@ -887,11 +887,15 @@ export class ClaudeRunCommandService {
   async memoryTools(
     tools?: readonly string[],
     toolGrants: readonly string[] = [],
-  ): Promise<{ recall: boolean; teamKb: boolean }> {
+  ): Promise<{ recall: boolean; teamKb: boolean; boardTools: boolean }> {
     const registry = await this.mcp.list().catch((): McpServer[] => []);
     const granted = [...(tools ?? []), ...toolGrants];
     const has = (id: string) => registry.some((s) => s.id === id && isMounted(s, granted));
-    return { recall: has(ENTITY_MCP_SERVER_ID), teamKb: has(KB_MCP_SERVER_ID) };
+    return {
+      recall: has(ENTITY_MCP_SERVER_ID),
+      teamKb: has(KB_MCP_SERVER_ID),
+      boardTools: has(RUN_MCP_SERVER_ID),
+    };
   }
 
   /** `disabled` copies of the operator's global opencode MCP servers not in `mounted`. */

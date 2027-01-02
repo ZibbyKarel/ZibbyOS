@@ -1,8 +1,12 @@
 import { Injectable, Logger, Optional } from "@nestjs/common";
 import { ModuleRef } from "@nestjs/core";
 import type { Note, NoteDomain } from "@zibby/contracts";
+import { boardNotice } from "../blackboard/board-reading";
+import type { BoardRun } from "../blackboard/board-run";
+import { BlackboardStore } from "../blackboard/blackboard.store";
 import { ResolvedProjectService } from "../projects/resolved-project.service";
 import { gitlabHostNote } from "./gitlab-host-note";
+import { RUN_PROJECT_RESOLVER, type RunProjectResolver } from "./recall.helper";
 import { GLOBAL_RULES_FILE, isFile, notesForRun, projectRulesFile } from "./run-wall";
 import { VaultService } from "./vault.service";
 
@@ -36,6 +40,18 @@ export interface GroundingInput {
   recall?: boolean;
   /** The run gets the team knowledge base tools. */
   teamKb?: boolean;
+  /** The run gets the `zibby-run` blackboard tools. */
+  boardTools?: boolean;
+  /** Who the run is on the blackboard, for the start notice. */
+  boardRun?: {
+    runId: string;
+    /** Set for a workflow stage, whose run already exists and can be looked up. */
+    phaseId?: string;
+    agentId: string;
+    taskId?: string;
+    /** The run names a project, resolved or not. */
+    namesProject: boolean;
+  };
 }
 
 /** Truncate `text` to `max` chars, appending a marker line when it was cut. */
@@ -62,6 +78,7 @@ export class GroundingService {
   constructor(
     private readonly vault: VaultService,
     @Optional() private readonly moduleRef?: ModuleRef,
+    @Optional() private readonly board?: BlackboardStore,
   ) {}
 
   async compose(input: GroundingInput): Promise<string> {
@@ -91,7 +108,8 @@ export class GroundingService {
       // Outside the block budget: a tail cut must never drop the host note.
       const hostNote = await this.gitHostNote(input);
       const grounded = truncate(parts.join("\n").trimEnd(), BLOCK_BUDGET);
-      return hostNote ? `${grounded}\n\n${hostNote}` : grounded;
+      // Also outside the budget: a cut would break a data envelope.
+      return [grounded, hostNote, await this.boardStart(input)].filter(Boolean).join("\n\n");
     } catch (error) {
       this.logger.warn(`grounding compose failed, continuing without it: ${String(error)}`);
       return "";
@@ -112,6 +130,42 @@ export class GroundingService {
     } catch {
       return null;
     }
+  }
+
+  /** The blackboard notice of a starting run; `null` for an empty board. Fail-open. */
+  private async boardStart(input: GroundingInput): Promise<string | null> {
+    const who = input.boardRun;
+    if (!input.boardTools || !who || !this.board) return null;
+    try {
+      const run = who.phaseId
+        ? await this.stageOnBoard(who.runId, who.phaseId)
+        : this.newRun(input);
+      return run ? await boardNotice(this.board, run, who.phaseId) : null;
+    } catch (error) {
+      this.logger.warn(`board notice failed, continuing without it: ${String(error)}`);
+      return null;
+    }
+  }
+
+  /** The same identity the board tools will derive for this stage. */
+  private async stageOnBoard(runId: string, phaseId: string): Promise<BoardRun | null> {
+    const resolver = this.moduleRef?.get<RunProjectResolver>(RUN_PROJECT_RESOLVER, {
+      strict: false,
+    });
+    return (await resolver?.boardRun?.(runId, phaseId)) ?? null;
+  }
+
+  /** An agent run about to spawn has no record yet: its scope is the one composed here. */
+  private newRun(input: GroundingInput): BoardRun | null {
+    const who = input.boardRun;
+    if (!who || (who.namesProject && !input.projectId)) return null;
+    return {
+      runId: who.runId,
+      ...(input.projectId ? { projectId: input.projectId } : {}),
+      domain: input.domain ?? "work",
+      agentId: who.agentId,
+      ...(who.taskId ? { taskId: who.taskId } : {}),
+    };
   }
 
   /** Whether a work run's project has a team knowledge base; fail-open `false`. */

@@ -60,3 +60,11 @@ work on both engines and pass no gate: they only write notes.
 - A run that gets the server also gets the short "Agent board" block in the operating contract.
 
 Subagents with their own `tools` list do not get the board tools.
+
+## What a run is told
+
+- At start (`GroundingService`, both engines): counts of open questions / needs and findings of
+  others in its scope, plus the answers to its own or its task's questions it has not been given
+  yet, enveloped, whole, at most 800 characters in total, logged as read. An empty board adds
+  nothing. A notice with counts is not a read.
+- During the run: `board_read`, and `recall_memory` (up to 3 hits).

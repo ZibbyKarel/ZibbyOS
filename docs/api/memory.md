@@ -211,6 +211,8 @@ with `recall_memory`. The `## Grounding (mozek)` block holds:
    `glab` in place of `gh`, never merge) is appended after the budgeted block, so truncation never
    drops it. No note for no project, a personal run, GitHub or no remote (`gitlab-host-note.ts`,
    `ResolvedProjectService.gitlabLinkFor`).
+6. The [agent blackboard](./blackboard.md) start notice (`### Agent board`), outside the budget,
+   for a run that mounts `zibby-run` and only when there is something to say.
 
 A rules note is truncated at `NOTE_BUDGET` (2000 chars) and the block at `BLOCK_BUDGET` (8000).
 An unexpected error returns `""`.
@@ -477,6 +479,9 @@ A run has no tool that opens a note, so each of its hits carries an excerpt of u
 `RUN_EXCERPT` (2000) characters: the whole note when it fits, else the lines sharing most terms
 with the query (later ones first on a tie, so the newest lessons win) and the note's start. A
 query naming the run's project id always returns the project's own note first.
+
+A run's `recall_memory` also appends up to 3 matching [blackboard](./blackboard.md) records of
+the run's scope under their own heading, enveloped as data and logged as read.
 
 The run's scope comes from `RUN_PROJECT_RESOLVER` for the run id that `KbMcpAuthGuard` verified
 (`X-Zibby-Run-Id` with its `X-Zibby-Run-Sig`): its project (the id stored on the run first), else

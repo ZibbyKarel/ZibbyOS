@@ -1678,10 +1678,16 @@ describe("recall_memory reaches every run that mounts the entity server", () => 
   it("is reported for the brief only when mounted (claude and opencode alike)", async () => {
     const report = (mcpServers: McpServer[], tools?: string[], grants?: string[]) =>
       makeService([], [], { mcpServers }).memoryTools(tools, grants);
-    expect(await report([entities, kb], ["Read"])).toEqual({ recall: true, teamKb: true });
+    expect(await report([entities, kb], ["Read"])).toEqual({
+      recall: true,
+      teamKb: true,
+      boardTools: false,
+    });
+    expect((await report([{ ...entities, id: "zibby-run" }])).boardTools).toBe(true);
     expect(await report([{ ...entities, enabled: false }])).toEqual({
       recall: false,
       teamKb: false,
+      boardTools: false,
     });
     const grantOnly = { ...entities, grantOnly: true };
     expect((await report([grantOnly])).recall).toBe(false);

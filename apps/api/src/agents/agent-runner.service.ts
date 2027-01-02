@@ -649,6 +649,7 @@ export class AgentRunnerService implements OnModuleInit, OnModuleDestroy {
       projectId: resolved?.id,
       // A project that was named but not found still makes this project work.
       domain: runDomainOf(agent.departments?.[0], !!project),
+      boardRun: { runId, agentId, ...(taskId ? { taskId } : {}), namesProject: !!project },
       ...(READ_ONLY_AGENTS.has(agent)
         ? {}
         : await this.claude.memoryTools(agent.tools, finalGrants)),
