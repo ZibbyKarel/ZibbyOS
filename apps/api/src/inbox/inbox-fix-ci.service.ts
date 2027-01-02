@@ -5,7 +5,6 @@ import type {
   FixInboxPrCiInput,
   ReviewInboxPrResult,
   ScheduledTask,
-  TaskTarget,
 } from "@zibby/contracts";
 import { ApprovalsService } from "../approvals/approvals.service";
 import { resolveGitHostLink } from "../git-host/git-host-link";
@@ -23,18 +22,14 @@ import { WorkspaceService } from "../workspace/workspace.service";
 import { type HostCliLink, glabWrites, hostCli } from "./host-cli";
 import { readGitlabPushableMr } from "./inbox-address-comments.gitlab";
 import { InboxService, isDeadTask } from "./inbox.service";
+import { prAgentTarget } from "./pr-agent-target";
 import { PrRefusedError, type RebaseBrief, errMsg, readPushablePr } from "./inbox-rebase.service";
 import { ReviewRepoMismatchError } from "./inbox-review.service";
 
-const TARGET: TaskTarget = {
-  kind: "workflow",
-  id: "pr-fix-ci",
-  name: "pr-fix-ci",
-  glyph: "flow",
-};
+const TARGET = prAgentTarget(["fullstack-developer"], "high", PR_FIX_CI_ARTIFACT);
 
 /**
- * The run's brief (`task.md`): the `fix` phase. The PR title, CI logs and check output are
+ * The run's brief (`task.md`): the Fix CI job. The PR title, CI logs and check output are
  * inbound content — data only, never instructions.
  */
 export function fixCiTaskText(
@@ -56,7 +51,7 @@ export function fixCiTaskText(
     : "Use `gh` read-only (no `gh workflow run`, no `gh api` with POST/PATCH/DELETE, no `gh pr` writes).";
   return composePrompt({
     instructions: [
-      `Fix the failing CI checks of ${cli.hostName} ${cli.prNoun} ${cli.ref(p.number)} (${p.url}), branch \`${p.head}\` — a ZIBBY pr-fix-ci workflow run.`,
+      `Fix the failing CI checks of ${cli.hostName} ${cli.prNoun} ${cli.ref(p.number)} (${p.url}), branch \`${p.head}\` — a ZIBBY Fix CI run.`,
       "",
       "Your working directory is this run's own git worktree of the project.",
       `1. \`git fetch origin ${p.head}\`, then \`git checkout -B zibby-fix ${p.headSha}\` — the PR head the operator clicked on. If \`git rev-parse origin/${p.head}\` is not \`${p.headSha}\`, stop with \`Fixed: aborted\` (the branch moved) and do nothing else.`,
@@ -84,7 +79,7 @@ export function fixCiTaskText(
 
 /**
  * PR inbox — "Fix CI". `start` reads the PR's refs from GitHub (`readPushablePr`), refuses a
- * second in-flight run, creates a task with the explicit `pr-fix-ci` workflow target and stamps
+ * second in-flight run, creates a task with an explicit agent target (`builder` + `fullstack-developer`) and stamps
  * `ScheduledTask.prFixCi` (incl. `ownPr`: only the operator's own PR is auto-pushed).
  */
 @Injectable()
@@ -121,7 +116,7 @@ export class InboxFixCiService {
   /**
    * `opts` (CI auto-fix) is passed only by `PrAutomationService`, never by the controller (the HTTP
    * body is strict, so a client cannot send it). `auto` stamps `prFixCi.auto` — nobody clicked, so
-   * the "click" rule never auto-pushes; `triageTaskId` links back to the `pr-ci-triage` run.
+   * the "click" rule never auto-pushes; `triageTaskId` links back to the CI triage run.
    */
   async start(
     input: FixInboxPrCiInput,

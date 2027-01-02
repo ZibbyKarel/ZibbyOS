@@ -9,7 +9,11 @@ import { ORCHESTRATOR_TARGET } from "@zibby/contracts";
 import { ActivityLogService } from "../activity/activity-log.service";
 import { AgentsStorageService } from "../agents/agents.storage.service";
 import { resolveLegacyAgent } from "../agents/legacy-agent";
-import { AgentRunnerService, type RunAttachments } from "../agents/agent-runner.service";
+import {
+  type AgentRunOptions,
+  AgentRunnerService,
+  type RunAttachments,
+} from "../agents/agent-runner.service";
 import { McpExclusiveLocksService } from "../mcp/mcp-exclusive-locks.service";
 import { LoopRunnerService } from "../loops/loop-runner.service";
 import { WorkflowRunnerService } from "../workflows/workflow-runner.service";
@@ -189,13 +193,18 @@ export class TaskDispatcher {
       // An old agent id from persisted data runs as its generic agent + the old id's skill.
       const legacy = await resolveLegacyAgent(this.agentsStore, target.id, target.skills);
       const agentId = legacy.id;
-      const agentTail: [string?, EngineOverride?, string[]?] = legacy.skills?.length
-        ? [baseBranch, engineOverride, legacy.skills]
-        : engineOverride
-          ? [baseBranch, engineOverride]
-          : baseBranch
-            ? [baseBranch]
-            : [];
+      const { model, thinking, report } = target;
+      const options: AgentRunOptions | undefined =
+        model || thinking || report ? { model, thinking, report } : undefined;
+      const agentTail: [string?, EngineOverride?, string[]?, AgentRunOptions?] = options
+        ? [baseBranch, engineOverride, legacy.skills, options]
+        : legacy.skills?.length
+          ? [baseBranch, engineOverride, legacy.skills]
+          : engineOverride
+            ? [baseBranch, engineOverride]
+            : baseBranch
+              ? [baseBranch]
+              : [];
       const run = await this.slotKeeper.startHolding(
         slot,
         async () => {

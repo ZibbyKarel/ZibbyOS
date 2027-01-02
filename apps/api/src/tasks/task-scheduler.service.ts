@@ -1493,7 +1493,11 @@ export class TaskSchedulerService
       if (!agent) return false;
       // The task's engine override wins over the agent's (as in AgentRunnerService.start);
       // it applies to an agent target only — workflow phases keep their own engines.
-      const engine = resolve(override ? { ...agent, ...override } : agent);
+      const engine = resolve({
+        ...agent,
+        ...override,
+        ...(target.model ? { model: target.model } : {}),
+      });
       return !spendsClaudeSubscription(engine.engine, engine.model);
     }
     const workflows = await this.workflowsStore.list().catch((): Workflow[] => []);

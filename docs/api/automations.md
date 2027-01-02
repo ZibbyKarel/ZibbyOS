@@ -337,8 +337,8 @@ Definitions live in the `SYSTEM_AUTOMATIONS` constant
 `external-deps-update` is the weekly external-skills check (it reports new upstream versions, never installs them) — see
 [External skills](extensibility.md#external-skills-apiskillsexternal). The
 `signal-*` automations are each a `task` target at department `dev`. Four
-replaced the removed handoff rules; `signal-qa-findings` came with the web-qa
-workflow. See [Signal bus](#signal-bus).
+replaced the removed handoff rules; `signal-qa-findings` fires on a QA workflow's delivered
+findings. See [Signal bus](#signal-bus).
 
 The `post-merge-watch` and `signal-post-merge-red` system automations were removed;
 their seeded files are deleted on boot (`RETIRED_SYSTEM_AUTOMATION_IDS`).

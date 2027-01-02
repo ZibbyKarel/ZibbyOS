@@ -153,7 +153,7 @@ describe("CI services on a GitLab project", () => {
     dir = await fs.mkdtemp(path.join(tmpdir(), "zibby-inbox-ci-gl-"));
     storage = new ScheduledTasksStorageService(path.join(dir, "tasks"));
     await storage.onModuleInit();
-    const target = { kind: "workflow", id: "pr-fix-ci", name: "pr-fix-ci" } as const;
+    const target = { kind: "agent", id: "builder", name: "builder" } as const;
     createTask = vi.fn(async (input: { text: string }, _now: number, projectId: string) => ({
       outcome: "dispatched",
       runRef: "run_1",

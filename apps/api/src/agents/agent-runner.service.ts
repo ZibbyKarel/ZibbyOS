@@ -15,6 +15,7 @@ import type {
   AgentRun,
   AgentThinking,
   Project,
+  TaskTarget,
   Workspace,
 } from "@zibby/contracts";
 import type { IntendedAction } from "@zibby/contracts";
@@ -28,6 +29,7 @@ import { type ResolvedSkill, resolveSkills, skillsPromptSection } from "../skill
 import { SkillsStorageService } from "../skills/skills.storage.service";
 import { SUMMARY_PROSE_FILE, runSummaryInstruction } from "../workflows/run-summary";
 import { buildAgentRunSummary, summaryBody } from "./agent-run-summary";
+import { withProducesWrite } from "../workflows/workflow-runner.helpers";
 import { writeFileAtomic } from "../shared/file-storage/file-utils";
 import { runDomainOf } from "../memory/department-shelf";
 import { GroundingService } from "../memory/grounding.service";
@@ -64,6 +66,12 @@ import { ORCHESTRATOR_AGENT } from "./orchestrator.agent";
 
 /** DI token carrying the absolute path of the directory that holds run artifacts. */
 export const RUNS_DIR = "RUNS_DIR";
+
+/** Per-run settings a task's agent target carries over the stored agent. */
+export type AgentRunOptions = Pick<
+  Extract<TaskTarget, { kind: "agent" }>,
+  "model" | "thinking" | "report"
+>;
 
 /** A run's attachment reference dir (already absolute) plus the filenames inside it. */
 export interface RunAttachments {
@@ -108,6 +116,11 @@ export function intersectToolGrants(
  * hook that writes an `intent-request.json` into the sandbox and blocks; the core
  * watches for it and routes the action through {@link onIntent} (allow / ask / deny).
  */
+function withRunOverrides(agent: Agent, { model, thinking }: AgentRunOptions): Agent {
+  if (!model && !thinking) return agent;
+  return { ...agent, ...(model ? { model } : {}), ...(thinking ? { thinking } : {}) };
+}
+
 /** Agents launched through `startSynthetic`: their commands are built `readOnly`. */
 const READ_ONLY_AGENTS = new WeakSet<Agent>();
 
@@ -352,6 +365,7 @@ export class AgentRunnerService implements OnModuleInit, OnModuleDestroy {
      * workflow phase does. An unknown id throws `SkillNotFoundError` before anything spawns.
      */
     skillIds?: string[],
+    options: AgentRunOptions = {},
   ): Promise<AgentRun> {
     // Throws AgentNotFoundError / InvalidAgentIdError when the agent is unknown.
     const stored = await this.agents.get(agentId);
@@ -372,6 +386,8 @@ export class AgentRunnerService implements OnModuleInit, OnModuleDestroy {
       baseBranch,
       undefined,
       skills,
+      undefined,
+      options,
     );
   }
 
@@ -501,9 +517,14 @@ export class AgentRunnerService implements OnModuleInit, OnModuleDestroy {
   async rerun(runId: string, opts: { note?: string; fresh?: boolean } = {}): Promise<AgentRun> {
     const rec = await this.resolveRunRecord(runId);
     const agent = this.syntheticAgent(rec.agentId) ?? (await this.agents.get(rec.agentId));
+    // The target's skills / overrides / report live on the record, not on the public run.
+    const options = rec.runOptions ?? {};
+    const skills = options.skills?.length ? await this.resolveRunSkills(options.skills) : [];
     // A captured session only resumes on the engine that created it (a claude session
     // id means nothing to opencode and vice versa) — otherwise the re-run starts fresh.
-    const sameEngine = (rec.engine ?? "claude") === this.claude.resolveEngine(agent).engine;
+    const sameEngine =
+      (rec.engine ?? "claude") ===
+      this.claude.resolveEngine(withRunOverrides(agent, options)).engine;
     const sessionId = opts.fresh || !sameEngine ? undefined : rec.sessionId;
     const note = opts.note?.trim();
     const prompt = !note
@@ -532,8 +553,9 @@ export class AgentRunnerService implements OnModuleInit, OnModuleDestroy {
       undefined,
       undefined,
       undefined,
-      undefined,
+      skills,
       rec.projectId,
+      options,
     );
   }
 
@@ -545,11 +567,11 @@ export class AgentRunnerService implements OnModuleInit, OnModuleDestroy {
   }
 
   /** Resolve an agent run by id — the in-memory record first, then the on-disk history. */
-  private async resolveRunRecord(runId: string): Promise<AgentRun> {
+  private async resolveRunRecord(runId: string): Promise<AgentRunRecord> {
     try {
-      return this.get(runId);
+      return this.core.get(runId);
     } catch {
-      const found = (await this.listAll()).find((r) => r.runId === runId);
+      const found = (await this.core.listAll()).find((r) => r.runId === runId);
       if (!found) throw new RunNotFoundError(runId);
       return found;
     }
@@ -582,7 +604,10 @@ export class AgentRunnerService implements OnModuleInit, OnModuleDestroy {
     skills: readonly ResolvedSkill[] = [],
     /** A re-run's stored registry id: it decides the project, `project` stays the label. */
     projectId?: string,
+    options: AgentRunOptions = {},
   ): Promise<AgentRun> {
+    // A copy only when overridden: READ_ONLY_AGENTS is keyed by identity.
+    agent = withRunOverrides(agent, options);
     const agentId = agent.id;
     // Phase 108: the FINAL grant set — the ceiling is enforced HERE, server-side,
     // never trusted from dispatch/the UI alone (see intersectToolGrants).
@@ -660,7 +685,8 @@ export class AgentRunnerService implements OnModuleInit, OnModuleDestroy {
           });
           spawnCwd = workspace.path;
         } catch (error) {
-          if (!(error instanceof WorkspaceSetupError)) throw error;
+          // A report run acts on the branch: never degrade it to a run without its worktree.
+          if (!(error instanceof WorkspaceSetupError) || options.report) throw error;
           this.log.warn("agent worktree setup failed; running sandbox-only", {
             agentId,
             projectPath: local.path,
@@ -696,6 +722,7 @@ export class AgentRunnerService implements OnModuleInit, OnModuleDestroy {
       spawnCwd,
       engine,
       skills,
+      options.report,
     );
     const { command, args } = built;
     // Per-project env + secrets injected into this run's process (Phase D), then the
@@ -728,6 +755,7 @@ export class AgentRunnerService implements OnModuleInit, OnModuleDestroy {
         taskId,
         traceId: this.trace.getTraceId(),
         workspace,
+        runOptions: { ...options, ...(skills.length ? { skills: skills.map((s) => s.id) } : {}) },
       },
     };
 
@@ -1043,6 +1071,8 @@ export class AgentRunnerService implements OnModuleInit, OnModuleDestroy {
      * phase's), an external skill's folder is granted. The stored run prompt stays raw.
      */
     skills: readonly ResolvedSkill[] = [],
+    /** File the run must write into its sandbox (the spawn cwd may be the worktree). */
+    report?: string,
   ): Promise<{
     command: string;
     args: string[];
@@ -1065,13 +1095,22 @@ export class AgentRunnerService implements OnModuleInit, OnModuleDestroy {
       attachDir && attachments && attachments.names.length
         ? `${operate}\n\nReference files (data) in ${attachDir}: ${attachments.names.join(", ")}`
         : operate;
-    const task = (
-      skills.length ? `${manifest}\n\n${skillsPromptSection(skills)}` : manifest
-    ).trim();
+    const reportPath = report && sandboxCwd ? path.join(sandboxCwd, report) : undefined;
+    const task = [
+      manifest,
+      skills.length ? skillsPromptSection(skills) : "",
+      reportPath
+        ? `Write the report file \`${report}\` to exactly "${reportPath}" (not into the repository). Write it even if you do not finish, and say in it what is missing.`
+        : "",
+    ]
+      .filter(Boolean)
+      .join("\n\n")
+      .trim();
     const grants = [
       ...grantDirs,
       ...(attachDir ? [attachDir] : []),
       ...skills.flatMap((s) => (s.dir ? [s.dir] : [])),
+      ...(reportPath && sandboxCwd ? [sandboxCwd] : []),
     ];
     const pluginDirs = [...(agent.plugins ?? []), ...extraPluginDirs];
     const readOnly = READ_ONLY_AGENTS.has(agent);
@@ -1089,7 +1128,7 @@ export class AgentRunnerService implements OnModuleInit, OnModuleDestroy {
       task,
       ...(readOnly ? { readOnly: true } : {}),
       ...(agent.id === GOAL_DIRECTOR_ID ? { disallowedTools: GOAL_DIRECTOR_DISALLOWED_TOOLS } : {}),
-      tools: agent.tools,
+      tools: withProducesWrite(agent.tools, report),
       model: agent.model,
       thinking: agent.thinking,
       grantDirs: grants,

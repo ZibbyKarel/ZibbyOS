@@ -268,7 +268,7 @@ export const SYSTEM_AUTOMATIONS: readonly Automation[] = [
     system: true,
   },
   {
-    // TODO 13 — a QA-owned workflow's delivered findings (e.g. web-qa's
+    // TODO 13 — a QA-owned workflow's delivered findings (a file output, e.g.
     // qa-findings.md) → a Dev task. Parks a Tier-3 approval first.
     id: "signal-qa-findings",
     name: "Nálezy QA → Dev",

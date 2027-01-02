@@ -81,7 +81,10 @@ Body: {
                                # scheduler re-dispatches to that target on tick instead
                                # of re-classifying). An agent target may carry
                                # skills?: SkillId[] (max 8) — injected into the
-                               # run's task in order (see agents-runs.md)
+                               # run's task in order (see agents-runs.md), plus model? /
+                               # thinking? over the agent's own, and report? — a file name the
+                               # run must write into its sandbox (a git project's worktree
+                               # is then mandatory: no sandbox-only fallback)
   source?: "operator" | "department"  # ZB-04a / O-18: who created this task. Only these
                                # two are client-settable (any other value is a 400; the
                                # other legs stamp it server-side, see below); absent
@@ -183,13 +186,13 @@ only. An interrupted run with `state === "running"` gets an error outcome; a fin
 ("Automatická oprava CI mých PRs") also carries `auto: true` (never pushed by the click rule —
 only an `auto` Oprava CI level (`autoFixCi`) pushes it onto the operator's own PR) and `triageTaskId`.
 
-**`prCiTriage`** ("CI triage") is stamped by `InboxCiTriageService.start` on a `pr-ci-triage`
+**`prCiTriage`** ("CI triage") is stamped by `InboxCiTriageService.start` on a CI triage
 task (`repo, number, url, head, headSha, failingChecks, ciCompletedAt, state: "running"`).
 `TaskOutputService.parkPrCiTriage` reads `zibby-pr-ci-triage.md` and writes `triaged` +
 `verdict` (`flaky | infra | code | unclear`) + `report`, or `failed` when there is no verdict.
 The PR heartbeat then moves it to `rerun` (failed jobs re-run; `awaiting-approval` → a
 `pr-ci-rerun` approval unless `autoFixCi` is `auto`, `discarded` on reject), `fix-started`
-(`fixTaskId` of the `pr-fix-ci` task) or `parked` (gave up, `note`). An interrupted run with
+(`fixTaskId` of the Fix CI task) or `parked` (gave up, `note`). An interrupted run with
 `state === "running"` gets an error outcome.
 
 `todoId` (the new-task sheet's `todo` preset) names a TODO note: once the task exists — in any

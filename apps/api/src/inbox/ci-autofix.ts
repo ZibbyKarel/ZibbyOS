@@ -3,9 +3,9 @@
  * PRs (docs/api/inbox.md "Automatic CI fix on my PRs"). No I/O: {@link PrAutomationService} feeds
  * it the PR row and the past triage / fix-ci runs of that PR and carries out the step it returns.
  *
- * The loop: red CI settles → `pr-ci-triage` (cheap, read-only) → flaky/infra: re-run the failed
+ * The loop: red CI settles → CI triage (cheap, read-only) → flaky/infra: re-run the failed
  * jobs (at most {@link CI_AUTOFIX_MAX_RERUNS_PER_HEAD} per head, not a fix attempt) → code /
- * unclear / reruns used up: `pr-fix-ci` (at most {@link CI_AUTOFIX_MAX_FIX_ATTEMPTS} per fix
+ * unclear / reruns used up: Fix CI (at most {@link CI_AUTOFIX_MAX_FIX_ATTEMPTS} per fix
  * chain) → otherwise park and tell the operator. A fix chain is the current head plus every head
  * ZIBBY's own pushed fixes came from: a commit the operator pushes starts a fresh chain.
  */
@@ -24,7 +24,7 @@ export interface CiAutofixPr {
   ciCompletedAt?: string;
 }
 
-/** One past `pr-ci-triage` task of the PR (`ScheduledTask.prCiTriage`). */
+/** One past CI triage task of the PR (`ScheduledTask.prCiTriage`). */
 export interface CiTriageRun {
   taskId: string;
   headSha: string;
@@ -38,7 +38,7 @@ export interface CiTriageRun {
   dead: boolean;
 }
 
-/** One past `pr-fix-ci` task of the PR (`ScheduledTask.prFixCi`). */
+/** One past Fix CI task of the PR (`ScheduledTask.prFixCi`). */
 export interface CiFixRun {
   taskId: string;
   headSha: string;

@@ -1,6 +1,6 @@
 import { composePrompt } from "../shared/text/compose-prompt";
 import { Injectable } from "@nestjs/common";
-import type { ReviewInboxPrResult, TaskTarget, UpdateInboxPrStackInput } from "@zibby/contracts";
+import type { ReviewInboxPrResult, UpdateInboxPrStackInput } from "@zibby/contracts";
 import { resolveGitHostLink } from "../git-host/git-host-link";
 import { prWebUrl } from "../git-host/git-host-url";
 import { CredentialsStore } from "../integrations/credentials.store";
@@ -9,17 +9,17 @@ import { ProjectsStorageService } from "../projects/projects.storage.service";
 import { ResolvedProjectService } from "../projects/resolved-project.service";
 import { TaskSchedulerService } from "../tasks/task-scheduler.service";
 import { type HostCliLink, glabWrites, hostCli } from "./host-cli";
+import { prAgentTarget } from "./pr-agent-target";
 import { ReviewRepoMismatchError } from "./inbox-review.service";
 
 export const STACK_UPDATE_ARTIFACT = "zibby-pr-stack-update.md";
-const STACK_TARGET: TaskTarget = {
-  kind: "workflow",
-  id: "pr-stack-update",
-  name: "pr-stack-update",
-  glyph: "flow",
-};
+const STACK_TARGET = prAgentTarget(
+  ["fullstack-developer", "stacked-pr-update"],
+  "medium",
+  STACK_UPDATE_ARTIFACT,
+);
 
-/** The `pr-stack-update` brief (`task.md`). The CLI know-how lives in the `stacked-pr-update` skill. */
+/** The stack update brief (`task.md`). The CLI know-how lives in the `stacked-pr-update` skill. */
 export function stackUpdateTaskText(
   p: { repo: string; numbers: number[]; urls: string[]; clicked: number; title: string },
   host: HostCliLink,
@@ -29,7 +29,7 @@ export function stackUpdateTaskText(
   const noWrites = host.kind === "gitlab" ? `merge requests (${glabWrites})` : "PRs";
   return composePrompt({
     instructions: [
-      `Update the ${cli.hostName} ${cli.prNoun} stack of ${cli.ref(p.clicked)} with \`${cliName}\` — a ZIBBY pr-stack-update workflow run.`,
+      `Update the ${cli.hostName} ${cli.prNoun} stack of ${cli.ref(p.clicked)} with \`${cliName}\` — a ZIBBY stack update run.`,
       "",
       `Stack, bottom to top: ${p.numbers.map((n, i) => `${cli.ref(n)} (${p.urls[i]})`).join(" → ")}.`,
       "Your working directory is this run's own git worktree of the project. Follow the stacked-pr-update skill: rebase the whole stack onto the latest base, resolve conflicts keeping both sides' intent and continue, run the quick checks (and the project's tests if cheap), then push the branches with the CLI's own push command (force-with-lease). If the approval gate asks for the push, wait for it.",
@@ -43,7 +43,7 @@ export function stackUpdateTaskText(
   });
 }
 
-/** "Aktualizovat stack" (docs/api/inbox.md): starts the `pr-stack-update` run; the agent pushes through the gate. */
+/** "Aktualizovat stack" (docs/api/inbox.md): starts the stack update run; the agent pushes through the gate. */
 @Injectable()
 export class InboxStackUpdateService {
   constructor(

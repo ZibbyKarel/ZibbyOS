@@ -884,7 +884,7 @@ export class WorkspaceService {
   }
 
   /**
-   * todo-11 — what a pr-rebase worktree really holds, read by ZIBBY (not the agent's
+   * todo-11 — what a rebase worktree really holds, read by ZIBBY (not the agent's
    * report): HEAD's sha, `git log --oneline origin/<base>..HEAD` and
    * `git diff --stat <headSha> HEAD`. Throws when HEAD cannot be read; the log and stat
    * are best-effort ("" on a git failure).

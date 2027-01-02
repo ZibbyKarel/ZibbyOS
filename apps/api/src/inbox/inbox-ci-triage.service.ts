@@ -1,6 +1,6 @@
 import { composePrompt } from "../shared/text/compose-prompt";
 import { Injectable, Optional } from "@nestjs/common";
-import type { AutonomyLocation, ScheduledTask, TaskTarget } from "@zibby/contracts";
+import type { AutonomyLocation, ScheduledTask } from "@zibby/contracts";
 import { ActivityLogService } from "../activity/activity-log.service";
 import { ApprovalsService } from "../approvals/approvals.service";
 import { AutonomyService } from "../autonomy/autonomy.service";
@@ -22,6 +22,7 @@ import { type HostCliLink, glabWrites, hostCli } from "./host-cli";
 import { readGitlabPushableMr } from "./inbox-address-comments.gitlab";
 import { retryGitlabHeadPipeline } from "./inbox-ci-triage.gitlab";
 import { InboxService, isDeadTask } from "./inbox.service";
+import { prAgentTarget } from "./pr-agent-target";
 import { PrRefusedError, errMsg, readPushablePr } from "./inbox-rebase.service";
 import { ReviewRepoMismatchError } from "./inbox-review.service";
 
@@ -31,18 +32,13 @@ export type CiTriageVerdict = "flaky" | "infra" | "code" | "unclear";
 export const parseCiTriageVerdict: (report: string) => CiTriageVerdict | null = parseVerdict;
 
 const GITHUB_API = "https://api.github.com";
-const TARGET: TaskTarget = {
-  kind: "workflow",
-  id: "pr-ci-triage",
-  name: "pr-ci-triage",
-  glyph: "flow",
-};
+const TARGET = prAgentTarget(["devops-incident-responder"], "low", PR_CI_TRIAGE_ARTIFACT);
 /** Conclusions of a completed run worth re-running. */
 const RERUNNABLE = new Set(["failure", "timed_out", "cancelled", "startup_failure"]);
 /** Triage states that still hold the PR (a newer triage waits until they resolve). */
 const IN_FLIGHT = new Set(["running", "triaged", "awaiting-approval"]);
 
-/** The run's brief (`task.md`) for the read-only `pr-ci-triage` workflow. PR/CI content is data only. */
+/** The run's brief (`task.md`) for the read-only CI triage run. PR/CI content is data only. */
 export function ciTriageTaskText(
   p: {
     repo: string;
@@ -66,7 +62,7 @@ export function ciTriageTaskText(
     : "Read-only: no commits, no pushes, no `gh run rerun`, no `gh workflow run`, no `gh api` with POST/PATCH/DELETE, no `gh pr` writes, no comments.";
   return composePrompt({
     instructions: [
-      `Triage the failing CI checks of ${cli.hostName} ${cli.prNoun} ${cli.ref(p.number)} (${p.url}), branch \`${p.head}\` at \`${p.headSha}\` — a ZIBBY pr-ci-triage workflow run. You only classify; you change nothing.`,
+      `Triage the failing CI checks of ${cli.hostName} ${cli.prNoun} ${cli.ref(p.number)} (${p.url}), branch \`${p.head}\` at \`${p.headSha}\` — a ZIBBY CI triage run. You only classify; you change nothing.`,
       "",
       "Failing checks seen by ZIBBY are listed below the PR title (check names come from the PR's CI config).",
       ...(p.ignoredChecks?.length
@@ -111,7 +107,7 @@ export interface StartCiTriageInput {
 }
 
 /**
- * CI auto-fix, step one — the cheap read-only `pr-ci-triage` run and what follows a flaky/infra
+ * CI auto-fix, step one — the cheap read-only CI triage run and what follows a flaky/infra
  * verdict: re-running the failed GitHub Actions jobs (directly while Autonomy is on, else behind
  * a `pr-ci-rerun` approval). Called by `PrAutomationService` only; no HTTP surface.
  */

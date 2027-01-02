@@ -50,7 +50,7 @@ const errMsg = (error: unknown): string => (error instanceof Error ? error.messa
  *   run never auto-pushes: its push always parks as an approval (Tier 3 — nobody clicked).
  * - **`autoFixCi`** ("Automatická oprava CI mých PRs") — the operator's own non-draft PR whose CI
  *   settled red (ignored checks left out) → the step {@link decideCiAutofix} picks: a cheap
- *   `pr-ci-triage` run, a rerun of the failed jobs (flaky/infra), an auto `pr-fix-ci` run, or
+ *   CI triage run, a rerun of the failed jobs (flaky/infra), an auto Fix CI run, or
  *   parking it for the operator. Waits while address-comments is in flight on the same PR.
  *
  * Throttled to {@link PR_AUTOMATION_MAX_STARTS_PER_TICK} starts per tick. Fail open per PR; a
@@ -380,7 +380,7 @@ function addressingInFlight(pr: InboxPr, runs: Map<string, PrRun[]>): boolean {
   );
 }
 
-/** Past `pr-ci-triage` runs per `repo#number` (lowercased repo). */
+/** Past CI triage runs per `repo#number` (lowercased repo). */
 function ciTriageRunsOf(tasks: ScheduledTask[]): Map<string, CiTriageRun[]> {
   const runs = new Map<string, CiTriageRun[]>();
   for (const task of tasks) {
@@ -404,7 +404,7 @@ function ciTriageRunsOf(tasks: ScheduledTask[]): Map<string, CiTriageRun[]> {
   return runs;
 }
 
-/** Past `pr-fix-ci` runs per `repo#number` (lowercased repo) — clicked ones too: they spend the chain. */
+/** Past Fix CI runs per `repo#number` (lowercased repo) — clicked ones too: they spend the chain. */
 function ciFixRunsOf(tasks: ScheduledTask[]): Map<string, CiFixRun[]> {
   const runs = new Map<string, CiFixRun[]>();
   for (const task of tasks) {
