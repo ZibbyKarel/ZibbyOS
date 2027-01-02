@@ -441,7 +441,11 @@ export function WidgetFrame({
             <Icon name={emptyIcon} size="sm" />
           </span>
         ) : null}
-        <span className={TITLE[tier]} data-testid={WidgetFrameTestId.Label}>
+        <span
+          className={cn("min-w-0 truncate", TITLE[tier])}
+          data-testid={WidgetFrameTestId.Label}
+          title={label}
+        >
           {label}
         </span>
         {count ? (
