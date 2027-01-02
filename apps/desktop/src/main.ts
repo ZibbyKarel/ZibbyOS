@@ -255,9 +255,6 @@ async function bootstrap(): Promise<void> {
     CORS_ORIGIN: `http://localhost:${WEB_PORT}`,
     ZIBBY_ROLE: "primary",
     ZIBBY_CLIPBOARD_INGEST_HASH: clipboardSecret.hash,
-    // Dev reads this from apps/api/.env (cwd-relative, absent in the bundle). The
-    // app always runs real agents; without it workflows fall back to demo stages.
-    AGENT_RUNNER_MODE: "claude",
     ZIBBY_SOURCE_ROOT: sourceRoot,
     // The top bar shows this and compares it with the newest desktop-v* release.
     ZIBBY_APP_VERSION: app.getVersion(),

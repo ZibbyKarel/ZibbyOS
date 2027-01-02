@@ -14,12 +14,12 @@ import { BUDGET_LEDGER_DIR, BudgetLedgerStore } from "./ledger.store";
 
 /** Default dispatch-ledger dir, anchored to `apps/api/data/budget-ledger` (gitignored). */
 export function resolveBudgetLedgerDir(): string {
-  return process.env.BUDGET_LEDGER_DIR ?? dataDir("budget-ledger");
+  return dataDir("budget-ledger");
 }
 
 /** Default global-config file, anchored to `apps/api/data/budget.json` (committed). */
 export function resolveBudgetConfigFile(): string {
-  return process.env.BUDGET_CONFIG_FILE ?? dataDir("budget.json");
+  return dataDir("budget.json");
 }
 
 /**

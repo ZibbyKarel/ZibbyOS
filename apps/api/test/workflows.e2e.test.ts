@@ -13,6 +13,7 @@ import { ApprovalsService } from "../src/approvals/approvals.service";
 import { PR_REVIEW_ARTIFACT } from "../src/tasks/task-output.service";
 import { WorkflowRunnerService } from "../src/workflows/workflow-runner.service";
 import { withOperator } from "./operator-token";
+import { adoptStore, storePath } from "../src/shared/data-root.fixture";
 
 /** Token-free stand-in for the real `claude` CLI (see fixtures/fake-claude.mjs). */
 const FAKE_CLAUDE = path.resolve(
@@ -52,9 +53,9 @@ describe("Workflows API (e2e)", () => {
   let vaultDir: string;
 
   async function boot(): Promise<INestApplication> {
-    process.env.WORKFLOWS_DIR = workflowsDir;
-    process.env.WORKFLOW_RUNS_DIR = runsDir;
-    process.env.PROJECTS_DIR = projectsDir;
+    workflowsDir = adoptStore("WORKFLOWS_DIR", workflowsDir);
+    runsDir = adoptStore("WORKFLOW_RUNS_DIR", runsDir);
+    projectsDir = adoptStore("PROJECTS_DIR", projectsDir);
     process.env.TEST_VAULT_DIR = vaultDir;
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
     const fresh = moduleRef.createNestApplication();
@@ -116,8 +117,8 @@ describe("Workflows API (e2e)", () => {
     projectsDir = await fs.mkdtemp(path.join(os.tmpdir(), "workflow-projects-e2e-"));
     // Isolate the vault so the run recorder (Phase 4) writes here, not the dev vault.
     vaultDir = await fs.mkdtemp(path.join(os.tmpdir(), "workflow-vault-e2e-"));
-    process.env.AGENT_DEMO_STEPS = "2";
-    process.env.AGENT_DEMO_DELAY_MS = "30";
+    process.env.TEST_AGENT_DEMO_STEPS = "2";
+    process.env.TEST_AGENT_DEMO_DELAY_MS = "30";
     app = await boot();
   });
 
@@ -128,23 +129,20 @@ describe("Workflows API (e2e)", () => {
     await fs.rm(projectsDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     await fs.rm(vaultDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     for (const k of [
-      "WORKFLOWS_DIR",
-      "WORKFLOW_RUNS_DIR",
-      "PROJECTS_DIR",
       "TEST_VAULT_DIR",
-      "AGENT_DEMO_STEPS",
-      "AGENT_DEMO_DELAY_MS",
-      "WORKFLOW_DEMO_FAIL_PHASES",
-      "WORKFLOW_DEMO_GAP_PHASES",
-      "WORKFLOW_DEMO_EMIT_LEARNED",
+      "TEST_AGENT_DEMO_STEPS",
+      "TEST_AGENT_DEMO_DELAY_MS",
+      "TEST_WORKFLOW_DEMO_FAIL_PHASES",
+      "TEST_WORKFLOW_DEMO_GAP_PHASES",
+      "TEST_WORKFLOW_DEMO_EMIT_LEARNED",
     ]) {
       delete process.env[k];
     }
   });
 
   afterEach(() => {
-    delete process.env.WORKFLOW_DEMO_FAIL_PHASES;
-    delete process.env.WORKFLOW_DEMO_GAP_PHASES;
+    delete process.env.TEST_WORKFLOW_DEMO_FAIL_PHASES;
+    delete process.env.TEST_WORKFLOW_DEMO_GAP_PHASES;
   });
 
   it("creates a workflow; a dangling loop target is rejected (400 at the contract, 422 on update)", async () => {
@@ -263,7 +261,7 @@ describe("Workflows API (e2e)", () => {
     // one) — Phase 108 retired only `RunRecorderService.fileLearned`'s promotion of
     // it into a vault knowledge note; the nightly `MemoryDistillerService` is now the
     // sole write path for run-derived learnings (see docs/plans/phase-105-…, item 5).
-    process.env.WORKFLOW_DEMO_EMIT_LEARNED = "doc";
+    process.env.TEST_WORKFLOW_DEMO_EMIT_LEARNED = "doc";
     let workflowRunId: string;
     try {
       const start = await app.get(WorkflowRunnerService).start("learnpipe", undefined, projectId);
@@ -273,7 +271,7 @@ describe("Workflows API (e2e)", () => {
         return res.status === "done" ? res : null;
       });
     } finally {
-      delete process.env.WORKFLOW_DEMO_EMIT_LEARNED;
+      delete process.env.TEST_WORKFLOW_DEMO_EMIT_LEARNED;
     }
 
     const learnedId = `learned-${workflowRunId}`;
@@ -315,7 +313,7 @@ describe("Workflows API (e2e)", () => {
   it("respects the maxRetries fuse: B fails, loops back to A, then fails the run", async () => {
     // B fails on every attempt. With maxRetries=1 it runs once + one retry = twice,
     // then escalates and (then: 'fail') fails the run — never infinitely.
-    process.env.WORKFLOW_DEMO_FAIL_PHASES = "b";
+    process.env.TEST_WORKFLOW_DEMO_FAIL_PHASES = "b";
     await request(app.getHttpServer())
       .post("/api/workflows")
       .send({
@@ -604,7 +602,7 @@ describe("Workflows API (e2e)", () => {
     });
     expect(final.status).toBe("done");
     expect((await fs.readFile(path.join(final.cwd, "01_t", "t.out"), "utf8")).trim()).toBe("local");
-    await fs.rm(dir, { recursive: true, force: true });
+    await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
 
   it("422s a workflow owned by a department that does not exist (D-022)", async () => {
@@ -631,7 +629,7 @@ describe("Workflows API (e2e)", () => {
     // review is a qualify phase that gaps once (demo GAP lever) then passes, so the
     // chain genuinely loops back to developer before finishing — the same shape as
     // the plan's deferred manual code-audit smoke, at demo-mode determinism.
-    process.env.WORKFLOW_DEMO_GAP_PHASES = "review";
+    process.env.TEST_WORKFLOW_DEMO_GAP_PHASES = "review";
     await request(app.getHttpServer())
       .post("/api/workflows")
       .send({
@@ -727,7 +725,7 @@ describe("Workflows API (e2e)", () => {
   });
 
   it("retries exhaustion with then:'park' parks the run; resume-with-note completes it", async () => {
-    process.env.WORKFLOW_DEMO_FAIL_PHASES = "b";
+    process.env.TEST_WORKFLOW_DEMO_FAIL_PHASES = "b";
     await request(app.getHttpServer())
       .post("/api/workflows")
       .send({
@@ -753,7 +751,7 @@ describe("Workflows API (e2e)", () => {
     expect(parked.parked).toMatchObject({ phaseId: "b", attempts: 1 });
 
     // A premature resume of a non-parked run 409s (sanity: wrong id state).
-    delete process.env.WORKFLOW_DEMO_FAIL_PHASES;
+    delete process.env.TEST_WORKFLOW_DEMO_FAIL_PHASES;
     const resumed = await request(app.getHttpServer())
       .post(`/api/tasks/runs/${workflowRunId}/resume`)
       .send({ note: "zelená cesta — tentokrát to projde" })
@@ -899,7 +897,7 @@ describe("Workflows API (e2e)", () => {
         // This workflow declares no `outputs:`, so a green chain finishes `done` directly
         // (the `pr` sink behaviour is covered by workflow-runner.outputs.test.ts). The
         // GAP lever makes the qualify `review` return gap once (loop back to Kodér) then pass.
-        process.env.WORKFLOW_DEMO_GAP_PHASES = "review";
+        process.env.TEST_WORKFLOW_DEMO_GAP_PHASES = "review";
         const projectDir = await fs.mkdtemp(path.join(os.tmpdir(), "delivery-proj-"));
         await request(app.getHttpServer())
           .post("/api/projects")
@@ -962,7 +960,7 @@ describe("Workflows API (e2e)", () => {
 
     it("a persistently failing review exhausts its retries and parks", async () => {
       // review fails on every attempt and exhausts its loop → durable park at review.
-      process.env.WORKFLOW_DEMO_FAIL_PHASES = "review";
+      process.env.TEST_WORKFLOW_DEMO_FAIL_PHASES = "review";
       const projectDir = await fs.mkdtemp(path.join(os.tmpdir(), "delivery-proj-park-"));
       await request(app.getHttpServer())
         .post("/api/projects")
@@ -1031,7 +1029,7 @@ describe("Workflow stage gates (claude mode, e2e)", () => {
 
   beforeAll(async () => {
     const make = (label: string) => fs.mkdtemp(path.join(os.tmpdir(), `pipe-gate-${label}-`));
-    const [workflowsDir, runsDir, agentsDir, agentRunsDir, approvalsDir] = await Promise.all([
+    let [workflowsDir, runsDir, agentsDir, agentRunsDir, approvalsDir] = await Promise.all([
       make("p"),
       make("r"),
       make("a"),
@@ -1039,14 +1037,14 @@ describe("Workflow stage gates (claude mode, e2e)", () => {
       make("appr"),
     ]);
     dirs = [workflowsDir, runsDir, agentsDir, agentRunsDir, approvalsDir];
-    process.env.WORKFLOWS_DIR = workflowsDir;
-    process.env.WORKFLOW_RUNS_DIR = runsDir;
-    process.env.AGENTS_DIR = agentsDir;
-    process.env.AGENT_RUNS_DIR = agentRunsDir;
-    process.env.APPROVALS_DIR = approvalsDir;
+    workflowsDir = adoptStore("WORKFLOWS_DIR", workflowsDir);
+    runsDir = adoptStore("WORKFLOW_RUNS_DIR", runsDir);
+    agentsDir = adoptStore("AGENTS_DIR", agentsDir);
+    agentRunsDir = adoptStore("AGENT_RUNS_DIR", agentRunsDir);
+    approvalsDir = adoptStore("APPROVALS_DIR", approvalsDir);
     // Exercise the production claude stage branch with the token-free stub; its
     // intent-request.json is the real Variant B trigger the core watches for.
-    process.env.AGENT_RUNNER_MODE = "claude";
+    process.env.TEST_AGENT_RUNNER_MODE = "claude";
     process.env.CLAUDE_BIN = FAKE_CLAUDE;
     process.env.FAKE_CLAUDE_STEPS = "4";
     process.env.FAKE_CLAUDE_DELAY_MS = "40";
@@ -1097,12 +1095,7 @@ describe("Workflow stage gates (claude mode, e2e)", () => {
     for (const d of dirs)
       await fs.rm(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     for (const k of [
-      "WORKFLOWS_DIR",
-      "WORKFLOW_RUNS_DIR",
-      "AGENTS_DIR",
-      "AGENT_RUNS_DIR",
-      "APPROVALS_DIR",
-      "AGENT_RUNNER_MODE",
+      "TEST_AGENT_RUNNER_MODE",
       "CLAUDE_BIN",
       "FAKE_CLAUDE_STEPS",
       "FAKE_CLAUDE_DELAY_MS",
@@ -1171,7 +1164,7 @@ describe("Workflow stage gates (claude mode, e2e)", () => {
 
   it("reconciles a run left 'parked' at restart to 'failed' (its child died with the API)", async () => {
     const runId = "gated_1780000000001";
-    const root = path.join(process.env.WORKFLOW_RUNS_DIR as string, runId);
+    const root = path.join(storePath("WORKFLOW_RUNS_DIR") as string, runId);
     await fs.mkdir(root, { recursive: true });
     await fs.writeFile(
       path.join(root, "run.json"),
@@ -1216,7 +1209,7 @@ describe("PR gate on a git project (claude mode, e2e)", () => {
 
   beforeAll(async () => {
     const make = (l: string) => fs.mkdtemp(path.join(os.tmpdir(), `prgate-${l}-`));
-    const [p, r, a, ar, appr, proj] = await Promise.all([
+    let [p, r, a, ar, appr, proj] = await Promise.all([
       make("p"),
       make("r"),
       make("a"),
@@ -1246,13 +1239,13 @@ describe("PR gate on a git project (claude mode, e2e)", () => {
     // project's origin always already has its default branch pushed.
     await git(repo, "push", "-u", "origin", "main");
 
-    process.env.WORKFLOWS_DIR = p;
-    process.env.WORKFLOW_RUNS_DIR = r;
-    process.env.AGENTS_DIR = a;
-    process.env.AGENT_RUNS_DIR = ar;
-    process.env.APPROVALS_DIR = appr;
-    process.env.PROJECTS_DIR = proj;
-    process.env.AGENT_RUNNER_MODE = "claude";
+    p = adoptStore("WORKFLOWS_DIR", p);
+    r = adoptStore("WORKFLOW_RUNS_DIR", r);
+    a = adoptStore("AGENTS_DIR", a);
+    ar = adoptStore("AGENT_RUNS_DIR", ar);
+    appr = adoptStore("APPROVALS_DIR", appr);
+    proj = adoptStore("PROJECTS_DIR", proj);
+    process.env.TEST_AGENT_RUNNER_MODE = "claude";
     process.env.CLAUDE_BIN = FAKE_CLAUDE;
     process.env.FAKE_CLAUDE_STEPS = "4";
     process.env.FAKE_CLAUDE_DELAY_MS = "30";
@@ -1310,13 +1303,7 @@ describe("PR gate on a git project (claude mode, e2e)", () => {
       await fs.rm(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
     for (const k of [
-      "WORKFLOWS_DIR",
-      "WORKFLOW_RUNS_DIR",
-      "AGENTS_DIR",
-      "AGENT_RUNS_DIR",
-      "APPROVALS_DIR",
-      "PROJECTS_DIR",
-      "AGENT_RUNNER_MODE",
+      "TEST_AGENT_RUNNER_MODE",
       "CLAUDE_BIN",
       "FAKE_CLAUDE_STEPS",
       "FAKE_CLAUDE_DELAY_MS",

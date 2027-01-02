@@ -32,12 +32,12 @@ import { TORRENT_ENGINE, type TorrentEngine } from "./torrent/torrent-engine";
 
 /** Also listed in `storedSecretDirs()` (shared/agent-sandbox), which denies it to agents. */
 export function resolveDownloadCredentialsDir(): string {
-  return process.env.DOWNLOAD_CREDENTIALS_DIR ?? dataDir("download-credentials");
+  return dataDir("download-credentials");
 }
 
 /** Also listed in `storedSecretDirs()` (shared/agent-sandbox), which denies it to agents. */
 export function resolveDownloadCollectorDir(): string {
-  return process.env.DOWNLOAD_COLLECTOR_DIR ?? dataDir("download-collector");
+  return dataDir("download-collector");
 }
 
 @Module({

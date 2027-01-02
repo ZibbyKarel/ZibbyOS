@@ -10,6 +10,7 @@ import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AgentRunnerService } from "../src/agents/agent-runner.service";
 import { AppModule } from "../src/app.module";
+import { adoptStore } from "../src/shared/data-root.fixture";
 
 /** Token-free stand-in for the real `claude` CLI (see fixtures/fake-claude.mjs). */
 const FAKE_CLAUDE = path.resolve(
@@ -47,8 +48,8 @@ describe("Agent runs API (e2e)", () => {
     agentsDir = await fs.mkdtemp(path.join(os.tmpdir(), "runs-e2e-agents-"));
     runsDir = await fs.mkdtemp(path.join(os.tmpdir(), "runs-e2e-runs-"));
     vaultDir = await fs.mkdtemp(path.join(os.tmpdir(), "runs-e2e-vault-"));
-    process.env.AGENTS_DIR = agentsDir;
-    process.env.AGENT_RUNS_DIR = runsDir;
+    agentsDir = adoptStore("AGENTS_DIR", agentsDir);
+    runsDir = adoptStore("AGENT_RUNS_DIR", runsDir);
     // Isolate the vault so the run recorder (Phase 4) writes here, not the dev vault.
     process.env.TEST_VAULT_DIR = vaultDir;
     // Run the stub instead of the real claude CLI; keep it fast for CI.
@@ -87,8 +88,7 @@ describe("Agent runs API (e2e)", () => {
     await fs.rm(agentsDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     await fs.rm(runsDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     await fs.rm(vaultDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
-    delete process.env.AGENTS_DIR;
-    delete process.env.AGENT_RUNS_DIR;
+
     delete process.env.TEST_VAULT_DIR;
     delete process.env.CLAUDE_BIN;
     delete process.env.FAKE_CLAUDE_STEPS;
@@ -226,9 +226,9 @@ describe("Agent runs on a git project lands commits on a zibby/* branch (e2e)", 
   let repo: string;
 
   async function boot(): Promise<INestApplication> {
-    process.env.AGENTS_DIR = agentsDir;
-    process.env.AGENT_RUNS_DIR = runsDir;
-    process.env.PROJECTS_DIR = projectsDir;
+    agentsDir = adoptStore("AGENTS_DIR", agentsDir);
+    runsDir = adoptStore("AGENT_RUNS_DIR", runsDir);
+    projectsDir = adoptStore("PROJECTS_DIR", projectsDir);
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
     const fresh = moduleRef.createNestApplication();
     await fresh.init();
@@ -270,9 +270,6 @@ describe("Agent runs on a git project lands commits on a zibby/* branch (e2e)", 
       await fs.rm(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
     for (const k of [
-      "AGENTS_DIR",
-      "AGENT_RUNS_DIR",
-      "PROJECTS_DIR",
       "CLAUDE_BIN",
       "FAKE_CLAUDE_STEPS",
       "FAKE_CLAUDE_DELAY_MS",
@@ -323,8 +320,8 @@ describe("Agent runs persistence across restart (e2e)", () => {
   let runsDir: string;
 
   async function bootApp(): Promise<INestApplication> {
-    process.env.AGENTS_DIR = agentsDir;
-    process.env.AGENT_RUNS_DIR = runsDir;
+    agentsDir = adoptStore("AGENTS_DIR", agentsDir);
+    runsDir = adoptStore("AGENT_RUNS_DIR", runsDir);
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
     const fresh = moduleRef.createNestApplication();
     await fresh.init();
@@ -354,8 +351,7 @@ describe("Agent runs persistence across restart (e2e)", () => {
   afterAll(async () => {
     await fs.rm(agentsDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     await fs.rm(runsDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
-    delete process.env.AGENTS_DIR;
-    delete process.env.AGENT_RUNS_DIR;
+
     delete process.env.CLAUDE_BIN;
     delete process.env.FAKE_CLAUDE_STEPS;
     delete process.env.FAKE_CLAUDE_DELAY_MS;

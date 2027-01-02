@@ -8,6 +8,7 @@ import {
   dataDir,
   defaultCloneRoot,
   installRoot,
+  machineConfigFile,
   recipesDir,
   resolveDataRoot,
   resolveGeneratedDir,
@@ -138,7 +139,7 @@ describe("resolveVaultDir", () => {
         if (v === undefined) delete process.env[k];
         else process.env[k] = v;
       }
-      fs.rmSync(dir, { recursive: true, force: true });
+      fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     });
 
     it("uses vaultPath from the config, resolved", () => {
@@ -215,16 +216,23 @@ describe("resolveRecipesRoot", () => {
 });
 
 describe("generated root", () => {
-  afterEach(() => {
-    delete process.env.GENERATED_DIR;
-  });
-
-  it("GENERATED_DIR wins, else an isolated run keeps it inside the data root", () => {
-    process.env.GENERATED_DIR = "/tmp/gen";
-    expect(resolveGeneratedDir()).toBe("/tmp/gen");
-    delete process.env.GENERATED_DIR;
+  it("an isolated run keeps it inside the data root", () => {
     process.env.ZIBBY_DATA_DIR = "/tmp/d";
     expect(resolveGeneratedDir()).toBe(path.join("/tmp/d", "generated"));
+  });
+
+  it("resolveGeneratedDir ignores GENERATED_DIR", () => {
+    process.env.ZIBBY_DATA_DIR = "/tmp/d";
+    vi.stubEnv("GENERATED_DIR", "/tmp/gen");
+    expect(resolveGeneratedDir()).toBe(path.join("/tmp/d", "generated"));
+    vi.unstubAllEnvs();
+  });
+
+  it("machineConfigFile ignores MACHINE_CONFIG_FILE", () => {
+    process.env.ZIBBY_DATA_DIR = "/tmp/d";
+    vi.stubEnv("MACHINE_CONFIG_FILE", "/tmp/other.json");
+    expect(machineConfigFile()).toBe(path.join("/tmp/d", "machine", "config.json"));
+    vi.unstubAllEnvs();
   });
 
   it("resolves a relative target under the root, keeps absolute/~ explicit, refuses escapes", () => {

@@ -11,6 +11,7 @@ import { LoopRunnerService } from "../src/loops/loop-runner.service";
 import { WorkflowRunnerService } from "../src/workflows/workflow-runner.service";
 import { isAlive } from "../src/runner/runner-core";
 import { TaskSchedulerService } from "../src/tasks/task-scheduler.service";
+import { adoptStore } from "../src/shared/data-root.fixture";
 
 const CLASSIFY = "/api/tasks/classify";
 const CREATE = "/api/tasks";
@@ -41,11 +42,11 @@ describe("Tasks API (e2e)", () => {
     runsDir = await fs.mkdtemp(path.join(os.tmpdir(), "tasks-runs-e2e-"));
     tasksDir = await fs.mkdtemp(path.join(os.tmpdir(), "tasks-scheduled-e2e-"));
     projectsDir = await fs.mkdtemp(path.join(os.tmpdir(), "tasks-projects-e2e-"));
-    process.env.AGENTS_DIR = agentsDir;
-    process.env.WORKFLOWS_DIR = workflowsDir;
-    process.env.AGENT_RUNS_DIR = runsDir;
-    process.env.TASKS_DIR = tasksDir;
-    process.env.PROJECTS_DIR = projectsDir;
+    agentsDir = adoptStore("AGENTS_DIR", agentsDir);
+    workflowsDir = adoptStore("WORKFLOWS_DIR", workflowsDir);
+    runsDir = adoptStore("AGENT_RUNS_DIR", runsDir);
+    tasksDir = adoptStore("TASKS_DIR", tasksDir);
+    projectsDir = adoptStore("PROJECTS_DIR", projectsDir);
     // A dispatch spawns a run; use the stub instead of the real claude CLI.
     process.env.CLAUDE_BIN = FAKE_CLAUDE;
     process.env.FAKE_CLAUDE_STEPS = "2";
@@ -59,7 +60,12 @@ describe("Tasks API (e2e)", () => {
   afterEach(async () => {
     for (const dir of [agentsDir, workflowsDir, tasksDir, projectsDir]) {
       for (const entry of await fs.readdir(dir)) {
-        await fs.rm(path.join(dir, entry), { force: true });
+        await fs.rm(path.join(dir, entry), {
+          recursive: true,
+          force: true,
+          maxRetries: 5,
+          retryDelay: 50,
+        });
       }
     }
   });
@@ -67,18 +73,9 @@ describe("Tasks API (e2e)", () => {
   afterAll(async () => {
     await app.close();
     for (const dir of [agentsDir, workflowsDir, runsDir, tasksDir, projectsDir]) {
-      await fs.rm(dir, { recursive: true, force: true });
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
-    for (const k of [
-      "AGENTS_DIR",
-      "WORKFLOWS_DIR",
-      "AGENT_RUNS_DIR",
-      "TASKS_DIR",
-      "PROJECTS_DIR",
-      "CLAUDE_BIN",
-      "FAKE_CLAUDE_STEPS",
-      "FAKE_CLAUDE_DELAY_MS",
-    ]) {
+    for (const k of ["CLAUDE_BIN", "FAKE_CLAUDE_STEPS", "FAKE_CLAUDE_DELAY_MS"]) {
       delete process.env[k];
     }
   });
@@ -458,7 +455,7 @@ describe("Tasks API (e2e)", () => {
         .expect(200);
       expect(after.body.paths[0].project).toEqual({ id: "granted", name: "Granted" });
 
-      await fs.rm(folder, { recursive: true, force: true });
+      await fs.rm(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     });
 
     it("dispatches a task against a non-git granted folder without a worktree error", async () => {
@@ -484,7 +481,7 @@ describe("Tasks API (e2e)", () => {
       // displayed by its human name — not the raw registry id.
       expect(run.body.project).toBe("NonGit");
 
-      await fs.rm(folder, { recursive: true, force: true });
+      await fs.rm(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     });
   });
 
@@ -536,15 +533,15 @@ describe("Tasks API (e2e)", () => {
 
   // ── Phase 43 — stop a running task (agent/workflow/loop) ───────────────────
   describe("Phase 43 — stop a running task", () => {
-    // The committed `apps/api/.env` defaults `AGENT_DEMO_STEPS=25` /
-    // `AGENT_DEMO_DELAY_MS=1000` (a human-watchable demo pace, ~25s) — a workflow
+    // The committed `apps/api/.env` defaults `TEST_AGENT_DEMO_STEPS=25` /
+    // `TEST_AGENT_DEMO_DELAY_MS=1000` (a human-watchable demo pace, ~25s) — a workflow
     // stage's demo child (apps/api/src/workflows/demo-stage.mjs) reads these, NOT
     // `FAKE_CLAUDE_*` (that governs the agent runner's `claude` stand-in, used by
     // a loop's agent maker below). Fast values here so "runs to done" tests don't
     // wait out the real demo pace; restored after every test in the block.
     afterEach(() => {
-      process.env.AGENT_DEMO_STEPS = "2";
-      process.env.AGENT_DEMO_DELAY_MS = "30";
+      process.env.TEST_AGENT_DEMO_STEPS = "2";
+      process.env.TEST_AGENT_DEMO_DELAY_MS = "30";
       process.env.FAKE_CLAUDE_STEPS = "2";
       process.env.FAKE_CLAUDE_DELAY_MS = "30";
     });
@@ -552,8 +549,8 @@ describe("Tasks API (e2e)", () => {
     it("stops a running workflow run: it lands interrupted and its stage process is reaped", async () => {
       await seedCatalog();
       // Slow enough that the stage is still mid-flight when we call stop.
-      process.env.AGENT_DEMO_STEPS = "20";
-      process.env.AGENT_DEMO_DELAY_MS = "150";
+      process.env.TEST_AGENT_DEMO_STEPS = "20";
+      process.env.TEST_AGENT_DEMO_DELAY_MS = "150";
 
       const workflows = app.get(WorkflowRunnerService);
       const start = await workflows.start("build-feature", undefined, "");

@@ -6,6 +6,7 @@ import { Test } from "@nestjs/testing";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AppModule } from "../src/app.module";
+import { adoptStore } from "../src/shared/data-root.fixture";
 
 describe("Roadmap API (e2e)", () => {
   let app: INestApplication;
@@ -15,8 +16,8 @@ describe("Roadmap API (e2e)", () => {
   beforeAll(async () => {
     dir = await fs.mkdtemp(path.join(os.tmpdir(), "roadmap-e2e-"));
     projectsDir = await fs.mkdtemp(path.join(os.tmpdir(), "roadmap-e2e-projects-"));
-    process.env.ROADMAP_DIR = dir;
-    process.env.PROJECTS_DIR = projectsDir;
+    dir = adoptStore("ROADMAP_DIR", dir);
+    projectsDir = adoptStore("PROJECTS_DIR", projectsDir);
 
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = moduleRef.createNestApplication();
@@ -25,10 +26,8 @@ describe("Roadmap API (e2e)", () => {
 
   afterAll(async () => {
     await app.close();
-    await fs.rm(dir, { recursive: true, force: true });
-    await fs.rm(projectsDir, { recursive: true, force: true });
-    delete process.env.ROADMAP_DIR;
-    delete process.env.PROJECTS_DIR;
+    await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+    await fs.rm(projectsDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
 
   it("shows a created item on the cross-project board; the inbox route still answers", async () => {

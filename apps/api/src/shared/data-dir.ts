@@ -16,8 +16,8 @@ export function zibbyHome(): string {
 /**
  * The single data-root switch. Every file-backed store lives under one base
  * directory; `ZIBBY_DATA_DIR` repoints them all at once — e.g. a test root vs.
- * the live root — without touching the per-resource `*_DIR` vars (those still
- * win when set, which is how the e2e harness isolates each store). A relative
+ * the live root — it is the only path switch
+ * stores have. A relative
  * `ZIBBY_DATA_DIR` is resolved against the cwd, so `ZIBBY_DATA_DIR=.zibby/data-test`
  * from the repo root lands in the repo's test fixture tree.
  *
@@ -129,19 +129,17 @@ export function resolveVaultDir(configFile: string = machineConfigFile()): strin
 
 /** The per-machine config file (same path `MachineConfigModule` provides). */
 export function machineConfigFile(): string {
-  return process.env.MACHINE_CONFIG_FILE ?? dataDir("machine", "config.json");
+  return dataDir("machine", "config.json");
 }
 
 /**
- * Default root for run deliverables (books, models, reports as files). `GENERATED_DIR`
- * wins; an explicit `ZIBBY_DATA_DIR` / VITEST keeps it inside that root so an isolated
+ * Default root for run deliverables (books, models, reports as files). An explicit
+ * `ZIBBY_DATA_DIR` / VITEST keeps it inside that root so an isolated
  * run can never write the operator's real `~/Documents/AI/Generated`. The operator's
  * per-machine override (`MachineConfig.generatedRoot`) is layered on top by
  * `MachineConfigStore`; this is only the fallback it seeds from.
  */
 export function resolveGeneratedDir(): string {
-  const explicit = process.env.GENERATED_DIR;
-  if (explicit) return path.resolve(explicit);
   if (process.env.ZIBBY_DATA_DIR || process.env.VITEST) return dataDir("generated");
   return path.join(os.homedir(), "Documents", "AI", "Generated");
 }

@@ -5,45 +5,43 @@
 // testable.
 //
 // Usage: node demo-stage.mjs <cwd> <phaseId> <producesRel> [consumesRel]
-// Tunables: AGENT_DEMO_STEPS, AGENT_DEMO_DELAY_MS,
-//           WORKFLOW_DEMO_FAIL_PHASES (comma-separated phase ids that exit 1),
-//           WORKFLOW_DEMO_EMIT_LEARNED (phase id that also writes learned.md, so
+// Tunables: TEST_AGENT_DEMO_STEPS, TEST_AGENT_DEMO_DELAY_MS,
+//           TEST_WORKFLOW_DEMO_FAIL_PHASES (comma-separated phase ids that exit 1),
+//           TEST_WORKFLOW_DEMO_EMIT_LEARNED (phase id that also writes learned.md, so
 //           the memory recorder's delivery trace is exercisable without an LLM),
-//           WORKFLOW_DEMO_GAP_PHASES (qualify phases that emit <verdict>gap</verdict>
-//           once then <verdict>pass</verdict>), WORKFLOW_DEMO_DRIFT_PHASES (always
+//           TEST_WORKFLOW_DEMO_GAP_PHASES (qualify phases that emit <verdict>gap</verdict>
+//           once then <verdict>pass</verdict>), TEST_WORKFLOW_DEMO_DRIFT_PHASES (always
 //           emit <verdict>drift</verdict>) — exercising the Phase 45 qualify back-edge.
-//           WORKFLOW_DEMO_FIXTURE_DIR: when <dir>/<phaseId>/<produces> exists it is
+//           TEST_WORKFLOW_DEMO_FIXTURE_DIR: when <dir>/<phaseId>/<produces> exists it is
 //           copied as the work product (then the verdict tag, if any, is appended) —
 //           lets a demo run feed real artifacts to downstream `tool` phases.
 
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import * as path from "node:path";
 
-// `WORKFLOW_*` env names; the old `PIPELINE_*` names still work as a fallback.
-const env = (name) => process.env[`WORKFLOW_${name}`] ?? process.env[`PIPELINE_${name}`];
 const [cwd, phaseId, producesRel, consumesRel] = process.argv.slice(2);
-const steps = Number(process.env.AGENT_DEMO_STEPS);
-const delayMs = Number(process.env.AGENT_DEMO_DELAY_MS);
-const failPhases = (env("DEMO_FAIL_PHASES") || "")
+const steps = Number(process.env.TEST_AGENT_DEMO_STEPS);
+const delayMs = Number(process.env.TEST_AGENT_DEMO_DELAY_MS);
+const failPhases = (process.env.TEST_WORKFLOW_DEMO_FAIL_PHASES || "")
   .split(",")
   .map((s) => s.trim())
   .filter(Boolean);
 // Phase 9: phases that emit the usage-limit line + exit 1 on the FIRST attempt only
 // (marker-file in the stage cwd, which is stable across the respawn), so the
 // auto-resumed stage succeeds — exercising the pause → resume → finish loop.
-const limitPhases = (env("DEMO_LIMIT_PHASES") || "")
+const limitPhases = (process.env.TEST_WORKFLOW_DEMO_LIMIT_PHASES || "")
   .split(",")
   .map((s) => s.trim())
   .filter(Boolean);
 // Phase 45: phases that emit a <verdict>gap</verdict> on the FIRST attempt (marker in
 // the stable stage cwd), then <verdict>pass</verdict> — exercising the qualify back-edge.
-const gapPhases = (env("DEMO_GAP_PHASES") || "")
+const gapPhases = (process.env.TEST_WORKFLOW_DEMO_GAP_PHASES || "")
   .split(",")
   .map((s) => s.trim())
   .filter(Boolean);
 // Phase 45: phases that ALWAYS emit a <verdict>drift</verdict> — exercising the
 // drift → loop.driftTo (re-plan) route. Distinct from gapPhases (which flip to pass).
-const driftPhases = (env("DEMO_DRIFT_PHASES") || "")
+const driftPhases = (process.env.TEST_WORKFLOW_DEMO_DRIFT_PHASES || "")
   .split(",")
   .map((s) => s.trim())
   .filter(Boolean);
@@ -134,7 +132,7 @@ async function main() {
     } else if (driftPhases.includes(phaseId)) {
       verdict = `\n<verdict>drift</verdict>\n`;
     }
-    const fixtureDir = env("DEMO_FIXTURE_DIR");
+    const fixtureDir = process.env.TEST_WORKFLOW_DEMO_FIXTURE_DIR;
     const fixture = fixtureDir
       ? await readFile(path.join(fixtureDir, phaseId, producesRel), "utf8").catch(() => null)
       : null;
@@ -145,7 +143,10 @@ async function main() {
 
   // Phase 4: the designated stage also emits a deterministic learned.md so the
   // recorder can file it as a knowledge note (no LLM, no clock-dependent body).
-  if (env("DEMO_EMIT_LEARNED") && env("DEMO_EMIT_LEARNED") === phaseId) {
+  if (
+    process.env.TEST_WORKFLOW_DEMO_EMIT_LEARNED &&
+    process.env.TEST_WORKFLOW_DEMO_EMIT_LEARNED === phaseId
+  ) {
     const learned = path.join(cwd, "learned.md");
     await writeFileR(
       learned,
@@ -156,7 +157,7 @@ async function main() {
   }
 
   if (failPhases.includes(phaseId)) {
-    console.error(`Stage ${phaseId} failing on purpose (WORKFLOW_DEMO_FAIL_PHASES)`);
+    console.error(`Stage ${phaseId} failing on purpose (TEST_WORKFLOW_DEMO_FAIL_PHASES)`);
     process.exit(1);
   }
   console.log("PROGRESS 100");

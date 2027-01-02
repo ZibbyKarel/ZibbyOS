@@ -23,6 +23,7 @@ jobs:
       # No --fix in CI: the `lint` npm script mutates files, we only want to fail on violations.
       - run: pnpm exec eslint .
       - run: pnpm run check:names
+      - run: pnpm run check:env-docs
 
   typecheck:
     runs-on: ubuntu-latest

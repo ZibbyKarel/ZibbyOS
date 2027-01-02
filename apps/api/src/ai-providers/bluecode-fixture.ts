@@ -1,17 +1,15 @@
 import { promises as fs } from "node:fs";
-import * as os from "node:os";
 import * as path from "node:path";
+import { emptyStore } from "../shared/data-root.fixture";
 
 export const FAKE_BLUECODE_KEY = "sk-test-0000000000000000000000";
 
 /**
- * Test helper: a temp AI_PROVIDERS_DIR, optionally holding a configured `bluecode.json`.
- * Returns the dir; `restore()` resets the env var and removes it.
+ * Test helper: the emptied ai-providers store, optionally holding a configured `bluecode.json`.
+ * Returns the dir; `restore()` removes it.
  */
 export async function withBlueCodeDir(configured: boolean) {
-  const saved = process.env.AI_PROVIDERS_DIR;
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "bluecode-test-"));
-  process.env.AI_PROVIDERS_DIR = dir;
+  const dir = emptyStore("AI_PROVIDERS_DIR");
   if (configured) {
     await fs.writeFile(
       path.join(dir, "bluecode.json"),
@@ -34,9 +32,7 @@ export async function withBlueCodeDir(configured: boolean) {
   return {
     dir,
     restore: async () => {
-      if (saved === undefined) delete process.env.AI_PROVIDERS_DIR;
-      else process.env.AI_PROVIDERS_DIR = saved;
-      await fs.rm(dir, { recursive: true, force: true });
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     },
   };
 }

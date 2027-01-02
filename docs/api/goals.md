@@ -66,7 +66,7 @@ as an internal way to execute work (`run-loop`).
 <data>/goals/state/<id>/timeline.jsonl append-only GoalTimelineEvent lines
 ```
 
-`GOALS_DIR` overrides `<data>/goals`. A missing or corrupt state file reads as an empty state
+They live in `<data>/goals`. A missing or corrupt state file reads as an empty state
 (cycle 0, no instances); corrupt timeline lines are skipped.
 
 ## Routes (`/api`)

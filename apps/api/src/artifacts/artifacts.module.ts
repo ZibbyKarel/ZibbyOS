@@ -5,7 +5,7 @@ import { ARTIFACTS_DIR, ArtifactsStorageService } from "./artifacts.storage.serv
 
 /** Default artifacts dir, anchored to the data root (`ZIBBY_DATA_DIR/artifacts`). */
 export function resolveArtifactsDir(): string {
-  return process.env.ARTIFACTS_DIR ?? dataDir("artifacts");
+  return dataDir("artifacts");
 }
 
 /**

@@ -10,6 +10,7 @@ import { AppModule } from "../src/app.module";
 import { OperatorChannelService } from "../src/operator-channel/operator-channel.service";
 import { OperatorNotifier } from "../src/operator-channel/operator-notifier.service";
 import { withOperator } from "./operator-token";
+import { adoptStore } from "../src/shared/data-root.fixture";
 
 const BOT_TOKEN = "xoxb-e2e-secret-token";
 
@@ -36,8 +37,8 @@ describe("Operator channel API (e2e)", () => {
   beforeAll(async () => {
     dir = await fs.mkdtemp(path.join(os.tmpdir(), "operator-channel-e2e-"));
     credsDir = await fs.mkdtemp(path.join(os.tmpdir(), "operator-channel-creds-"));
-    process.env.OPERATOR_CHANNEL_DIR = dir;
-    process.env.CREDENTIALS_DIR = credsDir;
+    dir = adoptStore("OPERATOR_CHANNEL_DIR", dir);
+    credsDir = adoptStore("CREDENTIALS_DIR", credsDir);
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = moduleRef.createNestApplication();
     await app.init();
@@ -48,10 +49,8 @@ describe("Operator channel API (e2e)", () => {
 
   afterAll(async () => {
     await app.close();
-    await fs.rm(dir, { recursive: true, force: true });
-    await fs.rm(credsDir, { recursive: true, force: true });
-    delete process.env.OPERATOR_CHANNEL_DIR;
-    delete process.env.CREDENTIALS_DIR;
+    await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+    await fs.rm(credsDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
 
   const server = () => app.getHttpServer();

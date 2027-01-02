@@ -12,7 +12,7 @@ overlay shows next to the chat in a sandboxed iframe. Plan and security model:
 | Listener   | `apps/api/src/canvas/canvas-server.ts` (`createCanvasServer`)       |
 | Host files | `apps/api/src/canvas/canvas-assets.ts` (`canvas.js` / `canvas.css`) |
 
-- Storage: `CANVAS_DIR ?? dataDir("canvas")` → `<id>/meta.json`, `<id>/v<n>/index.html`.
+- Storage: `dataDir("canvas")` → `<id>/meta.json`, `<id>/v<n>/index.html`.
   Versions are append-only; all writes are atomic (tmp + rename). `publish` rejects empty html,
   html over 2 MB, an unknown `id` and an invalid manifest (`CanvasStoreError`).
   Extra file: `<id>/grants.json` (granted origins, string array).

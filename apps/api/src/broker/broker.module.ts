@@ -6,7 +6,7 @@ import { ReceiptsController } from "./receipts.controller";
 
 /** Default receipts dir: `<data>/receipts`. */
 export function resolveReceiptsDir(): string {
-  return process.env.RECEIPTS_DIR ?? dataDir("receipts");
+  return dataDir("receipts");
 }
 
 /**

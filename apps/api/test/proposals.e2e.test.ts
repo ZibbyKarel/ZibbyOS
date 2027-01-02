@@ -7,6 +7,7 @@ import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AppModule } from "../src/app.module";
 import { ProposalsService } from "../src/proposals/proposals.service";
+import { adoptStore, storePath } from "../src/shared/data-root.fixture";
 
 describe("Proposals API (e2e)", () => {
   let app: INestApplication;
@@ -15,7 +16,7 @@ describe("Proposals API (e2e)", () => {
 
   beforeAll(async () => {
     dir = await fs.mkdtemp(path.join(os.tmpdir(), "proposals-e2e-"));
-    process.env.PROPOSALS_DIR = path.join(dir, "proposals");
+    adoptStore("PROPOSALS_DIR", path.join(dir, "proposals"));
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = moduleRef.createNestApplication();
     await app.init();
@@ -24,13 +25,12 @@ describe("Proposals API (e2e)", () => {
 
   afterAll(async () => {
     await app.close();
-    await fs.rm(dir, { recursive: true, force: true });
-    delete process.env.PROPOSALS_DIR;
+    await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
 
   it("a corrupt proposals.json lists as [] with 200", async () => {
-    await fs.mkdir(path.join(dir, "proposals"), { recursive: true });
-    await fs.writeFile(path.join(dir, "proposals", "proposals.json"), "{ garbage");
+    await fs.mkdir(storePath("PROPOSALS_DIR"), { recursive: true });
+    await fs.writeFile(path.join(storePath("PROPOSALS_DIR"), "proposals.json"), "{ garbage");
     const res = await request(app.getHttpServer()).get("/api/proposals");
     expect(res.status).toBe(200);
     expect(res.body).toEqual([]);

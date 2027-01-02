@@ -11,10 +11,11 @@
 # skipped, and it exits 0 on "nothing to back up".
 #
 # Env:
-#   ZIBBY_DATA_DIR        data root (default: <repo>/apps/api/data)
-#   VAULT_DIR             vault to git-commit (default: $ZIBBY_DATA_DIR/vault)
+#   ZIBBY_DATA_DIR        data root (default: ~/Library/Application Support/ZibbyOS/data)
 #   ZIBBY_BACKUP_DIR      rsync destination root (REQUIRED for the data rsync)
-#   BACKUP_DATE           override the backup date (YYYY-MM-DD; for tests)
+#   TEST_BACKUP_DATE      override the backup date (YYYY-MM-DD; tests only)
+# The vault committed is `vaultPath` from <data>/machine/config.json (Settings → Runtime →
+# Mozek); without it <data>/vault when ZIBBY_DATA_DIR is set, else ~/Documents/AI/Vault.
 # Flags:
 #   --include-credentials  also rsync the credentials dir (excluded by default)
 set -euo pipefail
@@ -37,36 +38,50 @@ if [ -n "${ZIBBY_BACKUP_DIR:-}" ] && ! command -v rsync >/dev/null 2>&1; then
   exit 1
 fi
 
-# Resolve the data root relative to this script (…/apps/api/scripts/backup.sh).
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-DEFAULT_DATA_DIR="$(cd "$SCRIPT_DIR/.." && pwd)/data"
-DATA_DIR="${ZIBBY_DATA_DIR:-$DEFAULT_DATA_DIR}"
-VAULT_DIR="${VAULT_DIR:-$DATA_DIR/vault}"
+# The same data root and vault the API uses (apps/api/src/shared/data-dir.ts).
+DATA_DIR="${ZIBBY_DATA_DIR:-$HOME/Library/Application Support/ZibbyOS/data}"
+
+# A missing or garbage config (or no node) prints nothing: the default below applies.
+VAULT="$(node -e '
+  const fs = require("node:fs");
+  const os = require("node:os");
+  const path = require("node:path");
+  const { vaultPath } = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+  if (typeof vaultPath !== "string" || !vaultPath.trim()) process.exit(0);
+  const p = vaultPath.trim();
+  const home = os.homedir();
+  process.stdout.write(
+    path.resolve(p === "~" ? home : p.startsWith("~/") ? path.join(home, p.slice(2)) : p),
+  );
+' "$DATA_DIR/machine/config.json" 2>/dev/null || true)"
+if [ -z "$VAULT" ]; then
+  if [ -n "${ZIBBY_DATA_DIR:-}" ]; then VAULT="$DATA_DIR/vault"; else VAULT="$HOME/Documents/AI/Vault"; fi
+fi
 DAY_OF_WEEK="$(date +%u)" # 1..7 (Mon..Sun)
 
 log() { echo "[backup $(date '+%H:%M:%S')] $*"; }
 
 # ---- 1. Vault → git (local commit, no remote, no push) ----------------------------
-if [ -d "$VAULT_DIR" ]; then
-  if [ ! -d "$VAULT_DIR/.git" ]; then
-    log "initializing git repo in vault: $VAULT_DIR"
-    git -C "$VAULT_DIR" init -q
+if [ -d "$VAULT" ]; then
+  if [ ! -d "$VAULT/.git" ]; then
+    log "initializing git repo in vault: $VAULT"
+    git -C "$VAULT" init -q
   fi
-  git -C "$VAULT_DIR" add -A
-  if git -C "$VAULT_DIR" diff --cached --quiet; then
+  git -C "$VAULT" add -A
+  if git -C "$VAULT" diff --cached --quiet; then
     log "vault: nothing to commit"
   else
     # Supply a committer identity inline so the backup commit works on any host,
     # even one with no global git identity (a CI runner, or a fresh self-hosted
     # ZIBBY box). Inline `-c` never mutates the repo/global config.
-    git -C "$VAULT_DIR" \
+    git -C "$VAULT" \
       -c user.name="ZIBBY Backup" \
       -c user.email="zibby@localhost" \
-      commit -q -m "vault backup ${BACKUP_DATE:-$(date +%F)}"
+      commit -q -m "vault backup ${TEST_BACKUP_DATE:-$(date +%F)}"
     log "vault: committed"
   fi
 else
-  log "vault dir not found, skipping vault backup: $VAULT_DIR"
+  log "vault dir not found, skipping vault backup: $VAULT"
 fi
 
 # ---- 2. data/ → rsync (rotating day-of-week subdir) -------------------------------

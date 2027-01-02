@@ -19,11 +19,15 @@ import { installGithubFetchAudit } from "./shared/github-audit";
 import { warnLegacyRecipesLayout, warnRecipesLinkFallback } from "./shared/legacy-recipes-layout";
 import { recipesCloneTarget, syncRecipes } from "./recipes-sync/recipes-sync";
 import { initInstanceRole } from "./shared/instance-role";
+import { checkRemovedEnv } from "./shared/removed-env";
 import { LoggerService } from "./shared/logging/logger.service";
 import { migrateWorkflowRename } from "./shared/migrations/workflow-rename";
 import { migrateAccounts } from "./shared/migrations/accounts";
 
 async function bootstrap(): Promise<void> {
+  // First, before anything boots or writes: an old `.env` must not be ignored silently.
+  checkRemovedEnv(process.env, (m) => Logger.warn(m, "Bootstrap"));
+
   // Audit every GitHub API request (NDJSON) before any module captures `fetch`.
   installGithubFetchAudit();
 

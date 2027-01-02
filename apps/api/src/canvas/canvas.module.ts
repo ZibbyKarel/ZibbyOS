@@ -6,7 +6,7 @@ import { CANVAS_DIR, CanvasStore } from "./canvas.store";
 
 /** Default canvas dir, anchored to the data root (`ZIBBY_DATA_DIR/canvas`). */
 export function resolveCanvasDir(): string {
-  return process.env.CANVAS_DIR ?? dataDir("canvas");
+  return dataDir("canvas");
 }
 
 /** Canvas registry. The HTTP listener that serves the pages is started from `main.ts`. */

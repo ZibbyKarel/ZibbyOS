@@ -1,5 +1,4 @@
 import { promises as fs } from "node:fs";
-import * as os from "node:os";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { INestApplication } from "@nestjs/common";
@@ -11,6 +10,7 @@ import { withOperator } from "../operator-token";
 import { ChannelWatcherService } from "../../src/channels/channel-watcher.service";
 import { SOAK_SCENARIOS } from "./scenarios";
 import { type SoakItemView, type SoakReport, renderSoakReport, runSoak } from "./soak-harness";
+import { type FreshDataRoot, freshDataRoot } from "../../src/shared/data-root.fixture";
 
 const FAKE_CLAUDE = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -38,14 +38,15 @@ let soakTestsExecuted = 0;
 describe.skipIf(!SOAK)("Autonomous-loop soak (opt-in, fake channels)", () => {
   let app: INestApplication;
   let root: string;
+  let dataRoot: FreshDataRoot;
   let fakeDir: string;
   let report: SoakReport;
 
   beforeAll(async () => {
-    root = await fs.mkdtemp(path.join(os.tmpdir(), "soak-e2e-"));
+    dataRoot = freshDataRoot({ seed: "none" });
+    root = dataRoot.root;
     fakeDir = path.join(root, "fake");
-    process.env.ZIBBY_DATA_DIR = root;
-    process.env.CHANNEL_FAKE_DIR = fakeDir;
+    process.env.TEST_CHANNEL_FAKE_DIR = fakeDir;
     process.env.CLAUDE_BIN = FAKE_CLAUDE;
     process.env.FAKE_CLAUDE_STEPS = "2";
     process.env.FAKE_CLAUDE_DELAY_MS = "20";
@@ -152,10 +153,9 @@ describe.skipIf(!SOAK)("Autonomous-loop soak (opt-in, fake channels)", () => {
 
   afterAll(async () => {
     await app?.close();
-    await fs.rm(root, { recursive: true, force: true });
+    dataRoot.cleanup();
     for (const k of [
-      "ZIBBY_DATA_DIR",
-      "CHANNEL_FAKE_DIR",
+      "TEST_CHANNEL_FAKE_DIR",
       "CLAUDE_BIN",
       "FAKE_CLAUDE_STEPS",
       "FAKE_CLAUDE_DELAY_MS",

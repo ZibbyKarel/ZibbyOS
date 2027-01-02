@@ -8,6 +8,7 @@ import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ActivityLogModule } from "../../activity/activity-log.module";
 import { LoggingModule } from "./logging.module";
+import { adoptStore } from "../data-root.fixture";
 
 @Controller()
 class BoomController {
@@ -23,7 +24,7 @@ describe("AllExceptionsFilter → activity log (e2e)", () => {
 
   beforeAll(async () => {
     dir = await fs.mkdtemp(path.join(os.tmpdir(), "api-error-e2e-"));
-    process.env.ACTIVITY_DIR = dir;
+    dir = adoptStore("ACTIVITY_DIR", dir);
     const moduleRef = await Test.createTestingModule({
       imports: [LoggingModule, ActivityLogModule],
       controllers: [BoomController],
@@ -34,8 +35,8 @@ describe("AllExceptionsFilter → activity log (e2e)", () => {
 
   afterAll(async () => {
     await app.close();
-    delete process.env.ACTIVITY_DIR;
-    await fs.rm(dir, { recursive: true, force: true });
+
+    await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
 
   it("records a 5xx as an api-error entry whose traceId matches the response and carries the stack", async () => {

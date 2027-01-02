@@ -6,6 +6,7 @@ import { Test } from "@nestjs/testing";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AppModule } from "../src/app.module";
+import { adoptStore } from "../src/shared/data-root.fixture";
 
 const BASE = "/api/agents/categories";
 
@@ -15,7 +16,7 @@ describe("Categories API (e2e)", () => {
 
   beforeAll(async () => {
     dir = await fs.mkdtemp(path.join(os.tmpdir(), "categories-e2e-"));
-    process.env.AGENTS_DIR = dir;
+    dir = adoptStore("AGENTS_DIR", dir);
 
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = moduleRef.createNestApplication();
@@ -24,8 +25,7 @@ describe("Categories API (e2e)", () => {
 
   afterAll(async () => {
     await app.close();
-    await fs.rm(dir, { recursive: true, force: true });
-    delete process.env.AGENTS_DIR;
+    await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
 
   it("lists an empty taxonomy on a fresh install — and `categories` is not shadowed by GET /agents/:id", async () => {

@@ -7,18 +7,7 @@ import { DEPARTMENT_SEED } from "@zibby/contracts";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AppModule } from "../src/app.module";
-
-/** Env vars this suite pins to its own isolated temp dir (never the shared `data-test` seed). */
-const ISOLATED_ENV_VARS = [
-  "AGENTS_DIR",
-  "AGENT_RUNS_DIR",
-  "WORKFLOWS_DIR",
-  "INTEGRATIONS_DIR",
-  "INTEGRATION_STATE_DIR",
-  "CREDENTIALS_DIR",
-  "DEPARTMENTS_DIR",
-  "RUN_READ_FILE",
-] as const;
+import { emptyStore, storePath } from "../src/shared/data-root.fixture";
 
 async function boot(): Promise<{ app: INestApplication; dir: string }> {
   // AppModule seeds several data dirs on init; isolate it so this suite never
@@ -29,15 +18,15 @@ async function boot(): Promise<{ app: INestApplication; dir: string }> {
   // which would leave them legitimately unowned and break the "empty fleet"
   // owner-backfill assertion below.
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "departments-e2e-"));
-  process.env.AGENTS_DIR = path.join(dir, "agents");
-  process.env.AGENT_RUNS_DIR = path.join(dir, "runs");
-  process.env.WORKFLOWS_DIR = path.join(dir, "workflows");
-  process.env.INTEGRATIONS_DIR = path.join(dir, "integrations");
-  process.env.INTEGRATION_STATE_DIR = path.join(dir, "integration-state");
-  process.env.CREDENTIALS_DIR = path.join(dir, "credentials");
+  emptyStore("AGENTS_DIR");
+  emptyStore("AGENT_RUNS_DIR");
+  emptyStore("WORKFLOWS_DIR");
+  emptyStore("INTEGRATIONS_DIR");
+  emptyStore("INTEGRATION_STATE_DIR");
+  emptyStore("CREDENTIALS_DIR");
   // D-022: an empty dir proves the store seeds itself on first boot.
-  process.env.DEPARTMENTS_DIR = path.join(dir, "departments");
-  process.env.RUN_READ_FILE = path.join(dir, "run-read.json");
+  emptyStore("DEPARTMENTS_DIR");
+  emptyStore("RUN_READ_FILE");
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
   const app = moduleRef.createNestApplication();
   await app.init();
@@ -46,8 +35,7 @@ async function boot(): Promise<{ app: INestApplication; dir: string }> {
 
 async function teardown(app: INestApplication, dir: string): Promise<void> {
   await app.close();
-  await fs.rm(dir, { recursive: true, force: true });
-  for (const key of ISOLATED_ENV_VARS) delete process.env[key];
+  await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
 }
 
 describe("Departments API (e2e)", () => {
@@ -125,7 +113,7 @@ describe("Departments API (e2e)", () => {
   });
 
   it("D-022: seeds the 11 departments into an empty dir on first boot", async () => {
-    const files = await fs.readdir(path.join(dir, "departments"));
+    const files = await fs.readdir(storePath("DEPARTMENTS_DIR"));
     expect(files.filter((f) => f.endsWith(".json") && !f.startsWith("_"))).toHaveLength(11);
     expect(files).not.toContain("_divisions.json");
   });

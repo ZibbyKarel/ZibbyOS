@@ -21,7 +21,7 @@ import { ZibbyPrLocator } from "./zibby-pr.locator";
 
 /** Default review-rules dir, anchored to `ZIBBY_DATA_DIR/review-rules`. */
 export function resolveReviewRulesDir(): string {
-  return process.env.REVIEW_RULES_DIR ?? dataDir("review-rules");
+  return dataDir("review-rules");
 }
 
 /**
@@ -58,10 +58,7 @@ export function resolveReviewRulesDir(): string {
     {
       provide: WORKFLOW_RUNS_DIR,
       // Same resolution as WorkflowsModule (re-provided locally, like VAULT_DIR).
-      useFactory: () =>
-        process.env.WORKFLOW_RUNS_DIR ??
-        process.env.PIPELINE_RUNS_DIR ??
-        dataDir("workflows", "runs"),
+      useFactory: () => dataDir("workflows", "runs"),
     },
     ReviewCommentFetcher,
     WorkflowReworkFetcher,

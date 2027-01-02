@@ -24,7 +24,7 @@ its runtime.
 - Reads `/repos/{repo}/actions/runs` (newest-first) through `GithubRunsReader`, the 5 min
   per-repo cache it shares with project CI (`docs/api/project-ci.md`), cursor = the latest
   `created_at` (per integration × adapter, a sidecar under
-  `MONITOR_EVENTS_DIR/cursors/`).
+  `<data>/monitors/cursors/`).
 - A finished run with conclusion `failure`/`timed_out`/`startup_failure` →
   event `ci-run-failed` with a deterministic id `ci-<repo>-<runId>-<attempt>`
   (a re-poll is a dedup no-op; a workflow retry is a new occurrence). Green or
@@ -47,8 +47,7 @@ its runtime.
 
 ## Handling (tier path)
 
-A new alert → a JSON file in `MONITOR_EVENTS_DIR` (default
-`ZIBBY_DATA_DIR/monitors`), a `monitor-alert` activity entry (integrations
+A new alert → a JSON file in `<data>/monitors`, a `monitor-alert` activity entry (integrations
 group), and dispatch of an investigation task through the ordinary
 `TaskSchedulerService.createTask`, with `trustedProjectId` from the
 integration — the classifier routes it, budget/limit guards apply, and the fix
@@ -66,7 +65,7 @@ decisive run (`success` vs. red conclusions; cancelled/in-progress runs don't
 decide), and `sinceAt` marks the start of the current unbroken run of that
 state. The watcher's snapshot is attributed (integrationId/projectId) and
 OVERWRITES the sidecar
-`MONITOR_EVENTS_DIR/status/<integrationId>--<adapterKind>.json` — the last
+`<data>/monitors/status/<integrationId>--<adapterKind>.json` — the last
 known state survives a restart; there is no history, no dedup.
 
 Surfaces (anti alert-fatigue: a status line exists for as long as the state

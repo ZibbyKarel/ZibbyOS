@@ -7,6 +7,7 @@ import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AppModule } from "../src/app.module";
 import { withOperator } from "./operator-token";
+import { adoptStore } from "../src/shared/data-root.fixture";
 
 describe("AI providers API (e2e)", () => {
   let app: INestApplication;
@@ -15,7 +16,7 @@ describe("AI providers API (e2e)", () => {
 
   beforeAll(async () => {
     dir = await fs.mkdtemp(path.join(os.tmpdir(), "ai-providers-e2e-"));
-    process.env.AI_PROVIDERS_DIR = dir;
+    dir = adoptStore("AI_PROVIDERS_DIR", dir);
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = moduleRef.createNestApplication();
     await app.init();
@@ -23,8 +24,7 @@ describe("AI providers API (e2e)", () => {
 
   afterAll(async () => {
     await app.close();
-    await fs.rm(dir, { recursive: true, force: true });
-    delete process.env.AI_PROVIDERS_DIR;
+    await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
 
   const server = () => app.getHttpServer();

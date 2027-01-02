@@ -7,6 +7,7 @@ import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AppModule } from "../src/app.module";
 import { ArtifactsStorageService } from "../src/artifacts/artifacts.storage.service";
+import { adoptStore } from "../src/shared/data-root.fixture";
 
 /**
  * N2a — the durable artifact registry over HTTP. Read-only: records are seeded
@@ -19,7 +20,7 @@ describe("Artifacts API (e2e)", () => {
 
   beforeAll(async () => {
     artifactsDir = await fs.mkdtemp(path.join(os.tmpdir(), "artifacts-e2e-"));
-    process.env.ARTIFACTS_DIR = artifactsDir;
+    artifactsDir = adoptStore("ARTIFACTS_DIR", artifactsDir);
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = moduleRef.createNestApplication();
     await app.init();
@@ -45,8 +46,7 @@ describe("Artifacts API (e2e)", () => {
 
   afterAll(async () => {
     await app.close();
-    await fs.rm(artifactsDir, { recursive: true, force: true });
-    delete process.env.ARTIFACTS_DIR;
+    await fs.rm(artifactsDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
 
   it("lists records newest-first", async () => {

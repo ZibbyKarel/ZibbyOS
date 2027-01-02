@@ -6,6 +6,7 @@ import { Test } from "@nestjs/testing";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AppModule } from "../src/app.module";
+import { adoptStore } from "../src/shared/data-root.fixture";
 
 /**
  * 125e — the play/override/restart/resume routes + the dependency gate, exercised
@@ -33,11 +34,11 @@ describe("Roadmap gate API (e2e)", () => {
     // A real (but non-git) directory — `ProjectLocalService.resolveForRun` degrades
     // to sandbox-only for a non-git path, so dispatch never needs a real remote.
     projectPath = await fs.mkdtemp(path.join(os.tmpdir(), "roadmap-gate-e2e-repo-"));
-    process.env.ROADMAP_DIR = roadmapDir;
-    process.env.PROJECTS_DIR = projectsDir;
-    process.env.AGENTS_DIR = agentsDir;
-    process.env.WORKFLOWS_DIR = workflowsDir;
-    process.env.TASKS_DIR = tasksDir;
+    roadmapDir = adoptStore("ROADMAP_DIR", roadmapDir);
+    projectsDir = adoptStore("PROJECTS_DIR", projectsDir);
+    agentsDir = adoptStore("AGENTS_DIR", agentsDir);
+    workflowsDir = adoptStore("WORKFLOWS_DIR", workflowsDir);
+    tasksDir = adoptStore("TASKS_DIR", tasksDir);
 
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = moduleRef.createNestApplication();
@@ -91,10 +92,7 @@ describe("Roadmap gate API (e2e)", () => {
   afterAll(async () => {
     await app.close();
     for (const dir of [roadmapDir, projectsDir, agentsDir, workflowsDir, tasksDir, projectPath]) {
-      await fs.rm(dir, { recursive: true, force: true });
-    }
-    for (const k of ["ROADMAP_DIR", "PROJECTS_DIR", "AGENTS_DIR", "WORKFLOWS_DIR", "TASKS_DIR"]) {
-      delete process.env[k];
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
   });
 

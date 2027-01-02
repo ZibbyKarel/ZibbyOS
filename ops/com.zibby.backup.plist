@@ -10,7 +10,7 @@
   EDIT BEFORE INSTALL (⟨…⟩):
     - ProgramArguments: absolute repo path to scripts/backup.sh
     - ZIBBY_BACKUP_DIR: the rsync destination root
-    - VAULT_DIR: the vault to git-commit (defaults to apps/api/data/vault)
+    - The vault to git-commit is `vaultPath` from the data root's machine/config.json (see backup.sh).
 
   Install:   launchctl bootstrap gui/$UID ~/Library/LaunchAgents/com.zibby.backup.plist
   Run once:  launchctl kickstart -k gui/$UID/com.zibby.backup
@@ -29,8 +29,9 @@
 
   <key>EnvironmentVariables</key>
   <dict>
-    <key>ZIBBY_DATA_DIR</key>
-    <string>⟨/Users/you/Workspace/ZibbyOS⟩/apps/api/data</string>
+    <!-- No ZIBBY_DATA_DIR: the default is the live data root, and the vault is `vaultPath`
+         from its machine/config.json (else ~/Documents/AI/Vault). Add it only for a custom
+         root; the vault fallback is then that root's `vault` folder. -->
     <key>ZIBBY_BACKUP_DIR</key>
     <string>⟨/Users/you/zibby-backups⟩</string>
     <key>PATH</key>

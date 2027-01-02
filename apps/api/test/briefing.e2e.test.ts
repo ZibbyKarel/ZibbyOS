@@ -1,5 +1,4 @@
 import { promises as fs } from "node:fs";
-import * as os from "node:os";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { INestApplication } from "@nestjs/common";
@@ -11,6 +10,7 @@ import { AgentRunnerService } from "../src/agents/agent-runner.service";
 import { AppModule } from "../src/app.module";
 import { ChannelWatcherService } from "../src/channels/channel-watcher.service";
 import { SchedulerService } from "../src/automations/scheduler.service";
+import { type FreshDataRoot, freshDataRoot } from "../src/shared/data-root.fixture";
 
 const FAKE_CLAUDE = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -34,13 +34,14 @@ async function until<T>(fn: () => Promise<T | null | undefined>, timeoutMs = 800
 describe("Briefing (e2e)", () => {
   let app: INestApplication;
   let root: string;
+  let dataRoot: FreshDataRoot;
   let fakeDir: string;
 
   beforeAll(async () => {
-    root = await fs.mkdtemp(path.join(os.tmpdir(), "briefing-flow-e2e-"));
+    dataRoot = freshDataRoot({ seed: "none" });
+    root = dataRoot.root;
     fakeDir = path.join(root, "fake");
-    process.env.ZIBBY_DATA_DIR = root;
-    process.env.CHANNEL_FAKE_DIR = fakeDir;
+    process.env.TEST_CHANNEL_FAKE_DIR = fakeDir;
     process.env.CLAUDE_BIN = FAKE_CLAUDE;
     process.env.FAKE_CLAUDE_STEPS = "4";
     process.env.FAKE_CLAUDE_DELAY_MS = "30";
@@ -93,10 +94,9 @@ describe("Briefing (e2e)", () => {
     await app.close();
     // A run child may still be flushing its `.log` into `root` when cleanup runs
     // (same transient as runner-core.test.ts:90-96); retry the rm on ENOTEMPTY.
-    await fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+    dataRoot.cleanup();
     for (const k of [
-      "ZIBBY_DATA_DIR",
-      "CHANNEL_FAKE_DIR",
+      "TEST_CHANNEL_FAKE_DIR",
       "CLAUDE_BIN",
       "FAKE_CLAUDE_STEPS",
       "FAKE_CLAUDE_DELAY_MS",

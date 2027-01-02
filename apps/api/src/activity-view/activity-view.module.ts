@@ -5,7 +5,7 @@ import { ACTIVITY_VIEW_FILE, ActivityViewStorageService } from "./activity-view.
 
 /** Default activity-view file, anchored to `apps/api/data/activity-view.json`. */
 export function resolveActivityViewFile(): string {
-  return process.env.ACTIVITY_VIEW_FILE ?? dataDir("activity-view.json");
+  return dataDir("activity-view.json");
 }
 
 /**

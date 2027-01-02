@@ -11,7 +11,7 @@ import { NOTE_PINS_FILE, NotesService } from "./notes.service";
     { provide: VAULT_DIR, useFactory: resolveVaultDir },
     {
       provide: NOTE_PINS_FILE,
-      useFactory: () => process.env.NOTE_PINS_FILE ?? dataDir("note-pins.json"),
+      useFactory: () => dataDir("note-pins.json"),
     },
     NotesService,
   ],

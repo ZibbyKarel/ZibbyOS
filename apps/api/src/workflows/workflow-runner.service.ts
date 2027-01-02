@@ -101,6 +101,7 @@ import { SubRuns, type SubRunsHost } from "./sub-runs";
 import { RunReports, type RunReportsHost } from "./run-reports";
 import { RunGates, type RunGatesHost } from "./run-gates";
 import { RunResume, type RunResumeHost } from "./run-resume";
+import { isDemoRunner } from "../shared/runner-mode";
 export { STAGE_MCP_TOOL_TIMEOUT_MS } from "./stage-limits";
 export {
   withProducesWrite,
@@ -430,7 +431,7 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
     // Claude-mode stages spawn real agent sessions — refuse the whole run up front
     // when an engine its agent phases use can't start one (→ 503). Demo workflows
     // keep working. Each opencode stage is checked again at build time.
-    if (process.env.AGENT_RUNNER_MODE === "claude") await this.preflightEngines(workflow);
+    if (!isDemoRunner()) await this.preflightEngines(workflow);
 
     // A caller-named project wins; else the workflow's own default binding.
     const project = await this.resolveProject(projectRef ?? workflow.project);
@@ -1858,7 +1859,7 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
     // (a falsy result → no plugin). Only claude agent stages load it — tool
     // phases never spawn claude, and a tool's artifacts must not sweep it up.
     const commandsPlugin =
-      phase.type !== "tool" && process.env.AGENT_RUNNER_MODE === "claude"
+      phase.type !== "tool" && !isDemoRunner()
         ? await this.commandMaterializer.materialize(stageCwd)
         : null;
     const overlapping =

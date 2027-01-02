@@ -9,6 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AppModule } from "../src/app.module";
 import { RegistryUsageStore } from "../src/shared/registry-usage.store";
 import { withOperator } from "./operator-token";
+import { adoptStore } from "../src/shared/data-root.fixture";
 
 describe("Hooks API (e2e)", () => {
   let app: INestApplication;
@@ -18,8 +19,8 @@ describe("Hooks API (e2e)", () => {
   beforeAll(async () => {
     hooksDir = await fs.mkdtemp(path.join(os.tmpdir(), "hooks-e2e-"));
     usageDir = await fs.mkdtemp(path.join(os.tmpdir(), "hooks-usage-e2e-"));
-    process.env.REGISTRY_USAGE_DIR = usageDir;
-    process.env.HOOKS_DIR = hooksDir;
+    usageDir = adoptStore("REGISTRY_USAGE_DIR", usageDir);
+    hooksDir = adoptStore("HOOKS_DIR", hooksDir);
 
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = moduleRef.createNestApplication();
@@ -28,10 +29,9 @@ describe("Hooks API (e2e)", () => {
 
   afterAll(async () => {
     await app.close();
-    await fs.rm(hooksDir, { recursive: true, force: true });
-    delete process.env.HOOKS_DIR;
-    delete process.env.REGISTRY_USAGE_DIR;
-    await fs.rm(usageDir, { recursive: true, force: true });
+    await fs.rm(hooksDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+
+    await fs.rm(usageDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
 
   const server = () => app.getHttpServer();

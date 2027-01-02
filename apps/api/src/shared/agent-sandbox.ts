@@ -18,14 +18,14 @@ const SANDBOX_EXEC = "/usr/bin/sandbox-exec";
  */
 export function storedSecretDirs(): string[] {
   return [
-    process.env.CREDENTIALS_DIR ?? dataDir("credentials"),
-    process.env.MCP_CREDENTIALS_DIR ?? dataDir("mcp-credentials"),
-    process.env.AI_PROVIDERS_DIR ?? dataDir("ai-providers"),
-    process.env.PROJECT_SECRETS_DIR ?? dataDir("project-secrets"),
-    process.env.DOWNLOAD_CREDENTIALS_DIR ?? dataDir("download-credentials"),
-    process.env.DOWNLOAD_COLLECTOR_DIR ?? dataDir("download-collector"),
+    dataDir("credentials"),
+    dataDir("mcp-credentials"),
+    dataDir("ai-providers"),
+    dataDir("project-secrets"),
+    dataDir("download-credentials"),
+    dataDir("download-collector"),
     dataDir(".secrets"),
-    process.env.CHAT_DIR ?? dataDir("chat"),
+    dataDir("chat"),
   ];
 }
 
@@ -62,11 +62,7 @@ export function agentSecretDirs(): string[] {
  * API, never by file.
  */
 export function agentReadOnlyDirs(): string[] {
-  const dirs = [
-    dataDir("downloads"),
-    process.env.APPROVALS_DIR ?? dataDir("approvals"),
-    process.env.ROADMAP_DIR ?? dataDir("roadmap"),
-  ];
+  const dirs = [dataDir("downloads"), dataDir("approvals"), dataDir("roadmap")];
   return [...new Set(dirs.flatMap(withRealPath))];
 }
 

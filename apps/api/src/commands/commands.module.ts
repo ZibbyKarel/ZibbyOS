@@ -6,7 +6,7 @@ import { COMMANDS_DIR, CommandsStorageService } from "./commands.storage.service
 
 /** Default commands dir, anchored to `apps/api/data/commands` (committed config). */
 export function resolveCommandsDir(): string {
-  return process.env.COMMANDS_DIR ?? recipesDir("commands");
+  return recipesDir("commands");
 }
 
 /**

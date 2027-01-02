@@ -1,5 +1,4 @@
 import { promises as fs } from "node:fs";
-import * as os from "node:os";
 import * as path from "node:path";
 import type { INestApplication } from "@nestjs/common";
 import { Test } from "@nestjs/testing";
@@ -8,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AppModule } from "../src/app.module";
 import { GateEvaluatorService } from "../src/gates/gate-evaluator.service";
 import { withOperator } from "./operator-token";
+import { type FreshDataRoot, freshDataRoot } from "../src/shared/data-root.fixture";
 
 const cells = (over: Record<string, string> = {}) => ({
   autoReview: "manual",
@@ -26,14 +26,11 @@ const AUTO_TREE = {
 describe("Autonomy API (e2e)", () => {
   let app: INestApplication;
   let dir: string;
-  let gatesDir: string;
+  let dataRoot: FreshDataRoot;
 
   beforeAll(async () => {
-    dir = await fs.mkdtemp(path.join(os.tmpdir(), "autonomy-e2e-"));
-    // Its own gate-rules dir: the migration's input must not depend on module init order.
-    gatesDir = await fs.mkdtemp(path.join(os.tmpdir(), "autonomy-e2e-gates-"));
-    process.env.AUTOPILOT_DIR = dir;
-    process.env.GATE_RULES_DIR = gatesDir;
+    dataRoot = freshDataRoot();
+    dir = dataRoot.root;
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = moduleRef.createNestApplication();
     await app.init();
@@ -41,10 +38,7 @@ describe("Autonomy API (e2e)", () => {
 
   afterAll(async () => {
     await app.close();
-    await fs.rm(dir, { recursive: true, force: true });
-    await fs.rm(gatesDir, { recursive: true, force: true });
-    delete process.env.AUTOPILOT_DIR;
-    delete process.env.GATE_RULES_DIR;
+    dataRoot.cleanup();
   });
 
   const server = () => app.getHttpServer();

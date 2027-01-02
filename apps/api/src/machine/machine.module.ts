@@ -9,7 +9,7 @@ import { MachineService } from "./machine.service";
 
 /** Default machine actions dir, anchored to the data root. */
 export function resolveMachineActionsDir(): string {
-  return process.env.MACHINE_ACTIONS_DIR ?? dataDir("machine");
+  return dataDir("machine");
 }
 
 /**

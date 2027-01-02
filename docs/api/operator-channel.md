@@ -89,7 +89,7 @@ All of them are under `/api/operator-channel`. GETs are open. Mutations need the
 }
 ```
 
-The file lives in `<data>/operator-channel/` (or `OPERATOR_CHANNEL_DIR`) and is
+The file lives in `<data>/operator-channel/` and is
 gitignored. It never contains a token.
 
 **`publicBaseUrl` is your Tailscale URL** (MagicDNS, `https://<host>.<tailnet>.ts.net`,
@@ -327,7 +327,7 @@ backoff. `disconnect` (Slack rotating the connection) opens a new socket and the
 the old one. An unexpected close reconnects with a backoff from 1 s up to 30 s. `stop()`
 closes the socket for good.
 
-When `CHANNEL_FAKE_DIR` is set (always in vitest) or `CHANNEL_ADAPTER_MODE=fake`, the
+When `TEST_CHANNEL_FAKE_DIR` is set (always in vitest) or `TEST_CHANNEL_ADAPTER_MODE=fake`, the
 service uses `FakeOperatorChannel`, which records sends in memory and never touches the
 network. Tests:
 

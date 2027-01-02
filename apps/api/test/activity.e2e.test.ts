@@ -1,5 +1,4 @@
 import { promises as fs } from "node:fs";
-import * as os from "node:os";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { INestApplication } from "@nestjs/common";
@@ -10,6 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AgentRunnerService } from "../src/agents/agent-runner.service";
 import { AppModule } from "../src/app.module";
 import { withOperator } from "./operator-token";
+import { emptyStore } from "../src/shared/data-root.fixture";
 
 const FAKE_CLAUDE = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -57,9 +57,8 @@ describe("Activity log (e2e)", () => {
       "TASKS_DIR",
       "APPROVALS_DIR",
       "ACTIVITY_DIR",
-    ]) {
-      dirs[key] = await fs.mkdtemp(path.join(os.tmpdir(), `act-${key}-`));
-      process.env[key] = dirs[key];
+    ] as const) {
+      dirs[key] = emptyStore(key);
     }
     process.env.CLAUDE_BIN = FAKE_CLAUDE;
     process.env.FAKE_CLAUDE_STEPS = "3";
@@ -102,14 +101,9 @@ describe("Activity log (e2e)", () => {
 
   afterAll(async () => {
     await app.close();
-    for (const d of Object.values(dirs)) await fs.rm(d, { recursive: true, force: true });
+    for (const d of Object.values(dirs))
+      await fs.rm(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     for (const k of [
-      "AGENTS_DIR",
-      "WORKFLOWS_DIR",
-      "AGENT_RUNS_DIR",
-      "TASKS_DIR",
-      "APPROVALS_DIR",
-      "ACTIVITY_DIR",
       "CLAUDE_BIN",
       "FAKE_CLAUDE_STEPS",
       "FAKE_CLAUDE_DELAY_MS",

@@ -4,7 +4,7 @@ import { PinsController } from "./pins.controller";
 import { PINS_FILE, PinsStore } from "./pins.store";
 
 export function resolvePinsFile(): string {
-  return process.env.PINS_FILE ?? dataDir("pins.json");
+  return dataDir("pins.json");
 }
 
 @Module({

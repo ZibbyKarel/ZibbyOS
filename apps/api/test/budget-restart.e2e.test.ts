@@ -10,26 +10,14 @@ import { AppModule } from "../src/app.module";
 import { RunSlots } from "../src/run-slots/run-slots.service";
 import { SystemConfigStore } from "../src/system/system-config.store";
 import { withOperator } from "./operator-token";
+import { adoptStore } from "../src/shared/data-root.fixture";
 
 const FAKE_CLAUDE = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
   "fixtures/fake-claude.mjs",
 );
 
-const ENV_KEYS = [
-  "AGENTS_DIR",
-  "WORKFLOWS_DIR",
-  "AGENT_RUNS_DIR",
-  "TASKS_DIR",
-  "PROJECTS_DIR",
-  "APPROVALS_DIR",
-  "BUDGET_LEDGER_DIR",
-  "BUDGET_CONFIG_FILE",
-  "ACTIVITY_DIR",
-  "CLAUDE_BIN",
-  "FAKE_CLAUDE_STEPS",
-  "FAKE_CLAUDE_DELAY_MS",
-] as const;
+const ENV_KEYS = ["CLAUDE_BIN", "FAKE_CLAUDE_STEPS", "FAKE_CLAUDE_DELAY_MS"] as const;
 
 /**
  * Phase 8.3 restart verification (decision 16) — the "machine that rebooted once"
@@ -83,15 +71,15 @@ describe("Budget restart (e2e)", () => {
     ]) {
       dirs[key] = await fs.mkdtemp(path.join(os.tmpdir(), `bres-${key}-`));
     }
-    process.env.AGENTS_DIR = dirs.agents;
-    process.env.WORKFLOWS_DIR = dirs.workflows;
-    process.env.AGENT_RUNS_DIR = dirs.runs;
-    process.env.TASKS_DIR = dirs.tasks;
-    process.env.PROJECTS_DIR = dirs.projects;
-    process.env.APPROVALS_DIR = dirs.approvals;
-    process.env.BUDGET_LEDGER_DIR = dirs.ledger;
-    process.env.BUDGET_CONFIG_FILE = path.join(dirs.ledger!, "budget.json");
-    process.env.ACTIVITY_DIR = dirs.activity;
+    dirs.agents = adoptStore("AGENTS_DIR", dirs.agents);
+    dirs.workflows = adoptStore("WORKFLOWS_DIR", dirs.workflows);
+    dirs.runs = adoptStore("AGENT_RUNS_DIR", dirs.runs);
+    dirs.tasks = adoptStore("TASKS_DIR", dirs.tasks);
+    dirs.projects = adoptStore("PROJECTS_DIR", dirs.projects);
+    dirs.approvals = adoptStore("APPROVALS_DIR", dirs.approvals);
+    dirs.ledger = adoptStore("BUDGET_LEDGER_DIR", dirs.ledger);
+    adoptStore("BUDGET_CONFIG_FILE", path.join(dirs.ledger!, "budget.json"));
+    dirs.activity = adoptStore("ACTIVITY_DIR", dirs.activity);
     process.env.CLAUDE_BIN = FAKE_CLAUDE;
     process.env.FAKE_CLAUDE_STEPS = "8";
     process.env.FAKE_CLAUDE_DELAY_MS = "90";
@@ -126,7 +114,8 @@ describe("Budget restart (e2e)", () => {
 
   afterAll(async () => {
     await app.close();
-    for (const dir of Object.values(dirs)) await fs.rm(dir, { recursive: true, force: true });
+    for (const dir of Object.values(dirs))
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     for (const k of ENV_KEYS) delete process.env[k];
   });
 

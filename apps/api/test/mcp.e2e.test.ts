@@ -8,6 +8,7 @@ import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AppModule } from "../src/app.module";
 import { withOperator } from "./operator-token";
+import { adoptStore } from "../src/shared/data-root.fixture";
 
 const HTTP_SERVER = {
   id: "context7",
@@ -25,10 +26,10 @@ describe("MCP servers API (e2e)", () => {
   beforeAll(async () => {
     mcpDir = await fs.mkdtemp(path.join(os.tmpdir(), "mcp-MCP_DIR-"));
     credsDir = await fs.mkdtemp(path.join(os.tmpdir(), "mcp-MCP_CREDENTIALS_DIR-"));
-    process.env.MCP_DIR = mcpDir;
-    process.env.MCP_CREDENTIALS_DIR = credsDir;
+    mcpDir = adoptStore("MCP_DIR", mcpDir);
+    credsDir = adoptStore("MCP_CREDENTIALS_DIR", credsDir);
     stateDir = await fs.mkdtemp(path.join(os.tmpdir(), "mcp-MCP_STATE_DIR-"));
-    process.env.MCP_STATE_DIR = stateDir;
+    stateDir = adoptStore("MCP_STATE_DIR", stateDir);
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = moduleRef.createNestApplication();
     await app.init();
@@ -36,10 +37,9 @@ describe("MCP servers API (e2e)", () => {
 
   afterAll(async () => {
     await app.close();
-    await fs.rm(mcpDir, { recursive: true, force: true });
-    await fs.rm(credsDir, { recursive: true, force: true });
-    await fs.rm(stateDir, { recursive: true, force: true });
-    for (const k of ["MCP_DIR", "MCP_CREDENTIALS_DIR", "MCP_STATE_DIR"]) delete process.env[k];
+    await fs.rm(mcpDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+    await fs.rm(credsDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+    await fs.rm(stateDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
 
   const op = () => ({

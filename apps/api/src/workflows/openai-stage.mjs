@@ -4,7 +4,7 @@
 //
 // Usage: node openai-stage.mjs <requestJsonPath> <producesAbs>
 // Request: { model, effort, instructions, input, price: { inputUsd, cachedUsd, outputUsd } }
-// Env: OPENAI_API_KEY (required), OPENAI_BASE_URL, OPENAI_STAGE_BACKOFF_MS (default 1000),
+// Env: OPENAI_API_KEY (required), OPENAI_BASE_URL, TEST_OPENAI_STAGE_BACKOFF_MS (default 1000),
 //      ZIBBY_STAGE_DIR (where costs.jsonl lands; default: dirname of produces).
 
 import { appendFile, mkdir, readFile, writeFile } from "node:fs/promises";
@@ -24,7 +24,7 @@ const { model, effort, instructions, input, price } = JSON.parse(
   await readFile(requestPath, "utf8"),
 );
 const url = `${process.env.OPENAI_BASE_URL ?? "https://api.openai.com/v1"}/responses`;
-const backoffMs = Number(process.env.OPENAI_STAGE_BACKOFF_MS ?? 1000);
+const backoffMs = Number(process.env.TEST_OPENAI_STAGE_BACKOFF_MS ?? 1000);
 
 let res;
 for (let attempt = 0; ; attempt++) {

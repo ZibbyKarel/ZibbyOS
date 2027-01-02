@@ -42,7 +42,7 @@ pops a system notification for every new approval (`approval-requested` activity
 
 ## State
 
-`autopilot.json` in the data dir (`AUTONOMY_DIR` overrides it; the legacy `AUTOPILOT_DIR` still works) holds the state:
+`autopilot.json` in the data dir holds the state:
 
 ```json
 {
@@ -167,7 +167,7 @@ partial action → level map, `pushBranches` (root only) a branch → level map.
   tighten a push. See `docs/api/gates.md` (_The rules_). The pause does not cap
   action levels.
 - **Migration:** at boot, when the file is missing (and only then), `actionsFromGateRules` turns the
-  raw `<GATE_RULES_DIR>/gate-rules.json` into actions and writes the file, so it runs once. No
+  raw `<data>/gate-rules.json` into actions and writes the file, so it runs once. No
   `gate-rules.json` (ENOENT) means empty actions and no file. A `gate-rules.json` that cannot be
   read or is not a rule list fails closed (every action `manual`), writes nothing and is logged,
   so the next boot migrates once it is fixed. `autopilot.json` is never rewritten by it.

@@ -22,7 +22,7 @@ import { TicketToolsService } from "./ticket-tools.service";
 
 /** Default roadmap dir, anchored to `<data>/roadmap`. */
 export function resolveRoadmapDir(): string {
-  return process.env.ROADMAP_DIR ?? dataDir("roadmap");
+  return dataDir("roadmap");
 }
 
 /**
@@ -34,12 +34,12 @@ export function resolveRoadmapDir(): string {
  * every project-wide sweep.
  */
 export function resolveRoutingProposalsDir(): string {
-  return process.env.ROUTING_PROPOSALS_DIR ?? dataDir("routing-proposals");
+  return dataDir("routing-proposals");
 }
 
 /** Direction-intake plans; a sibling of the roadmap dir for the same reason as above. */
 export function resolveRoadmapPlansDir(): string {
-  return process.env.ROADMAP_PLANS_DIR ?? dataDir("roadmap-plans");
+  return dataDir("roadmap-plans");
 }
 
 /**

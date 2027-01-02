@@ -3,9 +3,9 @@ import * as path from "node:path";
 import { z } from "zod";
 import { dataDir } from "../shared/data-dir";
 
-/** The gitignored dir holding global AI provider keys (`AI_PROVIDERS_DIR` wins). */
+/** The gitignored dir holding global AI provider keys (`<data>/ai-providers`). */
 export function aiProvidersDir(): string {
-  return process.env.AI_PROVIDERS_DIR ?? dataDir("ai-providers");
+  return dataDir("ai-providers");
 }
 
 /** Model ids end up in `-m bluecode/<id>`: no whitespace, slashes or `#`. */

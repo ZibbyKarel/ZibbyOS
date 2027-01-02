@@ -31,7 +31,7 @@ original file to `items.json.pre-merge-<ms>` (fail-open).
 | Contract   | `libs/contracts/src/todo/todo.contract.ts` | `todoContract` — `listTodo` / `createTodo` / `deleteTodo` under `/api/todo`                     |
 | Store      | `apps/api/src/todo/todo.store.ts`          | `TodoStore` — file re-read per call, atomic write, writes serialised by a path lock             |
 | Controller | `apps/api/src/todo/todo.controller.ts`     | implements `todoContract`                                                                       |
-| Module     | `apps/api/src/todo/todo.module.ts`         | resolves `TODO_FILE` (`$TODO_FILE` env or `data/todo/items.json`); exports `TodoStore`          |
+| Module     | `apps/api/src/todo/todo.module.ts`         | resolves `TODO_FILE` (`<data>/todo/items.json`); exports `TodoStore`                            |
 
 ## Endpoints
 

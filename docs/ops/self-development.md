@@ -75,7 +75,6 @@ No single layer is sufficient — safety is their sum:
 #    with its own data dir and worktrees outside the subject.
 ZIBBY_DATA_DIR=/var/zibby/builder-data \
 ZIBBY_WORKTREE_ROOT=/var/zibby/worktrees \
-AGENT_RUNNER_MODE=claude \
 pnpm --filter @zibby/api serve
 
 # 2) Subject: a fresh checkout of the repo, registered as a project with explicit

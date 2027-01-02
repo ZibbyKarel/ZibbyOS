@@ -763,7 +763,7 @@ export class ChatSessionService implements OnModuleInit, OnModuleDestroy {
     text: string,
   ): Promise<Record<string, Record<string, unknown>>> {
     return connectedServiceBrowsers(
-      process.env.CONNECTED_SERVICES_DIR ?? recipesDir("connected-services"),
+      recipesDir("connected-services"),
       browserProfilesDir(),
       this.chatDir,
       Date.now(),

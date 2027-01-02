@@ -39,7 +39,9 @@ export const CLAUDE_PLUGINS_DIR = "CLAUDE_PLUGINS_DIR";
 export const MARKETPLACES_CLONE_DIR = "MARKETPLACES_CLONE_DIR";
 
 export function resolveMarketplacesCloneDir(): string {
-  return process.env.MARKETPLACES_CLONE_DIR ?? path.join(os.homedir(), ".zibby", "marketplaces");
+  return (
+    process.env.TEST_MARKETPLACES_CLONE_DIR ?? path.join(os.homedir(), ".zibby", "marketplaces")
+  );
 }
 
 /** One entry of `claude plugin marketplace list --json`. */

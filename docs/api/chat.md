@@ -824,7 +824,7 @@ chat-writable.
 
 - **Transcript:** append-only JSONL `data/chat/<conversationId>.jsonl` (one
   `ChatMessage` per line) + a sidecar `<id>.meta.json` holding the session id +
-  `active.json` (a pointer to the active thread). `CHAT_DIR` env override.
+  `active.json` (a pointer to the active thread).
 - **Distillation:** the nightly `MemoryDistillerService` sweep also covers
   conversations — **incrementally** (a thread is long-lived): it distills only
   the messages past the `<id>.distilled.json` marker (a message count) and

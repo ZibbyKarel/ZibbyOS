@@ -108,7 +108,7 @@ automatic, on page load or on a schedule — and needs the operator token like e
   descriptions, `serverInfo`) has the stored secret values (`env` / `headers` values, `authToken`)
   replaced with `***` before it is returned or persisted. Nothing is logged.
 - **Persistence:** the last result goes to a gitignored runtime sidecar
-  `<MCP_STATE_DIR>/<id>.json` (default `<dataDir>/mcp-state`, like the integrations sync sidecar),
+  `<data>/mcp-state/<id>.json` (like the integrations sync sidecar),
   returned as optional `lastProbe` on `GET /api/mcp-servers/:id` only (not the list), and removed by
   the server's delete cascade.
 - **UI:** the MCP detail page's _Health_ block (state dot + word, "checked …", latency, error,
@@ -141,7 +141,7 @@ Custom Claude Code lifecycle hooks (PreToolUse/PostToolUse/Stop/…) merged into
 ### Usage counters (hooks + commands)
 
 `apps/api/src/shared/registry-usage.store.ts` — one JSON file per registry in the RUNTIME
-data dir, `data/registry-usage/{hooks,commands}.json` (`REGISTRY_USAGE_DIR`), never the
+data dir, `data/registry-usage/{hooks,commands}.json`, never the
 recipe files: `{ since, entries: { <id>: { count, lastUsedAt, since } } }`. `since` is
 stamped once (first read or write) and is the date counting began. Read-modify-writes are
 serialized per file (shared by every store instance) and written atomically; a failing
@@ -283,13 +283,13 @@ Own skills live at `<recipes>/skills/<id>/SKILL.md` (Claude Code skill layout; t
 
 ## Data directories / env knobs
 
-| Store           | Dir (env override)                                                                                   | Git        |
-| --------------- | ---------------------------------------------------------------------------------------------------- | ---------- |
-| Commands        | `data/commands` (`COMMANDS_DIR`)                                                                     | committed  |
-| MCP servers     | `data/mcp-servers` (`MCP_DIR`)                                                                       | committed  |
-| MCP credentials | `data/mcp-credentials` (`MCP_CREDENTIALS_DIR`)                                                       | gitignored |
-| MCP last probe  | `data/mcp-state` (`MCP_STATE_DIR`)                                                                   | gitignored |
-| Registry usage  | `data/registry-usage` (`REGISTRY_USAGE_DIR`)                                                         | gitignored |
-| Hooks           | `data/hooks` (`HOOKS_DIR`)                                                                           | committed  |
-| Project secrets | `data/project-secrets` (`PROJECT_SECRETS_DIR`)                                                       | gitignored |
-| External skills | `data/skills-external` (`EXTERNAL_SKILLS_DIR`), `data/external-skills.json` (`EXTERNAL_SKILLS_FILE`) | committed  |
+| Store           | Dir (env override)                                  | Git        |
+| --------------- | --------------------------------------------------- | ---------- |
+| Commands        | `data/commands`                                     | committed  |
+| MCP servers     | `data/mcp-servers`                                  | committed  |
+| MCP credentials | `data/mcp-credentials`                              | gitignored |
+| MCP last probe  | `data/mcp-state`                                    | gitignored |
+| Registry usage  | `data/registry-usage`                               | gitignored |
+| Hooks           | `data/hooks`                                        | committed  |
+| Project secrets | `data/project-secrets`                              | gitignored |
+| External skills | `data/skills-external`, `data/external-skills.json` | committed  |

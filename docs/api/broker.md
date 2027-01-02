@@ -45,7 +45,7 @@ in its callers.
 
 ## Receipts
 
-`<data>/receipts/<YYYY-MM>.jsonl` (`RECEIPTS_DIR` overrides the dir), one JSON receipt per
+`<data>/receipts/<YYYY-MM>.jsonl`, one JSON receipt per
 line, append-only. Schema: `ReceiptSchema` in `libs/contracts/src/receipts/receipt.schema.ts`
 (`seq`, `at`, `actionId`, `phase`, `verb`, `target`, `summary`, `actor`, `origin`, `mandate`,
 `error`, `undo`, `prevHash`, `hash`).

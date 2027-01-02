@@ -24,6 +24,7 @@ import { stageReviewPacks } from "./review-packs";
 import { runSummaryInstruction } from "./run-summary";
 import { withProducesWrite } from "./workflow-runner.helpers";
 import type { WorkflowRunnerService } from "./workflow-runner.service";
+import { isDemoRunner } from "../shared/runner-mode";
 
 const OPENAI_STAGE_SCRIPT = path.resolve(__dirname, "openai-stage.mjs");
 
@@ -131,7 +132,7 @@ export class StageCommandBuilder {
         spawnCwd: cwd,
       };
     }
-    if (process.env.AGENT_RUNNER_MODE === "claude") {
+    if (!isDemoRunner()) {
       // The phase's agent drives the stage: its instructions become the session
       // system prompt; the task tells it to consume the handoff and produce the
       // next one. The demo path covers the workflow machinery without tokens.
@@ -290,9 +291,7 @@ export class StageCommandBuilder {
       return spawnCwd ? { ...built, spawnCwd } : built;
     }
     const script =
-      process.env.WORKFLOW_DEMO_STAGE_SCRIPT ??
-      process.env.PIPELINE_DEMO_STAGE_SCRIPT ??
-      path.resolve(__dirname, "demo-stage.mjs");
+      process.env.TEST_WORKFLOW_DEMO_STAGE_SCRIPT ?? path.resolve(__dirname, "demo-stage.mjs");
     return {
       command: process.execPath,
       args: [script, cwd, phase.id, phase.produces ?? "", phase.consumes ?? ""],

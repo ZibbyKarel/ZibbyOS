@@ -32,7 +32,7 @@ toggle, now the Autonomy `autoImplement` toggle in the Autonomy dialog's automat
 | Pure fn    | `apps/api/src/roadmap/decomposition-ingest.ts`                | `ingestDecomposition()` (125g) — a validated artifact → child `RoadmapItem[]`, no I/O                                                          |
 | Skill      | `<recipes>/skills/roadmap-decomposer/SKILL.md`                | The decomposition skill, run by `builder` and explicitly routed (125g)                                                                         |
 | Controller | `apps/api/src/roadmap/roadmap.controller.ts`                  | implements `roadmapContract`                                                                                                                   |
-| Module     | `apps/api/src/roadmap/roadmap.module.ts`                      | resolves `ROADMAP_DIR` (`$ROADMAP_DIR` env or `<data>/roadmap`); `@Global()` (125e, see below)                                                 |
+| Module     | `apps/api/src/roadmap/roadmap.module.ts`                      | resolves `ROADMAP_DIR` (`<data>/roadmap`); `@Global()` (125e, see below)                                                                       |
 
 `ProjectPrService` (`apps/api/src/projects/project-pr.service.ts`) also grows
 two 125e pieces: `getPr`/`isMerged` (the merge-state poll read) and a
@@ -834,7 +834,7 @@ tasks: [{ key, name, description, dependsOn }] }] }`.
   `action: "roadmap.plan.dispatch"`, `runRef` = plan id).
 - At boot the primary instance fails (and records) any `pending` plan whose approval is already
   approved: it was interrupted while being applied. It is not applied again.
-- Files: `<data>/roadmap-plans/<id>.json` (`ROADMAP_PLANS_DIR` overrides).
+- Files: `<data>/roadmap-plans/<id>.json`.
 
 ## Decomposition (125g)
 
@@ -1119,7 +1119,7 @@ every literal that omits it.
 
 ### Running the API against this module locally
 
-`ROADMAP_DIR` defaults to `dataDir("roadmap")`, i.e. it follows `ZIBBY_DATA_DIR`.
+The roadmap store is `dataDir("roadmap")`, i.e. it follows `ZIBBY_DATA_DIR`.
 Booting the API with `ZIBBY_DATA_DIR` pointed at a **committed** fixture root
 (`apps/api/data-test`) is not read-only: the app seeds `automations/*.json` and
 reserializes the fixture agents/workflows as YAML on write. Use a throwaway root

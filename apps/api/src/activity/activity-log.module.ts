@@ -6,7 +6,7 @@ import { ActivityController } from "./activity.controller";
 
 /** Default activity dir, anchored to `apps/api/data/activity` (gitignored). */
 export function resolveActivityDir(): string {
-  return process.env.ACTIVITY_DIR ?? dataDir("activity");
+  return dataDir("activity");
 }
 
 /**

@@ -7,7 +7,7 @@ import { PROPOSALS_DIR, ProposalsStore } from "./proposals.store";
 
 /** Default proposals dir (holds `proposals.json`), anchored to the data root. */
 export function resolveProposalsDir(): string {
-  return process.env.PROPOSALS_DIR ?? dataDir("proposals");
+  return dataDir("proposals");
 }
 
 /**

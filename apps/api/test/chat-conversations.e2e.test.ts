@@ -6,6 +6,7 @@ import { Test } from "@nestjs/testing";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AppModule } from "../src/app.module";
+import { adoptStore, storePath } from "../src/shared/data-root.fixture";
 
 describe("Chat conversation management API (e2e)", () => {
   let app: INestApplication;
@@ -14,13 +15,13 @@ describe("Chat conversation management API (e2e)", () => {
 
   beforeAll(async () => {
     dir = await fs.mkdtemp(path.join(os.tmpdir(), "chat-conv-e2e-"));
-    process.env.AGENTS_DIR = path.join(dir, "agents");
-    process.env.AGENT_RUNS_DIR = path.join(dir, "runs");
-    process.env.CHAT_DIR = path.join(dir, "chat");
-    await fs.mkdir(process.env.CHAT_DIR, { recursive: true });
+    adoptStore("AGENTS_DIR", path.join(dir, "agents"));
+    adoptStore("AGENT_RUNS_DIR", path.join(dir, "runs"));
+    adoptStore("CHAT_DIR", path.join(dir, "chat"));
+    await fs.mkdir(storePath("CHAT_DIR"), { recursive: true });
     const message = { id: "m1", role: "user", text: "Deploy the API", at: "2026-11-15T10:00:00Z" };
     await fs.writeFile(
-      path.join(process.env.CHAT_DIR, `${id}.jsonl`),
+      path.join(storePath("CHAT_DIR"), `${id}.jsonl`),
       `${JSON.stringify(message)}\n`,
     );
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
@@ -30,10 +31,7 @@ describe("Chat conversation management API (e2e)", () => {
 
   afterAll(async () => {
     await app.close();
-    await fs.rm(dir, { recursive: true, force: true });
-    delete process.env.AGENTS_DIR;
-    delete process.env.AGENT_RUNS_DIR;
-    delete process.env.CHAT_DIR;
+    await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
 
   it("renames, searches with snippet, deletes, restores and clears", async () => {

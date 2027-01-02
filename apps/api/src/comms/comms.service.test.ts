@@ -38,7 +38,7 @@ describe("CommsService", () => {
 
   beforeEach(async () => {
     dir = await fs.mkdtemp(path.join(os.tmpdir(), "comms-"));
-    process.env.COMMS_GRADUATION_THRESHOLD = "3";
+    process.env.TEST_COMMS_GRADUATION_THRESHOLD = "3";
     seq = 0;
     ledger = new ReplyLedgerStore(path.join(dir, "ledger"), fakeLogger as never);
     graduation = new CommsGraduationStore(path.join(dir, "graduations.json"), fakeLogger as never);
@@ -58,8 +58,8 @@ describe("CommsService", () => {
     );
   });
   afterEach(async () => {
-    delete process.env.COMMS_GRADUATION_THRESHOLD;
-    await fs.rm(dir, { recursive: true, force: true });
+    delete process.env.TEST_COMMS_GRADUATION_THRESHOLD;
+    await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
 
   /** Seed `n` already-approved entries + one pending entry, return the pending one. */

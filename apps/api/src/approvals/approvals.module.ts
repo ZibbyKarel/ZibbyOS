@@ -8,7 +8,7 @@ import { OperatorTokenService } from "./operator-token.service";
 
 /** Default approvals dir, anchored to `apps/api/data/approvals` like the run dirs. */
 export function resolveApprovalsDir(): string {
-  return process.env.APPROVALS_DIR ?? dataDir("approvals");
+  return dataDir("approvals");
 }
 
 /**
