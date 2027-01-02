@@ -1624,3 +1624,53 @@ describe("ClaudeRunCommandService — registry usage counters (B11)", () => {
     expect(args).toContain("--settings");
   });
 });
+
+describe("recall_memory reaches every run that mounts the entity server", () => {
+  const entities: McpServer = {
+    id: "zibby-entities",
+    type: "http",
+    url: "http://localhost:3333/api/memory/mcp",
+    enabled: true,
+    hasCredentials: false,
+  };
+  const kb: McpServer = { ...entities, id: "zibby-kb" };
+  const narrow: Agent = { ...CODER, id: "reader", tools: ["Read"] };
+
+  it("is reported for the brief only when mounted (claude and opencode alike)", async () => {
+    const report = (mcpServers: McpServer[], tools?: string[], grants?: string[]) =>
+      makeService([], [], { mcpServers }).memoryTools(tools, grants);
+    expect(await report([entities, kb], ["Read"])).toEqual({ recall: true, teamKb: true });
+    expect(await report([{ ...entities, enabled: false }])).toEqual({
+      recall: false,
+      teamKb: false,
+    });
+    const grantOnly = { ...entities, grantOnly: true };
+    expect((await report([grantOnly])).recall).toBe(false);
+    expect((await report([grantOnly], ["Read"], ["zibby-entities"])).recall).toBe(true);
+  });
+
+  it("gives a restricted subagent recall_memory and nothing else from the server", async () => {
+    const svc = makeService([narrow], [WRITER_SKILL], { mcpServers: [entities] });
+    const { args } = await svc.buildClaudeCommand({ instructions: "x", task: "t" });
+    const catalog = JSON.parse(flagValue(args, "--agents") ?? "{}");
+    expect(catalog.reader.tools).toEqual(["Read", "mcp__zibby-entities__recall_memory"]);
+    expect(catalog["task-spec-writer"].tools).toContain("mcp__zibby-entities__recall_memory");
+  });
+
+  it("names it in no subagent when the row is disabled", async () => {
+    const svc = makeService([narrow], [], { mcpServers: [{ ...entities, enabled: false }] });
+    const { args } = await svc.buildClaudeCommand({ instructions: "x", task: "t" });
+    expect(args.join(" ")).not.toContain("recall_memory");
+  });
+
+  it("stays allowed on opencode for an agent with a narrow tools list", async () => {
+    const svc = makeService([], [], { mcpServers: [entities] });
+    const { env, opencodeConfig } = await svc.buildOpencodeCommand(
+      { instructions: "x", task: "t", tools: ["Read"] },
+      "p/m",
+    );
+    expect(env.ZIBBY_MCP_SERVERS).toBe("zibby-entities");
+    expect(env.ZIBBY_DENY_TOOLS).not.toContain("recall");
+    expect(JSON.parse(opencodeConfig).mcp.servers["zibby-entities"]).toBeDefined();
+  });
+});

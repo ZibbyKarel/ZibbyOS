@@ -407,9 +407,7 @@ schválené pravidlo z review.`), not a missing file.
 
 **File:** `apps/api/src/memory/grounding.service.ts` (`GroundingService.compose`)
 
-Two bare sections right after the global brief and ahead of the
-project note, the North Star, the department shelf / term-matched MOCs /
-1-hop wikilink expansion — never term-matched, because a rule exists
+Two bare sections right after the brief. A rule is never left to recall, because it exists
 precisely because the operator already had to say it twice:
 
 - "Review rules": the file `review-rules.md` in the vault root. A personal run does not get it.
@@ -420,16 +418,8 @@ Both go by file, not by id, and pass the same check as every other note (`mayRea
 `docs/api/memory.md`): a note marked personal or owned by another project is not grounded, and a
 note with the same id elsewhere in the vault is ignored.
 
-Both sit ahead of the department shelf and MOC/expansion sections on purpose:
-`render`'s whole-block truncation (`BLOCK_BUDGET = 8000`) drops the block's
-_tail_, and operator-approved learned rules are bounded
-(`MAX_RENDERED_RULES = 25`) and high-value, while MOC matches and wikilink
-expansion are speculative. When the char budget binds, the speculative
-material — added later — is what gets cut, never a learned rule.
-
-`add()` fails open on a missing note (`NoteNotFoundError` swallowed), so a
-project with no rules yet, or a global note not yet rendered, composes exactly
-as before.
+A missing note is skipped, so a project with no rules yet, or a global note not yet rendered,
+composes the brief alone. Rendering is bounded (`MAX_RENDERED_RULES = 25`).
 
 ## `ReviewRuleFlowService` (`review-rule-flow.service.ts`)
 

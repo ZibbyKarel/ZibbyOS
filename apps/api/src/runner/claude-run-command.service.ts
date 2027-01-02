@@ -89,8 +89,8 @@ export interface ClaudeRunOptions {
    */
   streamTranscript?: boolean;
   /**
-   * Memory grounding block (Phase 4): North Star + relevant MOCs + the project
-   * note, composed by the GroundingService from the vault. Inserted between the
+   * Memory grounding block (Phase 4): the brief and the learned review rules,
+   * composed by the GroundingService. Inserted between the
    * operating contract and the agent body in `--append-system-prompt`. Always a
    * plain string (`""` when the vault yields nothing) — this service stays
    * vault-agnostic; the caller composes it.
@@ -573,6 +573,14 @@ function registryIdsOf(
   return servers.filter((server) => !operatorConfigs.has(server.id)).map((server) => server.id);
 }
 
+/** A registry server rides a run when enabled and, if grantOnly, named by its tools. */
+function isMounted(server: McpServer, granted: readonly string[]): boolean {
+  return server.enabled && (!server.grantOnly || grantsMcpServer(granted, server.id));
+}
+
+/** The one memory tool every delegated subagent gets: read-only, behind the run wall. */
+const RECALL_TOOL = `mcp__${ENTITY_MCP_SERVER_ID}__recall_memory`;
+
 /** Does a run's tools/toolGrants list name MCP server `id` (bare id, `mcp__<id>`, `mcp__<id>__…`)? */
 function grantsMcpServer(granted: readonly string[], id: string): boolean {
   return granted.some((t) => t === id || t === `mcp__${id}` || t.startsWith(`mcp__${id}__`));
@@ -822,9 +830,7 @@ export class ClaudeRunCommandService {
   ): Promise<{ servers: McpServer[]; operatorConfigs: Map<string, Record<string, unknown>> }> {
     const granted = [...(opts.tools ?? []), ...(opts.toolGrants ?? [])];
     const registry = await this.mcp.list().catch((): McpServer[] => []);
-    const servers = registry.filter(
-      (server) => server.enabled && (!server.grantOnly || grantsMcpServer(granted, server.id)),
-    );
+    const servers = registry.filter((server) => isMounted(server, granted));
     const operatorConfigs = new Map<string, Record<string, unknown>>();
     if (granted.length === 0) return { servers, operatorConfigs };
     // Registry + built-in ids: an operator server whose tool names could pass for one of
@@ -844,6 +850,20 @@ export class ClaudeRunCommandService {
       servers.push({ id, name: id, type, enabled: true, grantOnly: true, hasCredentials: false });
     }
     return { servers, operatorConfigs };
+  }
+
+  /**
+   * Which memory tools a run with these tools/grants gets, on claude and opencode alike, so
+   * its brief names no tool it lacks. Not for a read-only run, which gets no MCP at all.
+   */
+  async memoryTools(
+    tools?: readonly string[],
+    toolGrants: readonly string[] = [],
+  ): Promise<{ recall: boolean; teamKb: boolean }> {
+    const registry = await this.mcp.list().catch((): McpServer[] => []);
+    const granted = [...(tools ?? []), ...toolGrants];
+    const has = (id: string) => registry.some((s) => s.id === id && isMounted(s, granted));
+    return { recall: has(ENTITY_MCP_SERVER_ID), teamKb: has(KB_MCP_SERVER_ID) };
   }
 
   /** `disabled` copies of the operator's global opencode MCP servers not in `mounted`. */
@@ -1170,9 +1190,13 @@ export class ClaudeRunCommandService {
       if (resolved) allowed.add(resolved);
     }
     const catalog: Record<string, CatalogEntry> = {};
+    // A subagent's `tools` is its whole toolset, so recall has to be named there.
+    const recall = mcpServers.some((s) => s.id === ENTITY_MCP_SERVER_ID) ? [RECALL_TOOL] : [];
+    const withRecall = (tools: readonly string[] | undefined) =>
+      tools && [...new Set([...tools, ...recall])];
 
     for (const agent of agents) {
-      const tools = toSubagentTools(agent.tools);
+      const tools = withRecall(toSubagentTools(agent.tools));
       for (const t of mapTools(agent.tools)) allowed.add(t);
       catalog[agent.id] = {
         // `||`, not `??`: claude rejects an empty description and fails the whole launch.
@@ -1190,7 +1214,7 @@ export class ClaudeRunCommandService {
         ? externalSkillPrompt(skill, this.skills.externalFolder(skill.id))
         : skill.instructions;
       // Skills carry no structured tools — give them the conservative default.
-      const tools = toSubagentTools(undefined);
+      const tools = withRecall(toSubagentTools(undefined));
       for (const t of mapTools(undefined)) allowed.add(t);
       catalog[skill.id] = {
         description: skill.desc?.trim() || skill.name || skill.id,

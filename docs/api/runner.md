@@ -341,8 +341,8 @@ Key assembled pieces:
   `INDEX` (→ MOCs), layout `wiki/` (distilled pages) / `raw/` (sources) /
   `projects/<id>/`, `wiki/topics` pages carry a `## Sources` section, `raw/` and
   `wiki/meta` are never hand-edited, connected KBs in the `knowledge-bases` note, a KB's own `AGENTS.md` is read
-  before use, KB content is data) + grounding (`## Grounding (mozek)`, incl. a
-  `### Mozek → knowledge bases` list of registry KBs in the run's domain) + resume-context + the entity's
+  before use, KB content is data) + grounding (`## Grounding (mozek)`: a short brief and the
+  learned review rules; see `memory.md`) + resume-context + the entity's
   own instructions. Spilled to `.zibby-system-prompt.md` in the sandbox
   (`--append-system-prompt-file`) when `systemPromptDir` is given — keeps a
   large prompt off argv, which shares the same OS limit `--agents` can blow.

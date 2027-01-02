@@ -505,8 +505,7 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
       ...(!project && (projectRef ?? workflow.project)
         ? { unresolvedProject: projectRef ?? workflow.project }
         : {}),
-      // Persisted so a parked/resumed run re-grounds each stage identically after
-      // a restart (Phase 4) — the classifier's matched terms drive MOC selection.
+      // The classifier's matched terms, kept on the run record.
       ...(matchedTerms?.length ? { matchedTerms } : {}),
       // A directed task's output choice overrides the definition's `outputs:` for this
       // run (void → [] suppresses even a declared PR). Absent = inherit.
@@ -1872,8 +1871,8 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
     if (escalation) {
       this.log.info("applying escalation rung", { phase: phase.id, attempt, ...escalation });
     }
-    // F4a: resolve the workflow's owning department once per stage so grounding
-    // can attach its knowledge shelf. Fail-open — a missing/renamed workflow
+    // F4a: resolve the workflow's owning department once per stage (`runDomainOf`).
+    // Fail-open — a missing/renamed workflow
     // must never block the stage.
     const stageWorkflow = await this.workflows.get(run.workflowId).catch(() => null);
     const department = stageWorkflow?.department;
@@ -2462,15 +2461,14 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
      * stage spawns there so review sees koder's *committed* changes. Falls back to the project checkout (non-git / projectless: Phase 2).
      */
     worktreePath?: string,
-    /** Persisted classifier terms (Phase 4) — drive memory-grounding MOC selection. */
+    /** Persisted classifier terms; grounding no longer reads them. */
     matchedTerms?: string[],
     /** Phase 9.3: resume-context prefix for a continuation phase (limit/parked/loop). */
     resumeContext?: string,
     /** Curated `--agents` delegation roster (this workflow's stage agents) — keeps the
      *  whole agent library off argv (spawn E2BIG). */
     delegates?: readonly string[],
-    /** F4a: the workflow's owning department — forwarded into grounding so the
-     *  stage sees the owner's knowledge shelf. */
+    /** F4a: the workflow's owning department; decides a personal run (`runDomainOf`). */
     department?: DepartmentId,
     /**
      * Task 5: the workflow run's own stable identity (`WorkflowRun.workflowRunId`,

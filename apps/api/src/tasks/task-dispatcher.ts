@@ -133,8 +133,6 @@ export class TaskDispatcher {
       });
       if (!routing) return null;
       target = routing.target;
-      // The classifier's matched terms ride into the run so memory grounding selects
-      // the same MOCs the routing keyed on (Phase 4).
       matchedTerms = routing.matchedTerms;
       // F2a — the switchboard may now emit a whole-department verdict (never the
       // explicit `@mention` path above, which is already resolved by `createTask`

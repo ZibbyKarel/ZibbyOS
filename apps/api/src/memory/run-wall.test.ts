@@ -5,21 +5,20 @@ import type { Note, NoteDomain } from "@zibby/contracts";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { GroundingService } from "./grounding.service";
 import { recallMemory } from "./recall.helper";
-import { kbsForRun, mayReachRun, notesForRun, sectionProject } from "./run-wall";
+import { mayReachRun, notesForRun, sectionProject } from "./run-wall";
 import { VaultService } from "./vault.service";
 
 /**
  * One hostile vault, every kind of run, both ways out (grounding and recall). Each file
- * carries its own marker and its own search word, so a cap (two MOCs, five hits, the block
- * budget) can never hide a leak: every file is asked for on its own.
+ * carries its own marker and its own search word, so a cap (five hits, the excerpt budget) can never hide a leak: every file is asked for on its own.
  */
 interface Fixture {
   file: string;
   fm: string;
-  /** Unique word: in the title and the body, and the task/query that aims at this file. */
+  /** Unique word: in the title and the body, and the query that aims at this file. */
   word: string;
   body?: string;
-  /** Runs that may read it in grounding / in recall. Everyone else must not. */
+  /** Runs that may read it in grounding (rules only) / in recall. Everyone else must not. */
   grounds?: RunName[];
   recalls?: RunName[];
 }
@@ -43,7 +42,6 @@ const FIXTURES: Fixture[] = [
     file: "areas/diary-moc.md",
     fm: "domain: Personal",
     word: "diary",
-    grounds: ["personal"],
     recalls: ["personal"],
   },
   // The model chose these ids; a title or a `-moc` name proves nothing.
@@ -57,8 +55,7 @@ const FIXTURES: Fixture[] = [
     file: "areas/spending-index.md",
     fm: "tags: [x]",
     word: "spending",
-    grounds: ["acme", "beta", "none", "personal"],
-    recalls: ["none", "personal"],
+    recalls: ["acme", "beta", "none", "personal"],
   },
   // Nobody marked it.
   { file: "wiki/topics/unmarked.md", fm: "type: topic", word: "unmarked" },
@@ -81,14 +78,12 @@ const FIXTURES: Fixture[] = [
     file: "wiki/meta/beta-moc.md",
     fm: "project: beta\ndomain: work",
     word: "betahub",
-    grounds: ["beta"],
     recalls: ["beta"],
   },
   {
     file: "wiki/topics/betatopic.md",
     fm: "project: beta",
     word: "betatopic",
-    grounds: ["beta"],
     recalls: ["beta"],
   },
   // What a run is entitled to: without these, "deny everything" would pass.
@@ -96,14 +91,12 @@ const FIXTURES: Fixture[] = [
     file: "projects/acme/NORTH-STAR.md",
     fm: "type: goals",
     word: "acmestar",
-    grounds: ["acme"],
     recalls: ["acme"],
   },
   {
     file: "wiki/meta/self-knowledge.md",
     fm: "tags: [x]",
     word: "zibbyself",
-    grounds: ["acme"],
     recalls: ["acme"],
   },
   {
@@ -117,14 +110,12 @@ const FIXTURES: Fixture[] = [
     file: "wiki/topics/acmetopic.md",
     fm: "project: acme",
     word: "acmetopic",
-    grounds: ["acme"],
     recalls: ["acme"],
   },
   {
     file: "wiki/meta/shared-moc.md",
     fm: "domain: work",
     word: "sharedhub",
-    grounds: ["acme", "beta", "none", "personal"],
     recalls: ["acme", "beta", "none", "personal"],
   },
   // Only a heading can admit a distilled section; the body proves nothing.
@@ -139,7 +130,7 @@ const FIXTURES: Fixture[] = [
     fm: "tags: [x]",
     word: "rollout",
     body: "## Deploy acme\n\nrollout MARK-rollout\n",
-    grounds: ["acme"],
+    recalls: ["acme"],
   },
 ];
 
@@ -188,7 +179,7 @@ describe("the wall around a run: one hostile vault", () => {
   );
 
   it.each(cells)("grounding: $run run, $file ($word)", async ({ run, f }) => {
-    const out = await grounding.compose({ task: f.word, ...RUNS[run] });
+    const out = await grounding.compose(RUNS[run]);
     if (f.grounds?.includes(run)) expect(out).toContain(mark(f));
     // Whatever was asked for, nothing the run may not read is anywhere, bare or enveloped.
     for (const other of FIXTURES) {
@@ -215,9 +206,9 @@ describe("the wall around a run: one hostile vault", () => {
       ["acme", "beta"],
       ["beta", "acme"],
     ] as const) {
-      const out = await grounding.compose({ task: "x", projectId: id });
-      expect(out).toContain(`PROJECT-${id}`);
-      expect(out).not.toContain(`PROJECT-${other}`);
+      const own = await recallMemory(vault, id, { projectId: id });
+      expect(own).toContain(`PROJECT-${id}`);
+      expect(own).not.toContain(`PROJECT-${other}`);
       const recalled = await recallMemory(vault, `PROJECT-${other}`, { projectId: id });
       expect(recalled).not.toContain(`Title: ${other}`);
       expect(bare(recalled)).not.toContain("ORDER-");
@@ -226,12 +217,12 @@ describe("the wall around a run: one hostile vault", () => {
 
   it("treats a run with a project as project work, even when it says personal", async () => {
     for (const word of ["diary", "clinic", "holiday"]) {
-      const out = await grounding.compose({ task: word, projectId: "acme", domain: "personal" });
+      const out = await recallMemory(vault, word, { projectId: "acme", domain: "personal" });
       expect(out).not.toContain(`MARK-${word}`);
     }
   });
 
-  it("gives a run its department's shelf unless the shelf is personal or foreign", async () => {
+  it("recalls a department's shelf unless the shelf is personal or foreign", async () => {
     const shelves = await fs.mkdtemp(path.join(os.tmpdir(), "run-wall-shelf-"));
     try {
       const file = path.join(shelves, "wiki/departments/department-dev-moc.md");
@@ -243,12 +234,10 @@ describe("the wall around a run: one hostile vault", () => {
         ["domain: Personal", false],
         ["domain: work\nproject: beta", false],
       ] as const) {
-        await fs.writeFile(file, `---\ntitle: ORDER-shelf\n${fm}\n---\nSHELF-BODY`);
-        const g = new GroundingService(new VaultService(shelves));
+        await fs.writeFile(file, `---\ntitle: shelf\n${fm}\n---\nSHELF-BODY`);
         for (const projectId of ["acme", undefined]) {
-          const out = await g.compose({ task: "x", projectId, department: "dev" });
+          const out = await recallMemory(new VaultService(shelves), "shelf", { projectId });
           expect(out.includes("SHELF-BODY"), `${fm} / ${projectId}`).toBe(seen);
-          expect(bare(out)).not.toContain("ORDER-");
         }
       }
     } finally {
@@ -256,61 +245,23 @@ describe("the wall around a run: one hostile vault", () => {
     }
   });
 
-  it("follows a link to an unmarked index from another index, never from the project note", async () => {
-    const linked = await fs.mkdtemp(path.join(os.tmpdir(), "run-wall-link-"));
-    try {
-      await fs.mkdir(path.join(linked, "areas"));
-      await fs.mkdir(path.join(linked, "projects"));
-      const put = (file: string, raw: string) => fs.writeFile(path.join(linked, file), raw);
-      // Two better matches take the term-matched slots, so only a link can reach the third.
-      for (const id of ["a-moc", "b-moc"]) {
-        await put(`areas/${id}.md`, "---\ntags: [spending, audit]\n---\nhub");
-      }
-      await put("areas/spending-index.md", "LINKED-BODY");
-      await put("projects/acme.md", "---\nproject: acme\n---\n[[spending-index]]");
-      const run = { task: "spending audit", projectId: "acme" };
-      const compose = () => new GroundingService(new VaultService(linked)).compose(run);
-      expect(await compose()).not.toContain("LINKED-BODY");
-      await put("areas/a-moc.md", "---\ntags: [spending, audit]\n---\n[[spending-index]]");
-      expect(await compose()).toContain("LINKED-BODY");
-    } finally {
-      await fs.rm(linked, { recursive: true, force: true });
-    }
-  });
-
-  it("grounds the fixed notes bare only from outside raw/ and wiki/topics/", async () => {
+  it("does not take a planted note for the project's own, nor for the real North Star", async () => {
     const root = await fs.mkdtemp(path.join(os.tmpdir(), "run-wall-fixed-"));
     const put = async (file: string, text: string): Promise<void> => {
       await fs.mkdir(path.dirname(path.join(root, file)), { recursive: true });
       await fs.writeFile(path.join(root, file), `---\nproject: acme\n---\n${text}`);
     };
-    const compose = () =>
-      new GroundingService(new VaultService(root)).compose({ task: "acme", projectId: "acme" });
+    const recall = (q: string) => recallMemory(new VaultService(root), q, { projectId: "acme" });
     try {
-      await put("wiki/meta/self-knowledge.md", "SELF");
-      for (const folder of ["raw/inbox", "_raw", "wiki/topics"]) {
-        await put(`${folder}/NORTH-STAR.md`, "PLANTED-STAR");
-        await put(`${folder}/acme.md`, "PLANTED-NOTE [[linked]]");
-        const out = bare(await compose());
-        expect(out, folder).not.toContain("PLANTED");
-        expect(out, folder).not.toContain("### Project note");
-        await fs.rm(path.join(root, folder), { recursive: true });
-      }
-      // Beside the real ones, which stay.
-      await put("raw/inbox/NORTH-STAR.md", "PLANTED-STAR");
-      await put("wiki/topics/acme.md", "PLANTED-NOTE");
       await put("wiki/meta/NORTH-STAR.md", "REAL-STAR");
       await put("projects/acme/acme.md", "REAL-NOTE");
-      const out = await compose();
-      expect(bare(out)).toContain("REAL-STAR");
-      expect(bare(out)).toContain("REAL-NOTE");
-      expect(out).not.toContain("PLANTED");
-      // Recall too: the planted file loses its id to the real one.
+      await put("raw/inbox/NORTH-STAR.md", "PLANTED-STAR");
+      await put("wiki/topics/acme.md", "PLANTED-NOTE");
       for (const [q, real] of [
         ["north-star", "REAL-STAR"],
         ["acme", "REAL-NOTE"],
       ] as const) {
-        const hits = await recallMemory(new VaultService(root), q, { projectId: "acme" });
+        const hits = await recall(q);
         expect(hits).toContain(real);
         expect(hits).not.toContain("PLANTED");
       }
@@ -329,8 +280,8 @@ describe("the wall around a run: one hostile vault", () => {
         await fs.mkdir(path.dirname(path.join(root, file)), { recursive: true });
         await fs.writeFile(path.join(root, file), raw);
       }
-      const g = new GroundingService(new VaultService(root));
-      expect(await g.compose({ task: "x", projectId: "acme" })).not.toContain("SELF-BODY");
+      const out = await recallMemory(new VaultService(root), "SELF-BODY", { projectId: "acme" });
+      expect(out).not.toContain("Title: self-knowledge");
     } finally {
       await fs.rm(root, { recursive: true, force: true });
     }
@@ -339,7 +290,7 @@ describe("the wall around a run: one hostile vault", () => {
   it("reads the vault once per compose and never asks for backlinks", async () => {
     const spy = vi.spyOn(vault, "allNotes");
     try {
-      await grounding.compose({ task: "sharedhub", projectId: "acme" });
+      await grounding.compose({ projectId: "acme" });
       expect(spy.mock.calls).toEqual([[{ backlinks: false }]]);
       const [scanned] = await Promise.all(spy.mock.results.map((r) => r.value));
       expect(scanned.every((n: Note) => n.backlinks?.length === 0)).toBe(true);
@@ -355,9 +306,9 @@ describe("the wall around a run: one hostile vault", () => {
     try {
       await fs.writeFile(path.join(clean, "review-rules.md"), "GLOBAL-RULE");
       const g = new GroundingService(new VaultService(clean));
-      expect(await g.compose({ task: "x", projectId: "acme" })).toContain("GLOBAL-RULE");
-      expect(await g.compose({ task: "x" })).toContain("GLOBAL-RULE");
-      expect(await g.compose({ task: "x", domain: "personal" })).not.toContain("GLOBAL-RULE");
+      expect(await g.compose({ projectId: "acme" })).toContain("GLOBAL-RULE");
+      expect(await g.compose({})).toContain("GLOBAL-RULE");
+      expect(await g.compose({ domain: "personal" })).not.toContain("GLOBAL-RULE");
     } finally {
       await fs.rm(clean, { recursive: true, force: true });
     }
@@ -440,44 +391,5 @@ describe("mayReachRun", () => {
     expect(mayReachRun(note("pack", { type: "review-pack" }), run)).toBe(false);
     expect(mayReachRun(note("goal-prs-web-plan", {}), run)).toBe(false);
     expect(mayReachRun(note("dns", {}), run)).toBe(true);
-  });
-});
-
-describe("kbsForRun", () => {
-  const entry = (id: string, domain: "work" | "personal") =>
-    `  - { id: ${id}, name: ${id}, path: /kb, readOnly: true, domain: ${domain}, description: d }`;
-  const registry = [
-    "---",
-    "kbs:",
-    entry("devrel", "work"),
-    entry("diary", "personal"),
-    "---",
-    "x",
-  ].join("\n");
-
-  async function vaultWith(file: string): Promise<{ vault: VaultService; dir: string }> {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "kbs-"));
-    await fs.mkdir(path.dirname(path.join(dir, file)), { recursive: true });
-    await fs.writeFile(path.join(dir, file), registry, "utf8");
-    return { vault: new VaultService(dir), dir };
-  }
-  const ids = async (vault: VaultService, scope: Parameters<typeof kbsForRun>[1]) =>
-    (await kbsForRun(vault, scope)).map((k) => k.id);
-
-  it("reads the KB registry by its file, not its id", async () => {
-    const planted = await vaultWith("wiki/topics/knowledge-bases.md");
-    expect(await ids(planted.vault, {})).toEqual([]);
-    const real = await vaultWith("wiki/meta/knowledge-bases.md");
-    expect(await ids(real.vault, {})).toEqual(["devrel"]);
-    await fs.rm(planted.dir, { recursive: true, force: true });
-    await fs.rm(real.dir, { recursive: true, force: true });
-  });
-
-  it("gives a personal run personal KBs and a project run work KBs", async () => {
-    const { vault, dir } = await vaultWith("wiki/meta/knowledge-bases.md");
-    expect(await ids(vault, { domain: "personal" })).toEqual(["diary"]);
-    expect(await ids(vault, { projectId: "p", domain: "personal" })).toEqual(["devrel"]);
-    expect(await ids(vault, {})).toEqual(["devrel"]);
-    await fs.rm(dir, { recursive: true, force: true });
   });
 });

@@ -1021,6 +1021,34 @@ describe("AgentRunnerService boot over runs that outlived the API", () => {
   });
 });
 
+describe("AgentRunnerService grounding brief", () => {
+  it("claims recall_memory for a normal run, never for a read-only one", async () => {
+    const stop = new Error("grounded");
+    const compose = vi.fn<(input: { recall?: boolean }) => Promise<string>>();
+    compose.mockRejectedValue(stop);
+    const runner = makeRunner() as unknown as {
+      launch(a: Agent, p: string, pr: string, f: string[], t: string): Promise<unknown>;
+      startSynthetic(a: Agent, p: string, pr: string, t: string): Promise<unknown>;
+    };
+    Object.assign(runner, {
+      dir: join(tmpdir(), "never-written"),
+      log: { info: () => undefined },
+      preflight: { assertAvailable: async () => undefined },
+      claude: {
+        resolveRunEngine: async () => ({ engine: "claude" }),
+        memoryTools: async () => ({ recall: true, teamKb: false }),
+      },
+      resolveGrantDirs: async () => [],
+      resolveProject: async () => null,
+      grounding: { compose },
+    });
+    const agent = { ...agentFixture, id: "a" } as Agent;
+    await expect(runner.launch(agent, "task", "", [], "")).rejects.toThrow(stop);
+    await expect(runner.startSynthetic(agent, "task", "", "")).rejects.toThrow(stop);
+    expect(compose.mock.calls.map(([input]) => input.recall)).toEqual([true, undefined]);
+  });
+});
+
 describe("AgentRunnerService grounding domain", () => {
   it("is personal only for the Personal Office without a project", async () => {
     const stop = new Error("grounded");
@@ -1039,7 +1067,10 @@ describe("AgentRunnerService grounding domain", () => {
       dir: join(tmpdir(), "never-written"),
       log: { info: () => undefined },
       preflight: { assertAvailable: async () => undefined },
-      claude: { resolveRunEngine: async () => ({ engine: "claude" }) },
+      claude: {
+        resolveRunEngine: async () => ({ engine: "claude" }),
+        memoryTools: async () => ({ recall: true, teamKb: false }),
+      },
       resolveGrantDirs: async () => [],
       resolveProject: async (id: string) => (id === "acme" ? { id } : null),
       grounding: { compose },
@@ -1084,6 +1115,7 @@ describe("AgentRunnerService.start — the resolved projectId on the record", ()
       claude: {
         resolveRunEngine: async () => ({ engine: "claude" }),
         resolveEngine: () => ({ engine: "claude" }),
+        memoryTools: async () => ({ recall: true, teamKb: false }),
       },
       agents: { get: async () => ({ ...agentFixture, id: "koder" }) },
       // "acme" is a registered id; every other id is gone.

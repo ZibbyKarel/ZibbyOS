@@ -6,7 +6,7 @@ import {
   type OnModuleDestroy,
   type OnModuleInit,
 } from "@nestjs/common";
-import type { AgentRun, Project, WorkflowRun } from "@zibby/contracts";
+import type { AgentRun, NoteDomain, Project, WorkflowRun } from "@zibby/contracts";
 import { AgentRunnerService } from "../agents/agent-runner.service";
 import { AgentsStorageService } from "../agents/agents.storage.service";
 import { WorkflowRunnerService } from "../workflows/workflow-runner.service";
@@ -17,7 +17,7 @@ import { ScheduledTasksStorageService } from "../tasks/scheduled-tasks.storage.s
 import type { RunProjectResolver } from "./recall.helper";
 import { ProjectsStorageService } from "../projects/projects.storage.service";
 import { fileExists, writeFileAtomic } from "../shared/file-storage/file-utils";
-import { shelfDailyLink } from "./department-shelf";
+import { runDomainOf, shelfDailyLink } from "./department-shelf";
 import { lessonLines } from "./project-lessons";
 import { VaultService, localDate } from "./vault.service";
 import { isPrimaryInstance } from "../shared/instance-role";
@@ -179,6 +179,21 @@ export class RunRecorderService
     const workflows = await this.workflowRunner.listAll().catch((): WorkflowRun[] => []);
     const workflow = workflows.find((r) => r.workflowRunId === runId);
     return workflow ? this.projectOfWorkflow(workflow) : null;
+  }
+
+  /** F8: only a Personal Office run that names no project is personal. */
+  async domainForRun(runId: string): Promise<NoteDomain | undefined> {
+    const agents = await this.agentRunner.listAll().catch((): AgentRun[] => []);
+    const agent = agents.find((r) => matchesAgentRunId(r.runId, runId));
+    if (agent) {
+      const owner = (await this.agentsStore.get(agent.agentId).catch(() => null))?.departments?.[0];
+      return runDomainOf(owner, !!(agent.projectId || agent.project));
+    }
+    const workflows = await this.workflowRunner.listAll().catch((): WorkflowRun[] => []);
+    const workflow = workflows.find((r) => r.workflowRunId === runId);
+    if (!workflow) return undefined;
+    const definition = await this.workflowsStore.get(workflow.workflowId).catch(() => null);
+    return runDomainOf(definition?.department, !!(workflow.projectId || workflow.projectPath));
   }
 
   /** The stored id, else its task's project (older runs carry no path), else the path's. */

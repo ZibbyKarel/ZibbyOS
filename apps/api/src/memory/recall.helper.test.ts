@@ -1,7 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { promises as fs } from "node:fs";
+import * as os from "node:os";
+import * as path from "node:path";
+import { afterAll, describe, expect, it } from "vitest";
 import type { SearchHit } from "@zibby/contracts";
-import { extractSlackEntries, recallMemory } from "./recall.helper";
-import type { VaultService } from "./vault.service";
+import { RUN_EXCERPT, extractSlackEntries, recallMemory } from "./recall.helper";
+import { VaultService } from "./vault.service";
 
 function fakeVault(hits: SearchHit[]): VaultService {
   return { search: async () => hits } as unknown as VaultService;
@@ -148,5 +151,48 @@ describe("recallMemory — Slack digest + term fallback", () => {
     const out = await recallMemory(vault, "s kým jsem řešil migrace dns");
     expect(out).toContain("2026-11-13");
     expect(out).toContain("### Jana — migrace DNS");
+  });
+});
+
+describe("recallMemory — a run's own project", () => {
+  const dirs: string[] = [];
+  afterAll(() => Promise.all(dirs.map((d) => fs.rm(d, { recursive: true, force: true }))));
+
+  async function vaultWith(files: Record<string, string>): Promise<VaultService> {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "recall-run-"));
+    dirs.push(dir);
+    for (const [file, raw] of Object.entries(files)) {
+      await fs.mkdir(path.dirname(path.join(dir, file)), { recursive: true });
+      await fs.writeFile(path.join(dir, file), raw);
+    }
+    return new VaultService(dir);
+  }
+  const filler = Array.from({ length: 200 }, (_, i) => `filler line ${i} of the note`).join("\n");
+  const note = `---\ntitle: Web shop\nproject: acme\n---\nSTART-OF-NOTE\n${filler}\n- 2026-12-01 · r1 · OLD-LESSON about deploys\n- 2026-12-02 · r2 · NEW-LESSON about deploys\n`;
+
+  it("returns the project's own note for its id, though the note never says it", async () => {
+    const vault = await vaultWith({ "projects/acme.md": note });
+    const out = await recallMemory(vault, "acme", { projectId: "acme" });
+    expect(out).toContain("START-OF-NOTE");
+    expect(out.length).toBeLessThan(RUN_EXCERPT + 500);
+  });
+
+  it("reaches lessons far down a long note, newest included", async () => {
+    const vault = await vaultWith({ "projects/acme.md": note });
+    const out = await recallMemory(vault, "acme deploys", { projectId: "acme" });
+    expect(out).toContain("NEW-LESSON");
+    expect(out).toContain("OLD-LESSON");
+    expect(out).toContain("START-OF-NOTE");
+  });
+
+  it("finds the project's distilled sections, and nobody else's", async () => {
+    const vault = await vaultWith({
+      "raw/runs/distilled-2026-12-30.md":
+        "---\ntags: [x]\n---\n## Deploy\n<!-- zibby:project=acme -->\nOURS rollout\n## Other\n<!-- zibby:project=beta -->\nTHEIRS rollout\n",
+    });
+    const out = await recallMemory(vault, "rollout", { projectId: "acme" });
+    expect(out).toContain("OURS");
+    expect(out).not.toContain("THEIRS");
+    expect(await recallMemory(vault, "rollout", {})).not.toContain("OURS");
   });
 });

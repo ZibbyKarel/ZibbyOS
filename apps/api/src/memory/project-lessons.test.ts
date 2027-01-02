@@ -5,7 +5,6 @@ import {
   handoffBullets,
   lessonLines,
   spliceLessons,
-  splitLessons,
 } from "./project-lessons";
 
 const entry = (text: string, run = "r1") => `- 2026-12-27 · ${run} · ${text}`;
@@ -103,51 +102,5 @@ describe("spliceLessons", () => {
   it("does not take a frontmatter comment for the heading", () => {
     const raw = `---\n${LESSONS_HEADING}\ntitle: A\n---\nbody\n`;
     expect(spliceLessons(raw, [entry("one")]).raw.startsWith(raw)).toBe(true);
-  });
-});
-
-describe("splitLessons", () => {
-  it("lifts the heading and entries, leaving operator prose and links", () => {
-    const body = `# Acme\n\n${LESSONS_HEADING}\n\n${entry("one")}\n${entry("two", "r2")}\n\nmy prose\n- [[distilled-2026-12-27]]\n\n## Audity\n\nx\n`;
-    const { rest, entries } = splitLessons(body);
-    expect(entries).toEqual([entry("one"), entry("two", "r2")]);
-    expect(rest).not.toContain(LESSONS_HEADING);
-    expect(rest).not.toContain("· one");
-    expect(rest).toContain("my prose\n- [[distilled-2026-12-27]]");
-    expect(rest).toContain("## Audity");
-  });
-
-  it("lifts entries whatever the operator did to the section around them", () => {
-    const forms = [
-      entry("plain"),
-      `  ${entry("indented")}`,
-      `> ${entry("quoted")}`,
-      entry("star").replace("-", "*"),
-      entry("task").replace("- ", "- [x] "),
-      entry("numbered").replace("- ", "1. "),
-      entry("no bullet").replace("- ", ""),
-    ];
-    const body = `## Co jsme se naučili\n\n${forms[0]}\n## Vsuvka\n${forms.slice(1).join("\n")}\n\n${LESSONS_HEADING}\n\n${LESSONS_HEADING}\n${entry("late")}\nmy prose\n`;
-    const { rest, entries } = splitLessons(body);
-    expect(entries).toHaveLength(forms.length + 1);
-    expect(rest).toBe("## Co jsme se naučili\n\n## Vsuvka\n\n\nmy prose\n");
-  });
-
-  it("lifts an entry the operator merged into a prose line", () => {
-    const line = "As we found, 2026-12-01 · run-1 · use pnpm.";
-    const { rest, entries } = splitLessons(`Intro.\n${line}\nOutro.\n`);
-    expect(rest).toBe("Intro.\nOutro.\n");
-    expect(entries).toEqual([line]);
-  });
-
-  it("lifts a table row holding an entry", () => {
-    const row = "| 2026-12-01 · run-1 · x | y |";
-    const { rest, entries } = splitLessons(`| when | what |\n| --- | --- |\n${row}\n`);
-    expect(rest).toBe("| when | what |\n| --- | --- |\n");
-    expect(entries).toEqual([row]);
-  });
-
-  it("returns a body without the section unchanged", () => {
-    expect(splitLessons("just text\n")).toEqual({ rest: "just text\n", entries: [] });
   });
 });

@@ -436,7 +436,7 @@ export class AgentRunnerService implements OnModuleInit, OnModuleDestroy {
    * same launch path as {@link start}, engine from the agent ?? the global config, but the
    * command is built with `readOnly` (no tools, catalog, MCP, plugins or execution
    * directive; see {@link ClaudeRunOptions.readOnly}). Re-run and the mid-run gate cannot
-   * re-load the agent. `matchedTerms` pick the memory grounding instead of the prompt's words.
+   * re-load the agent.
    * `opts.model` / `opts.thinking` override the agent's own tier / effort for this run
    * (claude: `--model` / `--effort`; opencode: the tier's model and effort variant) — applied
    * on a shallow copy, so the shared synthetic agent constant is never mutated.
@@ -636,22 +636,21 @@ export class AgentRunnerService implements OnModuleInit, OnModuleDestroy {
     const cwd = path.join(this.dir, runId);
     const grantDirs = await this.resolveGrantDirs(files);
 
-    // Resolve the project first so memory grounding can include the project note;
+    // Resolve the project first so the grounding brief can name it;
     // the same resolution then drives the Phase 3.1 worktree below.
     // A stored id is never re-resolved by name: a deleted project leaves the run without one.
     const resolved = projectId
       ? await this.projects.get(projectId).catch(() => null)
       : await this.resolveProject(project);
-    // Memory grounding (Phase 4): North Star + relevant MOCs + the project note,
-    // composed from the vault. Fail-open inside the service ("" on any error) so a
-    // vault hiccup never blocks the run.
+    // Memory grounding (Phase 4): the brief + learned rules; the run recalls the rest.
+    // Fail-open inside the service ("" on any error). A read-only run mounts no MCP.
     const grounding = await this.grounding.compose({
-      task: prompt,
       projectId: resolved?.id,
-      matchedTerms,
-      department: agent.departments?.[0],
       // A project that was named but not found still makes this project work.
       domain: runDomainOf(agent.departments?.[0], !!project),
+      ...(READ_ONLY_AGENTS.has(agent)
+        ? {}
+        : await this.claude.memoryTools(agent.tools, finalGrants)),
     });
     // Phase 3.1: a resolvable git project gets a dedicated worktree under the run
     // sandbox; the session spawns there (its first `spawnCwd` ever) so its commits
