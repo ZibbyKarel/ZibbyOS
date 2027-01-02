@@ -17,7 +17,7 @@
     "zod": "^4.0.0"
   },
   "dependencies": {
-    "@hookform/resolvers": "^5.4.0",
-    "react-hook-form": "^7.77.0"
+    "@hookform/resolvers": "^5.9.2",
+    "react-hook-form": "^7.94.0"
   }
 }
