@@ -100,6 +100,16 @@ export const TaskRunSourcePrSchema = z.object({
 });
 export type TaskRunSourcePr = z.infer<typeof TaskRunSourcePrSchema>;
 
+/** A parked sub-run that a workflow run is waiting on, at any depth (leaves only). */
+export const BlockedSubRunSchema = z.object({
+  runId: z.string().min(1),
+  workflowId: z.string().min(1),
+  name: z.string().min(1),
+  /** The phase the sub-run stopped in. */
+  phaseId: z.string().min(1).optional(),
+});
+export type BlockedSubRun = z.infer<typeof BlockedSubRunSchema>;
+
 export const TaskRunSchema = z.object({
   runId: z.string().min(1),
   kind: RunKindSchema,
@@ -276,6 +286,11 @@ export const TaskRunSchema = z.object({
       ),
     })
     .optional(),
+  /**
+   * Workflow runs: the parked sub-runs this run waits on, so they can be acted on from here
+   * (sub-runs are not in the feed). Derived on read, never persisted.
+   */
+  blockedBy: z.array(BlockedSubRunSchema).optional(),
   /**
    * Workflow runs, single-run read only: the folder `openTaskRunFolder` opens (the `book/`
    * deliverable when present, else the run root). Absent in feed lists.
