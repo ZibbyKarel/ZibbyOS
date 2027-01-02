@@ -4,6 +4,7 @@ import {
   readFile,
   readdir,
   realpath,
+  rename,
   rm,
   symlink,
   writeFile,
@@ -1890,6 +1891,125 @@ describe("DownloadsService", () => {
     });
   });
 
+  describe("removing history", () => {
+    const exists = (file: string) =>
+      readFile(file).then(
+        () => true,
+        () => false,
+      );
+    const stateFile = (id: string) => path.join(root, "state", `${id}.json`);
+    const pick = (batchId: string, ...ids: string[]) => ids.map((itemId) => ({ batchId, itemId }));
+
+    async function downloaded(...ids: string[]) {
+      const { service } = await boot();
+      const id = await startAll(
+        service,
+        ids.map((x) => fake.add(x)),
+      );
+      await untilStates(
+        service,
+        id,
+        ids.map(() => "done"),
+      );
+      const paths = (await service.get(id)).items.map((i) => i.path as string);
+      return { service, id, paths };
+    }
+
+    /** Rewrite the stored record by hand, as the only way a stored path can differ. */
+    async function edit(
+      service: DownloadsService,
+      id: string,
+      change: (item: DownloadItem) => void,
+    ) {
+      await settle(); // the attempts' last background writes come first
+      const batch = JSON.parse(await readFile(stateFile(id), "utf8")) as DownloadBatch;
+      change(batch.items[0] as DownloadItem);
+      await writeFile(stateFile(id), JSON.stringify(batch));
+      await service.reload();
+    }
+
+    it("clear done removes only successful records, keeps the files and drops empty batches", async () => {
+      const { service, id, paths } = await downloaded("a", "b");
+      const mixed = await startAll(service, [fake.add("c"), fake.add("d", { transfer: "hold" })]);
+      await untilStates(service, mixed, ["done", "downloading"]);
+      await service.cancelItem(mixed, "2");
+      expect(await service.clearDone()).toBe(3);
+      expect((await service.list()).map((b) => b.id)).toEqual([mixed]);
+      expect(await states(service, mixed)).toEqual(["cancelled"]);
+      expect(await exists(stateFile(id))).toBe(false);
+      for (const file of paths) expect(await exists(file)).toBe(true);
+    });
+
+    it("removes links only without touching files", async () => {
+      const { service, id, paths } = await downloaded("a", "b");
+      const result = await service.removeHistory({ items: pick(id, "1"), deleteFiles: false });
+      expect(result).toEqual({ removed: 1, kept: 0, failed: [] });
+      expect((await service.get(id)).items.map((i) => i.id)).toEqual(["2"]);
+      expect(await exists(paths[0] as string)).toBe(true);
+    });
+
+    it("deletes the item's file and nothing else, also when it is already gone", async () => {
+      const { service, id, paths } = await downloaded("a", "b");
+      await writeFile(path.join(dir, "mine.txt"), "keep");
+      await rm(paths[1] as string);
+      const result = await service.removeHistory({ items: pick(id, "1", "2"), deleteFiles: true });
+      expect(result).toEqual({ removed: 2, kept: 0, failed: [] });
+      expect(await readdir(dir)).toEqual(["mine.txt"]);
+      expect(await service.list()).toEqual([]);
+    });
+
+    it("keeps a file another record still points at", async () => {
+      const { service, id, paths } = await downloaded("a", "b");
+      await edit(service, id, (item) => (item.path = paths[1] as string));
+      const result = await service.removeHistory({ items: pick(id, "1"), deleteFiles: true });
+      expect(result).toEqual({ removed: 1, kept: 1, failed: [] });
+      expect(await exists(paths[1] as string)).toBe(true);
+    });
+
+    it("refuses a link, a file outside the folder and a changed file, and keeps the record", async () => {
+      const outside = path.join(root, "outside.bin");
+      await writeFile(outside, "precious");
+      const { service, id, paths } = await downloaded("a");
+      const file = paths[0] as string;
+      const refused = async (message: RegExp) => {
+        const result = await service.removeHistory({ items: pick(id, "1"), deleteFiles: true });
+        expect(result).toMatchObject({ removed: 0, failed: [{ itemId: "1" }] });
+        expect(result.failed[0]?.message).toMatch(message);
+        expect(await states(service, id)).toHaveLength(1);
+        expect(await readFile(outside, "utf8")).toBe("precious");
+      };
+      await writeFile(file, "someone else's");
+      await refused(/size differs/);
+      await rm(file);
+      await symlink(outside, file);
+      await refused(/is a link/);
+      for (const claim of [outside, `${dir}/../../outside.bin`, dir]) {
+        await edit(service, id, (item) => (item.path = claim));
+        await refused(/./);
+      }
+      expect(await readdir(dir)).toHaveLength(1);
+    });
+
+    it("refuses when the destination folder was swapped for a link", async () => {
+      const { service, id, paths } = await downloaded("a");
+      const moved = path.join(root, "moved");
+      await rename(dir, moved);
+      await symlink(moved, dir);
+      const result = await service.removeHistory({ items: pick(id, "1"), deleteFiles: true });
+      expect(result.failed[0]?.message).toMatch(/link or not allowed/);
+      expect(await exists(path.join(moved, path.basename(paths[0] as string)))).toBe(true);
+    });
+
+    it("does not remove an unfinished item", async () => {
+      const { service } = await boot();
+      const id = await startAll(service, [fake.add("a", { transfer: "hold" })]);
+      await untilStates(service, id, ["downloading"]);
+      const result = await service.removeHistory({ items: pick(id, "1"), deleteFiles: true });
+      expect(result).toMatchObject({ removed: 0, failed: [{ itemId: "1" }] });
+      expect(await states(service, id)).toEqual(["downloading"]);
+    });
+  });
+
   describe("ZIBBY paused", () => {
     it("running transfers finish, nothing new starts, and the queue goes on after resume", async () => {
       const { service } = await boot(1);
@@ -2352,6 +2472,20 @@ describe("DownloadsService", () => {
         "s".repeat(1_000),
       );
       expect(await readdir(dir)).toEqual(["Real Film"]);
+    });
+
+    it("deletes only the torrent's own files from its folder", async () => {
+      engine.add(HASH, film);
+      const { service } = await bootTorrents();
+      const id = await startAll(service, [magnet]);
+      await untilStates(service, id, ["done"]);
+      expect((await first(service, id)).files?.sort()).toEqual(["film.mkv", "subs/en.srt"]);
+      await writeFile(path.join(dir, "Real Film", "subs", "mine.txt"), "keep");
+      const items = [{ batchId: id, itemId: "1" }];
+      const result = await service.removeHistory({ items, deleteFiles: true });
+      expect(result).toEqual({ removed: 1, kept: 0, failed: [] });
+      expect(await readdir(path.join(dir, "Real Film"))).toEqual(["subs"]);
+      expect(await readdir(path.join(dir, "Real Film", "subs"))).toEqual(["mine.txt"]);
     });
 
     it("asks the engine nothing before the start", async () => {

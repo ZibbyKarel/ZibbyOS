@@ -119,6 +119,22 @@ export class DownloadsController {
       resumeItem: ({ params }) => change(() => downloads.resumeItem(params.id, params.itemId)),
       cancelItem: ({ params }) => change(() => downloads.cancelItem(params.id, params.itemId)),
       retryItem: ({ params }) => change(() => downloads.retryItem(params.id, params.itemId)),
+      clearDoneItems: async () => {
+        try {
+          return { status: 200, body: { removed: await downloads.clearDone() } };
+        } catch (error) {
+          if (error instanceof DownloadConflictError) return reply(409, error);
+          throw error;
+        }
+      },
+      removeItems: async ({ body }) => {
+        try {
+          return { status: 200, body: await downloads.removeHistory(body) };
+        } catch (error) {
+          if (error instanceof DownloadConflictError) return reply(409, error);
+          throw error;
+        }
+      },
       setItemDestination: ({ params, body }) =>
         move(() => downloads.setItemDestination(params.id, params.itemId, body.destination)),
     });

@@ -128,7 +128,7 @@ export async function savedMeta(
  */
 export async function transferTorrent(
   o: TorrentTransferOptions,
-): Promise<{ path: string; size: number }> {
+): Promise<{ path: string; size: number; files?: string[] }> {
   try {
     return await run(o);
   } catch (error) {
@@ -140,7 +140,9 @@ export async function transferTorrent(
   }
 }
 
-async function run(o: TorrentTransferOptions): Promise<{ path: string; size: number }> {
+async function run(
+  o: TorrentTransferOptions,
+): Promise<{ path: string; size: number; files?: string[] }> {
   const { layout, meta } = o;
   const name = stableFileName(layout.name);
   const { size } = planSelection(meta, o.files);
@@ -202,7 +204,8 @@ async function run(o: TorrentTransferOptions): Promise<{ path: string; size: num
     logger.warn(`Could not remove the staging folder of ${name}: ${String(error)}`),
   );
   o.onPart(null);
-  return { path: target, size };
+  if (!layout.isFolder) return { path: target, size };
+  return { path: target, size, files: real.map((file) => path.relative("content", file)) };
 }
 
 const writeMeta = (staging: string, torrentFile: Uint8Array) =>

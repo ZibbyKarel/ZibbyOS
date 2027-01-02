@@ -47,6 +47,21 @@ describe("downloads contract", () => {
     });
   });
 
+  it("removes history with an explicit choice about the files", () => {
+    const { body, path } = downloadsContract.removeItems;
+    expect(path).toBe("/api/downloads/history/remove");
+    const items = [{ batchId: "dl_1", itemId: "1" }];
+    expect(body.safeParse({ items, deleteFiles: false }).success).toBe(true);
+    for (const bad of [
+      { items },
+      { items: [], deleteFiles: true },
+      { items: [{ batchId: "..", itemId: "1" }], deleteFiles: true },
+      { items: [{ batchId: "dl_1", itemId: "1", path: "/etc" }], deleteFiles: true },
+    ])
+      expect(body.safeParse(bad).success, JSON.stringify(bad)).toBe(false);
+    expect(downloadsContract.clearDoneItems.path).toBe("/api/downloads/history/clear");
+  });
+
   it("takes a file selection on upload", () => {
     const parse = (selectedFiles: number[]) =>
       UploadTorrentSchema.safeParse({ torrent: "AAAA", selectedFiles }).success;

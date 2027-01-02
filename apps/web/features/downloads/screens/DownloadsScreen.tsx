@@ -30,6 +30,7 @@ import { AddLinksDialog } from "../components/AddLinksDialog";
 import { UploadTorrentDialog } from "../components/UploadTorrentDialog";
 import { DownloadQueueControls } from "../components/DownloadQueueControls";
 import { ChangeDestinationDialog } from "../components/ChangeDestinationDialog";
+import { RemoveDownloadsDialog } from "../components/RemoveDownloadsDialog";
 import {
   type DownloadEntry,
   activeEntries,
@@ -43,7 +44,9 @@ import {
 import { isFolderRefusal } from "../folderRefusal";
 import {
   useCancelDownloadMutation,
+  useClearDoneDownloadsMutation,
   usePauseDownloadMutation,
+  useRemoveDownloadsMutation,
   useResumeDownloadMutation,
   useRetryDownloadMutation,
   useSetItemDestinationMutation,
@@ -71,6 +74,9 @@ export enum DownloadsScreenTestId {
   QueueSkip = "downloads-queue-skip",
   HistorySelectAll = "downloads-history-select-all",
   HistoryRetry = "downloads-history-retry",
+  HistoryRemove = "downloads-history-remove",
+  ClearDone = "downloads-clear-done",
+  RemoveNotice = "downloads-remove-notice",
   QueueDestination = "downloads-queue-destination",
   HistoryDestination = "downloads-history-destination",
   BulkWarning = "downloads-bulk-warning",
@@ -99,17 +105,23 @@ function Section({
   title,
   hint,
   testId,
+  action,
   children,
 }: {
   title: string;
   hint?: string;
   testId?: string;
+  /** Sits on the heading's row. */
+  action?: ReactNode;
   children: ReactNode;
 }) {
   return (
     <Stack data-testid={testId} direction="col" gap="125">
       <Stack direction="col" gap="25">
-        <Typography type="h2">{title}</Typography>
+        <Row align="center" gap="100" justify="between">
+          <Typography type="h2">{title}</Typography>
+          {action}
+        </Row>
         {hint ? (
           <Typography type="note" variant="tertiary">
             {hint}
@@ -137,6 +149,11 @@ export function DownloadsScreen() {
   const cancelItem = useCancelDownloadMutation();
   const retryItem = useRetryDownloadMutation();
   const moveItem = useSetItemDestinationMutation();
+  const clearDone = useClearDoneDownloadsMutation();
+  const removeItems = useRemoveDownloadsMutation();
+  const [removing, setRemoving] = useState<DownloadEntry[] | null>(null);
+  /** What a removal left behind: kept records and files. */
+  const [removeNotes, setRemoveNotes] = useState<string[]>([]);
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const [bulkConfirm, setBulkConfirm] = useState(false);
   const [bulkBusy, setBulkBusy] = useState(false);
@@ -196,6 +213,50 @@ export function DownloadsScreen() {
     else setMoveProblem({ failed, total: targets.length, error });
     setBulkBusy(false);
     setMoving(null);
+  };
+  const runClearDone = async () => {
+    setBulkError(null);
+    setMoveProblem(null);
+    setRemoveNotes([]);
+    setBulkBusy(true);
+    try {
+      await clearDone.mutateAsync({ body: {} });
+    } catch (error) {
+      setBulkError(error);
+    } finally {
+      setBulkBusy(false);
+    }
+  };
+  const runRemove = async (deleteFiles: boolean, targets: DownloadEntry[]) => {
+    setBulkError(null);
+    setMoveProblem(null);
+    setRemoveNotes([]);
+    setBulkBusy(true);
+    try {
+      const { body } = await removeItems.mutateAsync({
+        body: {
+          items: targets.map(({ batch, item }) => ({ batchId: batch.id, itemId: item.id })),
+          deleteFiles,
+        },
+      });
+      const { failed, kept } = body;
+      setRemoveNotes([
+        ...(failed.length > 0
+          ? [
+              t("page.removeFailed", { failed: failed.length, total: targets.length }),
+              ...failed.map((f) => `${f.name}: ${f.message}`),
+            ]
+          : []),
+        ...(kept > 0 ? [t("page.removeKept", { count: kept })] : []),
+      ]);
+      // What could not be removed stays picked.
+      setPicked(new Set(failed.map((f) => `${f.batchId}/${f.itemId}`)));
+    } catch (error) {
+      setBulkError(error);
+    } finally {
+      setBulkBusy(false);
+      setRemoving(null);
+    }
   };
   const pickAll = (entries: DownloadEntry[], next: boolean) =>
     setPicked((current) => {
@@ -284,12 +345,17 @@ export function DownloadsScreen() {
               )}
             </>
           ) : (
-            action(
-              t("row.retry"),
-              DownloadsScreenTestId.HistoryRetry,
-              chosen.filter(retryable),
-              () => void runBulk((v) => retryItem.mutateAsync(v), chosen.filter(retryable)),
-            )
+            <>
+              {action(
+                t("row.retry"),
+                DownloadsScreenTestId.HistoryRetry,
+                chosen.filter(retryable),
+                () => void runBulk((v) => retryItem.mutateAsync(v), chosen.filter(retryable)),
+              )}
+              {action(t("page.removeLinks"), DownloadsScreenTestId.HistoryRemove, chosen, () =>
+                setRemoving(chosen),
+              )}
+            </>
           )}
           {changeFolder}
         </Stack>
@@ -409,6 +475,15 @@ export function DownloadsScreen() {
               {bulkProblem}
             </Typography>
           ) : null}
+          {removeNotes.length > 0 ? (
+            <Stack data-testid={DownloadsScreenTestId.RemoveNotice} direction="col" gap="25">
+              {removeNotes.map((note, i) => (
+                <Typography key={i} role="alert" size="xs" tone="warn" type="note">
+                  {note}
+                </Typography>
+              ))}
+            </Stack>
+          ) : null}
           <Tabs onValueChange={setTab} value={tab === "collector" ? "collector" : "progress"}>
             <TabList>
               <Tab value="progress">{t("page.tabProgress")}</Tab>
@@ -440,7 +515,21 @@ export function DownloadsScreen() {
                     )}
                   </Section>
 
-                  <Section testId={DownloadsScreenTestId.History} title={t("page.history")}>
+                  <Section
+                    action={
+                      <Button
+                        data-testid={DownloadsScreenTestId.ClearDone}
+                        disabled={bulkBusy || !history.some(({ item }) => item.state === "done")}
+                        intent="ghost"
+                        onClick={() => void runClearDone()}
+                        size="sm"
+                      >
+                        {t("page.clearDone")}
+                      </Button>
+                    }
+                    testId={DownloadsScreenTestId.History}
+                    title={t("page.history")}
+                  >
                     {history.length === 0 ? (
                       <EmptyState size="inline" title={t("page.noHistory")} />
                     ) : (
@@ -473,6 +562,14 @@ export function DownloadsScreen() {
           open={adding}
         />
         <UploadTorrentDialog onClose={() => setUploading(false)} open={uploading} />
+        {removing ? (
+          <RemoveDownloadsDialog
+            busy={bulkBusy}
+            count={removing.length}
+            onClose={() => setRemoving(null)}
+            onRemove={(deleteFiles) => void runRemove(deleteFiles, removing)}
+          />
+        ) : null}
         {moving ? (
           <ChangeDestinationDialog
             busy={bulkBusy}

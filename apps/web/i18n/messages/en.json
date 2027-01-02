@@ -6715,6 +6715,14 @@
       "changeDestinationTitle": "Change folder ({count})",
       "destinationHint": "Files not started yet download to the new folder; started and finished ones are copied there.",
       "destinationPartial": "Could not change the folder of {failed} of {total} files.",
+      "clearDone": "Clear",
+      "removeLinks": "Remove links",
+      "removeTitle": "Remove from history ({count})",
+      "removeHint": "You can leave the files on disk or delete them with the links. Deleted files cannot be restored.",
+      "removeLinksOnly": "Remove links only",
+      "removeWithFiles": "Remove links and delete files",
+      "removeFailed": "{failed} of {total} downloads could not be removed and stay in the history.",
+      "removeKept": "Files left on disk because another download points at them: {count}.",
       "upload": "Upload .torrent"
     },
     "links": {

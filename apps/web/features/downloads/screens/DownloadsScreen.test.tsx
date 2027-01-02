@@ -6,6 +6,7 @@ import { DownloadItemRowTestId as Row } from "../components/DownloadItemRow";
 import { AddLinksDialogTestId as Links } from "../components/AddLinksDialog";
 import { UploadTorrentDialogTestId as Upload } from "../components/UploadTorrentDialog";
 import { ChangeDestinationDialogTestId as Dest } from "../components/ChangeDestinationDialog";
+import { RemoveDownloadsDialogTestId as Remove } from "../components/RemoveDownloadsDialog";
 import { PROVIDERS, batch, item, proposal } from "../testing/fixtures";
 import { DownloadsScreen, DownloadsScreenTestId as Page } from "./DownloadsScreen";
 
@@ -32,6 +33,8 @@ const { mutation, item$ } = vi.hoisted(() => {
     cancel: vi.fn(),
     retry: vi.fn(),
     move: vi.fn(),
+    clearDone: vi.fn(),
+    remove: vi.fn(),
   };
   return {
     item$,
@@ -68,6 +71,8 @@ vi.mock("../mutations", () => ({
   useCancelDownloadMutation: mutation(item$.cancel),
   useRetryDownloadMutation: mutation(item$.retry),
   useSetItemDestinationMutation: mutation(item$.move),
+  useClearDoneDownloadsMutation: mutation(item$.clearDone),
+  useRemoveDownloadsMutation: mutation(item$.remove),
   useInspectTorrentMutation: mutation(),
   useUploadTorrentMutation: mutation(),
   useCollectorToBatchMutation: mutation(),
@@ -452,5 +457,64 @@ describe("DownloadsScreen", () => {
     render(<DownloadsScreen />);
     await userEvent.click(screen.getByTestId(Page.Add));
     expect(screen.getByTestId(Links.Problem)).toHaveTextContent("hlavní instance");
+  });
+});
+
+describe("DownloadsScreen history cleanup", () => {
+  const finished = () => [
+    batch({ items: [item({ id: "1", state: "done" }), item({ id: "2", state: "failed" })] }),
+  ];
+
+  it("clears the finished downloads from the heading row", async () => {
+    api.batches = finished();
+    render(<DownloadsScreen />);
+    await userEvent.click(screen.getByTestId(Page.ClearDone));
+    expect(item$.clearDone).toHaveBeenCalledWith({ body: {} });
+  });
+
+  it("offers nothing to clear without a finished download", () => {
+    api.batches = [batch({ items: [item({ id: "2", state: "failed" })] })];
+    render(<DownloadsScreen />);
+    expect(screen.getByTestId(Page.ClearDone)).toBeDisabled();
+  });
+
+  it.each([
+    [Remove.Links, false],
+    [Remove.Files, true],
+  ])("removes the picked downloads through %s", async (button, deleteFiles) => {
+    api.batches = finished();
+    item$.remove.mockReturnValue({ body: { removed: 2, kept: 0, failed: [] } });
+    render(<DownloadsScreen />);
+    expect(screen.getByTestId(Page.HistoryRemove)).toBeDisabled();
+    await userEvent.click(within(screen.getByTestId(Page.HistorySelectAll)).getByRole("checkbox"));
+    await userEvent.click(screen.getByTestId(Page.HistoryRemove));
+    await userEvent.click(screen.getByTestId(button));
+    expect(item$.remove).toHaveBeenCalledWith({
+      body: {
+        items: expect.arrayContaining([
+          { batchId: "b1", itemId: "1" },
+          { batchId: "b1", itemId: "2" },
+        ]),
+        deleteFiles,
+      },
+    });
+    expect(screen.queryByTestId(Remove.Links)).not.toBeInTheDocument();
+    expect(screen.queryByTestId(Page.RemoveNotice)).not.toBeInTheDocument();
+  });
+
+  it("reports the downloads whose files could not be deleted", async () => {
+    api.batches = finished();
+    item$.remove.mockReturnValue({
+      body: {
+        removed: 1,
+        kept: 0,
+        failed: [{ batchId: "b1", itemId: "1", name: "film.mkv", message: "it is a link" }],
+      },
+    });
+    render(<DownloadsScreen />);
+    await userEvent.click(within(screen.getByTestId(Page.HistorySelectAll)).getByRole("checkbox"));
+    await userEvent.click(screen.getByTestId(Page.HistoryRemove));
+    await userEvent.click(screen.getByTestId(Remove.Files));
+    expect(screen.getByTestId(Page.RemoveNotice)).toHaveTextContent("film.mkv: it is a link");
   });
 });

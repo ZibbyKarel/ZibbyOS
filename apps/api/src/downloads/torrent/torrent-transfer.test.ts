@@ -173,14 +173,22 @@ describe("transferTorrent", () => {
 
       const result = await transferTorrent(o);
 
-      expect(result).toEqual({ path: path.join(folder, "Pack"), size: A.length + C.length });
+      expect(result).toEqual({
+        path: path.join(folder, "Pack"),
+        size: A.length + C.length,
+        files: ["a.bin", "c.bin"],
+      });
       expect((await readdir(result.path)).sort()).toEqual(["a.bin", "c.bin"]);
     });
 
     it("publishes a multi-file torrent as a folder and removes staging", async () => {
       const { o, calls } = await options(PACK);
       const result = await transferTorrent(o);
-      expect(result).toEqual({ path: at("Pack"), size: A.length + B.length });
+      expect(result).toEqual({
+        path: at("Pack"),
+        size: A.length + B.length,
+        files: ["a.bin", "sub/b.bin"],
+      });
       expect(await readFile(at("Pack", "a.bin"))).toEqual(A);
       expect(await readFile(at("Pack", "sub", "b.bin"))).toEqual(B);
       expect(await readdir(folder)).toEqual(["Pack"]);

@@ -149,6 +149,11 @@ export const DownloadItemSchema = z.object({
     .catch(undefined),
   /** The finished file. */
   path: z.string().nullable(),
+  /**
+   * The files of a finished torrent whose `path` is a folder, relative to it: all that "delete with
+   * files" may delete there. Absent on other items.
+   */
+  files: z.array(z.string().min(1)).optional(),
   createdAt: IsoDateTimeSchema,
   updatedAt: IsoDateTimeSchema,
   finishedAt: IsoDateTimeSchema.nullable(),
@@ -156,6 +161,35 @@ export const DownloadItemSchema = z.object({
   restarts: z.array(DownloadRestartSchema).max(50).optional(),
 });
 export type DownloadItem = z.infer<typeof DownloadItemSchema>;
+
+/** Remove chosen finished downloads from the history, with or without their files. */
+export const RemoveDownloadsSchema = z.strictObject({
+  items: z
+    .array(z.strictObject({ batchId: DownloadIdSchema, itemId: DownloadIdSchema }))
+    .min(1)
+    .max(5000),
+  deleteFiles: z.boolean(),
+});
+export type RemoveDownloads = z.infer<typeof RemoveDownloadsSchema>;
+
+export const RemoveDownloadsResultSchema = z.object({
+  /** Records removed. */
+  removed: z.number().int().min(0),
+  /** Files left on disk because another record points at them. */
+  kept: z.number().int().min(0),
+  /** Items whose record was kept, and why. */
+  failed: z.array(
+    z.object({
+      batchId: DownloadIdSchema,
+      itemId: DownloadIdSchema,
+      name: z.string(),
+      message: z.string(),
+    }),
+  ),
+});
+export type RemoveDownloadsResult = z.infer<typeof RemoveDownloadsResultSchema>;
+
+export const ClearDoneDownloadsResultSchema = z.object({ removed: z.number().int().min(0) });
 
 /** The global stop of the queue; persisted, so it survives a restart. */
 export const DownloadControlSchema = z.object({ stopped: z.boolean() });

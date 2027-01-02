@@ -21,3 +21,5 @@ export { useSetDownloadControlMutation } from "./useSetDownloadControlMutation";
 export { useSetItemDestinationMutation } from "./useSetItemDestinationMutation";
 export { useInspectTorrentMutation } from "./useInspectTorrentMutation";
 export { useUploadTorrentMutation } from "./useUploadTorrentMutation";
+export { useClearDoneDownloadsMutation } from "./useClearDoneDownloadsMutation";
+export { useRemoveDownloadsMutation } from "./useRemoveDownloadsMutation";

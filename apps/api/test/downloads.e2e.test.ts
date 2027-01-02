@@ -299,6 +299,8 @@ describe("Downloads API (e2e)", () => {
       "downloads.createBatch",
       "downloads.uploadTorrent",
       "downloads.retryItem",
+      "downloads.clearDoneItems",
+      "downloads.removeItems",
       "approvals.approveApproval",
     ])
       expect((await selfApi.call(op, { params: { id: fromRun.id } })).ok).toBe(false);
@@ -321,6 +323,11 @@ describe("Downloads API (e2e)", () => {
     }
     await agentPost("/downloads/batches", { urls }).expect(401);
     await agentPost("/downloads/control", { stopped: true }).expect(401);
+    await agentPost("/downloads/history/clear").expect(401);
+    await agentPost("/downloads/history/remove", {
+      items: [{ batchId: fromRun.id, itemId: "1" }],
+      deleteFiles: true,
+    }).expect(401);
     expect(fake.log.filter((l) => l === "file_link" || l.startsWith("get"))).toEqual([]);
 
     // Rejecting cancels; the proposal named "The Secret" downloads once approved.

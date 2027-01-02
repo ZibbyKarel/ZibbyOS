@@ -3,6 +3,7 @@ import { z } from "zod";
 import { EmptyBodySchema, ErrorSchema } from "../common.schema";
 import {
   ActiveDownloadsSchema,
+  ClearDoneDownloadsResultSchema,
   CreateDownloadBatchSchema,
   DownloadBatchSchema,
   DownloadControlSchema,
@@ -13,6 +14,8 @@ import {
   DownloadSearchHitSchema,
   InspectTorrentSchema,
   ListDownloadBatchesQuerySchema,
+  RemoveDownloadsResultSchema,
+  RemoveDownloadsSchema,
   SetItemDestinationSchema,
   TorrentInspectionSchema,
   UploadTorrentSchema,
@@ -170,6 +173,20 @@ export const downloadsContract = c.router(
       body: EmptyBodySchema,
       responses: itemResponses,
       summary: "Retry a started download that failed, was cancelled or needs the operator",
+    },
+    clearDoneItems: {
+      method: "POST",
+      path: "/downloads/history/clear",
+      body: EmptyBodySchema,
+      responses: { 200: ClearDoneDownloadsResultSchema, 401: ErrorSchema, 409: ErrorSchema },
+      summary: "Remove every successfully finished download from the history; files stay",
+    },
+    removeItems: {
+      method: "POST",
+      path: "/downloads/history/remove",
+      body: RemoveDownloadsSchema,
+      responses: { 200: RemoveDownloadsResultSchema, 401: ErrorSchema, 409: ErrorSchema },
+      summary: "Remove chosen finished downloads from the history, optionally deleting their files",
     },
     setItemDestination: {
       method: "POST",
