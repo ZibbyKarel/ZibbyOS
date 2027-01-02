@@ -97,6 +97,7 @@ import { StageCommandBuilder, type StageCommandBuilderHost } from "./stage-comma
 import { RunReads, type RunReadsHost } from "./run-reads";
 import { BootRecovery, type BootRecoveryHost } from "./boot-recovery";
 import { FailureBrief, type FailureBriefHost } from "./failure-brief";
+import { ensurePartialArtifact, lastAssistantText } from "./partial-artifact";
 import { SubRuns, type SubRunsHost } from "./sub-runs";
 import { RunReports, type RunReportsHost } from "./run-reports";
 import { RunGates, type RunGatesHost } from "./run-gates";
@@ -779,12 +780,15 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
       const ph = order[i];
       if (
         ph?.produces === want &&
-        run.stageRuns.some((s) => s.phaseId === ph.id && s.status === "done")
-      )
-        return path.join(
+        run.stageRuns.some((s) => s.phaseId === ph.id && (s.status === "done" || s.steppedPast))
+      ) {
+        const file = path.join(
           ran?.phaseId === ph.id ? ran.dir : path.join(run.cwd, this.latestStageDir(run, ph.id)),
           want,
         );
+        // A stepped-past phase with a structured `produces` may have left nothing.
+        if (existsSync(file)) return file;
+      }
     }
     return fallback;
   }
@@ -819,13 +823,19 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
     const order = workflow.phases;
     const idx = order.findIndex((p) => p.id === cursor);
     let last: string | null = null;
+    let nearest: string | null = null;
     for (let i = idx - 1; i >= 0 && last === null; i--) {
       const ph = order[i];
-      if (ph?.produces) last = path.join(run.cwd, this.latestStageDir(run, ph.id), ph.produces);
+      if (!ph?.produces) continue;
+      const file = path.join(run.cwd, this.latestStageDir(run, ph.id), ph.produces);
+      // A phase that saved nothing (`when`-skipped, structured stepped past) is passed over.
+      nearest ??= file;
+      if (existsSync(file)) last = file;
     }
     // Nothing upstream (re-driving the first phase): the run's own input is the handoff.
     const input = path.join(run.cwd, "context", "input.md");
     if (last === null && existsSync(input)) last = input;
+    last ??= nearest;
     const next = order[idx];
     return next ? this.consumedHandoff(run, order, next, last) : last;
   }
@@ -1417,7 +1427,11 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
         }
         // A phase without `produces` leaves the handoff untouched, so the next
         // phase consumes the last *producing* phase's output.
-        if (phase.produces) handoffSource = path.join(stageCwd, phase.produces);
+        if (
+          phase.produces &&
+          (!stageRun.steppedPast || existsSync(path.join(stageCwd, phase.produces)))
+        )
+          handoffSource = path.join(stageCwd, phase.produces);
         const idx = order.findIndex((p) => p.id === phase.id);
         const nextPhase = order[idx + 1];
         cursor = nextPhase?.id ?? null;
@@ -1546,7 +1560,8 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
         this.log.warn("workflow phase retries exhausted; continuing (good enough)", {
           phase: phase.id,
         });
-        ({ cursor, handoffSource } = this.continuePast(run, order, phase, handoffSource, stageCwd));
+        ({ cursor, handoffSource } = await this.continuePast(run, workflow, phase, handoffSource));
+        await this.writeAggregate(run);
         await this.writeProgress(run, phaseIds);
       } else {
         handoffSource = await this.writeFailureContext(run, workflow, phase, stageRun);
@@ -1706,10 +1721,16 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
 
   /** The tail of a stage's log (the failure context the resume-context summarizes). */
   private async tailLog(stageRunId: string, maxChars = 2000): Promise<string> {
-    const log = this.systemErrors.has(stageRunId)
-      ? { content: this.systemErrors.get(stageRunId) }
+    let log = this.systemErrors.has(stageRunId)
+      ? { content: this.systemErrors.get(stageRunId) ?? "", nextOffset: 0, done: true }
       : await this.core.readLog(stageRunId, 0).catch(() => null);
-    const content = log?.content ?? "";
+    let content = log?.content ?? "";
+    // A read is capped; keep draining so the tail really is the tail.
+    while (log && !log.done && log.nextOffset > 0) {
+      log = await this.core.readLog(stageRunId, log.nextOffset).catch(() => null);
+      content = (content + (log?.content ?? "")).slice(-maxChars);
+      if (!log?.content) break;
+    }
     return content.length > maxChars ? content.slice(content.length - maxChars) : content;
   }
 
@@ -2312,6 +2333,9 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
         this.settleBranches(...args),
       recomputeHandoff: (...args: Parameters<WorkflowRunnerService["recomputeHandoff"]>) =>
         this.recomputeHandoff(...args),
+      stepPast: (...args: Parameters<WorkflowRunnerService["stepPast"]>) => this.stepPast(...args),
+      ensurePartial: (...args: Parameters<WorkflowRunnerService["ensurePartial"]>) =>
+        this.ensurePartial(...args),
       get trace() {
         return svc().trace;
       },
@@ -2733,12 +2757,81 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
 
   private continuePast(
     run: WorkflowRun,
-    order: Workflow["phases"],
-    phase: Workflow["phases"][number],
+    workflow: Workflow,
+    phase: WorkflowPhase,
     handoff: string | null,
-    dir: string,
-  ): { cursor: string | null; handoffSource: string | null } {
-    return this.resumes.continuePast(run, order, phase, handoff, dir);
+  ): Promise<{ cursor: string | null; handoffSource: string | null }> {
+    return this.resumes.continuePast(run, workflow, phase, handoff);
+  }
+
+  /**
+   * Mark `phase`'s latest stage as stepped past and make sure its `produces` exists there.
+   * A phase that never ran (parked before its first spawn) gets a `skipped` record and
+   * folder. Returns that folder.
+   */
+  private async stepPast(
+    run: WorkflowRun,
+    workflow: Workflow,
+    phase: WorkflowPhase,
+  ): Promise<string> {
+    let record = [...run.stageRuns]
+      .reverse()
+      .find((s) => s.phaseId === phase.id && !s.runId.endsWith(".escalated"));
+    if (!record) {
+      record = {
+        phaseId: phase.id,
+        runId: `${run.workflowRunId}.${phase.id}.skipped`,
+        attempt: 1,
+        status: "skipped",
+        dir: this.stageDirName(run.stageRuns.length + 1, phase.id),
+      };
+      run.stageRuns.push(record);
+    }
+    record.steppedPast = true;
+    const stageCwd = path.join(run.cwd, record.dir ?? phase.id);
+    await this.ensurePartial(run, workflow, phase, stageCwd);
+    return stageCwd;
+  }
+
+  /** {@link ensurePartialArtifact} for `phase` in `stageCwd`; a failure is logged, never thrown. */
+  private async ensurePartial(
+    run: WorkflowRun,
+    workflow: Workflow,
+    phase: WorkflowPhase,
+    stageCwd: string,
+  ): Promise<void> {
+    const { produces } = phase;
+    const dest = produces && this.resolveInside(stageCwd, produces);
+    if (!produces || !dest) return;
+    const attempts = run.stageRuns.filter((s) => s.phaseId === phase.id).reverse();
+    try {
+      await fs.mkdir(stageCwd, { recursive: true });
+      await ensurePartialArtifact(dest, {
+        phaseId: phase.id,
+        title: `${run.workflowId}: ${phase.id}`,
+        earlier: attempts
+          .filter((s) => s.dir && path.join(run.cwd, s.dir) !== stageCwd)
+          .map((s) => path.join(run.cwd, s.dir!, produces)),
+        lastTexts: async () => {
+          if (phase.type && phase.type !== "agent") return [];
+          const texts: string[] = [];
+          for (const s of attempts) {
+            if (s.status === "skipped") continue; // never spawned, no log
+            const log = await this.tailLog(s.runId, 100_000).catch(() => "");
+            const text = lastAssistantText(log);
+            if (text) texts.push(text);
+          }
+          return texts;
+        },
+        handoff: this.recomputeHandoff(run, workflow, phase.id),
+      });
+    } catch (error) {
+      this.log.warn("partial artifact not written; the previous output is handed on", {
+        workflowRunId: run.workflowRunId,
+        phase: phase.id,
+        err: error instanceof Error ? error.message : String(error),
+      });
+    }
   }
 
   skipParked(workflowRunId: string): Promise<WorkflowRun> {

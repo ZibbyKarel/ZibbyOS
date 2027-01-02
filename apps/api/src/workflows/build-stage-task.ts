@@ -85,7 +85,10 @@ export function buildStageTask(opts: {
       ? `Zadání tohoto běhu je v "${inputAbs}" (READ-ONLY). Přečti si ho a posuzuj práci podle něj, ` +
         "ne jen podle výstupu předchozí fáze."
       : "",
-    producesAbs ? `Výstup zapiš do "${producesAbs}".` : "",
+    producesAbs
+      ? `Výstup zapiš do "${producesAbs}". Ulož ho v obvyklém formátu, i když práci nedokončíš, ` +
+        "a napiš v něm, co chybí."
+      : "",
     runDirAbs
       ? `Složka celého běhu ($ZIBBY_RUN_DIR) je "${runDirAbs}" — výstupy dřívějších fází ` +
         "najdeš v jejích podsložkách."

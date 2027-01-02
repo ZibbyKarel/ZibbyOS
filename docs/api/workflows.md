@@ -584,14 +584,25 @@ view for it is empty; its report is the `produces` file.
 When a phase's loop has spent its `maxRetries`, `then` decides what happens next: a phase id (jump
 there with the failure context), `"fail"` (fail the run), `"park"` (durable parking for an operator
 note, `parkedReason: "retries"`) or `"continue"` — "close to perfect is good enough": the run goes on
-to the next phase in order as if the phase had passed, handing it the phase's own `produces` file (or
-the handoff the phase received when it wrote none). The failed stage stays in `stageRuns` and the run's
-status is untouched, so it can still finish `done` (after the last phase, outputs are delivered as
-usual). The same step is available on an already parked run via `POST /api/tasks/runs/:runId/skip-parked`
-(`WorkflowRunnerService.skipParked`, 409 unless the run is parked on `retries` / `limit`): it clears the
-parking and continues at the phase after the parked one. Both share `continuePast`. The run detail's
-parked banner shows a "Skip phase" button; the workflow editor's loop fields have a checkbox that sets
-`then: "continue"`.
+to the next phase in order. The failed stage stays in `stageRuns` (its status and verdict unchanged,
+plus `steppedPast: true`) and the run's status is untouched, so it can still finish `done` (after the
+last phase, outputs are delivered as usual). The same step is available on an already parked run via
+`POST /api/tasks/runs/:runId/skip-parked` (`WorkflowRunnerService.skipParked`, 409 unless the run is
+parked on `retries` / `limit`, or on a sub-run parked that way — the skip then happens in the child,
+in every parked branch for `parallel`): it clears the parking and continues at the phase after the
+parked one. `gate`, `ask` and budget parkings are not skippable. Both share `continuePast`. The run
+detail's parked banner shows a "Skip phase" button; the workflow editor's loop fields have a checkbox
+that sets `then: "continue"`. "Continue" on a failed or interrupted run does not re-run a phase
+already stepped past.
+
+**Partial output.** Stepping past a phase guarantees its `produces` file exists in that phase's latest
+stage folder (`partial-artifact.ts`, no model call). A non-empty file the phase wrote is left
+untouched. Otherwise it is built from, in order: an earlier attempt's file, the agent's last text in
+the stage log, the input the phase was given, a stub heading. A built text file (`.md`, `.markdown`,
+`.txt`, no extension) carries a `Neúplný výstup` notice after its first line (or frontmatter) and has
+any `<verdict>pass</verdict>` removed. A structured file (`.json`, …) is only ever copied from an
+earlier attempt; with none it stays missing and the next phase receives the previous phase's output.
+Agents are also told to save `produces` even when their work is incomplete.
 
 ### Phase: workflow (sub-run)
 
@@ -606,7 +617,9 @@ own workflow.
   spend (`min(own cap, remaining)`), and its total spend becomes the stage's `costUsd`.
 - **Settling:** child `done` → its latest artifact is written to `<stage>/<produces>`
   and the parent continues; child `failed`/`interrupted` (or done without an artifact)
-  → the stage errors and the normal loop/park/fail rules apply.
+  → the stage errors and the normal loop/park/fail rules apply. A child that skipped a phase
+  and left no artifact does not error the stage: it is stepped past like the skipped phase
+  (partial `produces`, `steppedPast`).
 - **Parking:** a child parked (or paused on a limit) parks the parent with
   `parkedReason: "child"`; the parent un-parks when the child runs again.
 - **Guards:** a cycle in the ancestor chain or a depth over 3 refuses the stage with an

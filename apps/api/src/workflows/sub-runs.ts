@@ -29,6 +29,7 @@ export interface SubRunsHost {
   readonly trace: WorkflowRunnerService["trace"];
   readonly drive: WorkflowRunnerService["drive"];
   readonly readAggregate: WorkflowRunnerService["readAggregate"];
+  readonly ensurePartial: WorkflowRunnerService["ensurePartial"];
 }
 
 /**
@@ -74,6 +75,9 @@ export class SubRuns {
   }
   private get readAggregate() {
     return this.host.readAggregate;
+  }
+  private get ensurePartial() {
+    return this.host.ensurePartial;
   }
 
   /**
@@ -416,11 +420,17 @@ export class SubRuns {
       const phase = workflow.phases.find((p) => p.id === pending.phaseId);
       let status: StageRun["status"] =
         child.status === "done" ? "done" : child.status === "interrupted" ? "interrupted" : "error";
+      let steppedPast = false;
       if (status === "done" && phase?.produces) {
         const artifact = await this.readLatestArtifact(child.workflowRunId);
-        const dest = this.resolveInside(path.join(parent.cwd, pending.stageDir), phase.produces);
+        const stageCwd = path.join(parent.cwd, pending.stageDir);
+        const dest = this.resolveInside(stageCwd, phase.produces);
         if (artifact && dest) await fs.writeFile(dest, artifact.content, "utf8");
-        else status = "error";
+        else if (dest && child.stageRuns.some((s) => s.steppedPast)) {
+          // A skipped phase left the child empty-handed: step past here too.
+          steppedPast = true;
+          await this.ensurePartial(parent, workflow, phase, stageCwd);
+        } else status = "error";
       }
       const stageRun: StageRun = {
         phaseId: pending.phaseId,
@@ -428,6 +438,7 @@ export class SubRuns {
         childRunId: child.workflowRunId,
         attempt: pending.attempt,
         status,
+        ...(steppedPast ? { steppedPast } : {}),
         dir: pending.stageDir,
         costUsd: runSpend(child),
         startedAt: child.startedAt,

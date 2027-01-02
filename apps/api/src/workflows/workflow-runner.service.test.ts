@@ -2167,6 +2167,244 @@ describe("WorkflowRunnerService — stage gates & resume", () => {
     });
   });
 
+  describe("stepping past a phase that saved nothing", () => {
+    const phaseOf = (id: string, extra: Record<string, unknown> = {}) => ({
+      id,
+      type: "agent",
+      agent: "writer",
+      produces: `${id}.md`,
+      model: "sonnet",
+      thinking: "medium",
+      ...extra,
+    });
+    const skippable = { loop: { to: "build", maxRetries: 0, escalate: false, then: "continue" } };
+    const wf = (phases: unknown[], extra: Record<string, unknown> = {}) => ({
+      id: "wf",
+      phases,
+      instructions: "x",
+      ...extra,
+    });
+    type Internals = {
+      drive(run: WorkflowRun, workflow: unknown): Promise<void>;
+      runStage: unknown;
+      workflows: { get: ReturnType<typeof vi.fn> };
+    };
+    const svc = () => h.service as unknown as Internals;
+    const currentRun = () => {
+      const run = h.runs.get(WORKFLOW_RUN_ID);
+      if (!run) throw new Error("missing run");
+      return run;
+    };
+    /** Fake stages: `files` says what each phase writes; `failing` phases end in error. */
+    const fakeStages = (files: Record<string, string>, failing: string[] = ["review"]) => {
+      const inputs: Record<string, string | null> = {};
+      svc().runStage = vi.fn(
+        async (
+          _run: unknown,
+          phase: { id: string; consumes?: string; produces?: string },
+          cwd: string,
+          attempt: number,
+        ) => {
+          if (phase.consumes) {
+            inputs[phase.id] = await fs
+              .readFile(path.join(cwd, phase.consumes), "utf8")
+              .catch(() => null);
+          }
+          const text = files[phase.id];
+          if (phase.produces && text !== undefined) {
+            await fs.writeFile(path.join(cwd, phase.produces), text, "utf8");
+          }
+          return {
+            phaseId: phase.id,
+            runId: `${WORKFLOW_RUN_ID}.${phase.id}`,
+            attempt,
+            status: failing.includes(phase.id) ? "error" : "done",
+            dir: path.basename(cwd),
+          };
+        },
+      );
+      return inputs;
+    };
+    const read = (...rel: string[]) => fs.readFile(path.join(currentRun().cwd, ...rel), "utf8");
+
+    it("builds the missing produces file from the agent's last text, marked, no pass verdict", async () => {
+      const inputs = fakeStages({ build: "# Built\n" });
+      h.core.readLog.mockResolvedValue({
+        content: "● Read a.ts\n  ⎿ code\nHalf reviewed.\n<verdict>pass</verdict>\n─── done",
+        nextOffset: 0,
+        done: true,
+      });
+
+      await svc().drive(
+        currentRun(),
+        wf([
+          phaseOf("build"),
+          phaseOf("review", skippable),
+          phaseOf("ship", { consumes: "review.md" }),
+        ]),
+      );
+
+      expect(currentRun().status).toBe("done");
+      const artifact = await read("02_review", "review.md");
+      expect(artifact.split("\n")[0]).toBe("Half reviewed.");
+      expect(artifact).toContain("Neúplný výstup");
+      expect(artifact).not.toContain("<verdict>pass</verdict>");
+      expect(artifact).not.toContain("● Read");
+      expect(inputs.ship).toBe(artifact);
+    });
+
+    it("keeps a file the skipped phase wrote untouched", async () => {
+      const inputs = fakeStages({ build: "# Built\n", review: "findings so far" });
+      await svc().drive(
+        currentRun(),
+        wf([
+          phaseOf("build"),
+          phaseOf("review", skippable),
+          phaseOf("ship", { consumes: "review.md" }),
+        ]),
+      );
+      expect(inputs.ship).toBe("findings so far");
+    });
+
+    it("prefers an earlier attempt's file", async () => {
+      fakeStages({ build: "# Built\n" });
+      const run = currentRun();
+      await fs.mkdir(path.join(run.cwd, "01_review"), { recursive: true });
+      await fs.writeFile(path.join(run.cwd, "01_review", "review.md"), "# Earlier review\n");
+      run.stageRuns.push({
+        phaseId: "review",
+        runId: "old",
+        attempt: 1,
+        status: "error",
+        dir: "01_review",
+      });
+      await svc().drive(run, wf([phaseOf("review", skippable)]));
+      const artifact = await read("02_review", "review.md");
+      expect(artifact).toContain("# Earlier review");
+      expect(artifact).toContain("Neúplný výstup");
+    });
+
+    it("writes no prose into a structured produces and hands the previous output on", async () => {
+      const inputs = fakeStages({ build: "# Built\n" });
+      await svc().drive(
+        currentRun(),
+        wf([
+          phaseOf("build"),
+          phaseOf("review", { ...skippable, produces: "review.json" }),
+          phaseOf("ship", { consumes: "review.json" }),
+        ]),
+      );
+      await expect(read("02_review", "review.json")).rejects.toThrow();
+      expect(inputs.ship).toBe("# Built\n");
+      expect(currentRun().status).toBe("done");
+    });
+
+    it("skipParked on a last phase that never ran still delivers its output", async () => {
+      const run = currentRun();
+      await fs.mkdir(path.join(run.cwd, "01_build"), { recursive: true });
+      await fs.writeFile(path.join(run.cwd, "01_build", "build.md"), "# Built\n");
+      run.stageRuns.push({
+        phaseId: "build",
+        runId: "b",
+        attempt: 1,
+        status: "done",
+        dir: "01_build",
+      });
+      run.status = "parked";
+      run.parkedReason = "limit";
+      run.parked = { phaseId: "ship", attempts: 1, failureFile: path.join(run.cwd, "f.txt") };
+      svc().workflows.get.mockResolvedValue(wf([phaseOf("build"), phaseOf("ship")]));
+
+      await h.service.skipParked(WORKFLOW_RUN_ID);
+
+      await vi.waitFor(() => expect(run.status).toBe("done"));
+      expect(await read("02_ship", "ship.md")).toContain("# Built");
+      expect(run.stageRuns.at(-1)).toMatchObject({ status: "skipped", steppedPast: true });
+    });
+
+    it("continueFailed after a restart does not re-run the phase stepped past", async () => {
+      const run = currentRun();
+      svc().workflows.get.mockResolvedValue(
+        wf([phaseOf("build"), phaseOf("review"), phaseOf("ship")]),
+      );
+      (h.service as unknown as { drive: unknown }).drive = vi.fn(async () => {});
+      run.status = "interrupted";
+      run.stageRuns = [
+        { phaseId: "build", runId: "b", attempt: 1, status: "done" },
+        { phaseId: "review", runId: "r", attempt: 1, status: "error", steppedPast: true },
+      ];
+      expect((await h.service.continueFailed(WORKFLOW_RUN_ID))?.currentStage).toBe("ship");
+    });
+
+    it("skipParked on a parent waiting on a child skips in the child", async () => {
+      const run = currentRun();
+      run.status = "parked";
+      run.parkedReason = "child";
+      run.pendingChild = {
+        phaseId: "sub",
+        childRunId: "child_1",
+        attempt: 1,
+        stageDir: "01_sub",
+        handoffSource: null,
+      };
+      const childCwd = path.join(dir, "child_1");
+      await fs.mkdir(childCwd, { recursive: true });
+      h.runs.set("child_1", {
+        ...run,
+        workflowRunId: "child_1",
+        pendingChild: undefined,
+        parentRunId: undefined,
+        parkedReason: "retries",
+        parked: { phaseId: "review", attempts: 1, failureFile: path.join(childCwd, "f.txt") },
+        cwd: childCwd,
+        stageRuns: [],
+      });
+      svc().workflows.get.mockResolvedValue(wf([phaseOf("review")]));
+
+      const skipped = await h.service.skipParked(WORKFLOW_RUN_ID);
+
+      expect(skipped.workflowRunId).toBe(WORKFLOW_RUN_ID);
+      await vi.waitFor(() => expect(h.runs.get("child_1")?.status).toBe("done"));
+    });
+
+    it("a sub-run with a skipped phase and no artifact settles the parent stage as done", async () => {
+      const run = currentRun();
+      run.pendingChild = {
+        phaseId: "sub",
+        childRunId: "child_1",
+        attempt: 1,
+        stageDir: "01_sub",
+        handoffSource: null,
+      };
+      await fs.mkdir(path.join(run.cwd, "01_sub"), { recursive: true });
+      svc().workflows.get.mockResolvedValue(
+        wf([{ id: "sub", type: "workflow", workflow: "inner", produces: "sub.md" }]),
+      );
+      const drive = vi.fn(async () => {});
+      (h.service as unknown as { drive: unknown }).drive = drive;
+
+      await (
+        h.service as unknown as { onChildStatus(child: WorkflowRun): Promise<void> }
+      ).onChildStatus({
+        ...run,
+        workflowRunId: "child_1",
+        workflowId: "inner",
+        parentRunId: WORKFLOW_RUN_ID,
+        pendingChild: undefined,
+        status: "done",
+        cwd: path.join(dir, "child_1"),
+        stageRuns: [{ phaseId: "x", runId: "x", attempt: 1, status: "error", steppedPast: true }],
+      });
+
+      await vi.waitFor(() => expect(drive).toHaveBeenCalled());
+      const resume = (drive.mock.calls[0] as unknown as unknown[])?.[3] as {
+        child: { status: string };
+      };
+      expect(resume.child.status).toBe("done");
+      expect(await read("01_sub", "sub.md")).toContain("Neúplný výstup");
+    });
+  });
+
   describe("qualify gate (Phase 45)", () => {
     // A plain phase literal (untyped, like `parkedWorkflow` above) so it can be cast
     // to `unknown` when passed to drive(); each phase produces `<id>.md`.

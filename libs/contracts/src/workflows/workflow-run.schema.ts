@@ -63,6 +63,11 @@ export const StageRunSchema = z.object({
   /** A qualify phase's parsed verdict (Phase 45); absent on non-qualify phases. */
   verdict: StageVerdictSchema.optional(),
   /**
+   * The run went on past this stage without it finishing (loop `then: "continue"`, the
+   * operator's skip, or a sub-run with a skipped phase). `status`/`verdict` stay as they were.
+   */
+  steppedPast: z.boolean().optional(),
+  /**
    * Cena téhle fáze (odhad USD), zkopírovaná z dokončeného
    * `WorkflowStageRecord` po `waitForStage()`. Absent na starých bězích z
    * doby před touhle featurou a na synthetic escalation markerech.

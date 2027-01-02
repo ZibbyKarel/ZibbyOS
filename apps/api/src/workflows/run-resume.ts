@@ -22,7 +22,7 @@ export interface RunResumeHost {
   readonly trace: WorkflowRunnerService["trace"];
   readonly drive: WorkflowRunnerService["drive"];
   readonly consumedHandoff: WorkflowRunnerService["consumedHandoff"];
-  readonly latestStageDir: WorkflowRunnerService["latestStageDir"];
+  readonly stepPast: WorkflowRunnerService["stepPast"];
   readonly runOutputs: WorkflowRunnerService["runOutputs"];
   readonly queueOperatorMessage: WorkflowRunnerService["queueOperatorMessage"];
   readonly list: WorkflowRunnerService["list"];
@@ -81,8 +81,8 @@ export class RunResume {
   private get consumedHandoff() {
     return this.host.consumedHandoff;
   }
-  private get latestStageDir() {
-    return this.host.latestStageDir;
+  private get stepPast() {
+    return this.host.stepPast;
   }
   private get runOutputs() {
     return this.host.runOutputs;
@@ -220,21 +220,26 @@ export class RunResume {
   }
 
   /**
-   * Step past `phase` as if it had passed: the next phase in `order` (null = chain done)
-   * plus the handoff a successful pass would have given it — the phase's own `produces`
-   * file when it wrote one in `dir`, else the handoff it received. Shared by a loop's
+   * Step past `phase`: the next phase in `order` (null = chain done) plus its handoff.
+   * {@link WorkflowRunnerService.stepPast} leaves the phase's `produces` on disk (partial
+   * if need be); without one the previous phase's output is handed on. Shared by a loop's
    * `then: "continue"` and {@link skipParked}.
    */
-  continuePast(
+  async continuePast(
     run: WorkflowRun,
-    order: Workflow["phases"],
+    workflow: Workflow,
     phase: Workflow["phases"][number],
     handoff: string | null,
-    dir: string,
-  ): { cursor: string | null; handoffSource: string | null } {
+  ): Promise<{ cursor: string | null; handoffSource: string | null }> {
+    const order = workflow.phases;
+    const dir = await this.stepPast(run, workflow, phase);
     let handoffSource = handoff;
-    if (phase.produces && existsSync(path.join(dir, phase.produces)))
-      handoffSource = path.join(dir, phase.produces);
+    if (phase.produces) {
+      const own = path.join(dir, phase.produces);
+      handoffSource = existsSync(own)
+        ? own
+        : (this.recomputeHandoff(run, workflow, phase.id) ?? handoff);
+    }
     const next = order[order.findIndex((p) => p.id === phase.id) + 1];
     if (next)
       handoffSource = this.consumedHandoff(run, order, next, handoffSource, {
@@ -247,8 +252,8 @@ export class RunResume {
   /**
    * Skip the phase a run is parked on (retries exhausted, or a usage-limit flap): the run
    * continues at the next phase exactly like a loop's `then: "continue"`; with no next
-   * phase it delivers its outputs. Throws {@link RunNotRetriesParkedError} (→ 409) for
-   * any other state.
+   * phase it delivers its outputs. A run parked on a sub-run skips in the child (every
+   * parked branch). Throws {@link RunNotRetriesParkedError} (→ 409) for any other state.
    */
   async skipParked(workflowRunId: string): Promise<WorkflowRun> {
     let run = this.runs.get(workflowRunId);
@@ -257,6 +262,25 @@ export class RunResume {
       if (!fromDisk) throw new WorkflowRunNotFoundError(workflowRunId);
       this.runs.set(workflowRunId, fromDisk);
       run = fromDisk;
+    }
+    if (run.status === "parked" && run.parkedReason === "child" && run.pendingChild) {
+      await this.skipParked(run.pendingChild.childRunId);
+      return run; // the task stays on the parent; `onChildStatus` moves it
+    }
+    if (run.status === "parked" && run.parkedReason === "child" && run.pendingBranches) {
+      let skipped = 0;
+      let firstError: unknown;
+      for (const b of run.pendingBranches.branches) {
+        if (!b.childRunId || (b.status !== "parked" && b.status !== "paused-limit")) continue;
+        try {
+          await this.skipParked(b.childRunId);
+          skipped++;
+        } catch (error) {
+          firstError ??= error;
+        }
+      }
+      if (skipped === 0) throw firstError ?? new RunNotRetriesParkedError(workflowRunId);
+      return run;
     }
     if (
       run.status !== "parked" ||
@@ -271,18 +295,19 @@ export class RunResume {
     const phase = order.find((p) => p.id === parked.phaseId);
     if (!phase) throw new RunNotRetriesParkedError(workflowRunId);
     const phaseIds = order.map((p) => p.id);
-    const { cursor, handoffSource } = this.continuePast(
-      run,
-      order,
-      phase,
-      this.recomputeHandoff(run, workflow, phase.id),
-      path.join(run.cwd, this.latestStageDir(run, phase.id)),
-    );
+    if (!run.parked) throw new RunNotRetriesParkedError(workflowRunId);
 
+    // Claimed before the await below, so a second skip is refused.
     run.status = "running";
     this.stopRequested.delete(workflowRunId); // a stale stop mark must not end the new drive
     delete run.parkedReason;
     delete run.parked;
+    const { cursor, handoffSource } = await this.continuePast(
+      run,
+      workflow,
+      phase,
+      this.recomputeHandoff(run, workflow, phase.id),
+    );
     run.currentStage = cursor;
     await this.writeAggregate(run);
     this.log.warn("parked workflow run: phase skipped (good enough)", {
@@ -427,7 +452,10 @@ export class RunResume {
     if (!last) return null;
     const lastIdx = order.findIndex((p) => p.id === last.phaseId);
     // A qualify phase that ran clean but graded gap/drift counts as failed.
-    const passed = last.status === "done" && (!last.verdict || last.verdict === "pass");
+    // A stage the run already stepped past is not re-run either (its verdict stays as recorded).
+    const passed =
+      last.steppedPast === true ||
+      (last.status === "done" && (!last.verdict || last.verdict === "pass"));
     const cursor = order[passed ? lastIdx + 1 : lastIdx]?.id;
     if (!cursor) return null;
 
