@@ -21,7 +21,6 @@ import {
   Tab,
   TabList,
   Tabs,
-  Tag,
   Typography,
 } from "@zibby/design-system";
 import type { Route } from "next";
@@ -138,13 +137,6 @@ export function TaskDetailScreen({ taskId }: TaskDetailScreenProps) {
           {s.department ? departments.name(s.department) : t("detail.unassigned")}
         </Typography>
       ),
-    },
-    {
-      key: "step",
-      label: t("detail.colStep"),
-      width: "sm",
-      align: "right",
-      render: (s) => (s.step != null ? <Tag>{t("detail.step", { n: s.step })}</Tag> : null),
     },
   ];
 

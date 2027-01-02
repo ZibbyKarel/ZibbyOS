@@ -519,11 +519,9 @@
       "tabTask": "Task",
       "colSubtask": "Subtask",
       "colAssigned": "Assigned",
-      "colStep": "Step",
       "back": "← Back to tasks",
       "subtaskHeader": "Subtask {id}",
       "unassigned": "Unassigned",
-      "step": "Step {n}",
       "roster": "Department roster",
       "noRoster": "No agents in this department yet.",
       "noRunTitle": "No run yet",
@@ -3534,7 +3532,6 @@
       "emptyTitle": "No subtasks yet",
       "emptyDescription": "This department has no subtasks yet.",
       "colTask": "Task",
-      "colStep": "Step",
       "colState": "State"
     },
     "workflows": {
@@ -5252,20 +5249,18 @@
         }
       },
       "task": {
-        "chain": "Chain · {n}",
-        "subtasks": "Subtasks",
+        "subtasks": "Subtasks · {n}",
         "artifacts": "Artifacts",
-        "step": "Step {n}",
         "from": "From {source}",
         "noDepartment": "No department",
         "noProject": "No project",
         "openApproval": "Open approval ↗",
         "note": {
-          "error": "A step failed; open the run to see why.",
-          "blocked": "A step waits for your approval before the chain continues.",
-          "working": "The chain is running; nothing is needed from you.",
-          "thinking": "Queued; the chain starts when an agent is free.",
-          "done": "All steps are done."
+          "error": "The task failed; open the run to see why.",
+          "blocked": "Waiting for your approval before it continues.",
+          "working": "The task is running; nothing is needed from you.",
+          "thinking": "Queued; it starts when an agent is free.",
+          "done": "The task is done."
         }
       },
       "pr": {

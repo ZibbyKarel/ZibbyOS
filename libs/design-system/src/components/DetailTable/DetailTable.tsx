@@ -22,7 +22,7 @@ export enum DetailTableTestId {
 
 /**
  * Row layouts of the reference detail sheet:
- * `kv` 110px/1fr key-value · `subtask` 96/44/1fr/90/1fr · `check` 1fr/auto (tone dot) · `file` 1fr/auto.
+ * `kv` 110px/1fr key-value · `subtask` 96/1fr/90/1fr · `check` 1fr/auto (tone dot) · `file` 1fr/auto.
  */
 export type DetailTableVariant = "kv" | "subtask" | "check" | "file";
 
@@ -35,7 +35,7 @@ export interface DetailTableRow {
 const rowBase: Record<DetailTableVariant, string> = {
   kv: "grid grid-cols-[110px_minmax(0,1fr)] gap-[10px] py-[8px]",
   subtask:
-    "grid grid-cols-[96px_44px_minmax(0,1fr)_90px_minmax(0,1fr)] items-center gap-[10px] py-[8px] text-meta",
+    "grid grid-cols-[96px_minmax(0,1fr)_90px_minmax(0,1fr)] items-center gap-[10px] py-[8px] text-meta",
   check: "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-[10px] py-[7px] text-body",
   file: "grid grid-cols-[minmax(0,1fr)_auto] gap-[10px] py-[7px] font-mono text-mono",
 };
@@ -43,13 +43,7 @@ const rowBase: Record<DetailTableVariant, string> = {
 // Per-column classes (index = cell position).
 const cellCls: Record<DetailTableVariant, readonly string[]> = {
   kv: ["text-meta text-ink-3", "text-body text-ink"],
-  subtask: [
-    "text-ink-2",
-    "",
-    "text-ink-2",
-    "",
-    "overflow-hidden text-ellipsis whitespace-nowrap text-ink-3",
-  ],
+  subtask: ["text-ink-2", "", "", "overflow-hidden text-ellipsis whitespace-nowrap text-ink-3"],
   check: ["", "text-ink-2"],
   file: ["overflow-hidden text-ellipsis whitespace-nowrap", "tabular-nums text-ink-2"],
 };

@@ -787,12 +787,11 @@ by `attachmentSetId` server-side, so the composer keeps ONE pending set per draf
 
 ## Parent/subtask read model (ZB-04a §5)
 
-A `ScheduledTask` carries four additive, server-derived fields, plus the operator-set `immediate` (`parentTaskId` and `chain` are legacy: they still parse read-only but nothing writes them any more) —
+A `ScheduledTask` carries three additive, server-derived fields, plus the operator-set `immediate` (`parentTaskId` is legacy: it still parses read-only but nothing writes it any more) —
 
 | Field          | Set by                                                                                                                                                                                                                                                                           |
 | -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `parentTaskId` | Legacy (chains removed): the chain step's parent task id. Parses read-only; no longer written.                                                                                                                                                                                   |
-| `chain`        | Legacy (chains removed): `{ id, step }`. Parses read-only; no longer written.                                                                                                                                                                                                    |
 | `source`       | O-18: who created the task — `operator` \| `department` \| `channel` \| `automation` \| `goal` \| `inbox` \| `monitor` \| `project-ci` \| `project-health` \| `roadmap` \| `chat` (legacy values `chain` / `handoff` still parse). Stamped once, at creation (never re-derived). |
 | `department`   | O-06: the department that owns the DISPATCHED unit. Stamped at dispatch time (not creation — a scheduled/held/queued task has no resolved unit yet), from the classifier's stage-1 verdict or an explicit `@department` target.                                                  |
 | `immediate`    | Quick-action "Run immediately": persisted only when `true` (absent otherwise). Operator-set via `CreateTaskInput.immediate`; the only server-side setter is the automation leg (`source: "automation"`), never goal tasks. The run takes no run slot (see "Run slots").          |
@@ -848,8 +847,6 @@ task with no subtasks):
 | any entry `dispatched` with no `outcome` yet                        | `working`  |
 | every entry is `done`-or-`cancelled`                                | `done`     |
 | otherwise (scheduled / queued / pending)                            | `thinking` |
-
-(The legacy `chainEndedAt` field still parses read-only; it no longer affects the roll-up.)
 
 There is no dedicated "list all tasks" or "update a scheduled task" endpoint — the
 unified run feed (`GET /api/tasks/runs`, below) is how every task/run is browsed, and

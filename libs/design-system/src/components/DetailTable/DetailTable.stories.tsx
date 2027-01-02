@@ -18,7 +18,7 @@ export const Overview: Story = {
     <div className="flex flex-col gap-6">
       <DetailTable rows={[{ cells: ["EPIC", "ZB-12 · Runner"] }, { cells: ["SCOPE", "api"] }]} />
       <DetailTable
-        rows={[{ cells: ["a1b2", "ENG", "BUILD · 2", "WORKING", "out.md"], tone: "working" }]}
+        rows={[{ cells: ["a1b2", "ENG", "WORKING", "out.md"], tone: "working" }]}
         variant="subtask"
       />
       <DetailTable rows={[{ cells: ["LINT", "PASSED"], tone: "working" }]} variant="check" />

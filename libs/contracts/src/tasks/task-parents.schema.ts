@@ -14,12 +14,11 @@ export type TaskParentState = z.infer<typeof TaskParentStateSchema>;
 
 /**
  * One subtask's summary row, as carried on its parent (`TaskParentSchema.subtasks`)
- * and returned bare by `GET /api/departments/:id/subtasks`. `step`/`department`
- * are only set on legacy chain subtasks (the chain feature is retired).
+ * and returned bare by `GET /api/departments/:id/subtasks`. `department`
+ * is only set on legacy chain subtasks (the chain feature is retired).
  */
 export const SubtaskSummarySchema = z.object({
   taskId: z.string().min(1),
-  step: z.number().int().nonnegative().optional(),
   department: DepartmentIdSchema.optional(),
   state: TaskParentStateSchema,
   runRef: z.string().optional(),

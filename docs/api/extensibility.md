@@ -9,7 +9,7 @@ is `runner-core.ts`.
 ## Commands (`/api/commands`)
 
 Custom Claude Code slash commands (`/<id>`) that downloaded skills/agents rely on
-(e.g. `plan-orchestrate` references `/orchestrate`). Claude Code discovers
+(e.g. `prompt-optimizer` references `/plan`). Claude Code discovers
 commands only from files, and runs spawn with `--setting-sources ""`, so ZIBBY
 ships them as a plugin.
 

@@ -255,7 +255,7 @@ describe("IssueSheet", () => {
 });
 
 describe("TaskSheet", () => {
-  it("shows chain cards and the pending approval of a subtask run with working APPROVE", () => {
+  it("shows subtask cards and the pending approval of a subtask run with working APPROVE", () => {
     hooks.task = {
       id: "task-abcd",
       title: "Build it",

@@ -410,18 +410,20 @@ describe("ZB-04a — parentTaskId / chain / source / department stamps", () => {
     createdAt: new Date().toISOString(),
   };
 
-  it("round-trips a task carrying every new field", () => {
+  it("round-trips the task fields; a retired `chain` stamp on disk is ignored", () => {
     const parsed = ScheduledTaskSchema.safeParse({
       ...base,
       parentTaskId: "task_0",
       chain: { id: "rnd-to-rel", step: 1 },
+      chainEndedAt: base.createdAt,
       source: "chain",
       department: "dev",
     });
     expect(parsed.success).toBe(true);
     if (!parsed.success) return;
     expect(parsed.data.parentTaskId).toBe("task_0");
-    expect(parsed.data.chain).toEqual({ id: "rnd-to-rel", step: 1 });
+    expect(parsed.data).not.toHaveProperty("chain");
+    expect(parsed.data).not.toHaveProperty("chainEndedAt");
     expect(parsed.data.source).toBe("chain");
     expect(parsed.data.department).toBe("dev");
   });
@@ -431,7 +433,6 @@ describe("ZB-04a — parentTaskId / chain / source / department stamps", () => {
     expect(parsed.success).toBe(true);
     if (!parsed.success) return;
     expect(parsed.data.parentTaskId).toBeUndefined();
-    expect(parsed.data.chain).toBeUndefined();
     expect(parsed.data.source).toBeUndefined();
     expect(parsed.data.department).toBeUndefined();
   });

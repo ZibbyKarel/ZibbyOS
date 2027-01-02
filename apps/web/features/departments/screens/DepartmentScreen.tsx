@@ -367,16 +367,6 @@ function SubtasksTab({
             ),
           },
           {
-            key: "step",
-            label: t("subtasks.colStep"),
-            width: "xs",
-            render: (s) => (
-              <Typography mono type="note" variant="tertiary">
-                {s.step ?? "—"}
-              </Typography>
-            ),
-          },
-          {
             key: "state",
             label: t("subtasks.colState"),
             width: "lg",
@@ -390,7 +380,7 @@ function SubtasksTab({
             ),
           },
         ]}
-        getRowKey={(s) => `${s.taskId}-${s.step ?? 0}`}
+        getRowKey={(s) => s.taskId}
         rows={list}
       />
     </Panel>

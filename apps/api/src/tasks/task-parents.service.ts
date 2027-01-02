@@ -39,7 +39,6 @@ function deriveTaskState(task: ScheduledTask): TaskParentState {
 function toSubtaskSummary(task: ScheduledTask): SubtaskSummary {
   return {
     taskId: task.id,
-    ...(task.chain ? { step: task.chain.step } : {}),
     ...(task.department ? { department: task.department } : {}),
     state: deriveTaskState(task),
     ...(task.runRef ? { runRef: task.runRef } : {}),

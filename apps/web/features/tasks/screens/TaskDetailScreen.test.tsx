@@ -106,12 +106,11 @@ describe("TaskDetailScreen (ZB-04b)", () => {
 
   it("lists subtasks as a dense table and selects one on row click", () => {
     hooks.task = task({
-      subtasks: [subtask({ department: "dev", step: 1 }), subtask({ taskId: "sub_2" })],
+      subtasks: [subtask({ department: "dev" }), subtask({ taskId: "sub_2" })],
     });
     render(<TaskDetailScreen taskId="t_1" />);
     const table = screen.getByTestId(TaskDetailScreenTestId.Subtasks);
     expect(table.querySelectorAll(`[data-testid^='${DataTableTestId.Row}']`)).toHaveLength(2);
-    expect(screen.getByText("Krok 1")).toBeInTheDocument();
     fireEvent.click(screen.getByText("Podúkol 2"));
     expect(screen.getByText("Podúkol 2").className).toMatch(/semibold|font-semibold|600/);
   });

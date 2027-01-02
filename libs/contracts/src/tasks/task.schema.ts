@@ -882,14 +882,10 @@ export const ScheduledTaskSchema = z.object({
   fromRunRef: FromRunRefSchema.optional(),
   /**
    * LEGACY (read-only): the parent of a subtask created by the retired chain feature.
-   * Nothing creates subtasks any more, but old task files keep these fields and they
+   * Nothing creates subtasks any more, but old task files keep this field and it
    * must keep parsing; the `GET /api/tasks/parents` read model still groups by it.
    */
   parentTaskId: z.string().optional(),
-  /** LEGACY (read-only): the retired chain's `{id, step}` stamp on a subtask. */
-  chain: z.object({ id: z.string().min(1), step: z.number().int().nonnegative() }).optional(),
-  /** LEGACY (read-only): stamped on a retired chain's parent when its route ended. */
-  chainEndedAt: IsoDateTimeSchema.optional(),
   /**
    * O-18 — who/what created this task (see {@link TaskSourceSchema}). Stamped by
    * the creator, never client-asserted for the four server-side legs (Law 4);

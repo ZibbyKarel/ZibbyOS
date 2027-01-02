@@ -62,7 +62,6 @@ export function TaskSheet({ id, anchor, onClose, onOpen, frame }: SheetProps) {
     cells: [
       s.taskId.slice(-6).toUpperCase(),
       code(s.department),
-      s.step === undefined ? "—" : t("bridge.sheet.task.step", { n: s.step }),
       stateText(s.state),
       s.runRef ?? "—",
     ],
@@ -128,7 +127,7 @@ export function TaskSheet({ id, anchor, onClose, onOpen, frame }: SheetProps) {
         </SheetBlock>
         {task.subtasks.length > 0 ? (
           <SheetBlock
-            label={t("bridge.sheet.task.chain", {
+            label={t("bridge.sheet.task.subtasks", {
               n: String(task.subtasks.length).padStart(2, "0"),
             })}
           >
@@ -138,19 +137,12 @@ export function TaskSheet({ id, anchor, onClose, onOpen, frame }: SheetProps) {
                   filled={s.state !== "done"}
                   key={s.taskId}
                   label={`${String(i + 1).padStart(2, "0")} · ${code(s.department)}`}
-                  meta={
-                    s.step === undefined ? undefined : t("bridge.sheet.task.step", { n: s.step })
-                  }
                   status={stateText(s.state)}
                   title={dept(s.department)}
                   tone={s.state}
                 />
               ))}
             </StatCellGrid>
-          </SheetBlock>
-        ) : null}
-        {task.subtasks.length > 0 ? (
-          <SheetBlock label={t("bridge.sheet.task.subtasks")}>
             <DetailTable rows={subRows} variant="subtask" />
           </SheetBlock>
         ) : null}

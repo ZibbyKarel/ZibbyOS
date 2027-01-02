@@ -519,11 +519,9 @@
       "tabTask": "Úkol",
       "colSubtask": "Podúkol",
       "colAssigned": "Přiřazeno",
-      "colStep": "Krok",
       "back": "← Zpět na úkoly",
       "subtaskHeader": "Podúkol {id}",
       "unassigned": "Nepřiřazeno",
-      "step": "Krok {n}",
       "roster": "Tým oddělení",
       "noRoster": "V tomto oddělení zatím nejsou žádní agenti.",
       "noRunTitle": "Zatím žádný běh",
@@ -3534,7 +3532,6 @@
       "emptyTitle": "Zatím žádné podúkoly",
       "emptyDescription": "Toto oddělení zatím nemá žádné podúkoly.",
       "colTask": "Úkol",
-      "colStep": "Krok",
       "colState": "Stav"
     },
     "workflows": {
@@ -5252,20 +5249,18 @@
         }
       },
       "task": {
-        "chain": "Řetězec · {n}",
-        "subtasks": "Podúkoly",
+        "subtasks": "Podúkoly · {n}",
         "artifacts": "Artefakty",
-        "step": "Krok {n}",
         "from": "Z {source}",
         "noDepartment": "Bez oddělení",
         "noProject": "Bez projektu",
         "openApproval": "Otevřít schválení ↗",
         "note": {
-          "error": "Krok selhal; v běhu je vidět proč.",
-          "blocked": "Krok čeká na tvoje schválení, než řetěz pokračuje.",
-          "working": "Řetěz běží; nic se po tobě nechce.",
-          "thinking": "Ve frontě; řetěz začne, až bude volný agent.",
-          "done": "Všechny kroky jsou hotové."
+          "error": "Úkol selhal; v běhu je vidět proč.",
+          "blocked": "Čeká na tvoje schválení, než bude pokračovat.",
+          "working": "Úkol běží; nic se po tobě nechce.",
+          "thinking": "Ve frontě; začne, až bude volný agent.",
+          "done": "Úkol je hotový."
         }
       },
       "pr": {
