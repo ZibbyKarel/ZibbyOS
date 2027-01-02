@@ -60,7 +60,7 @@ export type BoardStatusChange = Extract<BoardEvent, { kind: "status" }>["status"
 
 /** A record with everything the log says about it. */
 export interface BoardEntry extends BlackboardRecordView {
-  /** Who closed it; only `operator` and `agent` (the author) count as a confirmation. */
+  /** Who closed it; `agent` is the asker confirming the answers of its own thread. */
   resolvedBy?: BoardActor["kind"];
 }
 

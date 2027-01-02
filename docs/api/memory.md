@@ -353,6 +353,10 @@ fact-derived `outcome` plus the `## Summary` section, not the stage artifacts or
 Runs from before the summary existed fall back to the latest phase artifact. The run
 recorder's daily line also carries the outcome (`→ done (no-change-needed) · 3 stages`).
 
+The same pass then reflects on the [agent blackboard](./blackboard.md#reflection): records that
+runs used or the operator pinned become insights in the project's lessons or in a separate
+`distilled-<date>-board` note.
+
 > Note: the earlier per-agent `learned.md` (where a documentation agent wrote its own
 > memory) has been removed — memory is now collected by the system, not from an
 > agent's own description.

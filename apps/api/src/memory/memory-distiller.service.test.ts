@@ -2,7 +2,8 @@ import { promises as fs } from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Note } from "@zibby/contracts";
+import type { BlackboardRecord, Note } from "@zibby/contracts";
+import { BlackboardStore } from "../blackboard/blackboard.store";
 import type { AgentRunnerService } from "../agents/agent-runner.service";
 import type { AgentsStorageService } from "../agents/agents.storage.service";
 import type { LoopRunnerService } from "../loops/loop-runner.service";
@@ -103,6 +104,8 @@ function makeService(over: {
   importer?: Partial<MemoryImportService>;
   agentsStore?: Partial<AgentsStorageService>;
   workflowsStore?: Partial<WorkflowsStorageService>;
+  board?: BlackboardStore;
+  reflect?: ClaudeCliDistiller["reflect"];
 }) {
   const triageImpl =
     typeof over.triage === "function" ? over.triage : async () => over.triage ?? null;
@@ -112,6 +115,7 @@ function makeService(over: {
       return over.learnings ?? [];
     }),
     triageNote: vi.fn(triageImpl),
+    reflect: over.reflect ?? vi.fn(async () => null),
   } as unknown as ClaudeCliDistiller;
   const projects =
     over.projects ??
@@ -155,6 +159,7 @@ function makeService(over: {
     importer,
     agentsStore,
     workflowsStore,
+    over.board,
   );
 }
 
@@ -914,5 +919,125 @@ describe("mergeLearningTags / mergeLearningType", () => {
         { title: "b", body: "b", type: "fact", tags: [] },
       ]),
     ).toBeUndefined();
+  });
+});
+
+describe("MemoryDistillerService — blackboard reflection", () => {
+  let dir: string;
+  let board: BlackboardStore;
+  const appendLessons = vi.fn(async () => ({ added: 1, full: false }));
+  const createNote = vi.fn(async () => ({}));
+  const vault = {
+    appendLessons,
+    createNote,
+    rawNotes: async () => [],
+  };
+
+  const post = (id: string, over: Partial<BlackboardRecord> = {}) =>
+    board.post({
+      id,
+      type: "finding",
+      title: `Record ${id}`,
+      body: "body",
+      threadId: id,
+      projectId: "alpha",
+      domain: "work",
+      author: { kind: "agent", runId: "a", agentId: "builder" },
+      status: "open",
+      createdAt: new Date().toISOString(),
+      expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
+      ...over,
+    });
+  const statuses = async () =>
+    Object.fromEntries(
+      (await board.list()).filter((r) => r.type !== "insight").map((r) => [r.id, r.status]),
+    );
+
+  beforeEach(async () => {
+    dir = await fs.mkdtemp(path.join(os.tmpdir(), "bbd-"));
+    board = new BlackboardStore(dir);
+    vi.clearAllMocks();
+  });
+
+  afterEach(async () => {
+    board.onModuleDestroy();
+    await fs.rm(dir, { recursive: true, force: true });
+  });
+
+  const run = (reflect: ClaudeCliDistiller["reflect"]) =>
+    makeService({ vault: vault as never, board, reflect }).distill();
+
+  it("takes two readers, the asker's confirmation or a pin; nothing else calls the model", async () => {
+    const reflect = vi.fn(async () => null);
+    await post("one-reader");
+    await post("self-read");
+    await board.logRead({ runId: "b" }, ["one-reader"], "board_read");
+    await board.logRead({ runId: "a" }, ["self-read"], "board_read");
+    await board.logRead({ runId: "b" }, ["self-read"], "board_read");
+    await run(reflect);
+    expect(reflect).not.toHaveBeenCalled();
+
+    await post("two-readers");
+    await board.logRead({ runId: "b" }, ["two-readers"], "board_read");
+    await board.logRead({ runId: "c" }, ["two-readers"], "recall_memory");
+    await post("pinned");
+    await board.pin("pinned", { kind: "operator" });
+    for (const [q, by] of [
+      ["q-asker", "agent"],
+      ["q-operator", "operator"],
+    ] as const) {
+      await post(q, { type: "question" });
+      await post(`${q}-answer`, { type: "answer", threadId: q, replyTo: q });
+      await board.setStatus(q, "resolved", { kind: by });
+    }
+    await run(reflect);
+    expect(reflect).toHaveBeenCalledTimes(1);
+    const [notes] = reflect.mock.calls[0] as unknown as [{ id: string }[]];
+    expect(notes.map((n) => n.id).sort()).toEqual(["pinned", "q-asker-answer", "two-readers"]);
+  });
+
+  it("writes lessons, adds an insight and marks only the cited sources", async () => {
+    await post("used");
+    await post("other");
+    await board.pin("used", { kind: "operator" });
+    await board.pin("other", { kind: "operator" });
+    await run(async () => [
+      { title: "Keep @x", body: "It is [[flaky]].", sources: ["used", "made-up"] },
+    ]);
+    expect(appendLessons).toHaveBeenCalledWith("alpha", [
+      expect.stringContaining("blackboard · Keep ＠x: It is [flaky]."),
+    ]);
+    expect(await statuses()).toEqual({ used: "promoted", other: "open" });
+    expect((await board.list()).find((r) => r.type === "insight")).toMatchObject({
+      projectId: "alpha",
+      author: { kind: "system" },
+      sources: ["used"],
+    });
+  });
+
+  it("keeps project-less personal insights in their own personal digest", async () => {
+    await post("p", { projectId: undefined, domain: "personal" });
+    await board.pin("p", { kind: "operator" });
+    await run(async () => [{ title: "A habit", body: "Keep it.", sources: ["p"] }]);
+    expect(appendLessons).not.toHaveBeenCalled();
+    expect(createNote).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: expect.stringContaining("-board-personal"),
+        frontmatter: expect.objectContaining({ domain: "personal" }),
+      }),
+    );
+  });
+
+  it("leaves the states unchanged when the model or the vault fails", async () => {
+    await post("used");
+    await board.pin("used", { kind: "operator" });
+    await run(async () => null);
+    await run(async () => {
+      throw new Error("no model");
+    });
+    appendLessons.mockRejectedValueOnce(new Error("disk"));
+    await run(async () => [{ title: "Title", body: "Body", sources: ["used"] }]);
+    expect(await statuses()).toEqual({ used: "open" });
+    expect((await board.list()).some((r) => r.type === "insight")).toBe(false);
   });
 });

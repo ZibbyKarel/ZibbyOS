@@ -57,7 +57,15 @@ export function lessonLines(summary: string, runId: string, day: string): string
     .map(clean)
     .filter(Boolean)
     .slice(0, RUN_MAX)
-    .map((text) => `- ${day} · ${runId.replace(/\s+/g, "-")} · ${text}`);
+    .map((text) => entry(day, runId, text));
+}
+
+const entry = (day: string, runId: string, text: string): string =>
+  `- ${day} · ${runId.replace(/\s+/g, "-")} · ${text}`;
+
+/** One entry from model text that is not a run summary (a blackboard insight). */
+export function lessonLine(text: string, source: string, day: string): string {
+  return entry(day, source, clean(text));
 }
 
 /** The heading's line index at or after `from`, and where its section ends; lines keep their EOL. */

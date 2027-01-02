@@ -1,4 +1,5 @@
 import { Module } from "@nestjs/common";
+import { BlackboardModule } from "../blackboard/blackboard.module";
 import { AgentsModule } from "../agents/agents.module";
 import { ChatModule } from "../chat/chat.module";
 import { LoopsModule } from "../loops/loops.module";
@@ -17,7 +18,15 @@ import { MemoryDistillerService } from "./memory-distiller.service";
  * nothing here imports AutomationsModule, so there is no cycle.
  */
 @Module({
-  imports: [MemoryModule, AgentsModule, WorkflowsModule, LoopsModule, ProjectsModule, ChatModule],
+  imports: [
+    BlackboardModule,
+    MemoryModule,
+    AgentsModule,
+    WorkflowsModule,
+    LoopsModule,
+    ProjectsModule,
+    ChatModule,
+  ],
   providers: [ClaudeCliDistiller, MemoryDistillerService],
   exports: [MemoryDistillerService],
 })

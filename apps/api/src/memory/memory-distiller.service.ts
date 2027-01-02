@@ -1,7 +1,8 @@
 import * as path from "node:path";
-import { Injectable, Logger } from "@nestjs/common";
+import { Injectable, Logger, Optional } from "@nestjs/common";
 import type {
   AgentRun,
+  BlackboardRecord,
   DepartmentId,
   LoopRun,
   Note,
@@ -10,18 +11,34 @@ import type {
   RunOutcome,
   WorkflowRun,
 } from "@zibby/contracts";
-import { RunOutcomeSchema } from "@zibby/contracts";
+import {
+  BLACKBOARD_BODY_MAX,
+  BLACKBOARD_TITLE_MAX,
+  BLACKBOARD_TITLE_MIN,
+  RunOutcomeSchema,
+} from "@zibby/contracts";
 import { AgentRunnerService } from "../agents/agent-runner.service";
 import { AgentsStorageService } from "../agents/agents.storage.service";
+import { BOARD_TTL_MS } from "../blackboard/blackboard-tools.service";
+import { BlackboardStore, type BoardEntry } from "../blackboard/blackboard.store";
+import { collisionResistantId } from "../shared/file-storage";
+import { visible } from "../shared/text/visible-text";
 import { LoopRunnerService } from "../loops/loop-runner.service";
 import { WorkflowRunnerService } from "../workflows/workflow-runner.service";
 import { WorkflowsStorageService } from "../workflows/workflows.storage.service";
 import { ProjectsStorageService } from "../projects/projects.storage.service";
 import { ChatTranscriptStore } from "../chat/chat-transcript.store";
 import { fileExists, writeFileAtomic } from "../shared/file-storage/file-utils";
-import { ClaudeCliDistiller, type Learning, type RunDigest, capTags } from "./claude-cli-distiller";
+import {
+  type BoardInsight,
+  ClaudeCliDistiller,
+  type Learning,
+  type RunDigest,
+  capTags,
+} from "./claude-cli-distiller";
 import { MemoryImportService } from "./memory-import.service";
 import { departmentShelfId } from "./department-shelf";
+import { lessonLine } from "./project-lessons";
 import { SECTION_PROJECT_MARK } from "./run-wall";
 import {
   DuplicateNoteError,
@@ -57,6 +74,22 @@ const EXCERPT_LIMIT = 1200;
  * and carry to the next pass — nothing is dropped, only deferred (logged, not silent).
  */
 const MAX_RUNS_PER_PASS = 30;
+/** Blackboard records of one project fed to one reflection; the rest wait for the next night. */
+const MAX_BOARD_CANDIDATES = 20;
+
+/**
+ * Worth keeping: used by two other runs, an answer its asker confirmed, or pinned by the
+ * operator. Reading is no proof of truth, so the operator sees every result as an `insight`.
+ */
+export function isBoardCandidate(record: BoardEntry, all: readonly BoardEntry[]): boolean {
+  if (record.type !== "finding" && record.type !== "answer") return false;
+  if (record.status === "promoted") return false;
+  if (record.pinned || record.readers >= 2) return true;
+  return (
+    record.type === "answer" &&
+    all.some((r) => r.id === record.threadId && r.resolvedBy === "agent")
+  );
+}
 
 const TERMINAL_AGENT = new Set<AgentRun["status"]>(["done", "error", "interrupted"]);
 const TERMINAL_WORKFLOW = new Set<WorkflowRun["status"]>(["done", "failed"]);
@@ -113,6 +146,7 @@ export class MemoryDistillerService {
     private readonly importer: MemoryImportService,
     private readonly agentsStore: AgentsStorageService,
     private readonly workflowsStore: WorkflowsStorageService,
+    @Optional() private readonly board?: BlackboardStore,
   ) {}
 
   /**
@@ -121,6 +155,12 @@ export class MemoryDistillerService {
    * failure is swallowed (fail-open, like the briefer).
    */
   async distill(now: Date = new Date()): Promise<string> {
+    const ref = await this.distillRuns(now);
+    await this.reflectBoard(now);
+    return ref;
+  }
+
+  private async distillRuns(now: Date): Promise<string> {
     // Front-phase (phase 112): ingest anything already staged in the halda import
     // queue BEFORE gathering candidates below, so the freshly-created raw notes
     // are present for `triageRawNotes()` later in this SAME pass — no separate
@@ -170,6 +210,125 @@ export class MemoryDistillerService {
     } catch (error) {
       this.logger.warn(`memory distillation failed: ${String(error)}`);
       return "memory-distill:error";
+    }
+  }
+
+  /**
+   * Promote what proved useful on the agent blackboard, one project (or project-less domain)
+   * at a time. No candidates means no model call; any failure leaves the records as they are,
+   * so they are tried again the next night.
+   */
+  private async reflectBoard(now: Date): Promise<void> {
+    if (!this.board) return;
+    try {
+      const all = await this.board.list();
+      const groups = new Map<string, BoardEntry[]>();
+      for (const record of all.filter((r) => isBoardCandidate(r, all))) {
+        const key = JSON.stringify([record.domain, record.projectId ?? null]);
+        const group = groups.get(key) ?? [];
+        if (group.length < MAX_BOARD_CANDIDATES) groups.set(key, [...group, record]);
+      }
+      for (const candidates of groups.values()) {
+        await this.promoteGroup(this.board, candidates, now).catch((error) =>
+          this.logger.warn(`blackboard promotion failed: ${String(error)}`),
+        );
+      }
+    } catch (error) {
+      this.logger.warn(`blackboard reflection failed: ${String(error)}`);
+    }
+  }
+
+  private async promoteGroup(
+    board: BlackboardStore,
+    candidates: BoardEntry[],
+    now: Date,
+  ): Promise<void> {
+    const first = candidates[0];
+    if (!first) return;
+    const ids = new Set(candidates.map((c) => c.id));
+    const insights = ((await this.distiller.reflect(candidates)) ?? []).flatMap(
+      (raw): BoardInsight[] => {
+        const title = visible(raw.title, BLACKBOARD_TITLE_MAX)
+          .replace(/\s+/g, " ")
+          .replaceAll("@", "＠")
+          .trim();
+        const body = visible(raw.body, BLACKBOARD_BODY_MAX).replaceAll("@", "＠");
+        const sources = raw.sources.filter((id) => ids.has(id));
+        return title.length >= BLACKBOARD_TITLE_MIN && body && sources.length > 0
+          ? [{ title, body, sources }]
+          : [];
+      },
+    );
+    if (insights.length === 0) return;
+
+    await this.fileInsights(now, first, insights);
+    for (const insight of insights) {
+      const id = collisionResistantId("bb");
+      const record: BlackboardRecord = {
+        ...insight,
+        id,
+        type: "insight",
+        threadId: id,
+        ...(first.projectId ? { projectId: first.projectId } : {}),
+        domain: first.domain,
+        author: { kind: "system" },
+        status: "open",
+        createdAt: now.toISOString(),
+        expiresAt: new Date(now.getTime() + BOARD_TTL_MS.insight).toISOString(),
+      };
+      await board.post(record);
+    }
+    for (const source of new Set(insights.flatMap((i) => i.sources))) {
+      await board.setStatus(source, "promoted", { kind: "system" });
+    }
+  }
+
+  /**
+   * Into mozek: a project's insights into its note's lessons; the rest (no project, or no
+   * project note) into a digest of their own, personal apart from work.
+   */
+  private async fileInsights(
+    now: Date,
+    scope: BoardEntry,
+    insights: BoardInsight[],
+  ): Promise<void> {
+    const day = now.toISOString().slice(0, 10);
+    const { projectId, domain } = scope;
+    if (projectId) {
+      const written = await this.vault.appendLessons(
+        projectId,
+        insights.map((i) => lessonLine(`${i.title}: ${i.body}`, "blackboard", day)),
+      );
+      // Throwing keeps the records unpromoted.
+      if (written?.full) throw new Error(`the lessons section of ${projectId} is full`);
+      if (written) return;
+    }
+    const personal = domain === "personal";
+    const id = `distilled-${day}-board${personal ? "-personal" : ""}`;
+    const sections = this.renderSections(
+      insights.map((i) => ({
+        title: i.title,
+        body: i.body,
+        type: "fact",
+        tags: [],
+        ...(projectId ? { project: projectId } : {}),
+      })),
+      new Set(projectId ? [projectId] : []),
+    );
+    try {
+      await this.vault.createNote({
+        id,
+        tier: "knowledge",
+        title: `Poznatky z nástěnky — ${day}${personal ? " (osobní)" : ""}`,
+        body: sections,
+        frontmatter: {
+          distilledAt: now.toISOString(),
+          ...(personal ? { domain: "personal" } : {}),
+        },
+      });
+    } catch (error) {
+      if (!(error instanceof DuplicateNoteError)) throw error;
+      await this.vault.appendToNote(id, sections);
     }
   }
 

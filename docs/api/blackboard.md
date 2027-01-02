@@ -83,3 +83,19 @@ Every POST needs the operator token (`OperatorTokenGuard`), and the approval hoo
 the same routes, so a run cannot write an "operator answer". A reply on the board approves
 nothing and changes no gate. Live updates: the `blackboard` scope of
 [`/api/events`](./events.md).
+
+## Reflection
+
+A step of the nightly `memory-distill` automation (`MemoryDistillerService`). A `finding` or an
+`answer` is a candidate when one of these holds: at least two runs other than its author read
+it, its asker resolved the thread (answers only; an operator closing a thread does not count),
+or the operator pinned it. Per project (or project-less domain) a haiku call gets at most 20
+candidates, enveloped as data, and returns at most 5 insights with their source ids. Without
+candidates no model is called.
+
+Project insights are appended to the project note's lessons (`vault.appendLessons`, same
+cleaning and cap). Without a project, or without a project note, they go to
+`distilled-<date>-board` (`-board-personal` for the personal domain). Each becomes an `insight`
+record with `sources`, and the cited records become `promoted`, after which runs no longer see
+them. A failed or unusable model answer, a full lessons section or a failed write changes no
+state; the next night tries again.
