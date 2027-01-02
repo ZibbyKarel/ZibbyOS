@@ -35,7 +35,7 @@ generic plug icon when that fails to load.
 ## Generated MCP server
 
 Create also writes `recipesDir("mcp-servers")/playwright-<id>.json`, the same shape as the
-hand-made `playwright-kdp` / `playwright-makerworld`: stdio, `grantOnly: true`, `enabled: true`, args
+hand-made `playwright-kdp` / `playwright-makerworld`: stdio, `grantOnly: true`, switched on for this machine (not in the file; home paths written as `$HOME`), args
 `--browser chrome --headless --user-data-dir <browser-profiles>/<profile> --config <browser-profiles>/.live-cdp.json --allow-unrestricted-file-access`
 (headless + a CDP port for the live view, see [browser-live.md](browser-live.md); Connect below stays a real window). `command` is `playwright-mcp` next to
 the running node binary when present, else `playwright-mcp` from PATH. An existing file is never overwritten: the

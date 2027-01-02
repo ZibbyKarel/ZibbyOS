@@ -88,6 +88,9 @@ names none (an automation, a manual start); the runner resolves
 example which image provider a `tool` phase uses) and its checkout as the agent cwd.
 An explicit project on the start request still wins.
 
+**Project binding.** When a workflow's own `project:` is not registered on this machine (and the
+caller named no other project), the run ends `failed` with that reason before any stage.
+
 **Phase types.** `type` is `agent` (default), `tool`, `workflow` or `system`. Schema rules: an
 `agent` phase requires `agent`/`model`/`thinking`/`consumes`/`produces`; a `tool` phase requires `commands` and `produces` and must
 not set `agent`/`model`/`thinking`; a `system` phase requires `action` and must not set

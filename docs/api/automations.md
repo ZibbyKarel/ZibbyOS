@@ -289,12 +289,28 @@ response-only; it is never written into the automation file.
 
 ## Persistence
 
-Each automation is a JSON file in `<recipes>/automations/<id>.json`.
-`lastFiredAt` is runtime state: it lives in `<data>/automations-state.json`
-never in the recipe file, so a fire doesn't dirty the
-recipes git checkout. A legacy `lastFiredAt` in a recipe file is migrated into the state on
-boot. Fire history lives in
-`<data>/automation-fires/<automationId>/<fireId>.json` + `<fireId>.log`.
+The **definition** is a JSON file in `<recipes>/zibbyos/automations/<id>.json`: name, description,
+target, prompt and the _default_ `trigger` / `approval`. The recipes dir is a git checkout shared
+between machines, so **machine state** lives in `<data>/automations-state.json`, one entry per id:
+`{ enabled, trigger?, approval?, lastFiredAt? }`.
+
+- No state entry (a new machine, a recipe that arrived by sync) means **disabled**. `enabled` and
+  `lastFiredAt` in a recipe file are ignored.
+- `POST` records the requested `enabled` in the state. `PATCH` of `enabled` / `trigger` / `approval`
+  writes only the state; a value equal to the recipe default drops the override. `DELETE` removes both.
+- A missing, unreadable or corrupt state file switches everything off; the next write keeps a corrupt
+  one aside as `automations-state.json.corrupt`.
+- The API shape is unchanged: `Automation` carries the effective `enabled` / `trigger` / `approval`.
+
+**Migration** (`shared/migrations/machine-settings.ts`, in `main.ts`, primary only, once; marker
+`<data>/.machine-settings.done`): on a machine that already ran (the data root has
+`automations-state.json`, `scheduler-heartbeat.json` or `automation-fires/`) each recipe's
+`enabled` / `trigger` / `approval` / `lastFiredAt` is copied into the state, as are MCP servers'
+`enabled` and companies' `roadmapDefaults`. A new data root copies nothing. Fields already in the
+state are kept, and the marker waits while no automation recipe can be read. Remove those fields
+from the recipes repo only after every existing machine has booted this version once.
+
+Fire history lives in `<data>/automation-fires/<automationId>/<fireId>.json` + `<fireId>.log`.
 
 ## System automations
 
@@ -305,10 +321,10 @@ agent. Such automations have `system: true`:
 - **Only the schedule and enabled state can be edited** — `PATCH` accepts a
   `trigger` change and/or an `enabled` toggle; any other change (`target`,
   `name`, `description`, `prompt`) returns `409`.
-- **Seeded and self-healed on boot** — `AutomationsStorageService.onModuleInit`
-  creates any missing ones and re-asserts `system`/`target`/`name`/`description` on existing
-  ones, while preserving the operator's `trigger`, `enabled`, and `lastFiredAt`
-  from disk.
+- **Defined in code, never written at boot.** They exist without a recipe file. Where one exists
+  for a system id, code wins on `name`, `description`, `target` and `system`; the recipe's other
+  fields (e.g. its `trigger`) are the defaults. Like every automation they are off until enabled on
+  the machine.
 - **Surfaced on System → Automations, not the Automations page** — the web app
   lists system automations at `/system/automations`, two columns on wide screens
   (with the enable/disable
@@ -317,22 +333,22 @@ agent. Such automations have `system: true`:
   page.
 
 Definitions live in the `SYSTEM_AUTOMATIONS` constant
-(`apps/api/src/automations/automations.storage.service.ts`). Today it seeds thirteen:
+(`apps/api/src/automations/automations.storage.service.ts`). All start disabled:
 
-| id (data file)         | target.type            | default schedule                                         | enabled |
-| ---------------------- | ---------------------- | -------------------------------------------------------- | ------- |
-| `morning-briefing`     | `briefing`             | `0 7 * * *`                                              | yes     |
-| `memory-distill`       | `memory-distill`       | `0 3 * * *`                                              | yes     |
-| `slack-digest`         | `slack-digest`         | `0 22 * * *`                                             | yes     |
-| `nightly-patterns`     | `pattern-extract`      | `0 23 * * *`                                             | yes     |
-| `gap-detect`           | `gap-detect`           | `0 23 * * *`                                             | no      |
-| `agent-factory`        | `agent-factory`        | `0 4 * * 1`                                              | no      |
-| `review-learn`         | `review-learn`         | `15 3 * * *`                                             | no      |
-| `external-deps-update` | `external-skills-sync` | `0 4 * * 1`                                              | yes     |
-| `signal-cve-critical`  | `task` (dev)           | signal `cve` from `sec`, `minSeverity: critical`         | yes     |
-| `signal-arch-audit`    | `task` (dev)           | signal `audit-batch` from `qa`, `approval: "ask"`        | yes     |
-| `signal-qa-findings`   | `task` (dev)           | signal `qa-findings` from `qa`, `approval: "ask"`        | yes     |
-| `signal-research`      | `task` (dev)           | signal `research-artifact` from `rnd`, `approval: "ask"` | yes     |
+| id (data file)         | target.type            | default schedule                                         |
+| ---------------------- | ---------------------- | -------------------------------------------------------- |
+| `morning-briefing`     | `briefing`             | `0 7 * * *`                                              |
+| `memory-distill`       | `memory-distill`       | `0 3 * * *`                                              |
+| `slack-digest`         | `slack-digest`         | `0 22 * * *`                                             |
+| `nightly-patterns`     | `pattern-extract`      | `0 23 * * *`                                             |
+| `gap-detect`           | `gap-detect`           | `0 23 * * *`                                             |
+| `agent-factory`        | `agent-factory`        | `0 4 * * 1`                                              |
+| `review-learn`         | `review-learn`         | `15 3 * * *`                                             |
+| `external-deps-update` | `external-skills-sync` | `0 4 * * 1`                                              |
+| `signal-cve-critical`  | `task` (dev)           | signal `cve` from `sec`, `minSeverity: critical`         |
+| `signal-arch-audit`    | `task` (dev)           | signal `audit-batch` from `qa`, `approval: "ask"`        |
+| `signal-qa-findings`   | `task` (dev)           | signal `qa-findings` from `qa`, `approval: "ask"`        |
+| `signal-research`      | `task` (dev)           | signal `research-artifact` from `rnd`, `approval: "ask"` |
 
 `external-deps-update` is the weekly external-skills check (it reports new upstream versions, never installs them) — see
 [External skills](extensibility.md#external-skills-apiskillsexternal). The
@@ -341,7 +357,7 @@ replaced the removed handoff rules; `signal-qa-findings` came with the web-qa
 workflow. See [Signal bus](#signal-bus).
 
 The `post-merge-watch` and `signal-post-merge-red` system automations were removed;
-their seeded files are deleted on boot (`RETIRED_SYSTEM_AUTOMATION_IDS`).
+a leftover recipe file is ignored (`RETIRED_SYSTEM_AUTOMATION_IDS`).
 
 ### Memory distillation (`memory-distill`)
 
@@ -479,7 +495,6 @@ on top of the approval system.
 # Morning briefing every weekday
 id: morning-briefing
 name: Morning briefing
-enabled: true
 trigger:
   type: cron
   expr: "0 8 * * 1-5"
@@ -489,7 +504,6 @@ target:
 # Weekly status report
 id: weekly-status
 name: Weekly status
-enabled: true
 trigger:
   type: cron
   expr: "0 9 * * 1" # every Monday at 09:00

@@ -1,9 +1,14 @@
+import * as os from "node:os";
 import type { McpCredentialsInput, McpServer } from "@zibby/contracts";
 
 /** How a registry MCP server is started: a stdio command or an http/sse endpoint. */
 export type McpLaunchConfig =
   | { type: "stdio"; command?: string; args?: string[]; env?: Record<string, string> }
   | { type: "http" | "sse"; url?: string; headers?: Record<string, string> };
+
+/** `$HOME` / `${HOME}` in a recipe's command or args: the CLIs spawn without a shell. */
+const expandHomeVar = (value: string): string =>
+  value.replace(/\$\{HOME\}|\$HOME(?![A-Za-z0-9_])/g, () => os.homedir());
 
 /**
  * A registry server's launch config with its stored secret merged in — the ONE place
@@ -20,8 +25,8 @@ export function mcpLaunchConfig(
   if (server.type === "stdio") {
     return {
       type: "stdio",
-      ...(server.command ? { command: server.command } : {}),
-      ...(server.args ? { args: server.args } : {}),
+      ...(server.command ? { command: expandHomeVar(server.command) } : {}),
+      ...(server.args ? { args: server.args.map(expandHomeVar) } : {}),
       ...(creds?.env ? { env: creds.env } : {}),
     };
   }

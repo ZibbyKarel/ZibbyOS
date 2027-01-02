@@ -278,6 +278,19 @@ describe("WorkflowRunnerService — stage intent place (todo-32)", () => {
     expect(await placeOf()).toEqual(STRICTEST);
   });
 
+  it("refuses to start when the workflow's own project is not registered here", async () => {
+    const workflows = (h.service as unknown as { workflows: { get: (id: string) => unknown } })
+      .workflows;
+    const definition = (await workflows.get("release")) as Record<string, unknown>;
+    vi.spyOn(workflows, "get").mockResolvedValue({ ...definition, project: "publishing" });
+    const drive = vi.fn(async () => {});
+    (h.service as unknown as { drive: unknown }).drive = drive;
+    const run = await h.service.start("release");
+    expect(run.status).toBe("failed");
+    expect(run.failedReason).toContain('project "publishing"');
+    expect(drive).not.toHaveBeenCalled();
+  });
+
   it("start keeps a ref that did not resolve", async () => {
     // start() fires drive() without awaiting it; with the fake core the driver keeps
     // writing under `dir` while afterEach removes it (ENOTEMPTY). This test only reads

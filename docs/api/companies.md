@@ -49,6 +49,10 @@ omits `id` and makes every other field optional (a PATCH body).
 (`_companies.json`) in `<recipes>/zibbyos/companies`, sorted by id, atomic writes (temp file + rename).
 A fresh install starts empty; the manifest is created on the first `create`.
 
+`roadmapDefaults` is a machine setting: it is kept in `<data>/companies-state.json`, never in the
+manifest (a value there is ignored), and is off until set on this machine. The API shape is
+unchanged. See the migration in [automations.md](automations.md#persistence).
+
 - `list()` drops schema-invalid entries rather than failing the whole listing
   (mirrors the agent/workflow/project listings), and backfills missing
   `people[].id`s via the shared `backfillPersonIds` helper (same Phase 69

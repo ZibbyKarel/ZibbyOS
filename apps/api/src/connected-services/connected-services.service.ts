@@ -1,5 +1,6 @@
 import { execFile } from "node:child_process";
 import { existsSync, promises as fs } from "node:fs";
+import * as os from "node:os";
 import * as path from "node:path";
 import { promisify } from "node:util";
 import { Inject, Injectable, Logger } from "@nestjs/common";
@@ -17,6 +18,7 @@ import {
   profileInUse,
   serviceBrowserMcpServer,
 } from "../browser-live/browser-live";
+import { mcpStateFile, mutateMachineState } from "../shared/machine-state";
 
 const execFileP = promisify(execFile);
 
@@ -276,6 +278,8 @@ export class ConnectedServicesService {
     @Inject(CHROME_LAUNCHER) private readonly launch: ChromeLauncher,
   ) {}
 
+  private readonly mcpStateFile = mcpStateFile();
+
   /** Valid definitions from `dir`; invalid files are logged and skipped, a missing dir is empty. */
   async loadDefinitions(): Promise<ServiceDefinition[]> {
     return readServiceDefinitions(this.dir, (file, error) =>
@@ -362,19 +366,29 @@ export class ConnectedServicesService {
       this.logger.warn(`MCP server file ${mcpServer}.json exists, left untouched`);
       return false;
     }
+    // Recipes are shared between machines: home-relative paths as `$HOME`.
+    const portable = (value: string) =>
+      value.startsWith(`${os.homedir()}/`) ? `$HOME${value.slice(os.homedir().length)}` : value;
     const server = {
       id: mcpServer,
       name: `Playwright (${name} profile)`,
       desc: `Headless browser with a persistent profile that stays signed in to ${name} (watch it live in the chat side panel). The operator signs in once in this profile (Connect opens a real window); agents never enter credentials.`,
       type: "stdio",
-      command: playwrightMcpCommand(),
-      args: [...liveBrowserArgs(this.profilesDir, profile), "--allow-unrestricted-file-access"],
-      enabled: true,
+      command: portable(playwrightMcpCommand()),
+      args: [
+        ...liveBrowserArgs(this.profilesDir, profile).map(portable),
+        "--allow-unrestricted-file-access",
+      ],
       grantOnly: true,
     };
     await fs.mkdir(this.mcpDir, { recursive: true });
     // `wx` = never clobber a file that appeared since the check above.
     await fs.writeFile(file, `${JSON.stringify(server, null, 2)}\n`, { flag: "wx" });
+    // The operator asked for it here, so it is on for this machine.
+    await mutateMachineState(this.mcpStateFile, (state) => {
+      state[mcpServer] = { enabled: true };
+      return true;
+    });
     return true;
   }
 
@@ -382,8 +396,13 @@ export class ConnectedServicesService {
   async remove(id: string): Promise<void> {
     const def = (await this.loadDefinitions()).find((d) => d.id === id);
     if (!def) throw new ConnectedServiceNotFoundError(id);
-    if (def.mcpServer)
-      await fs.rm(path.join(this.mcpDir, `${def.mcpServer}.json`), { force: true });
+    const owned = def.mcpServer;
+    if (owned) {
+      await fs.rm(path.join(this.mcpDir, `${owned}.json`), { force: true });
+      await mutateMachineState(this.mcpStateFile, (state) =>
+        owned in state ? delete state[owned] : false,
+      );
+    }
     await fs.rm(path.join(this.dir, sourceFile.get(def) ?? `${def.id}.json`));
   }
 

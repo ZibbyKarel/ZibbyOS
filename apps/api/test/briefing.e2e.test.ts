@@ -165,9 +165,12 @@ describe("Briefing (e2e)", () => {
   });
 
   it("the morning-briefing automation fires once per wall minute", async () => {
-    // `morning-briefing` is a system automation (Phase 116a) — seeded on boot with
-    // its default `0 7 * * *` cron, already `enabled: true`, so there is nothing to
-    // create here; a fresh POST with the same id would 409 as a duplicate.
+    // `morning-briefing` is a system automation: it exists without a recipe, and is off
+    // until switched on for this machine.
+    await request(app.getHttpServer())
+      .patch("/api/automations/morning-briefing")
+      .send({ enabled: true })
+      .expect(200);
     const scheduler = app.get(SchedulerService);
     // 07:00 Europe/Prague (CEST = UTC+2 in June) = 05:00 UTC.
     const at0700 = new Date("2026-06-12T05:00:00.000Z");

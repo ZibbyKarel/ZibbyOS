@@ -36,6 +36,21 @@ export function budgetSnapshot(
 }
 
 /**
+ * The workflow's own `project:` binding is not registered here (e.g. a new machine):
+ * refuse rather than run in the bare sandbox. A caller-named other ref keeps the
+ * sandbox behaviour.
+ */
+export function unboundProject(
+  workflow: Pick<Workflow, "project">,
+  project: Pick<Project, "id"> | null,
+  projectRef: string | undefined,
+): string | null {
+  const bound = workflow.project;
+  if (project || !bound || (projectRef !== undefined && projectRef !== bound)) return null;
+  return `the workflow runs in project "${bound}", which is not registered on this machine — add the project and start again`;
+}
+
+/**
  * TODO 13 — the workflow-level precondition on the run's project. Returns the
  * human-readable reason the run must not start, or null when it may.
  */

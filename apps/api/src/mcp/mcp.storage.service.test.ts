@@ -31,18 +31,42 @@ describe("McpServersStorageService", () => {
   let credentials: McpCredentialsStore;
   let kbAuth: KbMcpAuthService;
   let service: McpServersStorageService;
+  let stateFile: string;
 
   beforeEach(async () => {
     dir = await fs.mkdtemp(path.join(os.tmpdir(), "mcp-test-"));
     credDir = await fs.mkdtemp(path.join(os.tmpdir(), "mcp-creds-test-"));
     credentials = new McpCredentialsStore(credDir);
     kbAuth = new KbMcpAuthService();
-    service = new McpServersStorageService(dir, credentials, kbAuth);
+    stateFile = `${dir}.enabled.json`;
+    service = new McpServersStorageService(dir, credentials, kbAuth, stateFile);
     await service.onModuleInit();
   });
   afterEach(async () => {
     await fs.rm(dir, { recursive: true, force: true });
     await fs.rm(credDir, { recursive: true, force: true });
+    await fs.rm(stateFile, { force: true });
+  });
+
+  it("never trusts a recipe's enabled and keeps the toggle out of the file", async () => {
+    await fs.writeFile(fileFor(dir, "context7"), JSON.stringify({ ...sample, enabled: true }));
+    expect((await service.get("context7")).enabled).toBe(false);
+    const before = await fs.readFile(fileFor(dir, "context7"), "utf8");
+    await service.update("context7", { enabled: true });
+    expect((await service.get("context7")).enabled).toBe(true);
+    expect(await fs.readFile(fileFor(dir, "context7"), "utf8")).toBe(before);
+  });
+
+  it("writes no built-in recipe and overrides a stored url with this process's port", async () => {
+    expect(await fs.readdir(dir)).toEqual([]);
+    await fs.writeFile(
+      fileFor(dir, ENTITY_MCP_SERVER_ID),
+      JSON.stringify({ id: ENTITY_MCP_SERVER_ID, type: "http", url: "http://localhost:1/x" }),
+    );
+    const port = process.env.PORT ?? "3333";
+    expect((await service.get(ENTITY_MCP_SERVER_ID)).url).toBe(
+      `http://localhost:${port}/api/memory/mcp`,
+    );
   });
 
   it("persists with defaulted enabled and never writes hasCredentials", async () => {
@@ -95,8 +119,9 @@ describe("McpServersStorageService", () => {
 
     it("writes the RUN token credential (todo-39: /api/memory/mcp needs a bearer), never into the row", async () => {
       expect((await credentials.read(ENTITY_MCP_SERVER_ID))?.authToken).toBe(kbAuth.runBearerToken);
-      const onDisk = await fs.readFile(fileFor(dir, ENTITY_MCP_SERVER_ID), "utf8");
-      expect(onDisk).not.toContain(kbAuth.runBearerToken);
+      expect(JSON.stringify(await service.get(ENTITY_MCP_SERVER_ID))).not.toContain(
+        kbAuth.runBearerToken,
+      );
     });
 
     it("refreshes a stale credential on boot even when the row already exists", async () => {
@@ -115,6 +140,7 @@ describe("McpServersStorageService", () => {
           otherDir,
           new McpCredentialsStore(otherCredDir),
           new KbMcpAuthService(),
+          `${otherDir}.enabled.json`,
         );
         await other.onModuleInit();
         const seeded = await other.get(ENTITY_MCP_SERVER_ID);
@@ -144,7 +170,7 @@ describe("McpServersStorageService", () => {
     });
 
     it("the persisted zibby-kb entity JSON never contains either bearer token (Law 3 hygiene)", async () => {
-      const onDisk = await fs.readFile(fileFor(dir, KB_MCP_SERVER_ID), "utf8");
+      const onDisk = JSON.stringify(await service.get(KB_MCP_SERVER_ID));
       expect(onDisk).not.toContain(kbAuth.runBearerToken);
       expect(onDisk).not.toContain(kbAuth.chatBearerToken);
     });
@@ -177,7 +203,7 @@ describe("McpServersStorageService", () => {
       expect(seeded).toMatchObject({ type: "http", enabled: true });
       expect(seeded.url).toContain("/api/runs/mcp");
       expect((await credentials.read(RUN_MCP_SERVER_ID))?.authToken).toBe(kbAuth.runBearerToken);
-      const onDisk = await fs.readFile(fileFor(dir, RUN_MCP_SERVER_ID), "utf8");
+      const onDisk = JSON.stringify(await service.get(RUN_MCP_SERVER_ID));
       expect(onDisk).not.toContain(kbAuth.runBearerToken);
     });
   });

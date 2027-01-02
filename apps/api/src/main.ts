@@ -13,7 +13,12 @@ import { allowedOrigins, requireInstanceToken } from "./instance-auth/instance-t
 import { InstanceTokenService } from "./instance-auth/instance-token.service";
 import { createCanvasServer } from "./canvas/canvas-server";
 import { CanvasStore } from "./canvas/canvas.store";
-import { resolveDataRoot, resolveRecipesRoot, resolveVaultDir } from "./shared/data-dir";
+import {
+  recipesDir,
+  resolveDataRoot,
+  resolveRecipesRoot,
+  resolveVaultDir,
+} from "./shared/data-dir";
 import { hydrateDirs } from "./shared/icloud-hydrate";
 import { installGithubFetchAudit } from "./shared/github-audit";
 import { warnLegacyRecipesLayout, warnRecipesLinkFallback } from "./shared/legacy-recipes-layout";
@@ -23,6 +28,8 @@ import { checkRemovedEnv } from "./shared/removed-env";
 import { LoggerService } from "./shared/logging/logger.service";
 import { migrateWorkflowRename } from "./shared/migrations/workflow-rename";
 import { migrateAccounts } from "./shared/migrations/accounts";
+import { migrateMachineSettings } from "./shared/migrations/machine-settings";
+import { automationsStateFile, companiesStateFile, mcpStateFile } from "./shared/machine-state";
 
 async function bootstrap(): Promise<void> {
   // First, before anything boots or writes: an old `.env` must not be ignored silently.
@@ -73,6 +80,24 @@ async function bootstrap(): Promise<void> {
   });
   if (hydrated.failed.length > 0)
     Logger.warn(`iCloud hydrate: ${hydrated.failed.length} file(s) unreadable`, "Bootstrap");
+
+  // "Switched on" moved from the recipes to the data root: copy once on a machine that
+  // already ran, before the scheduler reads anything. On failure everything stays off.
+  if (role === "primary")
+    await migrateMachineSettings(
+      {
+        dataRoot: resolveDataRoot(),
+        automationsDir: recipesDir("automations"),
+        mcpDir: recipesDir("mcp-servers"),
+        companiesDir: recipesDir("companies"),
+        automationsState: automationsStateFile(),
+        mcpState: mcpStateFile(),
+        companiesState: companiesStateFile(),
+      },
+      (m) => new Logger("Migration").log(m),
+    ).catch((err: unknown) =>
+      new Logger("Migration").error(`machine settings migration failed: ${String(err)}`),
+    );
 
   // bodyParser: false drops Nest's default urlencoded parser: nothing posts forms to the API,
   // and a parsed form body is what let a cross-origin <form> drive a JSON route.

@@ -3,6 +3,5 @@
   "name": "Návrhy na automatizaci",
   "trigger": { "type": "cron", "expr": "0 23 * * *" },
   "target": { "type": "gap-detect" },
-  "enabled": false,
   "system": true
 }

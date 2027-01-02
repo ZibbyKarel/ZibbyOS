@@ -1,3 +1,4 @@
+import { recipesAreCheckout } from "../shared/machine-state";
 import { promises as fs } from "node:fs";
 import * as path from "node:path";
 import { Inject, Injectable, Logger, type OnModuleInit } from "@nestjs/common";
@@ -84,7 +85,8 @@ export class TeamsStorageService implements OnModuleInit {
       delete entry.knowledgeBase;
       changed = true;
     }
-    if (changed)
+    // In a git checkout the KB is registered, but the manifest is left as it is.
+    if (changed && !recipesAreCheckout())
       await ensureDir(this.dir).then(() =>
         writeFileAtomic(this.file, `${JSON.stringify(manifest, null, 2)}\n`),
       );

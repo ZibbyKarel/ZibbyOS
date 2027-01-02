@@ -89,6 +89,7 @@ import {
   opencodeThinkingNote,
   readsStageContext,
   stageWebUrl,
+  unboundProject,
   unmetRequirement,
 } from "./workflow-runner.helpers";
 import { RunDelivery, type RunDeliveryHost } from "./run-delivery";
@@ -520,7 +521,8 @@ export class WorkflowRunnerService implements OnModuleInit, OnModuleDestroy {
 
     // TODO 13: an unmet `requires` ends the run here — before any worktree, stage
     // or agent — with the reason recorded on the aggregate (never a silent no-op).
-    const unmet = unmetRequirement(workflow, project);
+    const unmet =
+      unboundProject(workflow, project, projectRef) ?? unmetRequirement(workflow, project);
     if (unmet) {
       run.status = "failed";
       run.currentStage = null;

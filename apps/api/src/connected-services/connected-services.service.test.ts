@@ -1,3 +1,4 @@
+import { mcpStateFile, readMachineState } from "../shared/machine-state";
 import { execFileSync } from "node:child_process";
 import {
   existsSync,
@@ -318,7 +319,6 @@ describe("ConnectedServicesService", () => {
     expect(mcp).toMatchObject({
       id: "playwright-sumava-shop",
       type: "stdio",
-      enabled: true,
       grantOnly: true,
       // headless + live-view config; the Connect (login) flow stays a real headed window
       args: [
@@ -331,6 +331,11 @@ describe("ConnectedServicesService", () => {
         path.join(tmp, "profiles", ".live-cdp.json"),
         "--allow-unrestricted-file-access",
       ],
+    });
+    // On for this machine, without the recipe saying so.
+    expect(mcp).not.toHaveProperty("enabled");
+    expect(await readMachineState(mcpStateFile())).toMatchObject({
+      "playwright-sumava-shop": { enabled: true },
     });
     const file = JSON.parse(readFileSync(path.join(tmp, "defs", "sumava-shop.json"), "utf8"));
     expect(file.authCookies).toEqual([]);

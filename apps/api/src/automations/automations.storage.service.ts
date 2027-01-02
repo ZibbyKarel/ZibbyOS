@@ -1,5 +1,5 @@
-import { promises as fs } from "node:fs";
 import * as path from "node:path";
+import { isDeepStrictEqual } from "node:util";
 
 import { Inject, Injectable, Optional } from "@nestjs/common";
 import {
@@ -7,18 +7,24 @@ import {
   type Automation,
   AutomationSchema,
   type CreateAutomationInput,
+  TriggerSchema,
   type UpdateAutomationInput,
 } from "@zibby/contracts";
-import { dataDir } from "../shared/data-dir";
-import { EntityFileStore, searchByText, withPathLock } from "../shared/file-storage";
-import { ensureDir, safeJson, writeFileAtomic } from "../shared/file-storage/file-utils";
+import { EntityFileStore, searchByText } from "../shared/file-storage";
+import { safeJson } from "../shared/file-storage/file-utils";
+import {
+  type MachineState,
+  automationsStateFile,
+  mutateMachineState,
+  readMachineState,
+} from "../shared/machine-state";
 
 export const AUTOMATIONS_DIR = "AUTOMATIONS_DIR";
-/** DI token for the runtime-state file (`<data>/automations-state.json`). */
+/**
+ * DI token for this machine's state file (`<data>/automations-state.json`): `enabled`,
+ * the `trigger` / `approval` overrides and `lastFiredAt`. The recipe holds definitions only.
+ */
 export const AUTOMATIONS_STATE_FILE = "AUTOMATIONS_STATE_FILE";
-
-/** Runtime state per automation id — kept out of the recipes git checkout. */
-type AutomationState = Record<string, { lastFiredAt: string }>;
 
 export class AutomationNotFoundError extends Error {
   constructor(public readonly id: string) {
@@ -66,8 +72,8 @@ export const SECURITY_SCAN_AUTOMATION_ID = "security-scan";
 /** Stable id of the nightly Arch quality-audit system automation (F5c). */
 export const ARCH_AUDIT_AUTOMATION_ID = "arch-audit";
 /**
- * Seeded system automations that were removed (the post-merge watch feature).
- * Their files are deleted on boot so a stale target/trigger never fails to parse.
+ * System automations that were removed (the post-merge watch feature). A leftover
+ * recipe file is ignored.
  */
 export const RETIRED_SYSTEM_AUTOMATION_IDS = ["post-merge-watch", "signal-post-merge-red"] as const;
 /** Stable id of the nightly PR-review-learning system automation (v1). */
@@ -76,14 +82,15 @@ export const REVIEW_LEARN_AUTOMATION_ID = "review-learn";
 export const EXTERNAL_DEPS_UPDATE_AUTOMATION_ID = "external-deps-update";
 
 /**
- * System automations ZIBBY owns and seeds on boot. They embody capabilities that
+ * System automations ZIBBY owns. They exist without a recipe file and, like every
+ * automation, are off until switched on for this machine. They embody capabilities that
  * are the *system's*, not an agent's or the operator's — so they can't be deleted,
  * only rescheduled. Memory distillation is the canonical one: agents stay
  * memory-blind, and learning-from-runs runs here as infrastructure. (Phase 116a:
  * `discovery`/`research-digest`/`app-ideas` were retired — the operator now
  * targets the `code-audit`/`research` workflows directly for that work instead.)
  */
-export const SYSTEM_AUTOMATIONS: readonly Automation[] = [
+export const SYSTEM_AUTOMATIONS: readonly Omit<Automation, "enabled">[] = [
   {
     id: "morning-briefing",
     name: "Ranní briefing",
@@ -91,7 +98,6 @@ export const SYSTEM_AUTOMATIONS: readonly Automation[] = [
       "Každé ráno sestaví briefing z aktivit, běhů a paměti a doručí ho do Tasků — co se stalo a co čeká na tebe.",
     trigger: { type: "cron", expr: "0 7 * * *" },
     target: { type: "briefing" },
-    enabled: true,
     system: true,
   },
   {
@@ -101,7 +107,6 @@ export const SYSTEM_AUTOMATIONS: readonly Automation[] = [
       "Noční průchod dokončenými běhy — levný model z nich vydestiluje trvalé poznatky do vaultu.",
     trigger: { type: "cron", expr: "0 3 * * *" },
     target: { type: "memory-distill" },
-    enabled: true,
     system: true,
   },
   {
@@ -111,7 +116,6 @@ export const SYSTEM_AUTOMATIONS: readonly Automation[] = [
       "Projde 30 dní schvalovacích rozhodnutí, najde opakované vzory a navrhne z nich pravidla do vaultu pro briefing.",
     trigger: { type: "cron", expr: "0 23 * * *" },
     target: { type: "pattern-extract" },
-    enabled: true,
     system: true,
   },
   {
@@ -121,8 +125,6 @@ export const SYSTEM_AUTOMATIONS: readonly Automation[] = [
       "Sleduje opakovaně zadávané ruční tasky a navrhne, co by šlo automatizovat. Sám nic nevytváří.",
     trigger: { type: "cron", expr: "0 23 * * *" },
     target: { type: "gap-detect" },
-    // On: deterministic, no model call, creates nothing — it only feeds the Návrhy widget.
-    enabled: true,
     system: true,
   },
   {
@@ -133,9 +135,6 @@ export const SYSTEM_AUTOMATIONS: readonly Automation[] = [
     // 3:15 — after the 3:00 distill, before the 3:30 self-knowledge refresh.
     trigger: { type: "cron", expr: "15 3 * * *" },
     target: { type: "review-learn" },
-    // Off by default: it costs GitHub calls and a model pass per project, so the
-    // operator turns it on per engagement (the gap-detect/agent-factory posture).
-    enabled: false,
     system: true,
   },
   {
@@ -145,7 +144,6 @@ export const SYSTEM_AUTOMATIONS: readonly Automation[] = [
       "Hledá opakované běhy přes orchestrator-fallback, kde chybí specialista, a navrhne nového agenta (čeká na schválení).",
     trigger: { type: "cron", expr: "0 4 * * 1" },
     target: { type: "agent-factory" },
-    enabled: false,
     system: true,
   },
   {
@@ -156,7 +154,6 @@ export const SYSTEM_AUTOMATIONS: readonly Automation[] = [
     // 3:30 — after the 3:00 distill, before the 7:00 briefing.
     trigger: { type: "cron", expr: "30 3 * * *" },
     target: { type: "self-knowledge" },
-    enabled: true,
     system: true,
   },
   {
@@ -166,7 +163,6 @@ export const SYSTEM_AUTOMATIONS: readonly Automation[] = [
       "Noční kontrola vaultu: rozbité odkazy, osiřelé a zastaralé poznámky, bujení tagů. Slack souhrny starší 30 dní zhustí na krátké shrnutí.",
     trigger: { type: "cron", expr: "30 3 * * *" },
     target: { type: "vault-lint" },
-    enabled: true,
     system: true,
   },
   {
@@ -176,7 +172,6 @@ export const SYSTEM_AUTOMATIONS: readonly Automation[] = [
       "Každou noc vydestiluje nové surové poznámky (Slack souhrny, distilled běhy, reporty, briefingy) do stránek wiki/topics a ke každé uchová odkazy na zdroje.",
     trigger: { type: "cron", expr: "0 4 * * *" },
     target: { type: "vault-ingest" },
-    enabled: true,
     system: true,
   },
   {
@@ -186,7 +181,6 @@ export const SYSTEM_AUTOMATIONS: readonly Automation[] = [
       "Měsíčně smaže staré surové poznámky (už zpracované do wiki); odkazy na původní zdroje zůstanou v source-ledger.",
     trigger: { type: "cron", expr: "30 4 1 * *" },
     target: { type: "vault-prune" },
-    enabled: true,
     system: true,
   },
   {
@@ -196,32 +190,26 @@ export const SYSTEM_AUTOMATIONS: readonly Automation[] = [
       "Každý večer přečte přes claude.ai Slack konektor Slack od posledního uloženého dne (max 7 dní zpět) a uloží souhrn každého dne do vaultu jako slack-<datum>.",
     trigger: { type: "cron", expr: "0 22 * * *" },
     target: { type: "slack-digest" },
-    enabled: true,
     system: true,
   },
   {
-    // NS2 F5a — Security's weekly security watch. Seeded `enabled: true` (charter
-    // duty 6, orchestrator addendum ruling #3): fail-open no-op on a green system,
-    // so waking it by default makes the chair real without risk.
+    // NS2 F5a — Security's weekly security watch: fail-open no-op on a green system.
     id: SECURITY_SCAN_AUTOMATION_ID,
     name: "Bezpečnostní hlídka",
     description:
       "Týdně projde Dependabot alerty a hledá úniky secretů v repozitářích projektů; na kritickou CVE připraví opravu přes gate.",
     trigger: { type: "cron", expr: "0 5 * * 1" },
     target: { type: "security-scan" },
-    enabled: true,
     system: true,
   },
   {
-    // NS2 F5c — Arch's nightly quality audit. Seeded `enabled: true` (same
-    // reasoning as Security above): fail-open no-op on a green system.
+    // NS2 F5c — Arch's nightly quality audit: fail-open no-op on a green system.
     id: ARCH_AUDIT_AUTOMATION_ID,
     name: "Noční audit kvality",
     description:
       "Noční audit kódu ZIBBY: změny god-nodů a komunit v grafu a cyklické závislosti. Nálezy jdou do vaultu a briefingu.",
     trigger: { type: "cron", expr: "0 2 * * *" },
     target: { type: "arch-audit" },
-    enabled: true,
     system: true,
   },
   {
@@ -233,7 +221,6 @@ export const SYSTEM_AUTOMATIONS: readonly Automation[] = [
       "Týdně zkontroluje nainstalované externí skills na GitHubu a změněné složky aktualizuje; každou aktualizaci zapíše do aktivity a briefingu.",
     trigger: { type: "cron", expr: "0 4 * * 1" },
     target: { type: "external-skills-sync" },
-    enabled: true,
     system: true,
   },
   // Signal-triggered system automations (replace the retired handoff rules). Each hands
@@ -250,7 +237,6 @@ export const SYSTEM_AUTOMATIONS: readonly Automation[] = [
       text: "Prepare a fix for this critical vulnerability on its own branch. Do not push or merge — the PR is the gate.",
       target: { kind: "department", id: "dev", name: "dev" },
     },
-    enabled: true,
     system: true,
   },
   {
@@ -264,7 +250,6 @@ export const SYSTEM_AUTOMATIONS: readonly Automation[] = [
       target: { kind: "department", id: "dev", name: "dev" },
     },
     approval: "ask",
-    enabled: true,
     system: true,
   },
   {
@@ -280,7 +265,6 @@ export const SYSTEM_AUTOMATIONS: readonly Automation[] = [
       target: { kind: "department", id: "dev", name: "dev" },
     },
     approval: "ask",
-    enabled: true,
     system: true,
   },
   {
@@ -294,10 +278,12 @@ export const SYSTEM_AUTOMATIONS: readonly Automation[] = [
       target: { kind: "department", id: "dev", name: "dev" },
     },
     approval: "ask",
-    enabled: true,
     system: true,
   },
 ];
+
+const isRetired = (id: string): boolean =>
+  (RETIRED_SYSTEM_AUTOMATION_IDS as readonly string[]).includes(id);
 
 /** Durable, file-backed persistence for automations — one `<id>.json` each. */
 @Injectable()
@@ -312,144 +298,131 @@ export class AutomationsStorageService extends EntityFileStore<Automation> {
     @Optional() @Inject(AUTOMATIONS_STATE_FILE) stateFile?: string,
   ) {
     super(dir);
-    this.stateFile = path.resolve(stateFile ?? dataDir("automations-state.json"));
-  }
-
-  /** Tolerant read: missing or corrupt → empty. */
-  private async readState(): Promise<AutomationState> {
-    const raw = await fs.readFile(this.stateFile, "utf8").catch(() => null);
-    const parsed = raw === null ? null : safeJson(raw);
-    const out: AutomationState = {};
-    if (parsed && typeof parsed === "object") {
-      for (const [id, entry] of Object.entries(parsed)) {
-        const at =
-          entry && typeof entry === "object"
-            ? (entry as { lastFiredAt?: unknown }).lastFiredAt
-            : null;
-        if (typeof at === "string") out[id] = { lastFiredAt: at };
-      }
-    }
-    return out;
-  }
-
-  private async mutateState(fn: (state: AutomationState) => boolean): Promise<void> {
-    await withPathLock(this.stateFile, async () => {
-      const state = await this.readState();
-      if (!fn(state)) return;
-      await ensureDir(path.dirname(this.stateFile));
-      await writeFileAtomic(this.stateFile, JSON.stringify(state));
-    });
-  }
-
-  private overlay(automation: Automation, state: AutomationState): Automation {
-    const at = state[automation.id]?.lastFiredAt;
-    return at ? { ...automation, lastFiredAt: at } : automation;
-  }
-
-  override async get(id: string): Promise<Automation> {
-    return this.overlay(await super.get(id), await this.readState());
-  }
-
-  override async list(): Promise<Automation[]> {
-    const [all, state] = await Promise.all([super.list(), this.readState()]);
-    return all.map((a) => this.overlay(a, state));
-  }
-
-  async onModuleInit(): Promise<void> {
-    await super.onModuleInit();
-    // Legacy recipe files carry `lastFiredAt`: move it into the state once.
-    const legacy = (await super.list()).filter((a) => a.lastFiredAt);
-    await this.mutateState((state) => {
-      let changed = false;
-      for (const a of legacy) {
-        if (a.lastFiredAt && !state[a.id]) {
-          state[a.id] = { lastFiredAt: a.lastFiredAt };
-          changed = true;
-        }
-      }
-      return changed;
-    });
-    await this.retireSystem();
-    await this.seedSystem();
-  }
-
-  /** Remove the seeded files of retired system automations (idempotent). */
-  private async retireSystem(): Promise<void> {
-    for (const id of RETIRED_SYSTEM_AUTOMATION_IDS) {
-      await fs.rm(this.resolveFile(id), { force: true });
-    }
+    this.stateFile = path.resolve(stateFile ?? automationsStateFile());
   }
 
   /**
-   * Ensure every system automation exists, self-healing on each boot: create the
-   * ones missing, and re-assert the server-owned fields (`system`, `target`, `name`, `description`)
-   * on the ones present — while preserving the operator's `trigger` and `enabled` from
-   * disk. `lastFiredAt` lives in the state file; the heal never writes it.
+   * The automation as this machine runs it: the definition (code fields win over a
+   * recipe file for a system id) with this machine's state on top. No state → off.
    */
-  private async seedSystem(): Promise<void> {
-    for (const def of SYSTEM_AUTOMATIONS) {
-      let existing: Automation | null = null;
-      try {
-        existing = await this.get(def.id);
-      } catch (error) {
-        if (!(error instanceof AutomationNotFoundError)) throw error;
-      }
-      if (!existing) {
-        await this.writeEntity({ ...def });
-        continue;
-      }
-      const healed: Automation = {
-        ...existing,
-        name: def.name,
-        description: def.description,
-        target: def.target,
-        system: true,
-      };
-      if (this.serialize(existing) !== this.serialize(healed)) await this.writeEntity(healed);
+  private effective(definition: Automation, state: MachineState): Automation {
+    const entry = state[definition.id] ?? {};
+    const trigger = TriggerSchema.safeParse(entry.trigger).data;
+    const { approval, lastFiredAt } = entry;
+    return {
+      ...definition,
+      enabled: entry.enabled === true,
+      ...(trigger ? { trigger } : {}),
+      ...(approval === "ask" || approval === "auto" ? { approval } : {}),
+      ...(typeof lastFiredAt === "string" ? { lastFiredAt } : {}),
+    };
+  }
+
+  /** A system automation: code owns name/description/target, a recipe may set the rest. */
+  private systemDefinition(id: string, recipe?: Automation): Automation | undefined {
+    const def = SYSTEM_AUTOMATIONS.find((a) => a.id === id);
+    if (!def) return undefined;
+    const { name, description, target } = def;
+    return {
+      ...(recipe ?? { ...def, enabled: false }),
+      name,
+      description,
+      target,
+      system: true,
+    };
+  }
+
+  /** What the recipes (or code) say, before this machine's state. */
+  private async definition(id: string): Promise<Automation> {
+    this.resolveFile(id); // refuse unsafe ids
+    if (isRetired(id)) throw new AutomationNotFoundError(id);
+    const recipe = await super.get(id).catch((error: unknown) => {
+      if (error instanceof AutomationNotFoundError) return undefined;
+      throw error;
+    });
+    const found = this.systemDefinition(id, recipe) ?? recipe;
+    if (!found) throw new AutomationNotFoundError(id);
+    return found;
+  }
+
+  override async get(id: string): Promise<Automation> {
+    return this.effective(await this.definition(id), await readMachineState(this.stateFile));
+  }
+
+  override async list(): Promise<Automation[]> {
+    const [recipes, state] = await Promise.all([super.list(), readMachineState(this.stateFile)]);
+    const byId = new Map(recipes.filter((a) => !isRetired(a.id)).map((a) => [a.id, a]));
+    for (const { id } of SYSTEM_AUTOMATIONS) {
+      const system = this.systemDefinition(id, byId.get(id));
+      if (system) byId.set(id, system);
     }
+    return [...byId.values()].map((a) => this.effective(a, state)).sort(this.compare);
+  }
+
+  /** Merge into one state entry; an `undefined` value removes that field. */
+  private async patchState(id: string, values: Record<string, unknown>): Promise<void> {
+    await mutateMachineState(this.stateFile, (state) => {
+      const next = { ...state[id], ...values };
+      for (const key of Object.keys(next)) if (next[key] === undefined) delete next[key];
+      state[id] = next;
+      return true;
+    });
   }
 
   async create(input: CreateAutomationInput): Promise<Automation> {
     const file = this.resolveFile(input.id);
-    if (await this.fileExists(file)) throw new AutomationConflictError(input.id);
+    const taken = isRetired(input.id) || !!this.systemDefinition(input.id);
+    if (taken || (await this.fileExists(file))) throw new AutomationConflictError(input.id);
     // `system` is server-owned — never settable through create.
     const automation: Automation = { ...input, system: false };
     await this.writeEntity(automation);
+    // Replaces any leftover entry of an earlier automation with this id.
+    await mutateMachineState(this.stateFile, (state) => {
+      state[input.id] = { enabled: input.enabled };
+      return true;
+    });
     return automation;
   }
 
+  /** `enabled`, `trigger` and `approval` go to the state; only the rest touches the recipe. */
   async update(id: string, patch: UpdateAutomationInput): Promise<Automation> {
-    return this.updateEntity(id, (existing) => {
-      // System automations allow only a reschedule or an enable/disable toggle —
-      // any change to `target`/`name`/`prompt` etc. is refused.
-      if (existing.system) {
-        const touchesLockedField = Object.entries(patch).some(
-          ([key, value]) => key !== "trigger" && key !== "enabled" && value !== undefined,
-        );
-        if (touchesLockedField) throw new SystemAutomationError(id);
-      }
-      const { engine, engineModel, ...rest } = patch;
-      const next: Automation = { ...existing, ...rest, id: existing.id, system: existing.system };
-      const description = next.description?.trim();
-      if (description) next.description = description;
-      else delete next.description;
-      // `null` clears the engine override (and its model); a value sets it.
-      if (engine === null) {
-        delete next.engine;
-        delete next.engineModel;
-      } else if (engine) next.engine = engine;
-      if (engineModel === null) delete next.engineModel;
-      else if (engineModel) next.engineModel = engineModel;
-      return next;
-    });
+    const base = await this.definition(id);
+    const { enabled, trigger, approval, engine, engineModel, ...rest } = patch;
+    // System automations allow only a reschedule or an enable/disable toggle —
+    // any change to `target`/`name`/`prompt` etc. is refused.
+    if (base.system) {
+      const locked = [approval, engine, engineModel, ...Object.values(rest)];
+      if (locked.some((value) => value !== undefined)) throw new SystemAutomationError(id);
+    }
+    const next: Automation = { ...base, ...rest };
+    const description = next.description?.trim();
+    if (description) next.description = description;
+    else delete next.description;
+    // `null` clears the engine override (and its model); a value sets it.
+    if (engine === null) {
+      delete next.engine;
+      delete next.engineModel;
+    } else if (engine) next.engine = engine;
+    if (engineModel === null) delete next.engineModel;
+    else if (engineModel) next.engineModel = engineModel;
+    if (!base.system && this.serialize(next) !== this.serialize(base)) await this.writeEntity(next);
+
+    const values: Record<string, unknown> = {};
+    if (enabled !== undefined) values.enabled = enabled;
+    // An override equal to the recipe default is dropped, so the default keeps applying.
+    if (trigger !== undefined)
+      values.trigger = isDeepStrictEqual(trigger, base.trigger) ? undefined : trigger;
+    if (approval !== undefined) values.approval = approval === base.approval ? undefined : approval;
+    if (Object.keys(values).length > 0) await this.patchState(id, values);
+    return this.get(id);
   }
 
   /** Refuse to delete a system automation (it is rescheduling-only). */
   override async delete(id: string): Promise<void> {
-    const existing = await this.get(id);
+    const existing = await this.definition(id);
     if (existing.system) throw new SystemAutomationError(id);
     await super.delete(id);
-    await this.mutateState((state) => (id in state ? delete state[id] : false));
+    await mutateMachineState(this.stateFile, (state) => (id in state ? delete state[id] : false));
   }
 
   /** Free-text search over automations by id and name. */
@@ -460,10 +433,7 @@ export class AutomationsStorageService extends EntityFileStore<Automation> {
   /** Stamp the last-fired time (idempotence + display) in the data root; the recipe file is untouched. */
   async markFired(id: string, at: string): Promise<Automation> {
     const existing = await this.get(id);
-    await this.mutateState((state) => {
-      state[id] = { lastFiredAt: at };
-      return true;
-    });
+    await this.patchState(id, { lastFiredAt: at });
     return { ...existing, lastFiredAt: at };
   }
 
@@ -472,14 +442,20 @@ export class AutomationsStorageService extends EntityFileStore<Automation> {
   }
 
   protected serialize(automation: Automation): string {
-    // `lastFiredAt` is runtime state (see AUTOMATIONS_STATE_FILE), never written to the recipe.
-    const recipe: Automation = { ...automation };
+    // `enabled` and `lastFiredAt` are this machine's state, never written to the recipe.
+    const recipe: Partial<Automation> = { ...automation };
+    delete recipe.enabled;
     delete recipe.lastFiredAt;
     return JSON.stringify(recipe);
   }
 
+  /** A recipe's `enabled` / `lastFiredAt` (older files carry them) are never trusted. */
   protected tryParse(raw: string): Automation | null {
-    return this.parseJson(AutomationSchema, raw);
+    const json = safeJson(raw);
+    if (!json || typeof json !== "object") return null;
+    const recipe: Record<string, unknown> = { ...json, enabled: false };
+    delete recipe.lastFiredAt;
+    return AutomationSchema.safeParse(recipe).data ?? null;
   }
 
   protected compare(a: Automation, b: Automation): number {

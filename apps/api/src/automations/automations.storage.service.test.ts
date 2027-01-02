@@ -25,8 +25,12 @@ const sample: CreateAutomationInput = {
   target: { type: "workflow", workflowId: "digest" },
   enabled: true,
 };
-/** What create() persists: the input plus the server-owned `system: false`. */
+/** What create() returns: the input plus the server-owned `system: false`. */
 const persisted = { ...sample, system: false };
+/** What lands in the recipe file: everything but this machine's `enabled`. */
+const recipeOnDisk = Object.fromEntries(
+  Object.entries(persisted).filter(([key]) => key !== "enabled"),
+);
 const fileFor = (dir: string, id: string) => path.join(dir, `${id}.json`);
 
 describe("AutomationsStorageService", () => {
@@ -91,33 +95,49 @@ describe("AutomationsStorageService", () => {
     expect(before).not.toContain("lastFiredAt");
     expect((await service.get("nightly")).lastFiredAt).toBe(at);
     expect(JSON.parse(await fs.readFile(stateFile, "utf8"))).toEqual({
-      nightly: { lastFiredAt: at },
+      nightly: { enabled: true, lastFiredAt: at },
     });
   });
 
-  it("a recipe-file lastFiredAt seeds the state on init and survives a rewrite", async () => {
-    const seed = "2026-01-01T00:00:00.000Z";
-    await fs.writeFile(
-      fileFor(dir, "nightly"),
-      JSON.stringify({ ...persisted, lastFiredAt: seed }),
-    );
-    const fresh = new AutomationsStorageService(dir, stateFile);
-    await fresh.onModuleInit();
-    const updated = await fresh.update("nightly", { enabled: false });
-    expect(updated.lastFiredAt).toBe(seed);
-    expect(await fs.readFile(fileFor(dir, "nightly"), "utf8")).not.toContain("lastFiredAt");
-    expect((await fresh.get("nightly")).lastFiredAt).toBe(seed);
-  });
-
-  it("state wins over the file value", async () => {
+  it("never trusts enabled / lastFiredAt from a recipe file", async () => {
     await fs.writeFile(
       fileFor(dir, "nightly"),
       JSON.stringify({ ...persisted, lastFiredAt: "2026-01-01T00:00:00.000Z" }),
     );
-    const b = "2026-02-02T00:00:00.000Z";
-    await fs.writeFile(stateFile, JSON.stringify({ nightly: { lastFiredAt: b } }));
-    expect((await service.get("nightly")).lastFiredAt).toBe(b);
-    expect((await service.list()).find((a) => a.id === "nightly")?.lastFiredAt).toBe(b);
+    const read = await service.get("nightly");
+    expect(read.enabled).toBe(false);
+    expect(read.lastFiredAt).toBeUndefined();
+    expect((await service.list()).find((a) => a.id === "nightly")?.enabled).toBe(false);
+  });
+
+  it("keeps enabled / trigger / approval edits in the state, leaving the recipe as it is", async () => {
+    await service.create(sample);
+    const before = await fs.readFile(fileFor(dir, "nightly"), "utf8");
+    expect(JSON.parse(before)).toEqual(recipeOnDisk);
+    const trigger = { type: "cron", expr: "0 12 * * *" } as const;
+    const updated = await service.update("nightly", {
+      enabled: false,
+      trigger,
+      approval: "ask",
+      name: sample.name,
+    });
+    expect(updated).toMatchObject({ enabled: false, trigger, approval: "ask" });
+    expect(await fs.readFile(fileFor(dir, "nightly"), "utf8")).toBe(before);
+    // Back to the recipe default → the override is dropped.
+    await service.update("nightly", { trigger: sample.trigger });
+    expect(JSON.parse(await fs.readFile(stateFile, "utf8")).nightly).toEqual({
+      enabled: false,
+      approval: "ask",
+    });
+  });
+
+  it("a corrupt state file switches everything off and is kept aside on the next write", async () => {
+    await service.create(sample);
+    await fs.writeFile(stateFile, "{ nope");
+    expect((await service.list()).every((a) => !a.enabled)).toBe(true);
+    await service.update("nightly", { enabled: true });
+    expect(await fs.readFile(`${stateFile}.corrupt`, "utf8")).toBe("{ nope");
+    await fs.rm(`${stateFile}.corrupt`);
   });
 
   it("delete drops the state entry", async () => {
@@ -193,10 +213,10 @@ describe("AutomationsStorageService", () => {
     expect(seeded.trigger.type).toBe("cron");
   });
 
-  it("seeds the slack-digest system automation (22:00, enabled)", async () => {
+  it("seeds the slack-digest system automation (22:00)", async () => {
     const seeded = await service.get(SLACK_DIGEST_AUTOMATION_ID);
     expect(seeded.system).toBe(true);
-    expect(seeded.enabled).toBe(true);
+    expect(seeded.enabled).toBe(false);
     expect(seeded.target).toEqual({ type: "slack-digest" });
     expect(seeded.trigger).toEqual({ type: "cron", expr: "0 22 * * *" });
   });
@@ -211,13 +231,16 @@ describe("AutomationsStorageService", () => {
     expect(prune.system).toBe(true);
   });
 
-  it("seeds gap-detect enabled for a new install, but never rewrites a stored enabled", async () => {
-    expect((await service.get("gap-detect")).enabled).toBe(true);
-    await service.update("gap-detect", { enabled: false });
+  it("writes no recipe file at boot: system automations are virtual and off", async () => {
+    expect(await fs.readdir(dir)).toEqual([]);
+    const system = (await service.list()).filter((a) => a.system);
+    expect(system.length).toBeGreaterThan(10);
+    expect(system.every((a) => !a.enabled)).toBe(true);
+    await service.update("gap-detect", { enabled: true });
+    expect(await fs.readdir(dir)).toEqual([]);
     const reboot = new AutomationsStorageService(dir, stateFile);
     await reboot.onModuleInit();
-    expect((await reboot.get("gap-detect")).enabled).toBe(false);
-    expect(await fs.readdir(dir)).not.toContain(".proposal-producers-enabled.done");
+    expect((await reboot.get("gap-detect")).enabled).toBe(true);
   });
 
   it("refuses to delete a system automation", async () => {
@@ -247,39 +270,29 @@ describe("AutomationsStorageService", () => {
     ).rejects.toBeInstanceOf(SystemAutomationError);
   });
 
-  it("self-heals on re-init: keeps the operator's schedule, re-asserts system+target", async () => {
-    await service.update(MEMORY_DISTILL_AUTOMATION_ID, {
-      trigger: { type: "cron", expr: "15 4 * * *" },
-    });
-    // Tamper with the on-disk file: flip system off and retarget it.
+  it("a system recipe file: code wins on target/system, its schedule is the default", async () => {
+    const trigger = { type: "cron", expr: "15 4 * * *" } as const;
     const file = fileFor(dir, MEMORY_DISTILL_AUTOMATION_ID);
-    const tampered = JSON.parse(await fs.readFile(file, "utf8"));
-    await fs.writeFile(
-      file,
-      JSON.stringify({ ...tampered, system: false, target: { type: "briefing" } }),
-      "utf8",
-    );
+    const tampered = JSON.stringify({
+      id: MEMORY_DISTILL_AUTOMATION_ID,
+      system: false,
+      trigger,
+      target: { type: "briefing" },
+      enabled: true,
+    });
+    await fs.writeFile(file, tampered, "utf8");
 
-    await new AutomationsStorageService(dir, stateFile).onModuleInit();
-
-    const healed = await service.get(MEMORY_DISTILL_AUTOMATION_ID);
-    expect(healed.system).toBe(true);
-    expect(healed.target).toEqual({ type: "memory-distill" });
-    // The operator's schedule survives the self-heal.
-    expect(healed.trigger).toEqual({ type: "cron", expr: "15 4 * * *" });
+    const read = await service.get(MEMORY_DISTILL_AUTOMATION_ID);
+    expect(read).toMatchObject({ system: true, trigger, enabled: false });
+    expect(read.target).toEqual({ type: "memory-distill" });
+    await service.update(MEMORY_DISTILL_AUTOMATION_ID, { enabled: true });
+    expect(await fs.readFile(file, "utf8")).toBe(tampered);
   });
 
-  it("seeds a description on every system automation and re-asserts it on re-init", async () => {
+  it("gives every system automation a description", async () => {
     for (const a of (await service.list()).filter((x) => x.system)) {
       expect(a.description, a.id).toBeTruthy();
     }
-    const file = fileFor(dir, MEMORY_DISTILL_AUTOMATION_ID);
-    const onDisk = JSON.parse(await fs.readFile(file, "utf8"));
-    await fs.writeFile(file, JSON.stringify({ ...onDisk, description: undefined }), "utf8");
-
-    await new AutomationsStorageService(dir, stateFile).onModuleInit();
-
-    expect((await service.get(MEMORY_DISTILL_AUTOMATION_ID)).description).toBe(onDisk.description);
   });
 
   it("F4c: seeds the self-knowledge-refresh system automation on init", async () => {
@@ -287,10 +300,10 @@ describe("AutomationsStorageService", () => {
     expect(seeded.system).toBe(true);
     expect(seeded.target).toEqual({ type: "self-knowledge" });
     expect(seeded.trigger).toEqual({ type: "cron", expr: "30 3 * * *" });
-    expect(seeded.enabled).toBe(true);
+    expect(seeded.enabled).toBe(false);
   });
 
-  it("F4c: an operator-edited self-knowledge-refresh schedule survives re-seed", async () => {
+  it("F4c: an operator-edited self-knowledge-refresh schedule survives a restart", async () => {
     await service.update(SELF_KNOWLEDGE_AUTOMATION_ID, {
       trigger: { type: "cron", expr: "45 3 * * *" },
     });
@@ -308,15 +321,15 @@ describe("AutomationsStorageService", () => {
     expect((await service.get(SELF_KNOWLEDGE_AUTOMATION_ID)).system).toBe(true);
   });
 
-  it("F5a: seeds the security-scan system automation on init, enabled by default", async () => {
+  it("F5a: seeds the security-scan system automation on init, off until switched on", async () => {
     const seeded = await service.get(SECURITY_SCAN_AUTOMATION_ID);
     expect(seeded.system).toBe(true);
     expect(seeded.target).toEqual({ type: "security-scan" });
     expect(seeded.trigger).toEqual({ type: "cron", expr: "0 5 * * 1" });
-    expect(seeded.enabled).toBe(true);
+    expect(seeded.enabled).toBe(false);
   });
 
-  it("F5a: an operator-edited security-scan schedule survives re-seed", async () => {
+  it("F5a: an operator-edited security-scan schedule survives a restart", async () => {
     await service.update(SECURITY_SCAN_AUTOMATION_ID, {
       trigger: { type: "cron", expr: "0 6 * * 1" },
     });
@@ -334,15 +347,15 @@ describe("AutomationsStorageService", () => {
     expect((await service.get(SECURITY_SCAN_AUTOMATION_ID)).system).toBe(true);
   });
 
-  it("F5c: seeds the arch-audit system automation on init, enabled by default", async () => {
+  it("F5c: seeds the arch-audit system automation on init, off until switched on", async () => {
     const seeded = await service.get(ARCH_AUDIT_AUTOMATION_ID);
     expect(seeded.system).toBe(true);
     expect(seeded.target).toEqual({ type: "arch-audit" });
     expect(seeded.trigger).toEqual({ type: "cron", expr: "0 2 * * *" });
-    expect(seeded.enabled).toBe(true);
+    expect(seeded.enabled).toBe(false);
   });
 
-  it("F5c: an operator-edited arch-audit schedule survives re-seed", async () => {
+  it("F5c: an operator-edited arch-audit schedule survives a restart", async () => {
     await service.update(ARCH_AUDIT_AUTOMATION_ID, {
       trigger: { type: "cron", expr: "0 3 * * *" },
     });
@@ -360,44 +373,33 @@ describe("AutomationsStorageService", () => {
     expect((await service.get(ARCH_AUDIT_AUTOMATION_ID)).system).toBe(true);
   });
 
-  it("seeds the weekly external-deps-update automation, also into an existing install", async () => {
-    const seeded = await service.get(EXTERNAL_DEPS_UPDATE_AUTOMATION_ID);
-    expect(seeded).toMatchObject({
+  it("seeds the weekly external-deps-update automation, off until switched on", async () => {
+    expect(await service.get(EXTERNAL_DEPS_UPDATE_AUTOMATION_ID)).toMatchObject({
       name: "Aktualizace externích závislostí",
       trigger: { type: "cron", expr: "0 4 * * 1" },
       target: { type: "external-skills-sync" },
-      enabled: true,
+      enabled: false,
       system: true,
     });
-    // An installation from before this automation existed gets it on next boot.
-    await fs.rm(path.join(dir, `${EXTERNAL_DEPS_UPDATE_AUTOMATION_ID}.json`));
-    await new AutomationsStorageService(dir, stateFile).onModuleInit();
-    expect((await service.get(EXTERNAL_DEPS_UPDATE_AUTOMATION_ID)).system).toBe(true);
   });
 
-  it("removes the seeded files of retired system automations on init", async () => {
-    // A real install from before the post-merge watch was removed: stale files
-    // whose target literal no longer parses.
+  it("ignores the recipe files of retired system automations", async () => {
     for (const id of RETIRED_SYSTEM_AUTOMATION_IDS) {
       await fs.writeFile(
         fileFor(dir, id),
-        JSON.stringify({ id, target: { type: "post-merge-watch" } }),
+        JSON.stringify({ ...recipeOnDisk, id, target: { type: "briefing" } }),
       );
     }
-    const fresh = new AutomationsStorageService(dir, stateFile);
-    await fresh.onModuleInit();
     for (const id of RETIRED_SYSTEM_AUTOMATION_IDS) {
-      await expect(fs.access(fileFor(dir, id))).rejects.toThrow();
-      await expect(fresh.get(id)).rejects.toBeInstanceOf(AutomationNotFoundError);
+      await expect(service.get(id)).rejects.toBeInstanceOf(AutomationNotFoundError);
+      expect((await service.list()).some((a) => a.id === id)).toBe(false);
     }
-    // Idempotent: a second boot with nothing to remove is fine.
-    await new AutomationsStorageService(dir, stateFile).onModuleInit();
   });
 
   it("TODO 13: seeds signal-qa-findings — qa-findings from qa → a dev task behind approval", async () => {
     const seeded = await service.get("signal-qa-findings");
     expect(seeded.system).toBe(true);
-    expect(seeded.enabled).toBe(true);
+    expect(seeded.enabled).toBe(false);
     expect(seeded.approval).toBe("ask");
     expect(seeded.trigger).toEqual({ type: "signal", kind: "qa-findings", from: "qa" });
     expect(seeded.target).toMatchObject({

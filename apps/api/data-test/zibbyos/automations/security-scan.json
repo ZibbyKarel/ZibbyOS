@@ -3,6 +3,5 @@
   "name": "Bezpečnostní hlídka",
   "trigger": { "type": "cron", "expr": "0 5 * * 1" },
   "target": { "type": "security-scan" },
-  "enabled": true,
   "system": true
 }

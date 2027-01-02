@@ -55,9 +55,17 @@ wired in).
   [approvals.md](./approvals.md#operator-token).
 
 - **Store:** `mcp.storage.service.ts` (`{ id, type: stdio|http|sse, command?/args?/url?/headers?, enabled }`)
-  - gitignored `mcp-credentials.store.ts` (write-only `{ env?, headers?, authToken? }`,
-    never read back or logged; the entity carries only the `hasCredentials` flag). Files are
-    written `0600` in a `0700` directory; a write tightens an existing wider one.
+- **Per machine:** `enabled` is kept in `<data>/mcp-enabled.json`, never in the recipe file (a
+  value there is ignored). A server without an entry is off; `POST` records the requested value.
+  Migration: [automations.md](automations.md#persistence).
+- **Built-ins** (`zibby-entities`, `zibby-kb`, `zibby-run`) need no recipe file and nothing writes
+  one at boot; they are on by default, their URL always follows this process's `PORT`, and `DELETE`
+  only resets them.
+- `$HOME` / `${HOME}` in `command` and `args` is expanded at launch; recipes must not hold absolute
+  user home paths (`pnpm check:recipes` rejects them).
+- **Secrets:** gitignored `mcp-credentials.store.ts` (write-only `{ env?, headers?, authToken? }`,
+  never read back or logged; the entity carries only the `hasCredentials` flag). Files are
+  written `0600` in a `0700` directory; a write tightens an existing wider one.
 - **Injection:** `buildMcpConfig()` merges enabled servers + secrets into
   `--mcp-config <json>`. A `grantOnly: true` server is injected only into runs whose
   `tools`/`toolGrants` reference it (heavy servers such as Playwright).

@@ -1,3 +1,4 @@
+import { recipesAreCheckout } from "../shared/machine-state";
 import { promises as fs } from "node:fs";
 import * as path from "node:path";
 import { Inject, Injectable, Logger } from "@nestjs/common";
@@ -52,7 +53,8 @@ export class WorkflowsStorageService extends MarkdownEntityStore<Workflow> {
    */
   async onModuleInit(): Promise<void> {
     await super.onModuleInit();
-    await this.sweepInlineAvatars();
+    // A rewrite at boot would leave the recipes git checkout dirty.
+    if (!recipesAreCheckout()) await this.sweepInlineAvatars();
   }
 
   async create(input: CreateWorkflowInput): Promise<Workflow> {
