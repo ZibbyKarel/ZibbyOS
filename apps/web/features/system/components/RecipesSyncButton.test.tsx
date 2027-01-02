@@ -12,7 +12,7 @@ vi.mock("../mutations/useSyncRecipesMutation", () => ({
 }));
 
 /** Click, then resolve the in-flight mutation with `body` (what the real onSuccess option receives). */
-async function clickAndResolve(body: RecipesSyncResult) {
+async function clickAndResolve(body: Readonly<RecipesSyncResult>) {
   mutate.mockImplementation(
     (_vars, opts: { onSuccess: (r: { body: RecipesSyncResult }) => void }) =>
       opts.onSuccess({ body }),
@@ -40,6 +40,13 @@ describe("RecipesSyncButton", () => {
     [{ status: "up-to-date" }, "ok", "Už aktuální"],
     [{ status: "cloned" }, "ok", "Recepty naklonovány — restartujte ZibbyOS"],
     [{ status: "skipped", reason: "dirty" }, "error", "Nelze synchronizovat: dirty"],
+    [{ status: "pushed" }, "ok", "Recepty uloženy a odeslány"],
+    [
+      { status: "blocked", problems: ["a: bad", "b: bad"] as string[] },
+      "error",
+      "Neodesláno, je potřeba oprava: a: bad; b: bad",
+    ],
+    [{ status: "conflict", reason: "x" }, "error", "Konflikt v repozitáři receptů: x"],
     [{ status: "failed" }, "error", "Nelze synchronizovat: failed"],
   ] as const)("%j toasts %s: %s", async (body, severity, message) => {
     const emit = vi.spyOn(toastBus, "emit");

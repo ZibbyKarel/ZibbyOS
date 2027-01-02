@@ -1,3 +1,4 @@
+import { SECRET_RULES } from "./secret-rules";
 import { createHash } from "node:crypto";
 import { promises as fs } from "node:fs";
 import * as path from "node:path";
@@ -60,22 +61,6 @@ interface GitHubDependabotAlert {
   dependency?: { package?: { name?: string } };
   html_url?: string;
 }
-
-/**
- * The curated secret-pattern rule set (kept deliberately small, per the plan).
- * Each rule is a `(name, pattern)` pair; the rule NAME (never the match) rides
- * into the finding.
- */
-const SECRET_RULES: ReadonlyArray<{ name: string; pattern: RegExp }> = [
-  { name: "aws-access-key", pattern: /AKIA[0-9A-Z]{16}/ },
-  { name: "github-pat", pattern: /ghp_[0-9A-Za-z]{36}/ },
-  { name: "private-key", pattern: /-----BEGIN (RSA|EC|OPENSSH) PRIVATE KEY-----/ },
-  { name: "slack-token", pattern: /xox[baprs]-[0-9A-Za-z-]+/ },
-  {
-    name: "generic-secret-assignment",
-    pattern: /(password|secret|token)\s*[:=]\s*['"][^'"\s]{12,}['"]/i,
-  },
-];
 
 /** Directories the secret scan never descends into. */
 const SKIP_DIRS = new Set(["node_modules", ".git", "dist", "build", ".next", "coverage"]);

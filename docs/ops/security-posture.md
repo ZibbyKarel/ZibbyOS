@@ -202,6 +202,21 @@ lift the operator's stop, and an approved but not yet started batch is closed (`
 
 ---
 
+## 6. Automatic push of the recipes repository (sanctioned)
+
+The one exception to "no bare push to a shared branch", authorised by the operator for the
+recipes repo only: the primary instance commits local recipe changes and pushes them to its
+`origin` `main` without a PR. What the recipes repo contains steers agents, so a run that
+can write into the checkout can publish to every machine that syncs it.
+
+Guards: only a checkout that is its own repo root on `main`; never in an isolated
+(`ZIBBY_DATA_DIR` / test) root or on a secondary instance; `check:recipes` must pass before
+the commit and again before the push; added lines and every unpushed commit are scanned for
+secrets (pattern-based, not exhaustive); never force, `reset --hard` or stash; git hooks and
+autostash are disabled for these calls; path and remote need the operator token and the
+remote is limited to `https://` / ssh without credentials. The remote is read from the
+per-machine config file, and with none set the checkout's existing `origin` is used.
+
 ## Related
 
 - Budget caps: raising or removing a project or company cap (`PATCH /projects/:id`, `PATCH /companies/:id`)

@@ -69,12 +69,14 @@ const PLUGIN_KINDS = new Set(["agents", "skills"]);
  * Runtime state (runs, activity, approvals, locks, ledgers, credentials) NEVER
  * goes here — it is a git checkout shared across machines.
  *
- * Order: `ZIBBY_RECIPES_DIR`; an explicit `ZIBBY_DATA_DIR` / VITEST (isolated
+ * Order: the operator's `recipesPath` from the machine config (Settings); `ZIBBY_RECIPES_DIR`; an explicit `ZIBBY_DATA_DIR` / VITEST (isolated
  * roots keep recipes inside their root); `~/Documents/AI/ZibbyOS/recipes` if it
  * is a directory (a dangling symlink is not); else the legacy `~/AI/ZibbyOS/recipes` likewise;
  * else the data root. Layout under the root: see {@link recipesDir}.
  */
-export function resolveRecipesRoot(): string {
+export function resolveRecipesRoot(configFile?: string): string {
+  const configured = configuredRecipesPath(configFile);
+  if (configured) return configured;
   const explicit = process.env.ZIBBY_RECIPES_DIR;
   if (explicit) return path.resolve(explicit);
   if (process.env.ZIBBY_DATA_DIR || process.env.VITEST) return resolveDataRoot();
@@ -86,6 +88,74 @@ export function resolveRecipesRoot(): string {
     }
   }
   return resolveDataRoot();
+}
+
+/** The recipes keys of the machine config, read fresh. Missing/garbage config → `{}`. */
+export function readRecipesConfig(configFile?: string): {
+  recipesPath?: string;
+  recipesRemote?: string;
+} {
+  try {
+    const raw = JSON.parse(fs.readFileSync(configFile ?? machineConfigFile(), "utf8")) as Record<
+      string,
+      unknown
+    >;
+    const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : undefined);
+    const recipesPath = str(raw.recipesPath);
+    const recipesRemote = str(raw.recipesRemote);
+    return {
+      ...(recipesPath ? { recipesPath } : {}),
+      ...(recipesRemote ? { recipesRemote } : {}),
+    };
+  } catch {
+    return {};
+  }
+}
+
+const recipesPathByConfig = new Map<string, string | undefined>();
+
+/**
+ * The configured recipes checkout, fixed at its first read per config file: stores bind
+ * their directories at boot, so a later edit applies only after a restart.
+ */
+export function configuredRecipesPath(configFile?: string): string | undefined {
+  let file: string;
+  try {
+    file = configFile ?? machineConfigFile();
+  } catch {
+    return undefined; // no data root (test tripwire) → no config
+  }
+  if (!recipesPathByConfig.has(file)) {
+    const p = expandHome(readRecipesConfig(file).recipesPath ?? "");
+    recipesPathByConfig.set(file, path.isAbsolute(p) ? path.resolve(p) : undefined);
+  }
+  return recipesPathByConfig.get(file);
+}
+
+/** Why `input` can't be the recipes checkout, or `undefined` when it can. */
+export function recipesPathError(input: string): string | undefined {
+  const expanded = expandHome(input);
+  if (!path.isAbsolute(expanded)) return "The recipes path must be absolute or start with ~/.";
+  const real = (p: string): string => {
+    try {
+      return fs.realpathSync(p);
+    } catch {
+      const parent = path.dirname(p);
+      return parent === p ? p : path.join(real(parent), path.basename(p));
+    }
+  };
+  const target = real(path.resolve(expanded));
+  for (const [name, root] of [
+    ["data", resolveDataRoot()],
+    ["ZibbyOS install", installRoot()],
+  ] as const) {
+    // A derived install root of `/` (odd `ZIBBY_DATA_DIR`) would reject every path.
+    if (path.dirname(root) === root) continue;
+    const rel = path.relative(real(root), target);
+    if (rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel)))
+      return `The recipes path must not be inside the ${name} folder.`;
+  }
+  return undefined;
 }
 
 /**

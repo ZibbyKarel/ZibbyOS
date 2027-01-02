@@ -2,6 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import { Button } from "@zibby/design-system";
+import type { RecipesSyncResult } from "@zibby/contracts";
 import { toastBus } from "../../../components/Toaster/toastBus";
 import { useSyncRecipesMutation } from "../mutations/useSyncRecipesMutation";
 
@@ -9,7 +10,16 @@ export enum RecipesSyncButtonTestId {
   Button = "recipes-sync-button",
 }
 
-/** AI sub-nav action: pull the recipes repo, then toast what happened. */
+const OK_TOAST: Partial<
+  Record<RecipesSyncResult["status"], "updated" | "pushed" | "cloned" | "upToDate">
+> = {
+  updated: "updated",
+  pushed: "pushed",
+  cloned: "cloned",
+  "up-to-date": "upToDate",
+};
+
+/** AI sub-nav and Settings action: sync the recipes repo, then toast what happened. */
 export function RecipesSyncButton() {
   const t = useTranslations("recipesSync");
   const { mutate, isPending } = useSyncRecipesMutation();
@@ -25,18 +35,17 @@ export function RecipesSyncButton() {
           { body: {} },
           {
             onSuccess: ({ body }) => {
-              if (body.status === "updated") {
-                toastBus.emit({ severity: "ok", message: t("updated") });
-              } else if (body.status === "cloned") {
-                toastBus.emit({ severity: "ok", message: t("cloned") });
-              } else if (body.status === "up-to-date") {
-                toastBus.emit({ severity: "ok", message: t("upToDate") });
-              } else {
-                toastBus.emit({
-                  severity: "error",
-                  message: t("failed", { reason: body.reason ?? body.status }),
-                });
+              const ok = OK_TOAST[body.status];
+              if (ok) {
+                toastBus.emit({ severity: "ok", message: t(ok) });
+                return;
               }
+              const reason = body.problems?.join("; ") || body.reason || body.status;
+              const key =
+                body.status === "pending" || body.status === "blocked" || body.status === "conflict"
+                  ? body.status
+                  : "failed";
+              toastBus.emit({ severity: "error", message: t(`toast.${key}`, { reason }) });
             },
           },
         )

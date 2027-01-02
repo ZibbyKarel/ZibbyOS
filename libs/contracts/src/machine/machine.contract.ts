@@ -51,7 +51,7 @@ export const machineContract = c.router(
       method: "PUT",
       path: "/machine/config",
       body: UpdateMachineConfigSchema,
-      responses: { 200: MachineConfigSchema },
+      responses: { 200: MachineConfigSchema, 401: ErrorSchema, 422: ErrorSchema },
       summary: "Patch THIS machine's per-machine config (Phase 76)",
     },
     getMachineIdentity: {

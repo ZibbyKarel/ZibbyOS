@@ -6863,7 +6863,37 @@
     "cloned": "Recipes cloned — restart ZibbyOS",
     "button": "Sync",
     "updated": "Recipes updated",
+    "pushed": "Recipes committed and pushed",
     "upToDate": "Already up to date",
-    "failed": "Cannot sync: {reason}"
+    "toast": {
+      "pending": "Files are still being edited, try again shortly: {reason}",
+      "blocked": "Not pushed, needs a fix: {reason}",
+      "conflict": "Conflict in the recipes repository: {reason}",
+      "failed": "Cannot sync: {reason}"
+    },
+    "state": {
+      "clean": "Up to date",
+      "pending": "In progress",
+      "dirty": "Uncommitted",
+      "unpushed": "Not pushed",
+      "behind": "Behind",
+      "conflict": "Conflict",
+      "blocked": "Blocked",
+      "error": "Error",
+      "not-configured": "Not configured"
+    },
+    "counts": "Uncommitted files: {uncommitted} · unpushed commits: {unpushed} · behind: {behind}",
+    "panel": {
+      "title": "Recipes repository",
+      "hint": "Agents, skills and workflows. Checked changes are committed and pushed straight to main.",
+      "pathLabel": "Repository path",
+      "pathHint": "Empty = the default location.",
+      "pathRestart": "The new path applies after ZibbyOS restarts.",
+      "remoteLabel": "Git remote",
+      "remoteHint": "An https:// or ssh address without credentials. Empty = the current origin.",
+      "remoteInvalid": "Only an https:// or ssh address without credentials is allowed.",
+      "stateLabel": "State",
+      "restartNeeded": "ZibbyOS still reads the old path. Restart it."
+    }
   }
 }

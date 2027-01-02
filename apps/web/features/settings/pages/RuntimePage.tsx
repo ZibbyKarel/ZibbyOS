@@ -7,6 +7,7 @@ import {
 } from "../../downloads/components/DownloadAccountsPanel";
 import { useDownloadAccountsQuery } from "../../downloads/queries";
 import { MachineSection } from "../components/MachineSection";
+import { RecipesRepoPanel } from "../components/RecipesRepoPanel";
 import { RuntimePanels } from "../components/RuntimePanels";
 import { SettingsPage } from "../components/SettingsPage";
 
@@ -14,12 +15,14 @@ import { SettingsPage } from "../components/SettingsPage";
 export function RuntimePage() {
   const t = useTranslations("settings");
   const tr = useTranslations("settings.runtimeGroups");
+  const tsync = useTranslations("recipesSync");
   const ta = useTranslations("downloads.account");
   const { data: accounts = [] } = useDownloadAccountsQuery();
   return (
     <SettingsPage
       panels={[
         { id: "machine", label: t("machine.title") },
+        { id: "recipes", label: tsync("panel.title") },
         { id: "schedulers", label: tr("schedulers") },
         { id: "limits", label: tr("limits") },
         ...accounts.map((a) => ({
@@ -30,6 +33,7 @@ export function RuntimePage() {
       section="runtime"
     >
       <MachineSection />
+      <RecipesRepoPanel />
       <RuntimePanels />
       <DownloadAccountsPanel />
     </SettingsPage>

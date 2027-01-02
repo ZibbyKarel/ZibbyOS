@@ -28,16 +28,24 @@ ssh -T git@github.com
 
 ## 4. Recipes
 
-On first primary boot with no recipes checkout, the API clones
-`git@github.com:ZibbyKarel/zibby-recipes.git` into `~/Workspace/zibby-recipes` and links it
+Settings → Runtime → **Recipes repository** holds this machine's checkout path and git
+remote (both optional; operator token to change, restart to apply a new path). It replaces
+the LaunchAgent that set `ZIBBY_RECIPES_DIR` — remove that agent once the path is set.
+
+On first primary boot with no recipes checkout, the API clones the configured remote
+(default `git@github.com:ZibbyKarel/zibby-recipes.git`, or `ZIBBY_RECIPES_REPO`). With a
+configured path it clones right there; otherwise into `~/Workspace/zibby-recipes`, linked
 as `~/Documents/AI/ZibbyOS/recipes -> ../../../Workspace/zibby-recipes`. The link is created
 only if that path does not exist (an existing file, link or directory is never replaced); if
 it is a dangling symlink under home, the clone goes into the link's target instead. Boot
 waits for the clone for at most 120 s, and a clone failure never stops boot. It never clones
-into a non-empty directory. Override the repo with `ZIBBY_RECIPES_REPO`.
+into a directory that holds files.
 
-If the clone failed (no key yet, offline), fix the cause and press **Synchronizovat** on the
-AI page, then restart ZibbyOS to load the recipes. Resolution rules:
+From then on ZibbyOS keeps the checkout in sync both ways (boot, every 5 minutes, the
+**Synchronizovat** button): checked local changes are committed and **pushed to `main`
+without a PR**, so the ssh key needs write access. A problem is shown next to the button
+and in the Settings panel. If the clone failed (no key yet, offline), fix the cause, press
+**Synchronizovat** and restart ZibbyOS to load the recipes. Resolution and sync rules:
 [API overview](../api/overview.md).
 
 ## 5. Vault (mozek)

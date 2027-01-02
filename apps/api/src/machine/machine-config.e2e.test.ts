@@ -5,6 +5,8 @@ import type { INestApplication } from "@nestjs/common";
 import { Test } from "@nestjs/testing";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import request from "supertest";
+import { OPERATOR_TOKEN_HEADER } from "@zibby/contracts";
+import { OperatorTokenService } from "../approvals/operator-token.service";
 import { defaultCloneRoot, resolveGeneratedDir } from "../shared/data-dir";
 import { MACHINE_CONFIG_FILE, MachineConfigStore } from "./machine-config.store";
 import { MachineActionStore } from "./machine-action.store";
@@ -34,6 +36,7 @@ describe("Phase 76 — GET/PUT /api/machine/config", () => {
         MachineConfigService,
         { provide: MachineActionStore, useValue: {} },
         { provide: MachineService, useValue: {} },
+        { provide: OperatorTokenService, useValue: { token: () => "op-token" } },
       ],
     }).compile();
 
@@ -82,6 +85,28 @@ describe("Phase 76 — GET/PUT /api/machine/config", () => {
       generatedRoot: resolveGeneratedDir(),
       instanceId: expect.any(String),
     });
+  });
+
+  it("PUT of the recipes repository needs the operator token and a safe value", async () => {
+    const put = (body: object, token?: string) => {
+      const req = request(app.getHttpServer()).put("/api/machine/config");
+      if (token) req.set(OPERATOR_TOKEN_HEADER, token);
+      return req.send(body);
+    };
+    expect((await put({ recipesPath: "/Users/op/recipes" })).status).toBe(401);
+    expect((await put({ recipesRemote: "git@github.com:a/b.git" })).status).toBe(401);
+    expect((await put({ recipesPath: "relative" }, "op-token")).status).toBe(422);
+    for (const bad of ["-x", "ext::sh", "file:///x", "https://u:p@host/x.git"])
+      expect((await put({ recipesRemote: bad }, "op-token")).status).toBe(400);
+    const ok = await put(
+      { recipesPath: "/Users/op/recipes", recipesRemote: "git@github.com:a/b.git" },
+      "op-token",
+    );
+    expect(ok.status).toBe(200);
+    expect(ok.body.recipesRemote).toBe("git@github.com:a/b.git");
+    const unset = await put({ recipesPath: null, recipesRemote: null }, "op-token");
+    expect(unset.body.recipesPath).toBeUndefined();
+    expect(unset.body.recipesRemote).toBeUndefined();
   });
 
   describe("GET /api/machine/identity (todo-38)", () => {

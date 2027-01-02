@@ -6863,7 +6863,37 @@
     "cloned": "Recepty naklonovány — restartujte ZibbyOS",
     "button": "Synchronizovat",
     "updated": "Recepty aktualizovány",
+    "pushed": "Recepty uloženy a odeslány",
     "upToDate": "Už aktuální",
-    "failed": "Nelze synchronizovat: {reason}"
+    "toast": {
+      "pending": "Soubory se ještě upravují, zkuste to za chvíli: {reason}",
+      "blocked": "Neodesláno, je potřeba oprava: {reason}",
+      "conflict": "Konflikt v repozitáři receptů: {reason}",
+      "failed": "Nelze synchronizovat: {reason}"
+    },
+    "state": {
+      "clean": "Aktuální",
+      "pending": "Rozpracované",
+      "dirty": "Neuložené",
+      "unpushed": "Neodeslané",
+      "behind": "Pozadu",
+      "conflict": "Konflikt",
+      "blocked": "Zablokováno",
+      "error": "Chyba",
+      "not-configured": "Nenastaveno"
+    },
+    "counts": "Neuložené soubory: {uncommitted} · neodeslané commity: {unpushed} · pozadu: {behind}",
+    "panel": {
+      "title": "Repozitář receptů",
+      "hint": "Agenti, skilly a workflows. Změny se po kontrole samy commitnou a pushnou přímo do main.",
+      "pathLabel": "Cesta k repozitáři",
+      "pathHint": "Prázdné = výchozí umístění.",
+      "pathRestart": "Nová cesta se projeví po restartu ZibbyOS.",
+      "remoteLabel": "Git remote",
+      "remoteHint": "https:// nebo ssh adresa bez přihlašovacích údajů. Prázdné = stávající origin.",
+      "remoteInvalid": "Povolená je jen adresa https:// nebo ssh bez přihlašovacích údajů.",
+      "stateLabel": "Stav",
+      "restartNeeded": "ZibbyOS stále čte původní cestu. Restartujte ho."
+    }
   }
 }

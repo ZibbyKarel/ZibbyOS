@@ -29,6 +29,7 @@ export type DepartmentHealth = z.infer<typeof DepartmentHealthSchema>;
 /** The heartbeat watchers probed for liveness (F6c; `roadmap` added 125h). Closed
  *  enum — a new watcher is added here on purpose, never a free-form string. */
 export const WatcherIdSchema = z.enum([
+  "recipes-sync",
   "channel",
   "monitor",
   "scheduler",

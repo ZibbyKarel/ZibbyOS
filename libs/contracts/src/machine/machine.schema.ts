@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isValidGitRemote } from "../projects/project.schema";
 
 /**
  * Controlling the machine (N5a) — ZIBBY acting on the operator's computer
@@ -111,6 +112,24 @@ export type ProposeMachineActionInput = z.infer<typeof ProposeMachineActionSchem
 export const MachineNameSchema = z.string().trim().min(1).max(64);
 
 /**
+ * The recipes repo remote: `https://` without userinfo, `ssh://` without a password, or
+ * scp-like `user@host:path`. Stricter than a project remote (no embedded credentials).
+ */
+export function isValidRecipesRemote(url: string): boolean {
+  if (!isValidGitRemote(url) || /\s/.test(url) || url.includes("::")) return false;
+  const authority = /^(https|ssh):\/\/([^/?#]*)/i.exec(url);
+  if (!authority) return true; // scp-like: `user@host:path` cannot carry a password
+  const [, scheme = "", host = ""] = authority;
+  const at = host.lastIndexOf("@");
+  if (at === -1) return true;
+  return scheme.toLowerCase() === "ssh" && !host.slice(0, at).includes(":");
+}
+
+export const RecipesRemoteSchema = z.string().trim().min(1).max(512).refine(isValidRecipesRemote, {
+  message: "must be an https://, ssh:// or user@host:path git URL without credentials",
+});
+
+/**
  * Phase 76 — per-machine, never-synced settings (`.zibby/data/machine/config.json`,
  * gitignored). `.strict()` so an unknown key can never smuggle a fifth knob in
  * unnoticed; `cloneRoot` is the local directory new project clones land in
@@ -134,6 +153,16 @@ export const MachineConfigSchema = z
      * (`TEST_VAULT_DIR` wins, tests only). Read once at boot — a change applies after a restart.
      */
     vaultPath: z.string().min(1).optional(),
+    /**
+     * The recipes git checkout, absolute or `~/…`. Unset = `ZIBBY_RECIPES_DIR`, then the
+     * default locations. Read once per process — a change applies after a restart.
+     */
+    recipesPath: z.string().min(1).optional(),
+    /**
+     * The recipes `origin` remote (clone source on a fresh machine). Validated strictly on
+     * write ({@link RecipesRemoteSchema}); lenient here so a bad file keeps its other keys.
+     */
+    recipesRemote: z.string().min(1).optional(),
     /**
      * Multi-company instances (phase 1) — the company ids this machine arms work for.
      * Missing or empty = every company belongs to this machine (backwards compatible).
@@ -168,6 +197,10 @@ export const UpdateMachineConfigSchema = MachineConfigSchema.omit({ instanceId: 
   .extend({
     /** `null` removes the key (back to the default vault). */
     vaultPath: z.string().min(1).nullable().optional(),
+    /** Operator token. `null` removes the key (back to the default locations). */
+    recipesPath: z.string().trim().min(1).nullable().optional(),
+    /** Operator token. `null` removes the key (the checkout keeps its current origin). */
+    recipesRemote: RecipesRemoteSchema.nullable().optional(),
   });
 export type UpdateMachineConfigInput = z.infer<typeof UpdateMachineConfigSchema>;
 

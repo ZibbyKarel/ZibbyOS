@@ -57,7 +57,9 @@ export class MachineConfigStore {
     const instanceId = await this.ensureInstanceId().catch(() => undefined);
     const current = await this.read();
     const merged = { ...current, ...patch, ...(instanceId ? { instanceId } : {}) };
-    if (merged.vaultPath === null) delete merged.vaultPath; // null = unset → default vault
+    // null = unset → default location
+    for (const key of ["vaultPath", "recipesPath", "recipesRemote"] as const)
+      if (merged[key] === null) delete merged[key];
     const next = MachineConfigSchema.parse(merged);
     await ensureDir(this.dir);
     await writeFileAtomic(this.file, `${JSON.stringify(next, null, 2)}\n`);

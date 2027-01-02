@@ -94,11 +94,22 @@ Two smaller modules are not registered at the app root because they're shared su
 Four roots, resolved in `apps/api/src/shared/data-dir.ts`. See `docs/architecture.md` → Persistence for the full table.
 
 - `<data>` = `~/Library/Application Support/ZibbyOS/data` (runs, approvals, locks, credentials; local only)
-- `<recipes>` = `ZIBBY_RECIPES_DIR` → `~/Documents/AI/ZibbyOS/recipes` (a symlink to the `zibby-recipes` clone, if it is a directory) → legacy `~/AI/ZibbyOS/recipes` (boot WARN) → `<data>`. Layout: `agents/` and `skills/` at the root (Claude Code plugin layout), every other kind under `zibbyos/<kind>/` (`recipesDir()`); the iCloud fallback is gone; boot logs an ERROR (`shared/legacy-recipes-layout.ts`, read-only) when the root still has the old flat layout (root-level `workflows/` etc. or flat `skills/*.md`); at primary boot (and via `POST /api/system/recipes-sync`, operator token) the checkout is fast-forwarded (`git fetch` + `git merge --ff-only` of `origin/main`, only when clean on `main`) when one resolves, and cloned when none resolves (default layout only): `ZIBBY_RECIPES_REPO` (default `git@github.com:ZibbyKarel/zibby-recipes.git`) into `~/Workspace/zibby-recipes`, with `~/Documents/AI/ZibbyOS/recipes` symlinked (relative link) to it when that path is missing (never replaces anything; a failed clone leaves nothing; status `cloned`, restart to load); the boot clone happens before the app is created
+- `<recipes>` = the machine config's `recipesPath` (Settings → Runtime → Recipes repository; fixed at first read, a change needs a restart; not inside the data or install root) → `ZIBBY_RECIPES_DIR` → `~/Documents/AI/ZibbyOS/recipes` (a symlink to the `zibby-recipes` clone, if it is a directory) → legacy `~/AI/ZibbyOS/recipes` (boot WARN) → `<data>`. Layout: `agents/` and `skills/` at the root (Claude Code plugin layout), every other kind under `zibbyos/<kind>/` (`recipesDir()`); the iCloud fallback is gone; boot logs an ERROR (`shared/legacy-recipes-layout.ts`, read-only) when the root still has the old flat layout. With no checkout, primary boot clones the configured remote (else `ZIBBY_RECIPES_REPO`, default `git@github.com:ZibbyKarel/zibby-recipes.git`) before the app is created: into a configured `recipesPath` when it holds no file, otherwise (default layout only) into `~/Workspace/zibby-recipes` with `~/Documents/AI/ZibbyOS/recipes` symlinked to it when that path is missing (never replaces anything; a failed clone leaves nothing; status `cloned`, restart to load). See "Recipes sync" below.
 - vault = `~/Documents/AI/Vault`
 - generated = `~/Documents/AI/Generated`
 
 Test isolation: `ZIBBY_DATA_DIR` repoints `<data>` (and `<recipes>`, unless `ZIBBY_RECIPES_DIR` is set).
+
+### Recipes sync
+
+Two-way sync of the recipes checkout with `origin/main` (`recipes-sync/`): at primary boot, every 5 minutes and via `POST /api/system/recipes-sync` (operator token); one shared run at a time, never in an isolated root or on a secondary instance, only when the checkout is its own repo root on `main`.
+
+1. An unfinished rebase/merge → `conflict`, nothing touched.
+2. Local changes (untracked included, never `worktrees/`, `.DS_Store`, `__pycache__`) are committed unless a file changed in the last 60 s (`pending`), `check:recipes` (in-process, `recipes-sync/check-recipes.ts`) reports problems, or an added line looks like a secret (`blocked`; the value is never echoed).
+3. Fetch, then rebase on `origin/main` (conflict → `rebase --abort`, local commits kept) or fast-forward; the check runs again.
+4. When shipped files changed and the version was not already bumped, a separate commit bumps the patch version in `.claude-plugin/plugin.json` and `marketplace.json`; then `push origin HEAD:main` (no force). A rejected push drops the bump and retries (3 attempts).
+
+With a blocked or pending tree the run still fetches and does a fast-forward git accepts. `GET /api/system/recipes-status` (local only) returns path, remote, branch, head, uncommitted / unpushed / behind, `state` (`clean|pending|dirty|unpushed|behind|conflict|blocked|error|not-configured`), problems, last sync and error; the last result is kept in `<data>/recipes-sync.json`. `PUT /api/machine/config` takes `recipesPath` / `recipesRemote` only with the operator token; the remote must be `https://` or ssh without embedded credentials and is applied with `git remote set-url origin` at the next sync. Guards: `docs/ops/security-posture.md`.
 
 Layout of `<data>` (runtime state):
 

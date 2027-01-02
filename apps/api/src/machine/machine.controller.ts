@@ -1,6 +1,9 @@
-import { Controller, Optional } from "@nestjs/common";
+import { Controller, Headers, Optional } from "@nestjs/common";
 import { TsRestHandler, tsRestHandler } from "@ts-rest/nest";
 import { machineContract } from "@zibby/contracts";
+import { requireOperatorTokenIf } from "../approvals/operator-token.guard";
+import { OperatorTokenService } from "../approvals/operator-token.service";
+import { recipesPathError } from "../shared/data-dir";
 import { MachineActionRejectedError, MachineService } from "./machine.service";
 import { MachineActionStore } from "./machine-action.store";
 import { syncGeneratedRootNote } from "../memory/generated-artifacts-note";
@@ -18,12 +21,13 @@ export class MachineController {
     private readonly machine: MachineService,
     private readonly store: MachineActionStore,
     private readonly config: MachineConfigService,
+    private readonly operatorTokens: OperatorTokenService,
     // The brain learns the new generated root the moment it changes (best-effort).
     @Optional() private readonly vault?: VaultService,
   ) {}
 
   @TsRestHandler(machineContract)
-  handler() {
+  handler(@Headers() headers: Record<string, unknown>) {
     return tsRestHandler(machineContract, {
       proposeMachineAction: async ({ body }) => {
         try {
@@ -51,6 +55,15 @@ export class MachineController {
       getMachineIdentity: async () => ({ status: 200, body: await this.config.getIdentity() }),
 
       updateMachineConfig: async ({ body }) => {
+        // The recipes repo decides what agents read and where it is pushed: operator only.
+        requireOperatorTokenIf(
+          body.recipesPath !== undefined || body.recipesRemote !== undefined,
+          this.operatorTokens,
+          headers,
+          "Changing the recipes repository",
+        );
+        const invalid = body.recipesPath ? recipesPathError(body.recipesPath) : undefined;
+        if (invalid) return { status: 422, body: { message: invalid } };
         const updated = await this.config.updateConfig(body);
         if (body.generatedRoot && this.vault) {
           await syncGeneratedRootNote(this.vault, updated.generatedRoot).catch(() => undefined);

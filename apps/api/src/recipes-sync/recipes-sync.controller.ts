@@ -1,21 +1,20 @@
-import { Controller, Logger, UseGuards } from "@nestjs/common";
+import { Controller, UseGuards } from "@nestjs/common";
 import { TsRestHandler, tsRestHandler } from "@ts-rest/nest";
 import { recipesSyncContract } from "@zibby/contracts";
 import { OperatorTokenGuard } from "../approvals/operator-token.guard";
-import { resolveRecipesRoot } from "../shared/data-dir";
-import { syncRecipes } from "./recipes-sync";
+import { RecipesSyncService } from "./recipes-sync.service";
 
-/** Implements `recipesSyncContract` — operator-triggered fast-forward of the recipes checkout. */
+/** Implements `recipesSyncContract` — the POST needs the operator token, the status is a read. */
 @Controller()
 @UseGuards(OperatorTokenGuard)
 export class RecipesSyncController {
+  constructor(private readonly recipes: RecipesSyncService) {}
+
   @TsRestHandler(recipesSyncContract)
   handler() {
     return tsRestHandler(recipesSyncContract, {
-      sync: async () => ({
-        status: 200,
-        body: await syncRecipes(resolveRecipesRoot(), new Logger("RecipesSync")),
-      }),
+      sync: async () => ({ status: 200, body: await this.recipes.sync() }),
+      status: async () => ({ status: 200, body: await this.recipes.status() }),
     });
   }
 }
