@@ -42,7 +42,7 @@ describe("InboxFixCiService", () => {
       head: { ref: "feat", sha: "sha1", repo: { full_name: "acme/app" } },
       base: { ref: "main", repo: { full_name: "acme/app", default_branch: "main" } },
     };
-    const target = { kind: "workflow", id: "pr-fix-ci", name: "pr-fix-ci" } as const;
+    const target = { kind: "agent", id: "builder", name: "builder" } as const;
     createTask = vi.fn(async (input: { text: string }, _now: number, projectId: string) => ({
       outcome: "dispatched",
       runRef: "run_1",
@@ -86,11 +86,18 @@ describe("InboxFixCiService", () => {
   const start = () =>
     service.start({ projectId: "acme", repo: "Acme/App", number: 7, title: "Fix it" });
 
-  it("start creates a pr-fix-ci task and stamps the GitHub refs", async () => {
+  it("start creates a Fix CI agent task and stamps the GitHub refs", async () => {
     expect(await start()).toEqual({ taskId: "task_c1" });
     const [input, , projectId, target, background] = createTask.mock.calls[0] ?? [];
     expect(projectId).toBe("acme");
-    expect(target).toMatchObject({ kind: "workflow", id: "pr-fix-ci" });
+    expect(target).toMatchObject({
+      kind: "agent",
+      id: "builder",
+      skills: ["fullstack-developer"],
+      model: "sonnet",
+      thinking: "high",
+      report: "zibby-pr-fix-ci.md",
+    });
     expect(background).toBe(false);
     expect(input.title).toBe("Fix CI: acme/app#7 Fix it");
     expect((await storage.get("task_c1")).prFixCi).toEqual({
@@ -142,6 +149,28 @@ describe("InboxFixCiService", () => {
     });
     await start();
     expect(createTask).toHaveBeenCalledTimes(2);
+  });
+
+  it("a task that ran as the former pr-fix-ci workflow still holds the PR", async () => {
+    await storage.createDispatched(
+      "task_old",
+      { text: "x" },
+      "pr-fix-ci_1",
+      { kind: "workflow", id: "pr-fix-ci", name: "pr-fix-ci" },
+      Date.now(),
+      "acme",
+    );
+    await storage.setPrFixCi("task_old", () => ({
+      repo: "acme/app",
+      number: 7,
+      url: "https://github.com/acme/app/pull/7",
+      head: "feat",
+      base: "main",
+      headSha: "sha1",
+      state: "awaiting-approval",
+    }));
+    await expect(start()).rejects.toThrow(/already awaiting-approval \(task task_old\)/);
+    expect(createTask).not.toHaveBeenCalled();
   });
 
   it("refuses a fork head and a foreign repo", async () => {

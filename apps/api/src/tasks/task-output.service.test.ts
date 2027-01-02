@@ -953,6 +953,93 @@ describe("TaskOutputService", () => {
     });
   });
 
+  describe("agent-run reports (single-agent PR runs)", () => {
+    const pr = {
+      repo: "acme/app",
+      number: 7,
+      url: "https://github.com/acme/app/pull/7",
+      head: "feat",
+      headSha: "a".repeat(40),
+    };
+
+    async function finished(
+      id: string,
+      artifact: string,
+      report: string | null,
+    ): Promise<AgentRun> {
+      const cwd = path.join(dir, id);
+      await fs.mkdir(cwd, { recursive: true });
+      if (report) await fs.writeFile(path.join(cwd, artifact), report);
+      return { ...run("/wt"), cwd };
+    }
+
+    const dispatched = (id: string) =>
+      storage.createDispatched(
+        id,
+        { text: "x" },
+        "builder_1",
+        { kind: "agent", id: "builder", name: "builder" },
+        Date.now(),
+        "p1",
+      );
+
+    it("parks the triage verdict read from the sandbox", async () => {
+      await dispatched("t_agent");
+      const task = await storage.setPrCiTriage("t_agent", () => ({
+        ...pr,
+        failingChecks: ["build"],
+        state: "running",
+      }));
+      await service.handleTerminal(
+        task,
+        await finished("s1", "zibby-pr-ci-triage.md", "Triage: flaky\n"),
+        "done",
+      );
+      expect((await storage.get("t_agent")).prCiTriage).toMatchObject({
+        state: "triaged",
+        verdict: "flaky",
+      });
+    });
+
+    it("parks a fix from the run's worktree; no report → failed", async () => {
+      await dispatched("t_agent");
+      const task = await storage.setPrFixCi("t_agent", () => ({
+        ...pr,
+        base: "main",
+        ownPr: false,
+        state: "running",
+      }));
+      await service.handleTerminal(task, await finished("s2", "zibby-pr-fix-ci.md", null), "done");
+      expect((await storage.get("t_agent")).prFixCi).toMatchObject({
+        state: "failed",
+        note: "no zibby-pr-fix-ci.md",
+      });
+    });
+
+    it("records the rebase approval with the run's worktree", async () => {
+      await dispatched("t_agent");
+      const task = await storage.setPrRebase("t_agent", () => ({
+        ...pr,
+        base: "main",
+        conflictAtStart: true,
+        state: "running",
+      }));
+      await service.handleTerminal(
+        task,
+        await finished("s3", "zibby-pr-rebase.md", "Conflicts: aborted — moved\n"),
+        "done",
+      );
+      expect(approvals.requestApproval).toHaveBeenCalledWith(
+        expect.objectContaining({ kind: "pr-rebase", risk: "high" }),
+      );
+      expect(approvals.approve).not.toHaveBeenCalled();
+      expect((await storage.get("t_agent")).prRebase).toMatchObject({
+        state: "awaiting-approval",
+        worktree: "/wt",
+      });
+    });
+  });
+
   describe("pr ci triage", () => {
     async function seed(): Promise<ScheduledTask> {
       const task = await storage.createDispatched(

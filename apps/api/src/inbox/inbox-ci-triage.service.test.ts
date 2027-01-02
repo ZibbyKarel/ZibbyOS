@@ -102,7 +102,7 @@ describe("InboxCiTriageService", () => {
     ];
     rerunStatus = {};
     autonomyOn = false;
-    const target = { kind: "workflow", id: "pr-ci-triage", name: "pr-ci-triage" } as const;
+    const target = { kind: "agent", id: "builder", name: "builder" } as const;
     createTask = vi.fn(async (input: { text: string }, _now: number, projectId: string) => ({
       outcome: "dispatched",
       runRef: "run_1",
@@ -181,11 +181,18 @@ describe("InboxCiTriageService", () => {
   const posts = () =>
     fetchImpl.mock.calls.filter(([, init]) => (init as { method?: string })?.method === "POST");
 
-  it("start creates an explicit pr-ci-triage task and stamps it running", async () => {
+  it("start creates an explicit builder agent task and stamps it running", async () => {
     expect(await start()).toEqual({ taskId: "task_t1" });
     const [text, , projectId, target, background] = createTask.mock.calls[0] ?? [];
     expect(projectId).toBe("acme");
-    expect(target).toMatchObject({ kind: "workflow", id: "pr-ci-triage", name: "pr-ci-triage" });
+    expect(target).toMatchObject({
+      kind: "agent",
+      id: "builder",
+      skills: ["devops-incident-responder"],
+      model: "sonnet",
+      thinking: "low",
+      report: "zibby-pr-ci-triage.md",
+    });
     expect(background).toBe(false);
     expect(text.title).toBe("CI triage: acme/app#7 Fix it");
     expect(text.text).toContain("DATA LABEL: Failing check names");

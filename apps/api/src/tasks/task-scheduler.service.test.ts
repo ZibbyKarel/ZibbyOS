@@ -2382,6 +2382,40 @@ describe("TaskSchedulerService — task → run → outcome linkage", () => {
     });
   });
 
+  it("a failed CI triage agent run does not stay running", async () => {
+    const id = storage.newId();
+    await storage.createDispatched(
+      id,
+      { text: "triage" },
+      "builder_1",
+      { kind: "agent", id: "builder", name: "builder" },
+      Date.now(),
+      "alpha",
+    );
+    await storage.setPrCiTriage(id, () => ({
+      repo: "acme/app",
+      number: 7,
+      url: "https://github.com/acme/app/pull/7",
+      head: "feat",
+      headSha: "abc",
+      failingChecks: ["build"],
+      state: "running",
+    }));
+    agentListener?.({
+      runId: "builder_1",
+      taskId: id,
+      agentId: "builder",
+      status: "error",
+    } as AgentRun);
+    await vi.waitFor(async () => {
+      expect((await storage.get(id)).outcome?.status).toBe("error");
+    });
+    expect((await storage.get(id)).prCiTriage).toMatchObject({
+      state: "failed",
+      note: "run failed",
+    });
+  });
+
   describe("PR-inbox review run as a workflow (todo-4)", () => {
     async function seedReview(): Promise<string> {
       const id = storage.newId();

@@ -60,7 +60,7 @@ serialised by an in-memory per-project lock, so a double click creates one task.
 - `422` — no GitHub / GitLab link (`provider: "none"`).
 - `404` — unknown project.
 
-The PR-level "Fix CI" (`POST /api/inbox/prs/fix-ci`, `pr-fix-ci` workflow) fast-forwards an
+The PR-level "Fix CI" (`POST /api/inbox/prs/fix-ci`, Fix CI agent run) fast-forwards an
 existing PR head and is not used here: a base branch gets a new PR instead.
 
 > The git-host account (and its token) used here is the one that serves the project: its

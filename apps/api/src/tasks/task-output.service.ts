@@ -45,9 +45,9 @@ const PR_REVIEW_MAX_CHARS = 60_000;
 export const PR_REBASE_ARTIFACT = "zibby-pr-rebase.md";
 /** PR inbox redesign — the address-comments agent's report; its first line is the claim (`Addressed: all` pushes without asking). */
 export const PR_ADDRESS_COMMENTS_ARTIFACT = "zibby-pr-address-comments.md";
-/** "Fix CI" — the `pr-fix-ci` workflow's report (`Fixed: …` first line). */
+/** "Fix CI" — the fix run's report (`Fixed: …` first line). */
 export const PR_FIX_CI_ARTIFACT = "zibby-pr-fix-ci.md";
-/** CI auto-fix — the `pr-ci-triage` workflow's report (`Triage: …` first line). */
+/** CI auto-fix — the triage run's report (`Triage: …` first line). */
 export const PR_CI_TRIAGE_ARTIFACT = "zibby-pr-ci-triage.md";
 /** PR inbox redesign — `github-commenter`'s thread replies (`PrThreadReply[]` JSON), posted by ZIBBY after the push. */
 export const PR_REPLIES_ARTIFACT = "zibby-pr-replies.json";
@@ -326,6 +326,8 @@ export class TaskOutputService implements OnModuleInit {
         return null;
       });
     }
+    const report = await this.parkPrReport(task, run);
+    if (report !== undefined) return report;
     const output = task.output;
     // Absent = inherit (agent/orchestrator inherit "no terminal delivery"); `void` =
     // explicit suppression. Both fall through to the normal outcome write-back.
@@ -343,6 +345,50 @@ export class TaskOutputService implements OnModuleInit {
       });
       return null;
     }
+  }
+
+  /**
+   * The PR-inbox runs that report through a file in the run sandbox (rebase, Fix CI, CI triage).
+   * Gated on `running` so the fast path and the reconcile sweep park once. `undefined` = not
+   * one of them. Their historic workflow-run twins park in `TaskOutcomeWriter`.
+   */
+  private async parkPrReport(
+    task: ScheduledTask,
+    run: AgentRun,
+  ): Promise<TaskTerminalDelivery | null | undefined> {
+    const failed = <T extends { state: string }>(current: T | undefined) =>
+      current ? { ...current, state: "failed" as const, note: "park failed" } : current;
+    const flow =
+      task.prRebase?.state === "running"
+        ? {
+            artifact: PR_REBASE_ARTIFACT,
+            park: (raw: string) => this.parkPrRebase(task, raw, run.workspace?.path),
+            fail: () => this.storage.setPrRebase(task.id, failed),
+          }
+        : task.prFixCi?.state === "running"
+          ? {
+              artifact: PR_FIX_CI_ARTIFACT,
+              park: (raw: string) => this.parkPrFixCi(task, raw, run.workspace?.path),
+              fail: () => this.storage.setPrFixCi(task.id, failed),
+            }
+          : task.prCiTriage?.state === "running"
+            ? {
+                artifact: PR_CI_TRIAGE_ARTIFACT,
+                park: (raw: string) => this.parkPrCiTriage(task, raw),
+                fail: () => this.storage.setPrCiTriage(task.id, failed),
+              }
+            : null;
+    if (!flow) return undefined;
+    const file = resolveInside(run.cwd, flow.artifact);
+    const raw = file ? await fs.readFile(file, "utf8").catch(() => "") : "";
+    return flow.park(raw).catch(async (error: unknown) => {
+      this.log.warn("pr report park failed (soft)", {
+        taskId: task.id,
+        err: error instanceof Error ? error.message : String(error),
+      });
+      await flow.fail().catch(() => undefined);
+      return null;
+    });
   }
 
   /**
@@ -433,7 +479,7 @@ export class TaskOutputService implements OnModuleInit {
   }
 
   /**
-   * todo-11 — a finished `pr-rebase` run: record its report as a `pr-rebase` approval
+   * todo-11 — a finished rebase run: record its report as a `pr-rebase` approval
    * ("Force-push rebased branch"). The operator's Rebase click already authorised the
    * push for a `Conflicts: none` report and for resolved conflicts whose quick checks
    * passed (`Conflicts: <n> files`, todo-17), so that approval is approved on the spot
@@ -736,7 +782,7 @@ export class TaskOutputService implements OnModuleInit {
   }
 
   /**
-   * "Fix CI" — a finished `pr-fix-ci` run: record its report as a `pr-fix-ci` approval. `Fixed: all`
+   * "Fix CI" — a finished fix run: record its report as a `pr-fix-ci` approval. `Fixed: all`
    * on the operator's own PR was authorised by the click (Tier-2) and is approved on the spot; every
    * other first line, or a colleague's PR, stays pending (Tier-3, risk high). `fixedSha` is the
    * worktree HEAD ZIBBY reads here, the only sha the runner pushes. No report / worktree / new
@@ -828,7 +874,7 @@ export class TaskOutputService implements OnModuleInit {
   }
 
   /**
-   * CI auto-fix — a finished `pr-ci-triage` run: parse the verdict from the report's first line and
+   * CI auto-fix — a finished triage run: parse the verdict from the report's first line and
    * record it. The heartbeat decides what follows (`triaged`); no verdict → `failed`.
    */
   async parkPrCiTriage(task: ScheduledTask, raw: string): Promise<TaskTerminalDelivery> {

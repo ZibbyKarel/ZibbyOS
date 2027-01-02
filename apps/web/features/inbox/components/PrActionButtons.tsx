@@ -131,7 +131,7 @@ export function PrAddressButton({ pr }: PrAddressButtonProps) {
 }
 
 /**
- * "Fix CI" — a `pr-fix-ci` task. ZIBBY fast-forwards the fix (never force) — right away for
+ * "Fix CI" — a fix agent task. ZIBBY fast-forwards the fix (never force) — right away for
  * `Fixed: all` on my own PR (Tier-2), after a Tier-3 approval otherwise. Renders nothing unless
  * `isFixCi` and no ZIBBY run of the PR is in flight.
  */
@@ -183,10 +183,10 @@ export function PrFixCiButton({ pr }: PrFixCiButtonProps) {
  * - my PR with changes requested → "Address review comments": a `pr-address-comments` task.
  *   ZIBBY fast-forwards the fixes (never force) — right away for `Addressed: all` (Tier-2),
  *   after a Tier-3 approval otherwise;
- * - a PR with failing checks → "Fix CI": a `pr-fix-ci` task. ZIBBY fast-forwards the fix (never force) —
+ * - a PR with failing checks → "Fix CI": a fix agent task. ZIBBY fast-forwards the fix (never force) —
  *   right away for `Fixed: all` on my own PR (Tier-2), after a Tier-3 approval otherwise;
  * - any PR conflicting with / behind its base → "Update branch" split button (todo-11): merge (default) or rebase, GitHub first. Never a fallback;
- *   for a PR in a stack (`stack` has 2+ PRs) it is a plain "Update stack" button instead: a `pr-stack-update` task (gh stack / glab stack);
+ *   for a PR in a stack (`stack` has 2+ PRs) it is a plain "Update stack" button instead: a stack update task (gh stack / glab stack);
  * - `ready-to-merge` → hold-to-confirm "Squash and merge" (optionally deleting the head branch).
  * While a ZIBBY run is in flight its running label (linked to the task) replaces the buttons;
  * a failed run keeps the buttons and adds a link to the failed task. Review / Address / Fix CI hide once

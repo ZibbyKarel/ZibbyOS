@@ -23,6 +23,7 @@ import type { SkillsStorageService } from "../skills/skills.storage.service";
 import { ClaudeRunCommandService } from "../runner/claude-run-command.service";
 import { RunnerCore } from "../runner/runner-core";
 import { type AgentRunRecord, agentStrategy } from "./agent-run.record";
+import { WorkspaceSetupError } from "../workspace/workspace.service";
 import { AgentRunnerService, intersectToolGrants } from "./agent-runner.service";
 
 /**
@@ -698,7 +699,9 @@ describe("AgentRunnerService.rerun — note and fresh (D-RESUME)", () => {
       log: { info: () => {} },
       agents: { get: async () => agentFixture },
       claude: { resolveEngine: () => ({ engine: "claude" }) },
-      get: () => ({ runId: "a_1", agentId: "koder", prompt: "build X", files: [], sessionId }),
+      core: {
+        get: () => ({ runId: "a_1", agentId: "koder", prompt: "build X", files: [], sessionId }),
+      },
       launch,
     });
     return { runner, launch };
@@ -1161,5 +1164,112 @@ describe("AgentRunnerService.delete — which repo the worktree is removed from"
     expect(await removedFrom({ projectId: "acme" })).toBe("/repos/acme");
     expect(await removedFrom({})).toBe("/repos/beta");
     expect(await removedFrom({ projectId: "deleted" })).toBe("/repos/beta");
+  });
+});
+
+describe("AgentRunnerService — a task target's run options", () => {
+  const options = { model: "sonnet", thinking: "low", report: "zibby-report.md" } as const;
+
+  it("re-run re-applies the stored skills, model, thinking and report", async () => {
+    const runner = Object.create(AgentRunnerService.prototype) as AgentRunnerService;
+    const launch = vi.fn<(...args: unknown[]) => Promise<unknown>>(async () => ({}));
+    Object.assign(runner, {
+      log: { info: () => {} },
+      agents: { get: async () => agentFixture },
+      claude: { resolveEngine: () => ({ engine: "claude" }) },
+      core: {
+        get: () => ({
+          runId: "a_1",
+          agentId: "koder",
+          prompt: "p",
+          files: [],
+          runOptions: { ...options, skills: ["s1"] },
+        }),
+      },
+      resolveRunSkills: async (ids: string[]) => ids.map((id) => ({ id })),
+      launch,
+    });
+    await runner.rerun("a_1");
+    expect(launch.mock.calls[0]?.[13]).toEqual([{ id: "s1" }]);
+    expect(launch.mock.calls[0]?.[15]).toMatchObject(options);
+  });
+
+  it("names the report's sandbox path, grants the sandbox and allows Write", async () => {
+    const runner = Object.create(AgentRunnerService.prototype) as AgentRunnerService;
+    const buildClaudeCommand = vi.fn<(opts: Record<string, unknown>) => Promise<unknown>>(
+      async () => ({
+        command: "c",
+        args: [],
+      }),
+    );
+    Object.assign(runner, { claude: { buildClaudeCommand } });
+    const build = (runner as unknown as { buildCommand: (...a: unknown[]) => Promise<unknown> })
+      .buildCommand;
+    await build.call(
+      runner,
+      { ...agentFixture, tools: ["Read"] },
+      "do it",
+      [],
+      "",
+      "/sandbox",
+      undefined,
+      undefined,
+      [],
+      "koder_1",
+      [],
+      "/worktree",
+      { engine: "claude" },
+      [],
+      "zibby-report.md",
+    );
+    const opts = buildClaudeCommand.mock.calls[0]?.[0];
+    expect(opts?.task).toContain("/sandbox/zibby-report.md");
+    expect(opts?.grantDirs).toContain("/sandbox");
+    expect(opts?.tools).toEqual(["Read", "Write"]);
+  });
+
+  it("a report run fails instead of running without its worktree", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "zibby-report-wt-"));
+    const runner = makeRunner();
+    const start = vi.fn();
+    Object.assign(runner, {
+      dir,
+      log: { info: () => undefined, warn: () => undefined },
+      preflight: { assertAvailable: async () => undefined },
+      claude: { resolveRunEngine: async () => ({ engine: "claude" }) },
+      agents: { get: async () => agentFixture },
+      projects: { get: async (id: string) => ({ id }) },
+      projectLocal: { resolveForRun: async () => ({ isGitRepo: true, path: dir }) },
+      grounding: { compose: async () => "" },
+      workspace: {
+        createWorktree: async () => {
+          throw new WorkspaceSetupError("no worktree");
+        },
+      },
+      core: { start },
+    });
+    try {
+      await expect(
+        runner.start(
+          "koder",
+          "p",
+          "acme",
+          [],
+          "t",
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          options,
+        ),
+      ).rejects.toThrow("no worktree");
+      expect(start).not.toHaveBeenCalled();
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true });
+    }
   });
 });

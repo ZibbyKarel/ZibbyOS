@@ -1,4 +1,11 @@
-import { AgentIdSchema, type AgentRun, AgentRunSchema, WorkspaceSchema } from "@zibby/contracts";
+import {
+  AgentIdSchema,
+  AgentModelSchema,
+  type AgentRun,
+  AgentRunSchema,
+  AgentThinkingSchema,
+  WorkspaceSchema,
+} from "@zibby/contracts";
 import { z } from "zod";
 import type { BaseRun, KindStrategy, RunSpec } from "../runner/runner-core.types";
 
@@ -19,6 +26,15 @@ export const AgentRunRecordSchema = AgentRunSchema.extend({
    * with the run to re-link its background logs — surviving an API restart.
    */
   traceId: z.string().optional(),
+  /** What the task target set over the stored agent — re-applied on a re-run. */
+  runOptions: z
+    .object({
+      skills: z.array(z.string()).optional(),
+      model: AgentModelSchema.optional(),
+      thinking: AgentThinkingSchema.optional(),
+      report: z.string().optional(),
+    })
+    .optional(),
 });
 
 export type AgentRunRecord = z.infer<typeof AgentRunRecordSchema> & BaseRun;
@@ -51,6 +67,9 @@ export const agentStrategy: KindStrategy<AgentRunRecord> = {
       ...(spec.extra.taskId ? { taskId: String(spec.extra.taskId) } : {}),
       ...(spec.extra.traceId ? { traceId: String(spec.extra.traceId) } : {}),
       ...(workspaceFromExtra(spec.extra) ? { workspace: workspaceFromExtra(spec.extra) } : {}),
+      ...(spec.extra.runOptions
+        ? { runOptions: spec.extra.runOptions as AgentRunRecord["runOptions"] }
+        : {}),
     };
   },
 };

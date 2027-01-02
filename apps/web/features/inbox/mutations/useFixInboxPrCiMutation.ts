@@ -3,7 +3,7 @@ import { apiClient } from "../../../state/api";
 import { getInboxPrsQueryKey } from "../queries/useInboxPrsQuery";
 
 /**
- * "Fix CI" (`POST /api/inbox/prs/fix-ci`): starts a `pr-fix-ci` task for a PR with failing
+ * "Fix CI" (`POST /api/inbox/prs/fix-ci`): starts a fix agent task for a PR with failing
  * checks. Invalidates the PR list so the row shows the running fix.
  */
 export function useFixInboxPrCiMutation() {

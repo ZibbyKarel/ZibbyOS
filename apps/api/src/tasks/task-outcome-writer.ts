@@ -119,6 +119,19 @@ export class TaskOutcomeWriter {
           );
           if (delivery?.summary) outcomeSummary = delivery.summary;
           if (delivery?.pr) pr = delivery.pr;
+        } else {
+          // A failed triage run must not stay `running`: the heartbeat would wait on it forever.
+          await this.storage
+            .setPrCiTriage(taskId, (c) =>
+              c?.state === "running"
+                ? {
+                    ...c,
+                    state: "failed",
+                    note: run.status === "interrupted" ? "interrupted" : "run failed",
+                  }
+                : c,
+            )
+            .catch(() => undefined);
         }
         const status = run.status === "done" ? "done" : "error";
         const task = await this.storage.writeOutcome(taskId, {

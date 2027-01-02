@@ -12,19 +12,19 @@ squash-and-merge through the projects merge route. UI spec: `docs/plans/inbox-ui
 
 <!-- 2026-11-17 reviewed: `inbox.module.ts` comment updated — TeamsModule now imports MemoryModule (KB registry); inbox behaviour unchanged. -->
 
-| Piece      | File                                                   | Role                                                               |
-| ---------- | ------------------------------------------------------ | ------------------------------------------------------------------ |
-| Contract   | `libs/contracts/src/inbox/inbox.schema.ts`             | Item/epic/PR/state schemas                                         |
-| Contract   | `libs/contracts/src/inbox/inbox.contract.ts`           | `inboxContract`, `/api`                                            |
-| Service    | `apps/api/src/inbox/inbox.service.ts`                  | Cross-project item list, PR classification, state                  |
-| Service    | `apps/api/src/inbox/inbox-review.service.ts`           | "Do code review" task + `pr-review` approval runner                |
-| Service    | `apps/api/src/inbox/inbox-rebase.service.ts`           | "Rebase" task + `pr-rebase` approval runner                        |
-| Service    | `apps/api/src/inbox/inbox-stack-update.service.ts`     | "Update stack" task (`pr-stack-update`, `gh stack` / `glab stack`) |
-| Service    | `apps/api/src/inbox/inbox-address-comments.service.ts` | "Address review comments" task + `pr-address-comments` runner      |
-| Service    | `apps/api/src/inbox/inbox-fix-ci.service.ts`           | "Fix CI" task + `pr-fix-ci` runner                                 |
-| Service    | `apps/api/src/inbox/inbox-pr-diff.service.ts`          | One PR's unified diff from GitHub (500 KB cap)                     |
-| Store      | `apps/api/src/inbox/inbox-state.store.ts`              | `InboxStateStore` — hidden items, one JSON file                    |
-| Controller | `apps/api/src/inbox/inbox.controller.ts`               | `@TsRestHandler(inboxContract)`                                    |
+| Piece      | File                                                   | Role                                                          |
+| ---------- | ------------------------------------------------------ | ------------------------------------------------------------- |
+| Contract   | `libs/contracts/src/inbox/inbox.schema.ts`             | Item/epic/PR/state schemas                                    |
+| Contract   | `libs/contracts/src/inbox/inbox.contract.ts`           | `inboxContract`, `/api`                                       |
+| Service    | `apps/api/src/inbox/inbox.service.ts`                  | Cross-project item list, PR classification, state             |
+| Service    | `apps/api/src/inbox/inbox-review.service.ts`           | "Do code review" task + `pr-review` approval runner           |
+| Service    | `apps/api/src/inbox/inbox-rebase.service.ts`           | "Rebase" task + `pr-rebase` approval runner                   |
+| Service    | `apps/api/src/inbox/inbox-stack-update.service.ts`     | "Update stack" task (`gh stack` / `glab stack`)               |
+| Service    | `apps/api/src/inbox/inbox-address-comments.service.ts` | "Address review comments" task + `pr-address-comments` runner |
+| Service    | `apps/api/src/inbox/inbox-fix-ci.service.ts`           | "Fix CI" task + `pr-fix-ci` runner                            |
+| Service    | `apps/api/src/inbox/inbox-pr-diff.service.ts`          | One PR's unified diff from GitHub (500 KB cap)                |
+| Store      | `apps/api/src/inbox/inbox-state.store.ts`              | `InboxStateStore` — hidden items, one JSON file               |
+| Controller | `apps/api/src/inbox/inbox.controller.ts`               | `@TsRestHandler(inboxContract)`                               |
 
 ## Endpoints
 
@@ -662,8 +662,7 @@ lists the pipeline's jobs with `glab ci status --branch <head>`, reads a failed 
 `glab api`). The CI triage brief follows the same wording.
 
 `InboxFixCiService.start` (`apps/api/src/inbox/inbox-fix-ci.service.ts`) creates a task with the
-explicit `pr-fix-ci` workflow target (`<recipes>/workflows/pr-fix-ci.workflow.md`, agent
-`fullstack-developer`) and stamps `prFixCi { repo, number, url, head, base, headSha, ownPr,
+Fix CI agent target (`builder` + skill `fullstack-developer`) and stamps `prFixCi { repo, number, url, head, base, headSha, ownPr,
 state: "running" }`; `ownPr` is true when the PR author is the operator's GitHub user. The agent
 checks out the clicked head, reads the failing checks' logs, commits focused `fix(ci): …` fixes,
 re-runs the failed commands locally and writes `zibby-pr-fix-ci.md` whose first line is
@@ -686,6 +685,26 @@ The server does not verify CI is failing: the agent aborts with `Fixed: aborted 
 `GET /api/inbox/prs` rows carry `fixCi { taskId, state, finishedAt? }` (latest such task per PR;
 a `running` one whose task/run died reads `failed`).
 
+### How the single-agent PR runs work
+
+Rebase, Fix CI, CI triage and Update stack are `agent` targets (`pr-agent-target.ts`), not
+workflows: the generic `builder` agent with the job's skills, tier `sonnet` and its own effort,
+and `target.report`, the file the run must write into its sandbox (`agents/<runId>/`).
+
+| Run          | Skills                                     | Thinking | Report                     |
+| ------------ | ------------------------------------------ | -------- | -------------------------- |
+| Rebase       | `rebase-resolver`                          | medium   | `zibby-pr-rebase.md`       |
+| Fix CI       | `fullstack-developer`                      | high     | `zibby-pr-fix-ci.md`       |
+| CI triage    | `devops-incident-responder`                | low      | `zibby-pr-ci-triage.md`    |
+| Update stack | `fullstack-developer`, `stacked-pr-update` | medium   | `zibby-pr-stack-update.md` |
+
+A run is recognised by the field stamped on its task (`prRebase`, `prFixCi`, `prCiTriage`), so
+tasks that ran as the former single-phase workflows still count and their pending approvals still
+work. On a `done` agent run `TaskOutputService.handleTerminal` reads the report and parks it; a
+workflow run of an older task is parked by `TaskOutcomeWriter.writeWorkflowOutcome` as before.
+A report run in a git project fails when its worktree cannot be created. Mid-run gates apply as
+for any agent run (approval kind `agent`).
+
 ## Automatic CI fix on my PRs (`autoFixCi`)
 
 The autonomy level `autoFixCi` (`semi` or `auto`, `docs/api/autopilot.md`) makes the PR automation heartbeat
@@ -693,7 +712,7 @@ The autonomy level `autoFixCi` (`semi` or `auto`, `docs/api/autopilot.md`) makes
 The flow is triage -> rerun or fix -> park:
 
 1. **Triage.** `InboxCiTriageService.start` (`apps/api/src/inbox/inbox-ci-triage.service.ts`; no HTTP
-   endpoint) creates a task with the explicit read-only `pr-ci-triage` workflow target and stamps
+   endpoint) creates a task with the read-only CI triage agent target and stamps
    `prCiTriage { repo, number, url, head, headSha, failingChecks, ciCompletedAt?, state: "running",
 autonomyAt? }`. It refuses (`PrRefusedError`) when the head moved off the `headSha` the heartbeat
    saw, or when a triage of the PR is `running` / `triaged` / `awaiting-approval` and not dead. The agent
@@ -712,7 +731,7 @@ autonomyAt? }`. It refuses (`PrRefusedError`) when the head moved off the `headS
    activity `pr-automation-started` "auto CI rerun" (summary text `repo!n` on GitLab, `itemId` keeps `repo#n`), PR cache dropped). No failed run, or every POST
    rejected -> `failed` with the HTTP status (a 403 means the token lacks Actions write). A rerun is not a
    fix attempt. Approve claims `awaiting-approval` atomically; reject -> `discarded`.
-3. **code / unclear -> fix.** The heartbeat starts `pr-fix-ci` through `InboxFixCiService.start(input,
+3. **code / unclear -> fix.** The heartbeat starts Fix CI through `InboxFixCiService.start(input,
 { auto: true, triageTaskId })` and calls `markFixStarted` (`fix-started`, `fixTaskId`). `prFixCi.auto`
    means nobody clicked: `Fixed: all` is never pushed by the click rule. Under Autonomy the usual
    push path still pushes onto the operator's own PR; otherwise the push waits as a `pr-fix-ci` approval.
@@ -726,16 +745,16 @@ after a fix parks. `GET /api/inbox/prs` rows list the triage in `runs[]` with ki
 
 For a PR that is part of a displayed stack (2+ PRs chained by `baseRef` = `headRef`; the Inbox PR
 row and the Bridge `PrSheet` pass `stack`), the "Update branch" split button is replaced by a plain
-"Aktualizovat stack" button. It starts a `pr-stack-update` workflow task
+"Aktualizovat stack" button. It starts a stack update agent task
 (`InboxStackUpdateService`, explicit target, project as `trustedProjectId`): the agent
 (`fullstack-developer` + skill `stacked-pr-update`) checks the stack out in its worktree, rebases it
 with `gh stack` (GitHub: `checkout`, `rebase`/`--continue`, `push`) or `glab stack` (GitLab:
 `sync --update-base`, git cascade for untracked stacks), resolves conflicts, and pushes the branches
-itself. The recipe files live in the vault recipes dir (`recipes/skills/stacked-pr-update.md`,
-`recipes/workflows/pr-stack-update.workflow.md`), not in the repo. The brief only carries the
+itself. The skill lives in the recipes dir (`recipes/skills/stacked-pr-update/SKILL.md`), not in
+the repo. The brief only carries the
 provider, the PR numbers and the clicked PR; branch refs are never taken from the client.
 
-The push is NOT done by ZIBBY (unlike `pr-rebase`): the agent's own push goes through the approval
+The push is NOT done by ZIBBY (unlike a rebase): the agent's own push goes through the approval
 hook. `claude-approval-hook.mjs` classifies `gh stack push|submit|sync` and `glab stack sync` as
 `git.force_push` (ask by default), `gh stack merge` as `pr.merge`, `gh stack link|unstack` and
 unknown `glab stack` verbs as `gh.api_write`; `glab stack list|first|last|next|prev|move` and the
@@ -749,7 +768,7 @@ GitHub-style "Update branch" split button. Body `{ projectId, repo, number, titl
 (strict; `method` = `merge` (default) or `rebase`). After the guards, `start` first calls GitHub's
 GraphQL `updatePullRequestBranch` (`expectedHeadOid` = the clicked sha, `updateMethod` MERGE /
 REBASE) → 201 `{ updated: true }`, no task, no LLM. When GitHub refuses (conflicts, non-200) it
-falls back to the `pr-rebase` workflow below → 201 `{ taskId }`; the brief follows `method`
+falls back to the rebase agent run below → 201 `{ taskId }`; the brief follows `method`
 (`merge`: `git merge --no-ff origin/<base>` in one pass; `rebase`: the rebase brief) and the
 method is stored on `prRebase.method`. A merge result is a fast-forward of the clicked head, so
 `pushRebased` accepts it unchanged.
@@ -772,7 +791,7 @@ then `GET merge_requests/:iid?include_rebase_in_progress=true` until `rebase_in_
 (10 reads, 2 s apart) → 201 `{ updated: true }`, no task. A `merge_error` on the unchanged head sha fails the call with GitLab's
 message (a new head sha means success; a stale `merge_error` is then ignored), a rebase still running after the last read fails the call (422, `PrRefusedError`), and a failed
 PUT or read propagates as a `GitlabApiError` (404 → 404, 401/403/422 → 422, else 502) — never a silent
-fallback. `method: "merge"` (the default) or a conflicted MR starts the `pr-rebase` workflow with the
+fallback. `method: "merge"` (the default) or a conflicted MR starts the rebase agent run with the
 same git-based brief, written with `glab` (`host-cli.ts`) and forbidding every `glab` write. There is no
 stacked-MR boundary detection on GitLab yet.
 
@@ -784,7 +803,7 @@ base or default branch / a rebase of the same PR already `running` or `awaiting-
 protection).
 
 `InboxRebaseService.start` (`apps/api/src/inbox/inbox-rebase.service.ts`) reads head/base/sha
-from `GET /pulls/<n>`, creates a task with the explicit `pr-rebase` workflow target and
+from `GET /pulls/<n>`, creates a task with the rebase agent target and
 `trustedProjectId`, and stamps `prRebase { repo, number, url, head, base, headSha,
 conflictAtStart, state: "running" }`. The `rebase-resolver` agent rebases in the run's
 worktree and never pushes. On a `done` run, `TaskOutputService.parkPrRebase` records a

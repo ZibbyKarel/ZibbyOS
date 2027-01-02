@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { AvatarSchema, DiffFileSchema, IsoDateTimeSchema } from "../common.schema";
-import { AgentIdSchema } from "../agents/agent.schema";
+import { AgentIdSchema, AgentModelSchema, AgentThinkingSchema } from "../agents/agent.schema";
 import { SkillIdSchema } from "../skills/skill.schema";
 import { AiEngineSchema } from "../ai-providers/ai-providers.schema";
 import { MakerRefSchema, VerifierSpecSchema } from "../loops/loop.schema";
@@ -49,6 +49,18 @@ export const AgentTaskTargetSchema = z.object({
   id: AgentIdSchema,
   /** Skills attached to this agent run; their bodies ride the task prompt in order. */
   skills: z.array(SkillIdSchema).max(8).optional(),
+  /** Model tier / effort for this run, over the agent's own. */
+  model: AgentModelSchema.optional(),
+  thinking: AgentThinkingSchema.optional(),
+  /**
+   * File name of the report the run must write into its sandbox. Such a run needs its
+   * worktree: a git project whose worktree cannot be created fails instead of degrading.
+   */
+  report: z
+    .string()
+    .max(100)
+    .regex(/^[\w-]+(\.[\w-]+)*$/)
+    .optional(),
   ...taskTargetDisplayShape,
 });
 
@@ -1002,7 +1014,7 @@ export const ScheduledTaskSchema = z.object({
     })
     .optional(),
   /**
-   * todo-11 — set on a `pr-rebase` task started from the PR inbox ("Rebase").
+   * todo-11 — set on a rebase task started from the PR inbox ("Rebase").
    * Server-written provenance (like `prReview`), never part of `CreateTaskInput`.
    * `head`/`base`/`headSha` are read from GitHub at the click; `headSha` is the
    * force-with-lease expectation. `conflictAtStart` = GitHub did not report the PR as
@@ -1110,7 +1122,7 @@ export const ScheduledTaskSchema = z.object({
     })
     .optional(),
   /**
-   * Set on a `pr-fix-ci` task ("Fix CI"). Server-written like `prAddressComments`, minus the
+   * Set on a Fix CI task ("Fix CI"). Server-written like `prAddressComments`, minus the
    * reply fields. `ownPr` = the PR author is the operator (only then is the fix auto-pushed).
    */
   prFixCi: z
@@ -1138,7 +1150,7 @@ export const ScheduledTaskSchema = z.object({
        * approval, unless Autonomy is on (the `byAutonomy` path) and it is the operator's own PR.
        */
       auto: z.literal(true).optional(),
-      /** The `pr-ci-triage` task that led to this fix, when the heartbeat started it. */
+      /** The CI triage task that led to this fix, when the heartbeat started it. */
       triageTaskId: z.string().optional(),
       /** Where the PR sits in the autonomy tree: the fix's push approval resolves its level here. */
       autonomyAt: z.array(AutonomyLocationSchema).max(50).optional(),
@@ -1150,12 +1162,12 @@ export const ScheduledTaskSchema = z.object({
    */
   baseFixCi: z.object({ projectId: z.string().min(1), headSha: z.string().min(1) }).optional(),
   /**
-   * Set on a `pr-ci-triage` task (the cheap read-only first step of the CI auto-fix). Server-written.
+   * Set on a CI triage task (the cheap read-only first step of the CI auto-fix). Server-written.
    * - `running` — the triage agent is working;
    * - `triaged` — the verdict was parsed, the heartbeat decides what follows;
    * - `awaiting-approval` — a CI rerun waits for the operator (Autonomy off);
    * - `rerun` — the failed GitHub Actions jobs were re-run;
-   * - `fix-started` — handed to `pr-fix-ci` (`fixTaskId`);
+   * - `fix-started` — handed to Fix CI (`fixTaskId`);
    * - `parked` — the automation gave up and told the operator;
    * - `discarded` — the rerun approval was rejected;
    * - `failed` — no / invalid report, or the rerun errored.

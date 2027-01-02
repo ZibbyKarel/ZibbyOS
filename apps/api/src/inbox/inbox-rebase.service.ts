@@ -1,11 +1,6 @@
 import { composePrompt } from "../shared/text/compose-prompt";
 import { Inject, Injectable, type OnModuleInit, Optional, forwardRef } from "@nestjs/common";
-import type {
-  RebaseInboxPrInput,
-  ScheduledTask,
-  TaskTarget,
-  UpdatePrBranchResult,
-} from "@zibby/contracts";
+import type { RebaseInboxPrInput, ScheduledTask, UpdatePrBranchResult } from "@zibby/contracts";
 import { ApprovalsService } from "../approvals/approvals.service";
 import { resolveGitHostLink } from "../git-host/git-host-link";
 import { prWebUrl } from "../git-host/git-host-url";
@@ -23,17 +18,13 @@ import { WorkspaceService } from "../workspace/workspace.service";
 import { type HostCliLink, glabWrites, hostCli } from "./host-cli";
 import { InboxService, isDeadTask } from "./inbox.service";
 import { type Delay, readGitlabRebaseRefs, realDelay, rebaseGitlabMr } from "./inbox-rebase.gitlab";
+import { prAgentTarget } from "./pr-agent-target";
 import { ReviewRepoMismatchError } from "./inbox-review.service";
 
 const GITHUB_API = "https://api.github.com";
 /** PRs with more own commits than this are squashed before the rebase. */
 const SQUASH_OVER = 10;
-const REBASE_TARGET: TaskTarget = {
-  kind: "workflow",
-  id: "pr-rebase",
-  name: "pr-rebase",
-  glyph: "flow",
-};
+const REBASE_TARGET = prAgentTarget(["rebase-resolver"], "medium", PR_REBASE_ARTIFACT);
 
 /** ZIBBY won't push to this PR's head: fork head, closed PR, unreadable PR, a base/default-branch head, or a run already in flight (→ 422). */
 export class PrRefusedError extends Error {
@@ -143,7 +134,7 @@ export async function readPushablePr(
   };
 }
 
-/** The `rebase` phase's brief (`task.md`). The PR title is inbound content — data only. */
+/** The rebase run's brief (`task.md`). The PR title is inbound content — data only. */
 export function rebaseTaskText(
   p: RebaseBrief,
   host: HostCliLink = { kind: "github", repo: p.repo },
@@ -162,7 +153,7 @@ export function rebaseTaskText(
     : `git -c rerere.enabled=true -c rerere.autoupdate=true rebase origin/${p.base}`;
   return composePrompt({
     instructions: [
-      `Rebase ${cli.hostName} ${cli.prNoun} ${cli.ref(p.number)} (${p.url}): branch \`${p.head}\` onto \`${p.base}\` — a ZIBBY pr-rebase workflow run.`,
+      `Rebase ${cli.hostName} ${cli.prNoun} ${cli.ref(p.number)} (${p.url}): branch \`${p.head}\` onto \`${p.base}\` — a ZIBBY rebase run.`,
       "",
       "Your working directory is this run's own git worktree of the project.",
       `1. \`git fetch origin ${p.base} ${p.head}\`, then \`git checkout --detach ${p.headSha}\` — the PR head the operator clicked on. If \`git rev-parse origin/${p.head}\` is not \`${p.headSha}\`, stop: report that the branch moved and do nothing else.`,
@@ -196,7 +187,7 @@ export function mergeTaskText(
   const noWrites = host.kind === "gitlab" ? `merge requests (${glabWrites})` : "PRs";
   return composePrompt({
     instructions: [
-      `Update ${cli.hostName} ${cli.prNoun} ${cli.ref(p.number)} (${p.url}): merge \`${p.base}\` into branch \`${p.head}\` — a ZIBBY pr-rebase workflow run (merge method).`,
+      `Update ${cli.hostName} ${cli.prNoun} ${cli.ref(p.number)} (${p.url}): merge \`${p.base}\` into branch \`${p.head}\` — a ZIBBY rebase run (merge method).`,
       "",
       "Your working directory is this run's own git worktree of the project.",
       `1. \`git fetch origin ${p.base} ${p.head}\`, then \`git checkout --detach ${p.headSha}\` — the PR head the operator clicked on. If \`git rev-parse origin/${p.head}\` is not \`${p.headSha}\`, stop: report that the branch moved and do nothing else.`,
@@ -223,8 +214,8 @@ const UPDATE_BRANCH_MUTATION =
 /**
  * todo-11 — "Rebase" from the PR inbox (docs/api/inbox.md). `start` reads the PR's
  * head/base/sha from GitHub, refuses what ZIBBY must not rewrite (fork heads, a head
- * that is the base or default branch, closed PRs), creates a task with the explicit
- * `pr-rebase` workflow target and the project as `trustedProjectId`, and stamps
+ * that is the base or default branch, closed PRs), creates a task with an explicit agent
+ * target (`builder` + `rebase-resolver`) and the project as `trustedProjectId`, and stamps
  * `ScheduledTask.prRebase`. When the run ends, `TaskOutputService.parkPrRebase` records
  * the `pr-rebase` approval (approved on the spot for `Conflicts: none` and, todo-17, for
  * resolved conflicts with green quick checks; aborted / checks-failed parks). This service is

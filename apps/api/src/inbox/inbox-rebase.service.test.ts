@@ -46,7 +46,7 @@ describe("InboxRebaseService", () => {
       head: { ref: "feat", sha: "sha1", repo: { full_name: "acme/app" } },
       base: { ref: "main", repo: { full_name: "acme/app", default_branch: "main" } },
     };
-    const target = { kind: "workflow", id: "pr-rebase", name: "pr-rebase" } as const;
+    const target = { kind: "agent", id: "builder", name: "builder" } as const;
     createTask = vi.fn(async (input: { text: string }, _now: number, projectId: string) => ({
       outcome: "dispatched",
       runRef: "run_1",
@@ -192,11 +192,18 @@ describe("InboxRebaseService", () => {
     expect((await storage.get("task_b1")).prRebase?.method).toBe("rebase");
   });
 
-  it("start creates a pr-rebase workflow task and stamps the GitHub refs", async () => {
+  it("start creates a rebase agent task and stamps the GitHub refs", async () => {
     expect(await startRebase()).toEqual({ taskId: "task_b1" });
     const [input, , trustedProjectId, target, background] = createTask.mock.calls[0] ?? [];
     expect(trustedProjectId).toBe("acme");
-    expect(target).toMatchObject({ kind: "workflow", id: "pr-rebase" });
+    expect(target).toMatchObject({
+      kind: "agent",
+      id: "builder",
+      skills: ["rebase-resolver"],
+      model: "sonnet",
+      thinking: "medium",
+      report: "zibby-pr-rebase.md",
+    });
     expect(background).toBe(false);
     expect(input.title).toBe("Rebase: acme/app#7 Fix it");
     expect(input.text).toContain("git checkout --detach sha1");

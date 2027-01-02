@@ -108,7 +108,7 @@ export const ApprovalRunKindSchema = z.enum([
   "pr-address-comments",
   "pr-fix-ci",
   // CI auto-fix — re-run the failed GitHub Actions jobs of the operator's own PR after the
-  // `pr-ci-triage` workflow called the failure flaky/infra (runId = the triage taskId; action
+  // CI triage run called the failure flaky/infra (runId = the triage taskId; action
   // `github.actions.rerun`; `detail` = verdict + report). Approved by Autonomy instead of
   // queued when it is on; rejecting discards.
   "pr-ci-rerun",
