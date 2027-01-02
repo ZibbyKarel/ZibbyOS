@@ -27,6 +27,8 @@ import {
   getDownloadCollectorQueryKey,
 } from "../downloads/queries/keys";
 import { taskRunsRootKey } from "./queries/keys";
+import { getBlackboardRecordsQueryKey, getBlackboardThreadQueryKey } from "../blackboard/queries";
+import { blackboardRootKey } from "../blackboard/queries/keys";
 
 // `API_URL` gates the provider (no URL → no stream); pin it so the EventSource opens.
 vi.mock("../../state/api", () => ({ API_URL: "http://localhost:3333" }));
@@ -178,6 +180,15 @@ describe("RunEventsProvider — SSE-driven invalidation (N1)", () => {
       mock.last().emit({ scope: "goals", goalId: "g" });
     });
     expect(invalidate).toHaveBeenCalledWith({ queryKey: getDayOverviewQueryKey() });
+  });
+
+  it("a blackboard event refreshes the board and any open thread", () => {
+    act(() => {
+      mock.last().emit({ scope: "blackboard" });
+    });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: blackboardRootKey });
+    expect(getBlackboardRecordsQueryKey("p").slice(0, 1)).toEqual(blackboardRootKey);
+    expect(getBlackboardThreadQueryKey("t").slice(0, 1)).toEqual(blackboardRootKey);
   });
 
   it("an ai-engine-switch event invalidates the system prefix", () => {

@@ -25,6 +25,24 @@ const query = vi.hoisted(() => ({
 }));
 vi.mock("../queries/useRoadmapBoardQuery", () => ({ useRoadmapBoardQuery: () => query }));
 
+const board = vi.hoisted(() => ({
+  records: [] as { projectId?: string }[],
+  openAsks: 0,
+}));
+vi.mock("../../blackboard/queries/useBlackboardRecordsQuery", () => ({
+  useBlackboardRecordsQuery: () => ({
+    data: { records: board.records, counts: { openAsks: board.openAsks } },
+  }),
+}));
+vi.mock("../../blackboard/components/AgentBoard", () => ({
+  AgentBoard: ({ projectId }: { projectId?: string }) => (
+    <div data-testid="agent-board">{projectId ?? "all"}</div>
+  ),
+}));
+vi.mock("../../projects/queries/useProjectsQuery", () => ({
+  useProjectsQuery: () => ({ data: [] }),
+}));
+
 function card(over: Partial<RoadmapBoardCard> & Pick<RoadmapBoardCard, "id">): RoadmapBoardCard {
   return {
     projectId: "api",
@@ -65,6 +83,27 @@ describe("BoardScreen", () => {
     query.isError = false;
     nav.params = new URLSearchParams();
     nav.push.mockClear();
+    nav.replace.mockClear();
+    board.records = [];
+    board.openAsks = 0;
+  });
+
+  it("opens on the tickets tab and switches to agents through the URL", async () => {
+    renderWithProviders(<BoardScreen />);
+    expect(screen.getByRole("tab", { name: "Tickety" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.queryByTestId("agent-board")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("tab", { name: /Agenti/ }));
+    expect(nav.replace).toHaveBeenCalledWith("/dashboard/board?tab=agents", { scroll: false });
+  });
+
+  it("shows the agent board with the shared project filter and the open asks", () => {
+    nav.params = new URLSearchParams("tab=agents&project=web");
+    board.openAsks = 2;
+    renderWithProviders(<BoardScreen />);
+    expect(screen.getByTestId("agent-board")).toHaveTextContent("web");
+    expect(screen.getByRole("tab", { name: /Agenti/ })).toHaveTextContent("2");
+    expect(screen.getByRole("img", { name: "2 otevřené otázky a potřeby" })).toBeInTheDocument();
+    expect(screen.queryByTestId(RoadmapBoardTestId.Column)).not.toBeInTheDocument();
   });
 
   it("shows the seven columns in flow order with their counts", () => {

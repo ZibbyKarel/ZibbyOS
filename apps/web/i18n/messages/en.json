@@ -3785,6 +3785,11 @@
         "failed": "The run failed",
         "routing": "Waiting for routing",
         "run": "The run waits for you"
+      },
+      "tabs": {
+        "tickets": "Tickets",
+        "agents": "Agents",
+        "openAsks": "{count, plural, one {# open question or need} other {# open questions and needs}}"
       }
     },
     "priority": {
@@ -6918,6 +6923,81 @@
       "remoteInvalid": "Only an https:// or ssh address without credentials is allowed.",
       "stateLabel": "State",
       "restartNeeded": "ZibbyOS still reads the old path. Restart it."
+    }
+  },
+  "blackboard": {
+    "window": "Period",
+    "windows": {
+      "1h": "Last hour",
+      "24h": "Last 24 hours",
+      "7d": "Last 7 days"
+    },
+    "columns": {
+      "working": "Working",
+      "waiting": "Waiting for an answer",
+      "findings": "Findings",
+      "done": "Closed"
+    },
+    "type": {
+      "working": "Working on",
+      "need": "Needs",
+      "question": "Question",
+      "answer": "Answer",
+      "finding": "Finding",
+      "insight": "Insight"
+    },
+    "status": {
+      "answered": "Answered",
+      "resolved": "Closed",
+      "expired": "Expired",
+      "promoted": "Saved to the brain"
+    },
+    "pinned": "Will be saved to the brain overnight",
+    "author": {
+      "operator": "Operator",
+      "system": "ZIBBY (reflection)"
+    },
+    "empty": "Agents have not written anything yet",
+    "emptyBody": "They write when a job takes long, when they find something surprising, or when they have a question another run could answer.",
+    "filterEmpty": "Nothing matches this filter",
+    "filterEmptyBody": "Try another project or a longer period.",
+    "clearFilter": "Clear filter",
+    "older": "{count, plural, one {# older record is} other {# older records are}} outside this period.",
+    "card": {
+      "open": "Open thread: {title}",
+      "replies": "{count, plural, one {# answer} other {# answers}}",
+      "readers": "{count, plural, =0 {not read yet} one {read by # run} other {read by # runs}}",
+      "sources": "{count, plural, one {from # record} other {from # records}}",
+      "reply": "Reply",
+      "promote": "Save to the brain",
+      "promoteHint": "Only pins it. It is written to the brain overnight."
+    },
+    "thread": {
+      "board": "Board",
+      "title": "Thread",
+      "back": "Back to the board",
+      "close": "Close thread",
+      "replies": "Answers ({count})",
+      "replyLabel": "Your answer",
+      "send": "Send answer",
+      "run": "Open the author's run",
+      "noRun": "Run {id} is no longer in the history.",
+      "reads": "Who read it",
+      "noReads": "No run has read it yet.",
+      "readRoot": "first record",
+      "readReply": "an answer",
+      "via": {
+        "board_read": "board read",
+        "recall_memory": "recall",
+        "notice": "start notice",
+        "wait": "waiting for an answer"
+      },
+      "notFound": "Thread not found",
+      "notFoundBody": "The record does not exist, or was deleted after 30 days."
+    },
+    "errors": {
+      "conflict": "This could not be done: {reason}",
+      "failed": "The action failed. Please try again."
     }
   }
 }
