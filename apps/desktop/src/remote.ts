@@ -148,7 +148,7 @@ export function activeInstance(
  * exactly the remote origin, and then only:
  * - top-level GET navigations (they only happen in the guarded API window), or
  * - a `subFrame` GET whose embedder (`parentOrigin`) is the web or the remote origin. For a
- *   subFrame Electron reports the navigating child as `details.frame` (smoke, Electron 34):
+ *   subFrame Electron reports the navigating child as `details.frame` (smoke, Electron 34 and 45.8.3):
  *   its origin is `"null"` for a `sandbox=""` preview and whatever a foreign frame left in it
  *   for a named target, so only the parent counts. Never `top`: a foreign frame's nested
  *   iframe has the web as its top.

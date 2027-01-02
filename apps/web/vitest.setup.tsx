@@ -26,26 +26,21 @@ if (!("IntersectionObserver" in globalThis)) {
     IntersectionObserver as unknown as typeof globalThis.IntersectionObserver;
 }
 
-// Node 25 exposes an experimental global `localStorage` that throws without a
-// `--localstorage-file`, shadowing jsdom's working Storage. Install a minimal
-// in-memory Storage so client preferences (e.g. caffeinate) are testable.
-if (typeof window.localStorage?.setItem !== "function") {
-  const store = new Map<string, string>();
-  const memoryStorage: Storage = {
-    get length() {
-      return store.size;
-    },
-    clear: () => store.clear(),
-    getItem: (k) => (store.has(k) ? (store.get(k) ?? null) : null),
-    key: (i) => Array.from(store.keys())[i] ?? null,
-    removeItem: (k) => void store.delete(k),
-    setItem: (k, v) => void store.set(k, String(v)),
-  };
-  Object.defineProperty(window, "localStorage", {
-    configurable: true,
-    value: memoryStorage,
-  });
-}
+// One in-memory Storage on every Node: Node 25+ has a global `localStorage` that shadows
+// jsdom's and throws without `--localstorage-file`, and jsdom's own Storage (what Node 24
+// leaves) cannot be spied per instance (assigning `getItem` just stores an item).
+const store = new Map<string, string>();
+const memoryStorage: Storage = {
+  get length() {
+    return store.size;
+  },
+  clear: () => store.clear(),
+  getItem: (k) => (store.has(k) ? (store.get(k) ?? null) : null),
+  key: (i) => Array.from(store.keys())[i] ?? null,
+  removeItem: (k) => void store.delete(k),
+  setItem: (k, v) => void store.set(k, String(v)),
+};
+Object.defineProperty(window, "localStorage", { configurable: true, value: memoryStorage });
 
 // The App-Router hooks have no runtime outside Next. Stub the navigation surface
 // so client components that read the router/pathname render in isolation.

@@ -40,7 +40,7 @@ node apps/api/scripts/seed.mjs   # writes into the data root (stop the API first
 
 ## Quick start
 
-**Prerequisites:** Node.js 20+ (see `.nvmrc`), [pnpm](https://pnpm.io) 9+ (`corepack enable` or `npm i -g pnpm`), git.
+**Prerequisites:** Node.js 24 (see `.nvmrc`; it matches the Node inside the packaged Electron), [pnpm](https://pnpm.io) 9+ (`corepack enable` or `npm i -g pnpm`), git.
 
 Optional, feature-specific (each degrades gracefully when absent — `pnpm check:deps` tells
 you exactly which is missing and how to fix it):

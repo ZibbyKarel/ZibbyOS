@@ -3,7 +3,8 @@
 // mirroring the layout electron-builder's extraResources maps into
 // Contents/Resources at package time.
 import { execFileSync } from "node:child_process";
-import { cpSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -91,20 +92,19 @@ cpSync(path.join(webRoot, "public"), path.join(webResourcesDir, "apps/web/public
 // see statically — required conditionally inside next/dist/server's own
 // require-hook/config in ways the tracer doesn't follow. Confirmed by
 // booting the staged result and patching in each MODULE_NOT_FOUND in turn.
-// None of these are hoisted to the repo's top-level node_modules (nothing
-// besides `next` itself depends on them directly), so resolve each from the
-// pnpm store and copy it in at the hoisted top-level node_modules Next's own
-// standalone output otherwise uses.
+// They are dependencies of `next` itself, so take the copies that sit next to the installed
+// `next` in the pnpm store: a store upgraded in place also still holds older versions.
 const NFT_TRACING_GAPS = ["styled-jsx", "@swc/helpers", "@next/env"];
+const nextPackageJson = createRequire(path.join(webRoot, "package.json")).resolve(
+  "next/package.json",
+);
+const nextSiblings = path.dirname(path.dirname(realpathSync(nextPackageJson)));
 for (const pkg of NFT_TRACING_GAPS) {
-  const pnpmDir = path.join(repoRoot, "node_modules/.pnpm");
-  const prefix = `${pkg.replace("/", "+")}@`;
-  const [storeEntry] = readdirSync(pnpmDir).filter((name) => name.startsWith(prefix));
-  if (!storeEntry)
-    throw new Error(`${pkg} not found in node_modules/.pnpm — check apps/web's dependencies`);
   const dst = path.join(webResourcesDir, "node_modules", pkg);
   rmSync(dst, { recursive: true, force: true });
-  rsyncDereferenced(path.join(pnpmDir, storeEntry, "node_modules", pkg), dst);
+  // rsync does not create missing parents, and the scope folder may not exist.
+  mkdirSync(path.dirname(dst), { recursive: true });
+  rsyncDereferenced(path.join(nextSiblings, pkg), dst);
 }
 
 // Baked so the packaged app knows which checkout to run source-dependent

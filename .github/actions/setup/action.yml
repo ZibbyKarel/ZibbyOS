@@ -14,7 +14,7 @@ runs:
     - name: Install Node
       uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
       with:
-        node-version-file: .nvmrc # >=22.6 — product-factory's CLI runs TS via --experimental-strip-types
+        node-version-file: .nvmrc # must equal Electron's Node major (apps/desktop/scripts/electron-node.mjs)
         cache: pnpm
 
     - name: Install dependencies
