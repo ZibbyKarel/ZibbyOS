@@ -478,26 +478,39 @@ export function WidgetFrame({
             {aside}
           </span>
         ) : null}
-        {refreshBtn}
-        {filtersBtn}
-        {searchBtn}
-        {compactControls ? (
-          menuItems.length ? (
-            <span
-              className={adding ? undefined : reveal}
-              data-testid={WidgetFrameTestId.Controls}
-              onPointerDown={stop}
-            >
-              <MenuButton ariaLabel={controlsLabel ?? "Widget actions"} items={menuItems} />
-            </span>
-          ) : null
-        ) : (
-          <>
-            {addBtn}
-            {settingsBtn}
-          </>
-        )}
-        {collapseBtn}
+        {/* A collapsed strip has no room for hidden controls: they lie over its end when revealed.
+            Active filters stay in the row, as they say why the widget is empty. */}
+        <span
+          className={
+            tier === "collapsed" && !filtersActive
+              ? cn(
+                  "absolute inset-y-0 right-[10px] flex items-center gap-[8px] bg-bg pl-[8px]",
+                  reveal,
+                )
+              : "contents"
+          }
+        >
+          {refreshBtn}
+          {filtersBtn}
+          {searchBtn}
+          {compactControls ? (
+            menuItems.length ? (
+              <span
+                className={adding ? undefined : reveal}
+                data-testid={WidgetFrameTestId.Controls}
+                onPointerDown={stop}
+              >
+                <MenuButton ariaLabel={controlsLabel ?? "Widget actions"} items={menuItems} />
+              </span>
+            ) : null
+          ) : (
+            <>
+              {addBtn}
+              {settingsBtn}
+            </>
+          )}
+          {collapseBtn}
+        </span>
       </header>
       <div
         className="relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden"
